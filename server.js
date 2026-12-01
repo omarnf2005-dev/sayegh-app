@@ -282,6 +282,15 @@ function createApp(db, opts = {}) {
     return { ok: true };
   }, ['owner']);
   R('POST', '/auth/totp/setup', (q, body, a) => {
+    // إن كان التحقق الثنائي مفعّلاً فإعادة الإعداد تُلغي عامل التحقق الحالي، فتُشترط إعادة التحقق برمز صالح حالي
+    const cur = db.prepare('SELECT totp_on,totp_secret FROM users WHERE id=?').get(a.id);
+    if (cur && cur.totp_on) {
+      if (!body.code) throw new HttpErr(401, 'أدخل رمز التحقق الثنائي الحالي لإعادة الإعداد', 'TOTP_REQUIRED');
+      const key = 'totp|' + a.id, f = fails.get(key) || { n: 0, until: 0 };
+      if (f.until > Date.now()) throw new HttpErr(429, 'محاولات كثيرة، انتظر قليلاً', 'LOCKED');
+      if (!verifyTotp(cur.totp_secret, body.code)) { f.n++; if (f.n >= 5) { f.until = Date.now() + 60e3; f.n = 0; } fails.set(key, f); throw new HttpErr(401, 'رمز التحقق غير صحيح', 'AUTH'); }
+      fails.delete(key);
+    }
     const secret = b32enc(crypto.randomBytes(20)); db.prepare('UPDATE users SET totp_secret=?,totp_on=0 WHERE id=?').run(secret, a.id);
     return { secret, uri: `otpauth://totp/Dhahab:${encodeURIComponent(a.name)}?secret=${secret}&issuer=Dhahab` };
   });
