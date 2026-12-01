@@ -1,0 +1,6 @@
+.spike-data/
+.next/
+node_modules/
+next-env.d.ts
+certs/*.crt
+*.tsbuildinfo
