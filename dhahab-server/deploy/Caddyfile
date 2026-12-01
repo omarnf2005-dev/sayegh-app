@@ -1,0 +1,5 @@
+# استبدل النطاق بنطاقك. يحصل Caddy على شهادة HTTPS ويجددها تلقائياً.
+gold.example.com {
+  encode gzip
+  reverse_proxy dhahab:8787
+}

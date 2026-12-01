@@ -1,0 +1,381 @@
+'use strict';
+// محرك الاشتراكات والباقات: حالات الاشتراك، التجربة والسماح والقراءة فقط، تغيير الباقة، الإلغاء، والتصريح (Entitlement)
+// المصدر الوحيد للوقت هو وقت الخادم؛ كل الدوال تقبل now للاختبار.
+const crypto = require('node:crypto');
+
+const DAY = 864e5, MIN = 6e4;
+const PERIODS = { month: 1, quarter: 3, year: 12 };
+const PERIOD_DAYS = { month: 30, quarter: 90, year: 365 }; // لحساب السعر اليومي في الترقية فقط
+const FEATURES = ['workshop', 'suppliers', 'analytics', 'amanat', 'customers', 'api'];
+const DEFAULTS = {
+  trial_days: 14, grace_days: 7, readonly_retention_days: 90, expiry_notice_days: [7, 3, 1, 0], usd_rate: 1500,
+  max_offline_days: 7, entitlement_ttl_days: 7, order_ttl_hours: 48, outage_hours: 48, review_days_min: 3, review_days_max: 5,
+  payout_days_min: 5, payout_days_max: 10, trial_plan_code: 'trial', currency: 'IQD',
+};
+const RANGES = { trial_days: [0, 365], grace_days: [0, 60], readonly_retention_days: [0, 3650], usd_rate: [1, 100000], max_offline_days: [1, 30], entitlement_ttl_days: [1, 30], order_ttl_hours: [1, 720],
+  outage_hours: [1, 720], review_days_min: [1, 60], review_days_max: [1, 60], payout_days_min: [1, 90], payout_days_max: [1, 90] };
+
+class BillingError extends Error {
+  constructor(code, message, status = 400, details) { super(message); this.code = code; this.status = status; this.details = details; }
+}
+const jp = (s, d) => { try { return JSON.parse(s); } catch { return d; } };
+let secretProvider = () => process.env.JWT_SECRET || process.env.DATA_KEY || 'dev-only-secret';
+const setSecretProvider = (f) => { secretProvider = f; };
+const getSecret = () => secretProvider();
+
+// ---------- الوقت: أشهر ميلادية بتوقيت UTC مع قص نهاية الشهر ----------
+function addMonths(ts, n) {
+  const d = new Date(ts), day = d.getUTCDate(), y = d.getUTCFullYear(), m = d.getUTCMonth() + n;
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(), r = new Date(ts);
+  r.setUTCDate(1); r.setUTCFullYear(y); r.setUTCMonth(m); r.setUTCDate(Math.min(day, last));
+  return r.getTime();
+}
+
+// ---------- الإعدادات ----------
+function getSettings(db) {
+  const out = { ...DEFAULTS };
+  for (const r of db.prepare('SELECT key,value FROM platform_settings').all()) if (r.key in DEFAULTS) out[r.key] = jp(r.value, DEFAULTS[r.key]);
+  return out;
+}
+function setSettings(db, patch, now = Date.now()) {
+  const up = db.prepare('INSERT INTO platform_settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at');
+  db.transaction(() => {
+    for (const [k, v] of Object.entries(patch || {})) {
+      if (!(k in DEFAULTS)) throw new BillingError('UNKNOWN_SETTING', 'إعداد غير معروف: ' + k);
+      if (RANGES[k]) { const n = Number(v); if (!Number.isFinite(n) || n < RANGES[k][0] || n > RANGES[k][1] || (k !== 'usd_rate' && !Number.isInteger(n))) throw new BillingError('BAD_SETTING', `قيمة ${k} يجب أن تكون بين ${RANGES[k][0]} و${RANGES[k][1]}`); up.run(k, JSON.stringify(n), now); }
+      else if (k === 'expiry_notice_days') {
+        if (!Array.isArray(v) || v.length > 8 || v.some((x) => !Number.isInteger(x) || x < 0 || x > 90)) throw new BillingError('BAD_SETTING', 'أيام التنبيه: حتى 8 أرقام صحيحة بين 0 و90');
+        up.run(k, JSON.stringify([...new Set(v)].sort((a, b) => b - a)), now);
+      } else if (k === 'trial_plan_code') {
+        if (!db.prepare('SELECT 1 FROM plans WHERE code=? AND active=1').get(String(v))) throw new BillingError('BAD_SETTING', 'باقة التجربة غير موجودة أو معطَّلة');
+        up.run(k, JSON.stringify(String(v)), now);
+      } else up.run(k, JSON.stringify(String(v).slice(0, 10)), now);
+    }
+    const s = getSettings(db);
+    if (s.review_days_min > s.review_days_max || s.payout_days_min > s.payout_days_max) throw new BillingError('BAD_SETTING', 'الحد الأدنى يجب ألا يتجاوز الحد الأعلى');
+  })();
+  return getSettings(db);
+}
+
+// ---------- الباقات ----------
+const planRow = (r) => r && { ...r, active: !!r.active, visible: !!r.visible, internal: !!r.internal, trial_eligible: !!r.trial_eligible, features: jp(r.features, {}) };
+const getPlan = (db, id) => planRow(db.prepare('SELECT * FROM plans WHERE id=?').get(id));
+const getPlanByCode = (db, code) => planRow(db.prepare('SELECT * FROM plans WHERE code=?').get(code));
+function getPrice(db, planId, period) {
+  return db.prepare('SELECT price_iqd, version FROM plan_prices WHERE plan_id=? AND period=? AND active=1 ORDER BY version DESC LIMIT 1').get(planId, period) || null;
+}
+function listPlans(db, { visibleOnly = false, includeInternal = true } = {}) {
+  return db.prepare('SELECT * FROM plans ORDER BY sort,created_at').all().map(planRow)
+    .filter((p) => (!visibleOnly || (p.visible && p.active)) && (includeInternal || !p.internal))
+    .map((p) => ({ ...p, prices: Object.fromEntries(Object.keys(PERIODS).map((k) => [k, (getPrice(db, p.id, k) || {}).price_iqd ?? null])) }));
+}
+function seedPlans(db, now) {
+  if (db.prepare('SELECT COUNT(*) c FROM plans').get().c) return;
+  const all = Object.fromEntries(FEATURES.map((f) => [f, true]));
+  const mk = (code, name, description, o) => {
+    const id = crypto.randomUUID();
+    db.prepare('INSERT INTO plans(id,code,name,description,active,visible,internal,sort,trial_eligible,max_branches,max_users,features,created_at) VALUES(?,?,?,?,1,?,?,?,?,?,?,?,?)')
+      .run(id, code, name, description, o.visible ? 1 : 0, o.internal ? 1 : 0, o.sort, o.trial ? 1 : 0, o.branches, o.users, JSON.stringify(o.features), now);
+    for (const [period, price] of Object.entries(o.prices || {})) db.prepare('INSERT INTO plan_prices(plan_id,period,price_iqd,active,version,created_at) VALUES(?,?,?,1,1,?)').run(id, period, price, now);
+  };
+  mk('trial', 'تجربة مجانية', 'كل الميزات خلال فترة التجربة', { visible: false, internal: true, sort: 0, trial: true, branches: 10, users: 20, features: all });
+  mk('partner', 'شريك تجريبي', 'اشتراك مجاني بلا انتهاء للشركاء الأوائل', { visible: false, internal: true, sort: 1, trial: false, branches: null, users: null, features: all });
+  mk('basic', 'الأساسية', 'مخزون وبيع وامتثال شرعي وتقارير أساسية', { visible: true, sort: 10, trial: true, branches: 1, users: 3, features: { customers: true }, prices: { month: 25000, quarter: 70000, year: 250000 } });
+  mk('pro', 'الاحترافية', 'الأساسية + ورشة وموردون وتحليلات وأمانات', { visible: true, sort: 20, trial: true, branches: 3, users: 10, features: { customers: true, workshop: true, suppliers: true, analytics: true, amanat: true }, prices: { month: 50000, quarter: 140000, year: 500000 } });
+  mk('advanced', 'المتقدمة', 'الاحترافية + واجهة API وفروع أكثر', { visible: true, sort: 30, trial: true, branches: 10, users: 50, features: all, prices: { month: 100000, quarter: 280000, year: 1000000 } });
+}
+
+// ---------- الاشتراك ----------
+const subRow = (r) => r ? { ...r, price_snapshot: jp(r.price_snapshot, {}), suspended: !!r.suspended, cancel_at_period_end: !!r.cancel_at_period_end } : null;
+const getSubscription = (db, store) => subRow(db.prepare('SELECT * FROM subscriptions WHERE store_id=?').get(store));
+function logEvent(db, store, type, actor, reason, before, after, now) {
+  db.prepare('INSERT INTO subscription_events(store_id,t,type,actor,reason,before,after) VALUES(?,?,?,?,?,?,?)')
+    .run(store, now, type, actor || 'system', reason || '', before ? JSON.stringify(before) : null, after ? JSON.stringify(after) : null);
+}
+const brief = (s) => s && { plan_id: s.plan_id, kind: s.kind, period: s.period, trial_ends_at: s.trial_ends_at, period_start: s.period_start, period_end: s.period_end, grace_ends_at: s.grace_ends_at,
+  suspended: !!s.suspended, cancel_at_period_end: !!s.cancel_at_period_end, pending_plan_id: s.pending_plan_id, pending_period: s.pending_period };
+const need = (cond, code, msg, status = 400, details) => { if (!cond) throw new BillingError(code, msg, status, details); };
+const needReason = (r) => need(String(r || '').trim().length >= 3, 'REASON_REQUIRED', 'السبب إلزامي (3 أحرف على الأقل)');
+
+// اشتراك المتاجر القديمة/المُدخلة مباشرة: شريك مجاني بلا انتهاء كي لا يُقفل عملاء حاليون
+function ensureSubscription(db, store, now = Date.now()) {
+  let s = getSubscription(db, store);
+  if (s) return s;
+  const plan = getPlanByCode(db, 'partner'); need(plan, 'NO_PLAN', 'باقة الشريك غير موجودة', 500);
+  db.prepare("INSERT INTO subscriptions(store_id,plan_id,kind,started_at,last_status,updated_at) VALUES(?,?,'partner',?,'active',?)").run(store, plan.id, now, now);
+  logEvent(db, store, 'partner.assigned', 'system', 'متجر قائم قبل نظام الاشتراكات', null, null, now);
+  return getSubscription(db, store);
+}
+function startTrial(db, store, { now = Date.now(), days, actor = 'system' } = {}) {
+  return db.transaction(() => {
+    need(!getSubscription(db, store), 'EXISTS', 'للمتجر اشتراك بالفعل', 409);
+    const S = getSettings(db), plan = getPlanByCode(db, S.trial_plan_code); need(plan, 'NO_PLAN', 'باقة التجربة غير موجودة', 500);
+    const d = days == null ? S.trial_days : days; need(Number.isInteger(d) && d >= 0 && d <= 365, 'BAD_DAYS', 'مدة التجربة غير صالحة');
+    db.prepare("INSERT INTO subscriptions(store_id,plan_id,kind,started_at,trial_ends_at,last_status,updated_at) VALUES(?,?,'trial',?,?,'trial',?)").run(store, plan.id, now, now + d * DAY, now);
+    logEvent(db, store, 'trial.started', actor, `${d} يوماً`, null, brief(getSubscription(db, store)), now);
+    return getSubscription(db, store);
+  })();
+}
+
+// ---------- حساب الحالة (دالة نقية) ----------
+function computeStatus(sub, S, now = Date.now()) {
+  const left = (end) => Math.max(0, Math.ceil((end - now) / DAY));
+  const lapsed = (since) => ({ status: now - since > S.readonly_retention_days * DAY ? 'expired' : 'readonly', can_write: false, readonly_since: since, access_ends_at: since, days_left: 0 });
+  if (!sub) return { status: 'none', can_write: false, readonly_since: null, access_ends_at: null, days_left: 0 };
+  if (sub.suspended) return { status: 'suspended', can_write: false, readonly_since: sub.suspended_at || now, access_ends_at: null, days_left: 0 };
+  if (sub.kind === 'partner') return { status: 'active', can_write: true, readonly_since: null, access_ends_at: null, days_left: null };
+  if (sub.kind === 'trial') return now < sub.trial_ends_at ? { status: 'trial', can_write: true, readonly_since: null, access_ends_at: sub.trial_ends_at, days_left: left(sub.trial_ends_at) } : lapsed(sub.trial_ends_at);
+  if (now < sub.period_end) return { status: sub.cancel_at_period_end ? 'cancelled_pending' : 'active', can_write: true, readonly_since: null, access_ends_at: sub.period_end, days_left: left(sub.period_end) };
+  if (!sub.cancel_at_period_end && now < sub.grace_ends_at) return { status: 'grace', can_write: true, readonly_since: null, access_ends_at: sub.grace_ends_at, days_left: left(sub.grace_ends_at) };
+  return lapsed(sub.cancel_at_period_end ? sub.period_end : sub.grace_ends_at);
+}
+
+// ---------- الاستخدام والحدود ----------
+const usage = (db, store) => ({
+  branches: db.prepare('SELECT COUNT(*) c FROM branches WHERE store_id=? AND active=1').get(store).c,
+  users: db.prepare('SELECT COUNT(*) c FROM users WHERE store_id=? AND active=1').get(store).c,
+});
+function checkLimits(db, store, plan) {
+  const u = usage(db, store), v = [];
+  if (plan.max_branches != null && u.branches > plan.max_branches) v.push({ what: 'branches', have: u.branches, max: plan.max_branches });
+  if (plan.max_users != null && u.users > plan.max_users) v.push({ what: 'users', have: u.users, max: plan.max_users });
+  return v;
+}
+const LIMIT_MSG = { branches: 'الفروع', users: 'المستخدمين' };
+const limitsError = (v) => new BillingError('LIMITS_EXCEEDED', 'الاستخدام الحالي يتجاوز حدود الباقة: ' + v.map((x) => `${LIMIT_MSG[x.what]} ${x.have} من ${x.max}`).join('، ') + ' — عطّل الزائد أولاً', 409, v);
+
+function purchasable(db, planId) {
+  const plan = getPlan(db, planId); need(plan && plan.active && !plan.internal, 'BAD_PLAN', 'الباقة غير متاحة للاشتراك');
+  return plan;
+}
+
+// ---------- التفعيل والتجديد ----------
+function activate(db, store, { planId, period, now = Date.now(), actor = 'system', reason = '', via = 'manual', force = false } = {}) {
+  return db.transaction(() => {
+    const S = getSettings(db), sub = ensureSubscription(db, store, now), st = computeStatus(sub, S, now);
+    const early = sub.kind === 'paid' && sub.period_end > now && !sub.suspended;
+    const pid = planId || (sub.pending_plan_id && !early ? sub.pending_plan_id : sub.plan_id), per = period || (sub.pending_period && !early ? sub.pending_period : sub.period) || 'month';
+    need(PERIODS[per], 'BAD_PERIOD', 'مدة غير صالحة');
+    const plan = purchasable(db, pid), price = getPrice(db, plan.id, per);
+    need(price, 'NO_PRICE', 'لا يوجد سعر لهذه المدة في الباقة');
+    if (early && !force) {
+      need(sub.plan_id === plan.id, 'USE_UPGRADE_OR_SCHEDULE', 'لتغيير الباقة قبل انتهاء الفترة استخدم الترقية أو جدول التغيير لنهاية الفترة');
+      need(!sub.pending_plan_id, 'PENDING_CHANGE', 'لديك تغيير باقة مجدول؛ ألغِه أو انتظر نهاية الفترة قبل التجديد', 409);
+    }
+    const fit = checkLimits(db, store, plan); if (fit.length) throw limitsError(fit);
+    const start = early ? sub.period_end : now, end = addMonths(start, PERIODS[per]), grace = end + S.grace_days * DAY, before = brief(sub);
+    const snap = { plan_code: plan.code, period: per, price_iqd: price.price_iqd, version: price.version, via };
+    db.prepare("UPDATE subscriptions SET plan_id=?,kind='paid',period=?,price_snapshot=?,period_start=?,period_end=?,grace_ends_at=?,cancel_at_period_end=0,cancel_reason=NULL,cancel_note=NULL,cancel_requested_at=NULL,pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?")
+      .run(plan.id, per, JSON.stringify(snap), start, end, grace, now, store);
+    const after = getSubscription(db, store);
+    logEvent(db, store, sub.kind === 'paid' ? (early ? 'renewed.early' : 'renewed') : 'activated', actor, reason || `${plan.code}/${per}`, before, brief(after), now);
+    return after;
+  })();
+}
+
+// ---------- أدوات المدير: تمديد وتعديل ----------
+function extend(db, store, { days, until, now = Date.now(), actor = 'admin', reason } = {}) {
+  needReason(reason);
+  return db.transaction(() => {
+    const S = getSettings(db), sub = ensureSubscription(db, store, now); need(sub.kind !== 'partner', 'NOT_EXTENDABLE', 'اشتراك الشريك بلا انتهاء ولا يحتاج تمديداً');
+    need((days != null) !== (until != null), 'BAD_ARGS', 'حدّد إما عدد الأيام أو تاريخاً محدداً');
+    if (days != null) need(Number.isInteger(days) && days >= 1 && days <= 3650, 'BAD_DAYS', 'عدد الأيام من 1 إلى 3650');
+    if (until != null) need(Number.isFinite(until) && until > now, 'BAD_DATE', 'التاريخ يجب أن يكون في المستقبل');
+    const before = brief(sub);
+    if (sub.kind === 'trial') {
+      const t = until != null ? until : Math.max(sub.trial_ends_at, now) + days * DAY;
+      db.prepare('UPDATE subscriptions SET trial_ends_at=?,updated_at=? WHERE store_id=?').run(t, now, store);
+    } else {
+      const e = until != null ? until : Math.max(sub.period_end, now) + days * DAY;
+      db.prepare('UPDATE subscriptions SET period_end=?,grace_ends_at=?,updated_at=? WHERE store_id=?').run(e, e + S.grace_days * DAY, now, store);
+    }
+    const after = getSubscription(db, store); logEvent(db, store, 'admin.extended', actor, reason, before, brief(after), now); return after;
+  })();
+}
+function setTrialDays(db, store, days, { now = Date.now(), actor = 'admin', reason } = {}) {
+  needReason(reason); need(Number.isInteger(days) && days >= 0 && days <= 365, 'BAD_DAYS', 'مدة التجربة من 0 إلى 365 يوماً');
+  return db.transaction(() => {
+    const sub = ensureSubscription(db, store, now); need(sub.kind === 'trial', 'NOT_TRIAL', 'المتجر ليس في فترة تجريبية'); const before = brief(sub);
+    db.prepare('UPDATE subscriptions SET trial_ends_at=?,updated_at=? WHERE store_id=?').run(sub.started_at + days * DAY, now, store);
+    const after = getSubscription(db, store); logEvent(db, store, 'admin.trial_changed', actor, reason, before, brief(after), now); return after;
+  })();
+}
+function changePlan(db, store, planId, { now = Date.now(), actor = 'admin', reason, force = false } = {}) {
+  needReason(reason);
+  return db.transaction(() => {
+    const sub = ensureSubscription(db, store, now), plan = getPlan(db, planId); need(plan && plan.active, 'BAD_PLAN', 'الباقة غير موجودة أو معطَّلة');
+    if (!force) { const fit = checkLimits(db, store, plan); if (fit.length) throw limitsError(fit); }
+    const before = brief(sub);
+    let snap = sub.price_snapshot; const price = sub.period ? getPrice(db, plan.id, sub.period) : null;
+    if (sub.kind === 'paid' && price) snap = { plan_code: plan.code, period: sub.period, price_iqd: price.price_iqd, version: price.version, via: 'admin' };
+    db.prepare('UPDATE subscriptions SET plan_id=?,price_snapshot=?,pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?').run(plan.id, JSON.stringify(snap), now, store);
+    const after = getSubscription(db, store); logEvent(db, store, 'admin.plan_changed', actor, reason, before, brief(after), now); return after;
+  })();
+}
+function setSuspended(db, store, on, { now = Date.now(), actor = 'admin', reason } = {}) {
+  needReason(reason);
+  return db.transaction(() => {
+    const sub = ensureSubscription(db, store, now); const before = brief(sub);
+    db.prepare('UPDATE subscriptions SET suspended=?,suspended_at=?,suspended_reason=?,updated_at=? WHERE store_id=?').run(on ? 1 : 0, on ? now : null, on ? reason : null, now, store);
+    const after = getSubscription(db, store); logEvent(db, store, on ? 'admin.suspended' : 'admin.unsuspended', actor, reason, before, brief(after), now); return after;
+  })();
+}
+
+// ---------- الإلغاء ----------
+function requestCancel(db, store, { reason, note = '', now = Date.now(), actor = 'owner' } = {}) {
+  need(String(reason || '').trim().length >= 2, 'REASON_REQUIRED', 'اختر سبب الإلغاء');
+  return db.transaction(() => {
+    const S = getSettings(db), sub = ensureSubscription(db, store, now), st = computeStatus(sub, S, now);
+    need(sub.kind === 'paid', 'NOT_PAID', 'لا يوجد اشتراك مدفوع لإلغائه');
+    need(['active', 'grace'].includes(st.status), 'NOT_CANCELLABLE', 'لا يمكن الإلغاء في الحالة الحالية');
+    const before = brief(sub);
+    db.prepare('UPDATE subscriptions SET cancel_at_period_end=1,cancel_reason=?,cancel_note=?,cancel_requested_at=?,pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?').run(String(reason).slice(0, 80), String(note).slice(0, 500), now, now, store);
+    const after = getSubscription(db, store); logEvent(db, store, 'cancel.requested', actor, reason, before, brief(after), now); return after;
+  })();
+}
+function undoCancel(db, store, { now = Date.now(), actor = 'owner' } = {}) {
+  return db.transaction(() => {
+    const sub = ensureSubscription(db, store, now);
+    need(sub.cancel_at_period_end, 'NOT_CANCELLED', 'لا يوجد إلغاء مجدول');
+    need(now < sub.period_end, 'CANNOT_UNDO', 'انتهت الفترة؛ جدّد الاشتراك بدل التراجع عن الإلغاء');
+    const before = brief(sub);
+    db.prepare('UPDATE subscriptions SET cancel_at_period_end=0,cancel_reason=NULL,cancel_note=NULL,cancel_requested_at=NULL,updated_at=? WHERE store_id=?').run(now, store);
+    const after = getSubscription(db, store); logEvent(db, store, 'cancel.undone', actor, '', before, brief(after), now); return after;
+  })();
+}
+
+// ---------- الترقية والتخفيض ----------
+const roundTo = (x, step) => Math.round(x / step) * step;
+function quoteUpgrade(db, store, planId, now = Date.now()) {
+  const S = getSettings(db), sub = ensureSubscription(db, store, now), st = computeStatus(sub, S, now);
+  need(sub.kind === 'paid' && st.status === 'active', 'NOT_UPGRADABLE', 'الترقية متاحة للاشتراك المدفوع الفعّال فقط');
+  need(sub.plan_id !== planId, 'SAME_PLAN', 'هذه هي باقتك الحالية');
+  const plan = purchasable(db, planId), price = getPrice(db, plan.id, sub.period); need(price, 'NO_PRICE', 'لا يوجد سعر لهذه المدة في الباقة المطلوبة');
+  const cur = sub.price_snapshot.price_iqd; need(price.price_iqd > cur, 'NOT_AN_UPGRADE', 'هذه ليست ترقية؛ استخدم جدولة التخفيض لنهاية الفترة');
+  const days = PERIOD_DAYS[sub.period], remaining = Math.ceil((sub.period_end - now) / DAY);
+  const amount = roundTo(((price.price_iqd - cur) / days) * remaining, 250);
+  return { amount_iqd: Math.max(0, amount), remaining_days: remaining, period: sub.period, from: { plan_id: sub.plan_id, price_iqd: cur }, to: { plan_id: plan.id, price_iqd: price.price_iqd, code: plan.code }, daily_diff: (price.price_iqd - cur) / days, effective: 'now', period_end: sub.period_end };
+}
+function applyUpgrade(db, store, planId, { now = Date.now(), actor = 'system', via = 'manual' } = {}) {
+  return db.transaction(() => {
+    const q = quoteUpgrade(db, store, planId, now), sub = getSubscription(db, store), plan = getPlan(db, planId), before = brief(sub);
+    const price = getPrice(db, plan.id, sub.period), snap = { plan_code: plan.code, period: sub.period, price_iqd: price.price_iqd, version: price.version, via, upgraded_from: sub.plan_id, prorated_iqd: q.amount_iqd };
+    db.prepare('UPDATE subscriptions SET plan_id=?,price_snapshot=?,pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?').run(plan.id, JSON.stringify(snap), now, store);
+    const after = getSubscription(db, store); logEvent(db, store, 'upgraded', actor, `${q.amount_iqd} IQD`, before, brief(after), now); return { subscription: after, quote: q };
+  })();
+}
+function scheduleChange(db, store, { planId, period, now = Date.now(), actor = 'owner' } = {}) {
+  return db.transaction(() => {
+    const S = getSettings(db), sub = ensureSubscription(db, store, now), st = computeStatus(sub, S, now);
+    need(sub.kind === 'paid' && ['active', 'grace'].includes(st.status), 'NOT_SCHEDULABLE', 'التغيير المجدول متاح للاشتراك المدفوع فقط');
+    const plan = purchasable(db, planId), per = period || sub.period; need(PERIODS[per], 'BAD_PERIOD', 'مدة غير صالحة'); need(getPrice(db, plan.id, per), 'NO_PRICE', 'لا يوجد سعر لهذه المدة');
+    need(plan.id !== sub.plan_id || per !== sub.period, 'SAME_PLAN', 'لا يوجد تغيير');
+    const fit = checkLimits(db, store, plan); if (fit.length) throw limitsError(fit);
+    const before = brief(sub); db.prepare('UPDATE subscriptions SET pending_plan_id=?,pending_period=?,cancel_at_period_end=0,cancel_reason=NULL,updated_at=? WHERE store_id=?').run(plan.id, per, now, store);
+    const after = getSubscription(db, store); logEvent(db, store, 'change.scheduled', actor, `${plan.code}/${per}`, before, brief(after), now); return after;
+  })();
+}
+function cancelScheduled(db, store, { now = Date.now(), actor = 'owner' } = {}) {
+  return db.transaction(() => {
+    const sub = ensureSubscription(db, store, now); need(sub.pending_plan_id, 'NO_PENDING', 'لا يوجد تغيير مجدول'); const before = brief(sub);
+    db.prepare('UPDATE subscriptions SET pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?').run(now, store);
+    const after = getSubscription(db, store); logEvent(db, store, 'change.unscheduled', actor, '', before, brief(after), now); return after;
+  })();
+}
+
+// الإلغاء الفوري (قرار إداري، مثلاً بعد استرداد كامل): قراءة فقط من الآن
+function cancelNow(db, store, { reason, actor = 'admin', now = Date.now() } = {}) {
+  needReason(reason);
+  return db.transaction(() => {
+    const sub = ensureSubscription(db, store, now); need(sub.kind === 'paid', 'NOT_PAID', 'لا يوجد اشتراك مدفوع لإلغائه'); const before = brief(sub);
+    db.prepare('UPDATE subscriptions SET cancel_at_period_end=1,cancel_reason=?,cancel_requested_at=?,period_end=?,grace_ends_at=?,pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?').run(String(reason).slice(0, 80), now, Math.min(sub.period_end, now), Math.min(sub.grace_ends_at || now, now), now, store);
+    const after = getSubscription(db, store); logEvent(db, store, 'cancel.now', actor, reason, before, brief(after), now); return after;
+  })();
+}
+// تشغيل تجريبي: يطبّق نفس التحقق الحقيقي ثم يتراجع عن كل شيء
+class DryRun extends Error { constructor(v) { super('dry-run'); this.value = v; } }
+function preview(db, fn) { try { db.transaction(() => { throw new DryRun(fn()); })(); } catch (e) { if (e instanceof DryRun) return e.value; throw e; } return undefined; }
+
+// ---------- التصريح الموقّع ----------
+const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
+function entitlement(db, store, now = Date.now()) {
+  const S = getSettings(db), sub = ensureSubscription(db, store, now), st = computeStatus(sub, S, now), plan = getPlan(db, sub.plan_id);
+  return {
+    store_id: store, status: st.status, kind: sub.kind, can_write: st.can_write, readonly_since: st.readonly_since, access_ends_at: st.access_ends_at, days_left: st.days_left,
+    plan: plan && { id: plan.id, code: plan.code, name: plan.name }, features: Object.fromEntries(FEATURES.map((f) => [f, !!(plan && plan.features[f])])),
+    limits: { max_branches: plan ? plan.max_branches : 0, max_users: plan ? plan.max_users : 0 }, period: sub.period, trial_ends_at: sub.trial_ends_at, period_start: sub.period_start, period_end: sub.period_end,
+    grace_ends_at: sub.grace_ends_at, cancel_at_period_end: sub.cancel_at_period_end, suspended: sub.suspended,
+    pending: sub.pending_plan_id ? { plan_id: sub.pending_plan_id, period: sub.pending_period } : null, server_time: now, issued_at: now, valid_until: now + S.entitlement_ttl_days * DAY,
+  };
+}
+const macOf = (body) => crypto.createHmac('sha256', secretProvider() + '|entitlement').update(body).digest('base64url');
+const signEntitlement = (ent) => { const body = b64(ent); return body + '.' + macOf(body); };
+function verifyEntitlement(token, now = Date.now()) {
+  const [body, mac] = String(token || '').split('.'); if (!body || !mac) return null;
+  const a = Buffer.from(macOf(body)), b = Buffer.from(mac); if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  const e = jp(Buffer.from(body, 'base64url').toString('utf8'), null); return e && e.valid_until > now ? e : null;
+}
+
+// ---------- الفرض في الخادم ----------
+const WRITE_ALLOW = ['/auth/', '/subscription', '/payments', '/refunds', '/legal', '/messages', '/assistant', '/sync/push'];
+const ROUTE_FEATURES = [[/^\/analytics/, ['analytics']], [/^\/assistant/, ['analytics']], [/^\/apikeys/, ['api']], [/^\/ops\/overview/, ['workshop', 'suppliers']], [/^\/customers\//, ['customers']]];
+const OP_FEATURES = [[/^workshop\.|^workorder\./, 'workshop'], [/^supplier\.|^po\./, 'suppliers'], [/^amanah\./, 'amanat'], [/^customer\./, 'customers']];
+const RO_MSG = 'الاشتراك في وضع القراءة فقط — جدّد اشتراكك لمتابعة العمل (بياناتك محفوظة ويمكن تصديرها)';
+const featOn = (ent, list) => list.some((f) => ent.features[f]);
+
+function guardRoute(db, store, method, path, now = Date.now()) {
+  const ent = entitlement(db, store, now);
+  const feat = ROUTE_FEATURES.find(([re]) => re.test(path));
+  if (feat && !featOn(ent, feat[1])) return { status: 403, code: 'FEATURE_LOCKED', message: 'هذه الميزة غير متاحة في باقتك الحالية — رقِّ اشتراكك لاستخدامها' };
+  if (method !== 'GET' && !ent.can_write && !WRITE_ALLOW.some((p) => path.startsWith(p))) return { status: 402, code: 'SUBSCRIPTION_READONLY', message: RO_MSG };
+  return null;
+}
+function guardOp(db, store, op, t, now = Date.now()) {
+  const S = getSettings(db), ent = entitlement(db, store, now);
+  if (!ent.can_write) {
+    const ok = ent.readonly_since != null && t <= ent.readonly_since + 5 * MIN && now - t <= S.max_offline_days * DAY;
+    if (!ok) return { code: 'SUBSCRIPTION_READONLY', message: RO_MSG };
+  }
+  const f = OP_FEATURES.find(([re]) => re.test(op.type));
+  if (f && !ent.features[f[1]]) return { code: 'FEATURE_LOCKED', message: 'هذه الميزة غير متاحة في باقتك الحالية' };
+  if (op.type === 'branch.set') {
+    const p = op.payload || {}, ex = db.prepare('SELECT active FROM branches WHERE store_id=? AND id=?').get(store, String(p.id || '').trim());
+    if ((!ex || !ex.active) && p.active !== false && ent.limits.max_branches != null && usage(db, store).branches >= ent.limits.max_branches)
+      return { code: 'LIMIT_BRANCHES', message: `بلغتَ حد الفروع في باقتك (${ent.limits.max_branches}) — رقِّ اشتراكك لإضافة فرع` };
+  }
+  return null;
+}
+function assertCanAddUser(db, store, now = Date.now()) {
+  const ent = entitlement(db, store, now);
+  if (ent.limits.max_users != null && usage(db, store).users >= ent.limits.max_users) throw new BillingError('LIMIT_USERS', `بلغتَ حد المستخدمين في باقتك (${ent.limits.max_users}) — رقِّ اشتراكك لإضافة مستخدم`, 403);
+}
+
+// ---------- المهمة الدورية ----------
+function tick(db, now = Date.now()) {
+  const S = getSettings(db), out = [];
+  for (const sub of db.prepare('SELECT * FROM subscriptions').all().map(subRow)) {
+    const st = computeStatus(sub, S, now);
+    if (st.status !== sub.last_status) {
+      db.transaction(() => {
+        db.prepare('UPDATE subscriptions SET last_status=? WHERE store_id=?').run(st.status, sub.store_id);
+        logEvent(db, sub.store_id, 'status.' + st.status, 'system', '', { status: sub.last_status }, { status: st.status }, now);
+      })();
+      out.push({ store_id: sub.store_id, from: sub.last_status, to: st.status });
+    }
+  }
+  return out;
+}
+
+// ---------- التهيئة ----------
+function bootstrap(db, now = Date.now()) {
+  db.transaction(() => {
+    seedPlans(db, now);
+    for (const { id } of db.prepare('SELECT id FROM stores WHERE id NOT IN (SELECT store_id FROM subscriptions)').all()) ensureSubscription(db, id, now);
+  })();
+}
+
+module.exports = {
+  BillingError, DAY, PERIODS, FEATURES, DEFAULTS, addMonths, getSettings, setSettings, getPlan, getPlanByCode, getPrice, listPlans, getSubscription, ensureSubscription, startTrial,
+  computeStatus, usage, checkLimits, activate, extend, setTrialDays, changePlan, setSuspended, requestCancel, undoCancel, cancelNow, preview, quoteUpgrade, applyUpgrade, scheduleChange, cancelScheduled,
+  entitlement, signEntitlement, verifyEntitlement, guardRoute, guardOp, assertCanAddUser, tick, bootstrap, setSecretProvider, getSecret, logEvent,
+};

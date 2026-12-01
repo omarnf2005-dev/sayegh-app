@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>لوحة مالك المنصة — ذَهَب</title>
+<style>
+:root{--bg:#0f0e0b;--card:#1a1812;--card2:#221f17;--line:#34301f;--ink:#f3ecd9;--mut:#a89f83;--gold:#d4a73a;--ok:#4bbf7b;--warn:#e6a23c;--bad:#e5645a;--in:#5b9ad6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Segoe UI",Tahoma,Arial,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;flex-wrap:wrap}
+.logo{color:var(--gold);font-size:22px;font-weight:700}nav{display:flex;gap:4px;flex-wrap:wrap;flex:1}
+nav button{background:none;border:0;color:var(--mut);padding:8px 12px;border-radius:8px;cursor:pointer;font:inherit}nav button.on,nav button:hover{background:var(--card2);color:var(--gold)}
+main{padding:16px;max-width:1200px;margin:0 auto}h2{margin:.2em 0 .6em;font-size:20px}h3{margin:.2em 0 .5em;font-size:16px;color:var(--gold)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.stat{background:var(--card2);border-radius:10px;padding:10px;text-align:center}.stat b{display:block;font-size:24px;color:var(--gold)}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:140px}label{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}
+input,select,textarea{width:100%;background:#0f0e0b;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit}textarea{min-height:110px;resize:vertical}
+input[type=checkbox]{width:auto}.btn{background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer;font:inherit}.btn:hover{border-color:var(--gold)}
+.btn.g{background:var(--gold);color:#1a1405;border-color:var(--gold);font-weight:600}.btn.r{border-color:var(--bad);color:var(--bad)}.btn:disabled{opacity:.5;cursor:not-allowed}
+table{width:100%;border-collapse:collapse}th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{color:var(--mut);font-weight:500;font-size:13px}tr.click{cursor:pointer}tr.click:hover{background:var(--card2)}.tw{overflow-x:auto}
+.chip{display:inline-block;padding:1px 10px;border-radius:99px;font-size:12px;border:1px solid}.s-trial{color:var(--in)}.s-active{color:var(--ok)}.s-grace{color:var(--warn)}.s-readonly,.s-expired,.s-suspended{color:var(--bad)}.s-cancelled_pending{color:var(--warn)}
+.k{color:var(--mut);font-size:13px}.al{padding:8px 12px;border-radius:8px;margin:8px 0;border:1px solid}.al.bad{border-color:var(--bad);color:var(--bad)}.al.ok{border-color:var(--ok);color:var(--ok)}.al.in{border-color:var(--in);color:var(--in)}
+.mo{position:fixed;inset:0;background:#000a;display:flex;align-items:flex-start;justify-content:center;padding:24px 10px;overflow:auto;z-index:20}.mo .card{max-width:860px;width:100%;margin:0}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--card2);border:1px solid var(--gold);padding:10px 18px;border-radius:10px;z-index:30;display:none}
+.login{max-width:380px;margin:8vh auto}pre{white-space:pre-wrap;background:#0f0e0b;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:340px;overflow:auto}
+.tl{border-right:2px solid var(--line);padding-right:12px;margin:0}.tl li{margin:6px 0;list-style:none}.pager{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:10px}
+</style>
+</head>
+<body>
+<div id="app"></div><div id="mo"></div><div id="toast"></div>
+<script>
+'use strict';
+const $=(s)=>document.querySelector(s);
+const E=(s)=>String(s==null?'':s).replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SL={trial:'تجربة',active:'فعّال',grace:'سماح',readonly:'قراءة فقط',expired:'منتهٍ',suspended:'موقوف',cancelled_pending:'إلغاء مجدول',none:'—'};
+const RL={owner:'مالك',support:'دعم',finance:'مالية'};
+const PL={month:'شهري',quarter:'3 أشهر',year:'سنوي'};
+const FL={workshop:'الورشة',suppliers:'الموردون',analytics:'التحليلات',amanat:'الأمانات',customers:'الزبائن',api:'واجهة API'};
+const AL={'plan.create':'إنشاء باقة','plan.update':'تعديل باقة','settings.update':'تعديل الإعدادات','subscription.extend':'تمديد اشتراك','subscription.trial':'تغيير مدة التجربة','subscription.plan':'تغيير باقة','subscription.suspend':'إيقاف اشتراك','subscription.unsuspend':'إعادة تفعيل','subscriber.meta':'بيانات المحل','legal.draft':'مسودة مستند','legal.edit':'تعديل مسودة','legal.publish':'نشر مستند','admin.create':'إنشاء مدير','admin.update':'تعديل مدير','admin.login':'دخول','payment.approve':'اعتماد دفعة','payment.reject':'رفض دفعة','refund.decide':'قرار استرداد','method.create':'إضافة طريقة دفع','method.update':'تعديل طريقة دفع'};
+const S={pay:{tab:'orders',status:'submitted',q:'',page:1},token:sessionStorage.getItem('adm_token')||'',admin:JSON.parse(sessionStorage.getItem('adm_admin')||'null'),view:'home',sub:{page:1,status:'',plan:'',q:'',expiring:'',sort:'created'},aud:{page:1}};
+const money=(n)=>n==null?'—':Number(n).toLocaleString('en-US');
+const pad=(n)=>String(n).padStart(2,'0');
+const dt=(t)=>{if(!t)return '—';const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes())};
+const dd=(t)=>t?dt(t).slice(0,10):'—';
+function toast(m,bad){const t=$('#toast');t.textContent=m;t.style.borderColor=bad?'var(--bad)':'var(--gold)';t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',3500)}
+async function api(method,path,body){
+  const r=await fetch('/admin/api'+path,{method,headers:{'content-type':'application/json',...(S.token?{authorization:'Bearer '+S.token}:{})},body:body?JSON.stringify(body):undefined});
+  let j={};try{j=await r.json()}catch(e){}
+  if(r.status===401&&path!=='/login'){logout(true);throw Object.assign(new Error(j.message||'انتهت الجلسة'),{status:401})}
+  if(!r.ok)throw Object.assign(new Error(j.message||'خطأ'),{status:r.status,code:j.error,details:j.details});
+  return j}
+const run=async(fn)=>{try{return await fn()}catch(e){toast(e.message,true);return null}};
+function logout(expired){S.token='';S.admin=null;sessionStorage.clear();if(expired)toast('انتهت الجلسة — سجّل الدخول من جديد',true);render()}
+const can=(...roles)=>S.admin&&roles.includes(S.admin.role);
+const modal=(h)=>{$('#mo').innerHTML=`<div class="mo" onclick="if(event.target===this)closeM()"><div class="card">${h}</div></div>`};
+const closeM=()=>{$('#mo').innerHTML=''};
+
+/* ---------- تسجيل الدخول ---------- */
+function loginView(){return `<div class="card login"><div class="logo" style="text-align:center">ذَهَب — لوحة المالك</div><div class="k" style="text-align:center">دخول مدير المنصة</div>
+<label>اسم المدير</label><input id="ln" autocomplete="username"><label>كلمة المرور</label><input id="lp" type="password" autocomplete="current-password"><label>رمز التحقق الثنائي (6 أرقام)</label><input id="lc" inputmode="numeric" maxlength="6" onkeydown="if(event.key==='Enter')doLogin()">
+<div id="lerr" class="al bad" style="display:none"></div><button class="btn g" id="lbtn" style="width:100%;margin-top:12px" onclick="doLogin()">دخول</button></div>`}
+async function doLogin(){
+  const b={name:$('#ln').value.trim(),password:$('#lp').value,code:$('#lc').value.trim()};$('#lbtn').disabled=true;
+  try{const r=await api('POST','/login',b);S.token=r.token;S.admin=r.admin;sessionStorage.setItem('adm_token',r.token);sessionStorage.setItem('adm_admin',JSON.stringify(r.admin));S.view='home';render()}
+  catch(e){const x=$('#lerr');x.style.display='';x.textContent=e.message;$('#lbtn').disabled=false}}
+
+/* ---------- الإطار ---------- */
+const NAV=[['home','الرئيسية',['owner','support','finance']],['subs','المشتركون',['owner','support','finance']],['plans','الباقات',['owner','support','finance']],['settings','الإعدادات',['owner','support','finance']],['payments','المدفوعات',['owner','finance']],['legal','المستندات القانونية',['owner','support','finance']],['admins','المديرون',['owner']],['audit','سجل التدقيق',['owner','finance']]];
+async function render(){
+  if(!S.token){$('#app').innerHTML=loginView();return}
+  $('#app').innerHTML=`<header><span class="logo">ذَهَب</span><nav>${NAV.filter((n)=>can(...n[2])).map((n)=>`<button class="${S.view===n[0]?'on':''}" onclick="go('${n[0]}')">${n[1]}</button>`).join('')}</nav><span class="k">${E(S.admin.name)} · ${RL[S.admin.role]}</span><button class="btn" onclick="logout()">خروج</button></header><main id="main">جارٍ التحميل…</main>`;
+  await run(()=>VIEWS[S.view]())}
+function go(v){S.view=v;render()}
+
+/* ---------- الرئيسية ---------- */
+const list=(rows,empty)=>rows.length?`<div class="tw"><table><tr><th>المحل</th><th>الباقة</th><th>الحالة</th><th>المتبقي</th><th>ينتهي</th></tr>${rows.map((r)=>`<tr class="click" onclick="openSub('${r.store_id}')"><td>${E(r.name)}</td><td>${E(r.plan_name||'')}</td><td><span class="chip s-${r.status}">${SL[r.status]}</span></td><td>${r.days_left==null?'—':r.days_left+' يوم'}</td><td>${dd(r.access_ends_at)}</td></tr>`).join('')}</table></div>`:`<div class="k">${empty}</div>`;
+async function homeView(){
+  const o=await api('GET','/overview');
+  $('#main').innerHTML=`<h2>الرئيسية</h2><div class="grid">${Object.entries(o.by_status).map(([k,v])=>`<div class="stat"><span class="chip s-${k}">${SL[k]||k}</span><b>${v}</b></div>`).join('')}<div class="stat"><span class="k">إجمالي المحلات</span><b>${o.total}</b></div><div class="stat" style="cursor:pointer" onclick="S.pay.tab='orders';S.pay.status='submitted';go('payments')"><span class="k">دفعات بانتظار المراجعة</span><b>${o.pending_payments}</b></div><div class="stat" style="cursor:pointer" onclick="S.pay.tab='refunds';go('payments')"><span class="k">طلبات استرداد جديدة</span><b>${o.pending_refunds}</b></div></div>
+  <div class="card"><h3>اشتراكات تنتهي خلال 7 أيام</h3>${list(o.expiring_paid,'لا شيء')}</div><div class="card"><h3>تجارب تنتهي خلال 3 أيام</h3>${list(o.ending_trials,'لا شيء')}</div><div class="card"><h3>انتهت مؤخراً (آخر 7 أيام)</h3>${list(o.recently_lapsed,'لا شيء')}</div>`}
+
+/* ---------- المشتركون ---------- */
+function subQuery(){const f=S.sub,p=new URLSearchParams();for(const k of ['page','status','plan','q','expiring','sort'])if(f[k])p.set(k,f[k]);return p.toString()}
+async function subsView(){
+  const r=await api('GET','/subscribers?'+subQuery()),f=S.sub;
+  $('#main').innerHTML=`<h2>المشتركون <span class="k">(${r.total})</span></h2><div class="card"><div class="row"><div><label>بحث</label><input id="fq" value="${E(f.q)}" placeholder="اسم المحل أو الرمز" onkeydown="if(event.key==='Enter')applyF()"></div>
+  <div><label>الحالة</label><select id="fs">${[['','الكل'],...Object.entries(SL).filter((x)=>x[0]!=='none')].map(([k,v])=>`<option value="${k}" ${f.status===k?'selected':''}>${v}</option>`).join('')}</select></div>
+  <div><label>الباقة</label><select id="fp"><option value="">الكل</option>${r.plans.map((p)=>`<option value="${E(p.code)}" ${f.plan===p.code?'selected':''}>${E(p.name)}</option>`).join('')}</select></div>
+  <div><label>ينتهي خلال</label><select id="fe">${[['','—'],['3','3 أيام'],['7','7 أيام'],['14','14 يوماً'],['30','30 يوماً']].map(([k,v])=>`<option value="${k}" ${f.expiring===k?'selected':''}>${v}</option>`).join('')}</select></div>
+  <div><label>الترتيب</label><select id="fo">${[['created','الأحدث'],['expiry','الأقرب انتهاءً'],['name','الاسم'],['activity','آخر نشاط']].map(([k,v])=>`<option value="${k}" ${f.sort===k?'selected':''}>${v}</option>`).join('')}</select></div></div>
+  <div style="margin-top:10px;display:flex;gap:8px"><button class="btn g" onclick="applyF()">تطبيق</button><button class="btn" onclick="exportCsv()">تصدير CSV</button></div></div>
+  <div class="card tw"><table><tr><th>المحل</th><th>الباقة</th><th>الحالة</th><th>المتبقي</th><th>الفروع</th><th>المستخدمون</th><th>فواتير 30 يوماً</th><th>آخر نشاط</th><th>المحافظة</th></tr>
+  ${r.rows.map((x)=>`<tr class="click" onclick="openSub('${x.store_id}')"><td>${E(x.name)}</td><td>${E(x.plan_name||'')}</td><td><span class="chip s-${x.status}">${SL[x.status]}</span></td><td>${x.days_left==null?'—':x.days_left+' يوم'}</td><td>${x.branches}</td><td>${x.users}</td><td>${x.invoices_30d}</td><td>${dt(x.last_activity)}</td><td>${E(x.governorate)}</td></tr>`).join('')||'<tr><td colspan="9" class="k">لا نتائج</td></tr>'}</table></div>
+  <div class="pager"><button class="btn" ${r.page<=1?'disabled':''} onclick="pg(${r.page-1})">السابق</button><span class="k">صفحة ${r.page} من ${r.pages}</span><button class="btn" ${r.page>=r.pages?'disabled':''} onclick="pg(${r.page+1})">التالي</button></div>`}
+function applyF(){Object.assign(S.sub,{q:$('#fq').value.trim(),status:$('#fs').value,plan:$('#fp').value,expiring:$('#fe').value,sort:$('#fo').value,page:1});render()}
+function pg(n){S.sub.page=n;render()}
+async function exportCsv(){await run(async()=>{const p=new URLSearchParams(subQuery());p.delete('page');const r=await fetch('/admin/api/subscribers.csv?'+p,{headers:{authorization:'Bearer '+S.token}});if(!r.ok)throw new Error('تعذّر التصدير');const b=await r.blob(),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='subscribers.csv';a.click()})}
+async function openSub(id){
+  const d=await run(()=>api('GET','/subscribers/'+id));if(!d)return;const s=d.subscription,en=d.entitlement,pl=(window._plans||[]);
+  const plans=(await run(()=>api('GET','/plans'))||{plans:[]}).plans;
+  modal(`<div style="display:flex;justify-content:space-between;align-items:center"><h3>${E(d.store.name)}</h3><button class="btn" onclick="closeM()">إغلاق</button></div>
+  <div class="grid"><div class="stat"><span class="chip s-${en.status}">${SL[en.status]}</span><div class="k">${E(en.plan?en.plan.name:'')}</div></div><div class="stat"><b>${en.days_left==null?'∞':en.days_left}</b><span class="k">يوم متبقٍ</span></div><div class="stat"><b>${d.usage.branches}</b><span class="k">فروع</span></div><div class="stat"><b>${d.usage.users}</b><span class="k">مستخدمون</span></div><div class="stat"><b>${d.usage.invoices_30d}</b><span class="k">فواتير 30 يوماً</span></div><div class="stat"><b>${d.usage.items}</b><span class="k">قطع</span></div></div>
+  <div class="k" style="margin:8px 0">يُعرض هنا عدّادات الاستخدام فقط — لا أرقام مالية ولا بيانات زبائن. تسجيل: ${dd(d.store.created_at)} · آخر نشاط: ${dt(d.usage.last_activity)} · البريد: ${E(d.contact.owner_email||'—')} · واتساب المدير: ${E(d.contact.manager_wa||'—')}</div>
+  <div class="k">النوع: ${E(s.kind)}${s.period?' · '+PL[s.period]:''} · ${s.kind==='trial'?'تنتهي التجربة: '+dt(s.trial_ends_at):'نهاية الفترة: '+dt(s.period_end)+' · نهاية السماح: '+dt(s.grace_ends_at)}${s.cancel_at_period_end?' · <b style="color:var(--warn)">إلغاء مجدول</b>':''}${s.suspended?' · <b style="color:var(--bad)">موقوف</b>':''}</div>
+  ${can('owner','support')?`<div class="card" style="margin-top:10px"><h3>تمديد</h3><div class="row"><div><label>أيام</label><input id="xd" type="number" min="1" placeholder="مثال: 7"></div><div><label>أو حتى تاريخ</label><input id="xu" type="date"></div><div style="flex:2"><label>السبب (إلزامي)</label><input id="xr"></div></div><button class="btn g" style="margin-top:8px" onclick="doExtend('${id}')">تمديد</button>${can('support')&&!can('owner')?'<span class="k"> (الدعم: حتى 30 يوماً)</span>':''}</div>`:''}
+  ${can('owner')?`<div class="card"><h3>إجراءات المالك</h3><div class="row"><div><label>مدة التجربة لهذا المحل (أيام)</label><input id="td" type="number" min="0" ${s.kind!=='trial'?'disabled':''}></div><div><label>الباقة</label><select id="pp">${plans.filter((p)=>p.active).map((p)=>`<option value="${p.id}" ${s.plan_id===p.id?'selected':''}>${E(p.name)}${p.internal?' (داخلية)':''}</option>`).join('')}</select></div><div style="flex:2"><label>السبب (إلزامي)</label><input id="or"></div></div>
+  <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="doTrial('${id}')">حفظ مدة التجربة</button><button class="btn" onclick="doPlan('${id}')">تغيير الباقة</button><button class="btn r" onclick="doSuspend('${id}',${!s.suspended})">${s.suspended?'إعادة التفعيل':'إيقاف الاشتراك'}</button></div></div>`:''}
+  ${can('owner','support')?`<div class="card"><h3>ملاحظات ووسوم</h3><div class="row"><div><label>المحافظة</label><input id="mg" value="${E(d.store.governorate)}"></div><div><label>وسوم (مفصولة بفاصلة)</label><input id="mt" value="${E(d.store.tags.join('، '))}"></div></div><label>ملاحظات</label><textarea id="mn">${E(d.store.notes)}</textarea><button class="btn" onclick="doMeta('${id}')">حفظ</button></div>`:''}
+  <div class="card"><h3>الخط الزمني</h3><ul class="tl">${d.events.map((e)=>`<li><b>${E(e.type)}</b> <span class="k">${dt(e.t)} · ${E(e.actor)}${e.reason?' · '+E(e.reason):''}</span></li>`).join('')||'<li class="k">لا أحداث</li>'}</ul></div>`)}
+async function afterAct(id,msg){toast(msg);await openSub(id);if(S.view==='subs'||S.view==='home')render()}
+async function doExtend(id){const d=$('#xd').value,u=$('#xu').value,b={reason:$('#xr').value};if(d)b.days=Number(d);else if(u)b.until=new Date(u+'T23:59:59Z').getTime();await run(async()=>{await api('POST','/subscribers/'+id+'/extend',b);await afterAct(id,'تم التمديد')})}
+async function doTrial(id){await run(async()=>{await api('POST','/subscribers/'+id+'/trial',{days:Number($('#td').value),reason:$('#or').value});await afterAct(id,'تم حفظ مدة التجربة')})}
+async function doPlan(id){await run(async()=>{await api('POST','/subscribers/'+id+'/plan',{plan_id:$('#pp').value,reason:$('#or').value});await afterAct(id,'تم تغيير الباقة')})}
+async function doSuspend(id,on){if(!confirm(on?'إيقاف اشتراك هذا المحل؟ سيتحول إلى قراءة فقط.':'إعادة تفعيل الاشتراك؟'))return;await run(async()=>{await api('POST','/subscribers/'+id+'/suspend',{on,reason:$('#or').value});await afterAct(id,on?'تم الإيقاف':'أُعيد التفعيل')})}
+async function doMeta(id){await run(async()=>{await api('POST','/subscribers/'+id+'/meta',{governorate:$('#mg').value,tags:$('#mt').value.split(/[,،]/).map((x)=>x.trim()).filter(Boolean),notes:$('#mn').value});toast('تم الحفظ')})}
+
+/* ---------- الباقات ---------- */
+async function plansView(){
+  const r=await api('GET','/plans');window._plans=r.plans;
+  $('#main').innerHTML=`<h2>الباقات</h2>${can('owner')?'<button class="btn g" onclick="planForm()">+ باقة جديدة</button>':''}<div class="card tw" style="margin-top:10px"><table><tr><th>الاسم</th><th>الرمز</th><th>شهري</th><th>3 أشهر</th><th>سنوي</th><th>فروع</th><th>مستخدمون</th><th>الميزات</th><th>مشتركون</th><th>حالة</th></tr>
+  ${r.plans.map((p)=>`<tr class="${can('owner')?'click':''}" ${can('owner')?`onclick="planForm('${p.id}')"`:''}><td>${E(p.name)}${p.internal?' <span class="k">(داخلية)</span>':''}</td><td>${E(p.code)}</td><td>${money(p.prices.month)}</td><td>${money(p.prices.quarter)}</td><td>${money(p.prices.year)}</td><td>${p.max_branches==null?'∞':p.max_branches}</td><td>${p.max_users==null?'∞':p.max_users}</td><td class="k">${Object.keys(p.features).filter((f)=>p.features[f]).map((f)=>FL[f]).join('، ')||'—'}</td><td>${p.subscribers}</td><td>${p.active?'<span class="chip s-active">مفعّلة</span>':'<span class="chip s-readonly">معطّلة</span>'}${p.visible?'':' <span class="k">مخفية</span>'}</td></tr>`).join('')}</table></div>
+  <div class="k">تغيير السعر يسري على الاشتراكات الجديدة فقط؛ المشتركون الحاليون يبقون على سعرهم. لا يمكن حذف باقة، يمكن تعطيلها فقط.</div>`}
+function planForm(id){
+  const p=id?(window._plans||[]).find((x)=>x.id===id):{code:'',name:'',description:'',active:true,visible:true,sort:100,trial_eligible:true,max_branches:1,max_users:3,features:{},prices:{month:'',quarter:'',year:''}};
+  modal(`<div style="display:flex;justify-content:space-between"><h3>${id?'تعديل باقة':'باقة جديدة'}</h3><button class="btn" onclick="closeM()">إغلاق</button></div>
+  <div class="row"><div><label>الرمز (إنجليزي، لا يتغير)</label><input id="pc" value="${E(p.code)}" ${id?'disabled':''}></div><div><label>الاسم</label><input id="pn" value="${E(p.name)}"></div><div><label>الترتيب</label><input id="ps" type="number" value="${p.sort}"></div></div>
+  <label>الوصف</label><input id="pd" value="${E(p.description)}">
+  <div class="row"><div><label>حد الفروع (فارغ = بلا حد)</label><input id="pb" type="number" min="1" value="${p.max_branches==null?'':p.max_branches}"></div><div><label>حد المستخدمين (فارغ = بلا حد)</label><input id="pu" type="number" min="1" value="${p.max_users==null?'':p.max_users}"></div></div>
+  <div class="row"><div><label>سعر شهري (د.ع)</label><input id="p1" type="number" min="0" value="${p.prices.month==null?'':p.prices.month}"></div><div><label>سعر 3 أشهر</label><input id="p3" type="number" min="0" value="${p.prices.quarter==null?'':p.prices.quarter}"></div><div><label>سعر سنوي</label><input id="p12" type="number" min="0" value="${p.prices.year==null?'':p.prices.year}"></div></div>
+  <label>الميزات</label><div class="row">${Object.keys(FL).map((f)=>`<label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="pf_${f}" ${p.features[f]?'checked':''}> ${FL[f]}</label>`).join('')}</div>
+  <div class="row" style="margin-top:8px"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="pa" ${p.active?'checked':''}> مفعّلة</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="pv" ${p.visible?'checked':''}> ظاهرة للمحلات</label><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="pt" ${p.trial_eligible?'checked':''}> تسمح بالتجربة</label></div>
+  <div style="margin-top:12px"><button class="btn g" onclick="savePlan('${id||''}')">حفظ</button></div>`)}
+async function savePlan(id){
+  const n=(x)=>$('#'+x).value===''?null:Number($('#'+x).value),b={name:$('#pn').value,description:$('#pd').value,sort:Number($('#ps').value),max_branches:n('pb'),max_users:n('pu'),active:$('#pa').checked,visible:$('#pv').checked,trial_eligible:$('#pt').checked,
+    features:Object.fromEntries(Object.keys(FL).map((f)=>[f,$('#pf_'+f).checked])),prices:{month:n('p1'),quarter:n('p3'),year:n('p12')}};
+  if(!id)b.code=$('#pc').value.trim();
+  await run(async()=>{await api('POST',id?'/plans/'+id:'/plans',b);closeM();toast('تم حفظ الباقة');render()})}
+
+/* ---------- الإعدادات ---------- */
+const SF=[['trial_days','مدة التجربة الافتراضية (أيام)'],['grace_days','مدة السماح بعد انتهاء الاشتراك (أيام)'],['readonly_retention_days','مدة بقاء القراءة فقط قبل «منتهٍ» (أيام)'],['max_offline_days','أقصى مدة أوفلاين تُقبل عملياتها بعد الانتهاء (أيام)'],['entitlement_ttl_days','صلاحية تصريح الجهاز (أيام)'],['usd_rate','سعر الدولار (د.ع) للتحليلات'],['outage_hours','حد العطل الجسيم (ساعات) — سياسة الاسترداد'],['review_days_min','مراجعة الاسترداد: من (أيام عمل)'],['review_days_max','مراجعة الاسترداد: إلى'],['payout_days_min','تحويل المبلغ: من (أيام عمل)'],['payout_days_max','تحويل المبلغ: إلى']];
+async function settingsView(){
+  const r=await api('GET','/settings'),s=r.settings,ed=can('owner');
+  $('#main').innerHTML=`<h2>الإعدادات</h2><div class="card"><div class="row">${SF.map(([k,l])=>`<div><label>${l}</label><input id="st_${k}" type="number" value="${s[k]}" ${ed?'':'disabled'}></div>`).join('')}</div>
+  <div class="row"><div><label>أيام التنبيه قبل الانتهاء (مفصولة بفاصلة)</label><input id="st_notice" value="${s.expiry_notice_days.join(', ')}" ${ed?'':'disabled'}></div><div><label>باقة التجربة</label><select id="st_trial" ${ed?'':'disabled'}>${r.plans.filter((p)=>true).map((p)=>`<option value="${E(p.code)}" ${s.trial_plan_code===p.code?'selected':''}>${E(p.name)}</option>`).join('')}</select></div></div>
+  ${ed?'<button class="btn g" style="margin-top:10px" onclick="saveSettings()">حفظ الإعدادات</button>':''}</div>`}
+async function saveSettings(){const b={};for(const [k] of SF)b[k]=Number($('#st_'+k).value);b.expiry_notice_days=$('#st_notice').value.split(/[,،\s]+/).filter(Boolean).map(Number);b.trial_plan_code=$('#st_trial').value;await run(async()=>{await api('POST','/settings',{settings:b});toast('تم حفظ الإعدادات');render()})}
+
+/* ---------- المستندات القانونية ---------- */
+const DS={draft:'مسودة',published:'منشور',archived:'مؤرشف'};
+async function legalView(){
+  const r=await api('GET','/legal');
+  $('#main').innerHTML=`<h2>المستندات القانونية</h2><div class="k">الشروط والخصوصية يُشترط الموافقة عليهما عند التسجيل متى نُشرا. النص المنشور لا يُعدَّل؛ أنشئ إصداراً جديداً. المتغيرات المتاحة: {trial_days} {outage_hours} {review_days_min} {review_days_max} {payout_days_min} {payout_days_max} {last_updated}</div>
+  ${r.kinds.map((k)=>`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h3>${k.label}</h3>${can('owner')?`<button class="btn g" onclick="legalForm('${k.kind}')">+ إصدار جديد</button>`:''}</div>
+  <div class="tw"><table><tr><th>الإصدار</th><th>العنوان</th><th>الحالة</th><th>نُشر</th><th>إعادة موافقة</th></tr>${r.docs.filter((d)=>d.kind===k.kind).map((d)=>`<tr class="click" onclick="legalOpen('${d.id}')"><td>v${d.version}</td><td>${E(d.title)}</td><td><span class="chip ${d.status==='published'?'s-active':d.status==='draft'?'s-trial':'s-readonly'}">${DS[d.status]}</span></td><td>${dt(d.published_at)}</td><td>${d.requires_reacceptance?'نعم':'—'}</td></tr>`).join('')||'<tr><td colspan="5" class="k">لا مستندات بعد</td></tr>'}</table></div></div>`).join('')}`}
+async function legalOpen(id){const r=await run(()=>api('GET','/legal/'+id));if(!r)return;const d=r.doc,draft=d.status==='draft'&&can('owner');
+  modal(`<div style="display:flex;justify-content:space-between"><h3>${E(d.title)} — v${d.version} <span class="chip">${DS[d.status]}</span></h3><button class="btn" onclick="closeM()">إغلاق</button></div>
+  ${draft?`<label>العنوان</label><input id="lt" value="${E(d.title)}"><label>النص (يدعم **غامق** والمتغيرات)</label><textarea id="lb" style="min-height:260px">${E(d.body)}</textarea><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="lr" ${d.requires_reacceptance?'checked':''}> يتطلب إعادة موافقة من المحلات عند النشر</label>
+  <div style="display:flex;gap:8px;margin-top:10px"><button class="btn" onclick="legalSave('${id}')">حفظ المسودة</button><button class="btn g" onclick="legalPublish('${id}')">نشر</button></div><h3 style="margin-top:14px">معاينة (محفوظ)</h3>`:''}<pre>${E(r.preview)}</pre>`)}
+function legalForm(kind){modal(`<div style="display:flex;justify-content:space-between"><h3>إصدار جديد</h3><button class="btn" onclick="closeM()">إغلاق</button></div><label>العنوان</label><input id="lt"><label>النص</label><textarea id="lb" style="min-height:260px"></textarea><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="lr"> يتطلب إعادة موافقة عند النشر</label><button class="btn g" style="margin-top:10px" onclick="legalCreate('${kind}')">حفظ كمسودة</button>`)}
+async function legalCreate(kind){await run(async()=>{await api('POST','/legal',{kind,title:$('#lt').value,body:$('#lb').value,requires_reacceptance:$('#lr').checked});closeM();toast('حُفظت المسودة');render()})}
+async function legalSave(id){await run(async()=>{await api('POST','/legal/'+id,{title:$('#lt').value,body:$('#lb').value,requires_reacceptance:$('#lr').checked});toast('حُفظت المسودة');legalOpen(id)})}
+async function legalPublish(id){if(!confirm('نشر هذا الإصدار؟ لن يمكن تعديله بعد النشر.'))return;await run(async()=>{await api('POST','/legal/'+id+'/publish',{});closeM();toast('تم النشر');render()})}
+
+/* ---------- المديرون ---------- */
+async function adminsView(){
+  const r=await api('GET','/admins');
+  $('#main').innerHTML=`<h2>المديرون</h2><div class="card"><h3>إضافة مدير</h3><div class="row"><div><label>الاسم</label><input id="an"></div><div><label>كلمة المرور (10+)</label><input id="ap" type="password"></div><div><label>الدور</label><select id="ar"><option value="support">دعم</option><option value="finance">مالية</option><option value="owner">مالك</option></select></div></div><button class="btn g" style="margin-top:8px" onclick="addAdmin()">إضافة</button></div>
+  <div class="card tw"><table><tr><th>الاسم</th><th>الدور</th><th>الحالة</th><th>آخر دخول</th><th></th></tr>${r.admins.map((a)=>`<tr><td>${E(a.name)}</td><td>${RL[a.role]}</td><td>${a.active?'فعّال':'معطّل'}</td><td>${dt(a.last_login)}</td><td><button class="btn" onclick="toggleAdmin('${a.id}',${!a.active})">${a.active?'تعطيل':'تفعيل'}</button> <button class="btn" onclick="resetTotp('${a.id}')">تصفير التحقق الثنائي</button></td></tr>`).join('')}</table></div>`}
+async function addAdmin(){await run(async()=>{const r=await api('POST','/admins',{name:$('#an').value,password:$('#ap').value,role:$('#ar').value});modal(`<h3>تم إنشاء المدير</h3><div class="al in">${E(r.note)}</div><label>سر التحقق الثنائي</label><pre>${E(r.totp_secret)}</pre><label>رابط otpauth</label><pre>${E(r.otpauth)}</pre><button class="btn g" onclick="closeM();render()">تم</button>`)})}
+async function toggleAdmin(id,active){await run(async()=>{await api('POST','/admins/'+id,{active});render()})}
+async function resetTotp(id){if(!confirm('تصفير التحقق الثنائي لهذا المدير؟'))return;await run(async()=>{const r=await api('POST','/admins/'+id,{reset_totp:true});modal(`<h3>سر جديد</h3><pre>${E(r.totp_secret)}</pre><pre>${E(r.otpauth)}</pre><button class="btn g" onclick="closeM()">تم</button>`)})}
+
+/* ---------- سجل التدقيق ---------- */
+async function auditView(){
+  const r=await api('GET','/audit?page='+S.aud.page+(S.aud.action?'&action='+encodeURIComponent(S.aud.action):''));
+  $('#main').innerHTML=`<h2>سجل التدقيق <span class="k">للإضافة فقط</span></h2><div class="card"><div class="row"><div><label>فلتر الإجراء (بداية الاسم)</label><input id="aa" value="${E(S.aud.action||'')}" onkeydown="if(event.key==='Enter'){S.aud.action=this.value.trim();S.aud.page=1;render()}"></div></div></div>
+  <div class="card tw"><table><tr><th>الوقت</th><th>المدير</th><th>الإجراء</th><th>الهدف</th><th>السبب</th><th>IP</th></tr>${r.rows.map((x)=>`<tr><td>${dt(x.t)}</td><td>${E(x.admin_name)} <span class="k">${RL[x.role]}</span></td><td>${E(AL[x.action]||x.action)}</td><td>${E(x.target||x.store_id||'')}</td><td>${E(x.reason)}</td><td class="k">${E(x.ip)}</td></tr>`).join('')||'<tr><td colspan="6" class="k">لا سجلات</td></tr>'}</table></div>
+  <div class="pager"><button class="btn" ${r.page<=1?'disabled':''} onclick="S.aud.page=${r.page-1};render()">السابق</button><span class="k">صفحة ${r.page} من ${r.pages}</span><button class="btn" ${r.page>=r.pages?'disabled':''} onclick="S.aud.page=${r.page+1};render()">التالي</button></div>`}
+
+/* ---------- المدفوعات ---------- */
+const PS={pending:'بانتظار الدفع',submitted:'بانتظار المراجعة',approved:'معتمد',rejected:'مرفوض',expired:'منتهٍ',cancelled:'ملغى'};
+const PCOL={pending:'s-trial',submitted:'s-grace',approved:'s-active',rejected:'s-readonly',expired:'s-readonly',cancelled:'s-readonly'};
+const FLG={amount_mismatch:'مبلغ مخالف',duplicate_proof:'إيصال مكرر'};
+const KL={subscribe:'اشتراك',renew:'تجديد',upgrade:'ترقية'};
+const RR={duplicate:'تكرار الدفع',wrong_amount:'خطأ في المبلغ',outage:'عطل جسيم'};
+async function paymentsView(){
+  const tabs=[['orders','طلبات الدفع'],['refunds','الاسترداد'],['methods','طرق الاستلام']];
+  $('#main').innerHTML=`<h2>المدفوعات</h2><div style="display:flex;gap:6px;margin-bottom:10px">${tabs.map(([k,l])=>`<button class="btn ${S.pay.tab===k?'g':''}" onclick="S.pay.tab='${k}';S.pay.page=1;render()">${l}</button>`).join('')}</div><div id="ptab"></div>`;
+  await ({orders:payOrders,refunds:payRefunds,methods:payMethods}[S.pay.tab])()}
+async function payOrders(){
+  const f=S.pay,r=await api('GET','/payments?'+new URLSearchParams({status:f.status,q:f.q,page:f.page}));
+  $('#ptab').innerHTML=`<div class="card"><div class="row"><div><label>الحالة</label><select id="pst" onchange="S.pay.status=this.value;S.pay.page=1;render()">${[['all','الكل'],...Object.entries(PS)].map(([k,v])=>`<option value="${k}" ${f.status===k?'selected':''}>${v}${r.counts[k]?' ('+r.counts[k]+')':''}</option>`).join('')}</select></div><div><label>بحث (محل / رقم عملية / إيصال)</label><input id="pq" value="${E(f.q)}" onkeydown="if(event.key==='Enter'){S.pay.q=this.value.trim();S.pay.page=1;render()}"></div></div></div>
+  <div class="card tw"><table><tr><th>التاريخ</th><th>المحل</th><th>الطلب</th><th>المبلغ</th><th>المُدّعى</th><th>الطريقة / المرجع</th><th>أعلام</th><th>الحالة</th></tr>${r.rows.map((x)=>`<tr class="click" onclick="payOpen('${x.id}')"><td>${dt(x.created_at)}</td><td>${E(x.store_name)}</td><td>${KL[x.kind]} · ${E(x.plan_name||'')} · ${PL[x.period]}</td><td>${money(x.amount_iqd)}</td><td>${x.amount_claimed==null?'—':money(x.amount_claimed)}</td><td>${E(x.method||'—')} ${E(x.reference_no||'')}</td><td>${x.flags.map((g)=>`<span class="chip s-grace">${FLG[g]||g}</span>`).join(' ')}</td><td><span class="chip ${PCOL[x.status]}">${PS[x.status]}</span></td></tr>`).join('')||'<tr><td colspan="8" class="k">لا طلبات</td></tr>'}</table></div>
+  <div class="pager"><button class="btn" ${r.page<=1?'disabled':''} onclick="S.pay.page=${r.page-1};render()">السابق</button><span class="k">صفحة ${r.page} من ${r.pages}</span><button class="btn" ${r.page>=r.pages?'disabled':''} onclick="S.pay.page=${r.page+1};render()">التالي</button></div>`}
+async function payOpen(id){
+  const d=await run(()=>api('GET','/payments/'+id));if(!d)return;const o=d.order,sb=d.submission,open=o.status==='submitted';
+  modal(`<div style="display:flex;justify-content:space-between"><h3>${KL[o.kind]} — ${E(o.store_name)}</h3><button class="btn" onclick="closeM()">إغلاق</button></div>
+  <div class="grid"><div class="stat"><span class="chip ${PCOL[o.status]}">${PS[o.status]}</span><div class="k">${E(o.plan_name||'')} · ${PL[o.period]}</div></div><div class="stat"><b>${money(d.expected.amount_iqd)}</b><span class="k">المطلوب (د.ع)</span></div><div class="stat"><b style="${o.amount_claimed!=null&&o.amount_claimed!==o.amount_iqd?'color:var(--bad)':''}">${o.amount_claimed==null?'—':money(o.amount_claimed)}</b><span class="k">المُدّعى دفعه</span></div><div class="stat"><span class="chip s-${d.store.status}">${SL[d.store.status]}</span><div class="k">حالة المحل الآن</div></div></div>
+  ${o.flags.length?`<div class="al bad">أعلام المراجعة: ${o.flags.map((g)=>FLG[g]||g).join('، ')}</div>`:''}
+  <div class="k" style="margin:8px 0">الطريقة: ${E(o.method||'—')} · رقم العملية: <b>${E(o.reference_no||'—')}</b> · تاريخ الدفع: ${dt(o.paid_at)} · أُنشئ: ${dt(o.created_at)}${o.receipt_no?' · الإيصال: <b>'+E(o.receipt_no)+'</b>':''}${o.decision_reason?' · السبب: '+E(o.decision_reason):''}</div>
+  ${sb?`<div class="card"><h3>الإيصال المرفق</h3><div id="proofbox" class="k">جارٍ التحميل…</div></div>`:'<div class="k">لم يُرسل التاجر تأكيد الدفع بعد.</div>'}
+  ${open?`<div class="card"><h3>القرار</h3><label>ملاحظة الاعتماد (اختيارية)</label><input id="pnote"><label>سبب الرفض (إلزامي عند الرفض — يظهر للمحل)</label><input id="prej"><div style="margin-top:10px;display:flex;gap:8px"><button class="btn g" onclick="payDecide('${id}','approve')">اعتماد وتفعيل الاشتراك</button><button class="btn r" onclick="payDecide('${id}','reject')">رفض</button></div></div>`:''}
+  ${d.other_orders.length?`<div class="k">طلبات أخرى للمحل: ${d.other_orders.map((x)=>`${KL[x.kind]} ${money(x.amount_iqd)} (${PS[x.status]})`).join(' · ')}</div>`:''}`);
+  if(sb)loadProof(id)}
+async function loadProof(id){
+  const box=$('#proofbox');if(!box)return;
+  try{const r=await fetch('/admin/api/payments/'+id+'/proof',{headers:{authorization:'Bearer '+S.token}});if(!r.ok)throw new Error('تعذّر تحميل الإيصال');const b=await r.blob(),u=URL.createObjectURL(b);
+    box.innerHTML=b.type.startsWith('image/')?`<img src="${u}" alt="الإيصال" style="max-width:100%;max-height:420px;border:1px solid var(--line);border-radius:8px">`:`<a class="btn" href="${u}" target="_blank" rel="noopener">فتح ملف PDF</a>`}
+  catch(e){box.textContent=e.message}}
+async function payDecide(id,act){
+  const body=act==='approve'?{note:$('#pnote').value}:{reason:$('#prej').value};
+  if(act==='approve'&&!confirm('اعتماد الدفعة وتفعيل/تجديد الاشتراك فوراً؟'))return;
+  await run(async()=>{const r=await api('POST','/payments/'+id+'/'+act,body);closeM();toast(act==='approve'?'تم الاعتماد — الإيصال '+r.receipt_no:'تم الرفض');render()})}
+async function payRefunds(){
+  const r=await api('GET','/refunds');
+  $('#ptab').innerHTML=`<div class="card tw"><table><tr><th>التاريخ</th><th>المحل</th><th>السبب</th><th>الدفعة</th><th>الحالة</th><th>المُسترد</th></tr>${r.rows.map((x)=>`<tr class="click" onclick="refundOpen('${x.id}')"><td>${dt(x.created_at)}</td><td>${E(x.store_name)}</td><td>${RR[x.reason]}</td><td>${money(x.order_amount)} <span class="k">${E(x.receipt_no||'')}</span></td><td><span class="chip ${x.status==='new'?'s-grace':x.status==='approved'?'s-active':'s-readonly'}">${{new:'جديد',approved:'معتمد',rejected:'مرفوض'}[x.status]}</span></td><td>${x.refund_amount==null?'—':money(x.refund_amount)}</td></tr>`).join('')||'<tr><td colspan="6" class="k">لا طلبات استرداد</td></tr>'}</table></div>`}
+async function refundOpen(id){
+  const r=(await run(()=>api('GET','/refunds/'+id)));if(!r)return;const x=r.refund,nw=x.status==='new';
+  modal(`<div style="display:flex;justify-content:space-between"><h3>طلب استرداد — ${E(x.store_name)}</h3><button class="btn" onclick="closeM()">إغلاق</button></div>
+  <div class="k">السبب: <b>${RR[x.reason]}</b> · الدفعة: ${money(x.order_amount)} د.ع · الإيصال: ${E(x.receipt_no||'')} · ${dt(x.created_at)}</div><div class="card"><div>${E(x.details)}</div></div>
+  ${x.flags.map((f)=>`<div class="al in">${f.flag==='duplicate_candidate'?'دفعة مطابقة لنفس الباقة والمدة خلال 7 أيام ('+f.orders.length+')':f.flag==='claimed_differs'?'المبلغ المدفوع '+money(f.claimed)+' يختلف عن المطلوب '+money(f.expected):E(f.flag)}</div>`).join('')}
+  ${nw?`<div class="card"><h3>القرار</h3><div class="row"><div><label>مبلغ الاسترداد (حتى ${money(x.order_amount)})</label><input id="ra" type="number" value="${x.order_amount}"></div><div><label>طريقة التحويل</label><input id="rm"></div><div><label>مرجع التحويل</label><input id="rr"></div><div><label>أثر على الاشتراك</label><select id="rx"><option value="stop_renewal">إيقاف التجديد (يستمر حتى نهاية الفترة)</option><option value="cancel_now">إلغاء فوري (قراءة فقط الآن)</option><option value="none">بلا أثر</option></select></div></div><label>السبب / ملاحظة</label><input id="rn">
+  <div style="margin-top:10px;display:flex;gap:8px"><button class="btn g" onclick="refundDecide('${id}','approve')">اعتماد الاسترداد</button><button class="btn r" onclick="refundDecide('${id}','reject')">رفض</button></div></div>`:`<div class="k">القرار: ${x.status==='approved'?'معتمد — '+money(x.refund_amount)+' عبر '+E(x.refund_method)+' ('+E(x.refund_ref)+')':'مرفوض'} · ${E(x.decision_reason||'')} · ${E(x.decided_by||'')}</div>`}`)}
+async function refundDecide(id,decision){
+  const b={decision,reason:$('#rn').value};if(decision==='approve')Object.assign(b,{amount:Number($('#ra').value),method:$('#rm').value,ref:$('#rr').value,action:$('#rx').value});
+  await run(async()=>{await api('POST','/refunds/'+id+'/decide',b);closeM();toast(decision==='approve'?'اعتُمد الاسترداد':'رُفض الطلب');render()})}
+async function payMethods(){
+  const r=await api('GET','/payment-methods');window._pm=r;
+  $('#ptab').innerHTML=`${can('owner')?'<button class="btn g" onclick="methodForm()">+ طريقة استلام</button>':''}<div class="al in" style="margin-top:10px">رقم البطاقة/المحفظة يُخزَّن مشفّراً، ويظهر للوحة كآخر 4 أرقام فقط، ويراه مالك المحل كاملاً داخل شاشة الدفع عنده فقط. <b>لا تُدخل أي رقم سري (PIN) ولا رمز CVV في أي حقل.</b></div>
+  <div class="card tw"><table><tr><th>الاسم</th><th>النوع</th><th>الحساب</th><th>المستفيد</th><th>الحالة</th></tr>${r.methods.map((m)=>`<tr class="${can('owner')?'click':''}" ${can('owner')?`onclick="methodForm('${m.id}')"`:''}><td>${E(m.label)}</td><td>${E(m.kind_label)}</td><td dir="ltr" style="text-align:right">${E(m.account_hint||'—')}</td><td>${E(m.account_holder)}</td><td>${m.active?'<span class="chip s-active">فعّالة</span>':'<span class="chip s-readonly">معطّلة</span>'}</td></tr>`).join('')||'<tr><td colspan="5" class="k">لم تُضَف طرق استلام بعد — لن يتمكن التجار من الدفع</td></tr>'}</table></div>`}
+function methodForm(id){
+  const m=id?window._pm.methods.find((x)=>x.id===id):{kind:'visa',label:'',instructions:'',account_holder:'',active:true,sort:0,account_hint:''};
+  modal(`<div style="display:flex;justify-content:space-between"><h3>${id?'تعديل طريقة استلام':'طريقة استلام جديدة'}</h3><button class="btn" onclick="closeM()">إغلاق</button></div>
+  <div class="row"><div><label>النوع</label><select id="mk">${window._pm.kinds.map((k)=>`<option value="${k.kind}" ${m.kind===k.kind?'selected':''}>${k.label}</option>`).join('')}</select></div><div><label>الاسم الظاهر للتاجر</label><input id="ml" value="${E(m.label)}"></div><div><label>الترتيب</label><input id="ms" type="number" value="${m.sort}"></div></div>
+  <label>رقم الحساب / البطاقة / المحفظة ${m.account_hint?'(الحالي: '+E(m.account_hint)+' — اتركه فارغاً للإبقاء)':''}</label><input id="ma" dir="ltr" autocomplete="off" placeholder="لا PIN ولا CVV"><label>اسم المستفيد</label><input id="mh" value="${E(m.account_holder)}">
+  <label>تعليمات للتاجر</label><textarea id="mi">${E(m.instructions)}</textarea><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="mc" ${m.active?'checked':''}> فعّالة (تظهر للتجار)</label>
+  <div style="margin-top:10px"><button class="btn g" onclick="methodSave('${id||''}')">حفظ</button></div>`)}
+async function methodSave(id){
+  const b={kind:$('#mk').value,label:$('#ml').value,sort:Number($('#ms').value)||0,account_holder:$('#mh').value,instructions:$('#mi').value,active:$('#mc').checked};if($('#ma').value.trim())b.account_ref=$('#ma').value.trim();
+  await run(async()=>{await api('POST',id?'/payment-methods/'+id:'/payment-methods',b);closeM();toast('تم الحفظ');render()})}
+
+const VIEWS={home:homeView,payments:paymentsView,subs:subsView,plans:plansView,settings:settingsView,legal:legalView,admins:adminsView,audit:auditView};
+render();
+</script>
+</body>
+</html>
