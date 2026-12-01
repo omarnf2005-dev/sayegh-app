@@ -8,7 +8,7 @@
 - **الخادم:** Node 22.23.5 (مثبّت في `.nvmrc` وفي `engines`) مع `node:sqlite`. لا اعتماديات وقت تشغيل جديدة، باستثناء تحويل Next.js/React/Tailwind المحدد في `docs/migration-plan.md` (انظر القاعدة 7 أدناه).
 - **الواجهة:** JavaScript عادي (بدون إطار عمل) حتى يكتمل التحويل، عربية RTL، تُجمَّع في صفحة واحدة، وتعمل Offline-first عبر outbox محلي. تُعاد كتابتها تدريجياً صفحة بصفحة وفق `docs/migration-plan.md`.
 - **الاختبارات:** `node --test` لملفات `test*.js` في الجذر، و jsdom لاختبارات الواجهة في `e2e/`.
-- **التبعيات للتطوير (devDependencies):** `jsdom`، و`typescript` وأدوات TypeScript/Next.js المحددة في `docs/migration-plan.md` بعد بدء التحويل. لا تُضف أي devDependency خارج هذه القائمة.
+- **التبعيات للتطوير (devDependencies):** `jsdom`، و`typescript`، و`@types/node`، و`@types/react`، وأدوات Next.js المحددة في `docs/migration-plan.md` بعد بدء التحويل. لا تُضف أي devDependency خارج هذه القائمة.
 
 ### الملفات الرئيسية
 - `server.js` — الموجّه، المصادقة، JWT/scrypt، TOTP، الملفات الثابتة.
