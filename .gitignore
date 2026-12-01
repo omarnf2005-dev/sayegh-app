@@ -6,3 +6,4 @@ backups
 archives
 .env
 uploads/
+.dhahab-secret
