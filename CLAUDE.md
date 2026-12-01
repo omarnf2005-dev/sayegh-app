@@ -71,8 +71,8 @@ npm run e2e      # اختبارات الواجهة (jsdom) عبر e2e/run.sh
    - `dhahab.db*` (قاعدة البيانات وملفات WAL/SHM)
    - `.dhahab-secret`
    - `.env`
-5. الفرع المعتمد للتطوير: `claude/dazzling-cray-x1tozz`.
-6. لا تُنشئ Pull Request إلا إذا طلب المستخدم ذلك صراحةً.
+5. **لا عمل مباشر على `main`.** لكل مهمة فرع جديد من `main` باسم وصفي (مثل `feat/...` أو `docs/...`).
+6. **Pull Request لكل مهمة** بعد اكتمالها، ويدمجه المالك وحده. لا تدمج PR بنفسك.
 
 ## ملاحظات معروفة
 - `package.json` يعرّف السكربت `admin:create` الذي يشير إلى `bin/admin-create.js`، والملف غير موجود في المستودع.
