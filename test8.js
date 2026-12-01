@@ -310,13 +310,36 @@ test('سلوك موثَّق: المستخدمون يُعادون بحقلي acti
   assert.ok(users.length >= 3);
   for (const u of users) { assert.equal(typeof u.active, 'number'); assert.equal(typeof u.totp_on, 'number'); }
 });
-test('سلوك موثَّق: التحقق الثنائي — إعداد جديد يعطّله حتى لو كان مفعّلاً (بلا إعادة تحقق)', async () => {
-  const tok = await login('قيس', 'seller-pass-2');
+// ---------- التحقق الثنائي: إعادة الإعداد لمستخدم مفعّل تتطلب رمزاً صالحاً ----------
+let sellerTotpSecret = null, sellerTok = null; // قيس يُسجَّل دخوله مرة واحدة قبل تفعيل 2FA لأن تسجيل الدخول بعده يتطلب رمزاً
+test('سلوك موثَّق: التحقق الثنائي — تفعيل 2FA لقيس كمقدمة لاختبارات إعادة الإعداد', async () => {
+  const tok = sellerTok || (sellerTok = await login('قيس', 'seller-pass-2'));
   assert.ok(tok, 'تسجيل مستخدم قيس');
-  const s1 = await call('POST', '/auth/totp/setup', tok, {});
-  const code = totp(s1.j.secret);
-  assert.equal((await call('POST', '/auth/totp/enable', tok, { code })).s, 200);
+  sellerTotpSecret = (await call('POST', '/auth/totp/setup', tok, {})).j.secret;
+  assert.equal((await call('POST', '/auth/totp/enable', tok, { code: totp(sellerTotpSecret) })).s, 200);
   assert.equal((await call('GET', '/state', tok)).j.totp, true);
-  await call('POST', '/auth/totp/setup', tok, {});
+});
+test('التحقق الثنائي: إعادة الإعداد بلا رمز مرفوضة (401 TOTP_REQUIRED) ولا يتغير شيء', async () => {
+  const tok = sellerTok;
+  const r = await call('POST', '/auth/totp/setup', tok, {});
+  assert.equal(r.s, 401); assert.equal(r.j.error, 'TOTP_REQUIRED');
+  assert.equal((await call('GET', '/state', tok)).j.totp, true);
+});
+test('التحقق الثنائي: إعادة الإعداد برمز خاطئ مرفوضة (401 AUTH) ولا يتغير السر', async () => {
+  const tok = sellerTok;
+  const wrong = totp(sellerTotpSecret) === '000000' ? '111111' : '000000';
+  const r = await call('POST', '/auth/totp/setup', tok, { code: wrong });
+  assert.equal(r.s, 401); assert.equal(r.j.error, 'AUTH'); assert.equal(r.j.message, 'رمز التحقق غير صحيح');
+  assert.equal((await call('GET', '/state', tok)).j.totp, true);
+});
+test('التحقق الثنائي: إعادة الإعداد برمز صالح تنجح بسر جديد، وتوقف 2FA حتى يُؤكَّد الإعداد', async () => {
+  const tok = sellerTok;
+  const r = await call('POST', '/auth/totp/setup', tok, { code: totp(sellerTotpSecret) });
+  assert.equal(r.s, 200); assert.notEqual(r.j.secret, sellerTotpSecret);
   assert.equal((await call('GET', '/state', tok)).j.totp, false);
+});
+test('التحقق الثنائي: مستخدم بلا 2FA يعيد الإعداد بلا رمز كما كان', async () => {
+  const r = await call('POST', '/auth/totp/setup', C.tok.owner, {});
+  assert.equal(r.s, 200); assert.match(r.j.secret, /^[A-Z2-7]+$/);
+  assert.equal((await call('GET', '/state', C.tok.owner)).j.totp, false);
 });
