@@ -22,6 +22,7 @@ const MSG = {
   NETTING: 'لا يُسمح بحقل «الفرق» في الاستبدال: العقدان منفصلان مالياً ومحاسبياً.',
   EXCHANGE_REF: 'فاتورة شراء الكسر المرتبطة غير موجودة أو غير مكتملة القبض.',
   AML: 'تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان.',
+  TOTAL: 'قيمة العملية غير صالحة: لا يمكن التحقق من الحد القانوني.',
   PRICE: 'سعر الغرام لهذا العيار غير مُدخل.',
 };
 
@@ -45,6 +46,8 @@ function checkSaleItems(items) {
 }
 
 function checkAml(total, { amlUsd, usdRate }, customer) {
+  // NaN/Infinity تجعل المقارنة أدناه كاذبة فيتخطى شرط الهوية بصمت: نرفضها قبلها.
+  if (!Number.isFinite(Number(total))) throw new Reject('TOTAL_INVALID', MSG.TOTAL);
   if (total >= amlUsd * usdRate && !(customer && customer.name && customer.id_no))
     throw new Reject('AML_ID_REQUIRED', MSG.AML);
 }

@@ -2998,8 +2998,14 @@
         }
       },
       "output": {
-        "ok": true,
-        "value": "accepted"
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "TOTAL_INVALID",
+            "message": "قيمة العملية غير صالحة: لا يمكن التحقق من الحد القانوني."
+          }
+        }
       }
     },
     {
@@ -3012,8 +3018,14 @@
         }
       },
       "output": {
-        "ok": true,
-        "value": "accepted"
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "TOTAL_INVALID",
+            "message": "قيمة العملية غير صالحة: لا يمكن التحقق من الحد القانوني."
+          }
+        }
       }
     },
     {
@@ -3026,8 +3038,14 @@
         }
       },
       "output": {
-        "ok": true,
-        "value": "accepted"
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "TOTAL_INVALID",
+            "message": "قيمة العملية غير صالحة: لا يمكن التحقق من الحد القانوني."
+          }
+        }
       }
     },
     {
@@ -3042,8 +3060,14 @@
         }
       },
       "output": {
-        "ok": true,
-        "value": "accepted"
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "TOTAL_INVALID",
+            "message": "قيمة العملية غير صالحة: لا يمكن التحقق من الحد القانوني."
+          }
+        }
       }
     },
     {
@@ -3058,8 +3082,14 @@
         }
       },
       "output": {
-        "ok": true,
-        "value": "accepted"
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "TOTAL_INVALID",
+            "message": "قيمة العملية غير صالحة: لا يمكن التحقق من الحد القانوني."
+          }
+        }
       }
     },
     {
@@ -3075,8 +3105,14 @@
         }
       },
       "output": {
-        "ok": true,
-        "value": "accepted"
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "TOTAL_INVALID",
+            "message": "قيمة العملية غير صالحة: لا يمكن التحقق من الحد القانوني."
+          }
+        }
       }
     },
     {
@@ -3092,8 +3128,14 @@
         }
       },
       "output": {
-        "ok": true,
-        "value": "accepted"
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "TOTAL_INVALID",
+            "message": "قيمة العملية غير صالحة: لا يمكن التحقق من الحد القانوني."
+          }
+        }
       }
     },
     {

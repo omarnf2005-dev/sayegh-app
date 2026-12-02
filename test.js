@@ -5,6 +5,7 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const { open } = require('./db');
 const { createApp } = require('./server');
+const E = require('./engine');
 
 let srv, base, db, owner, seller, acct, store;
 const id = () => crypto.randomUUID();
@@ -132,6 +133,39 @@ test('مكافحة غسل الأموال: هوية الزبون إلزامية �
   const it = await addItem({ w: 100, k: 24, origin: 'عراقي محلي' }); // ~10.8 مليون د.ع
   assert.equal((await push(seller, [op('sale', { item_id: it.id, pay: 'cash', received: true })])).results[0].code, 'AML_ID_REQUIRED');
   assert.equal((await push(seller, [op('sale', { item_id: it.id, pay: 'cash', received: true, customer: { name: 'محمد', id_no: '1234567' } })])).results[0].status, 'applied');
+});
+
+test('مكافحة غسل الأموال: قيمة NaN أو Infinity تُرفض لأي زبون ولا تتخطى شرط الهوية', () => {
+  const thr = { amlUsd: 4000, usdRate: 1310 };
+  const custs = [undefined, null, {}, { name: 'محمد' }, { name: 'محمد', id_no: '1234567' }];
+  for (const total of [NaN, Infinity, -Infinity, 'abc', undefined])
+    for (const c of custs)
+      assert.throws(() => E.checkAml(total, thr, c), (e) => e instanceof E.Reject && e.code === 'TOTAL_INVALID', `total=${String(total)}`);
+});
+
+test('مكافحة غسل الأموال: حدود القيم الصالحة لم تتغير (تحت الحد، عنده، فوقه)', () => {
+  const thr = { amlUsd: 4000, usdRate: 1310 }; // الحد 5,240,000 د.ع
+  assert.doesNotThrow(() => E.checkAml(0, thr, undefined));
+  assert.doesNotThrow(() => E.checkAml(5239999, thr, undefined));
+  assert.throws(() => E.checkAml(5240000, thr, undefined), (e) => e.code === 'AML_ID_REQUIRED');
+  assert.throws(() => E.checkAml(5240000, thr, { name: 'محمد' }), (e) => e.code === 'AML_ID_REQUIRED');
+  assert.throws(() => E.checkAml(1e12, thr, undefined), (e) => e.code === 'AML_ID_REQUIRED');
+  assert.doesNotThrow(() => E.checkAml(5240001, thr, { name: 'محمد', id_no: '1234567' }));
+});
+
+test('مكافحة غسل الأموال: بيع بقيمة غير صالحة يُرفض برسالة TOTAL_INVALID ولا يُسجَّل', async () => {
+  const it = await addItem({ w: 100, k: 24, origin: 'عراقي محلي' });
+  const orig = db.prepare('SELECT stamp_fee FROM stores WHERE id=?').get(store).stamp_fee;
+  db.prepare('UPDATE stores SET stamp_fee=? WHERE id=?').run('غير رقمي', store); // يجعل الإجمالي نصّاً غير رقمي
+  try {
+    const r = await push(seller, [op('sale', { item_id: it.id, pay: 'cash', received: true, customer: { name: 'محمد', id_no: '1234567' } })]);
+    assert.equal(r.s, 200);
+    assert.equal(r.results[0].status, 'rejected');
+    assert.equal(r.results[0].code, 'TOTAL_INVALID');
+    assert.equal(db.prepare('SELECT status FROM items WHERE id=?').get(it.id).status === 'مباع', false);
+  } finally {
+    db.prepare('UPDATE stores SET stamp_fee=? WHERE id=?').run(orig, store);
+  }
 });
 
 test('السجل والفواتير للإضافة فقط على مستوى القاعدة + سلسلة هاش سليمة', async () => {
