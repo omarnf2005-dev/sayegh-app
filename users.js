@@ -1,0 +1,209 @@
+'use strict';
+// منطق المستخدمين والمصادقة بلا HTTP: دوال متزامنة تستقبل db ومدخلاتها صراحةً،
+// وتُرجع نتائج عادية أو ترمي Reject برمز ورسالة ثابتين. لا تلمس req/res ولا الحالة الرقمية لـ HTTP؛
+// server.js هو الذي يحوّل Reject إلى الاستجابة نفسها التي كانت تُرسل قبل النقل.
+const crypto = require('node:crypto');
+
+class Reject extends Error {
+  constructor(code, message) { super(message); this.code = code; }
+}
+const need = (c, m) => { if (!c) throw new Reject('INVALID', m); };
+
+const hashPw = (pw, salt) => crypto.scryptSync(pw, salt, 64).toString('hex');
+// مطابقة كلمة المرور بالمقارنة الثابتة زمنياً (السلوك نفسه قبل النقل، بما فيه الرمي عند اختلاف طول hash)
+const passwordMatches = (u, pw) => crypto.timingSafeEqual(Buffer.from(hashPw(String(pw || ''), u.salt), 'hex'), Buffer.from(u.hash, 'hex'));
+
+// ===== التحقق الثنائي (TOTP — RFC 6238) متوافق مع Google/Microsoft Authenticator =====
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const b32enc = (buf) => { let bits = 0, val = 0, out = ''; for (const b of buf) { val = (val << 8) | b; bits += 8; while (bits >= 5) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; } } if (bits > 0) out += B32[(val << (5 - bits)) & 31]; return out; };
+const b32dec = (s) => { let bits = 0, val = 0; const out = []; for (const c of String(s).replace(/=+$/, '').toUpperCase()) { const i = B32.indexOf(c); if (i < 0) continue; val = (val << 5) | i; bits += 5; if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; } } return Buffer.from(out); };
+function totp(secret, t = Date.now()) {
+  const ctr = Buffer.alloc(8); ctr.writeBigUInt64BE(BigInt(Math.floor(t / 30000)));
+  const h = crypto.createHmac('sha1', b32dec(secret)).update(ctr).digest(), o = h[19] & 15;
+  return String((((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1e6).padStart(6, '0');
+}
+const verifyTotp = (secret, code, t = Date.now()) => /^\d{6}$/.test(String(code).trim()) && [-1, 0, 1].some((d) => totp(secret, t + d * 30000) === String(code).trim());
+
+// ===== قفل الدخول =====
+// الـ Map (fails) يبقى في server.js داخل createApp ويُمرَّر إلى الدوال؛ هنا قواعد العدّ والقفل فقط (5 محاولات ثم 60 ثانية)
+const assertNotLocked = (f) => { if (f.until > Date.now()) throw new Reject('LOCKED', 'محاولات كثيرة، انتظر قليلاً'); };
+const failLock = (fails, key, f) => { f.n++; if (f.n >= 5) { f.until = Date.now() + 60e3; f.n = 0; } fails.set(key, f); };
+
+// ===== إنشاء المستخدمين والمتاجر =====
+const billing = require('./billing');
+const legal = require('./legal');
+const { audit } = require('./ops');
+const { CARATS } = require('./engine');
+
+const normName = (x) => String(x || '').trim().replace(/\s+/g, ' ');
+const nameTaken = (db, n) => !!db.prepare('SELECT 1 FROM stores WHERE lower(name)=lower(?)').get(n);
+
+function mkUser(db, store, name, role, pw, extra = {}) { // pw=null لحساب Google بلا كلمة مرور (يمكن تعيينها لاحقاً)
+  const salt = crypto.randomBytes(16).toString('hex'), id = crypto.randomUUID();
+  db.prepare('INSERT INTO users(id,store_id,name,role,salt,hash,email,google_sub,has_pw) VALUES(?,?,?,?,?,?,?,?,?)')
+    .run(id, store, name, role, salt, hashPw(pw === null ? crypto.randomBytes(24).toString('hex') : pw, salt), extra.email || null, extra.google_sub || null, pw === null ? 0 : 1);
+  return { id, name, role };
+}
+function createStore(db, storeName, ownerName, pw, extra = {}) {
+  const sid = crypto.randomUUID();
+  db.transaction(() => {
+    db.prepare('INSERT INTO stores(id,name,created_at) VALUES(?,?,?)').run(sid, storeName, Date.now());
+    mkUser(db, sid, ownerName, 'owner', pw, extra);
+    billing.startTrial(db, sid, { actor: ownerName }); // 14 يوماً بميزات كاملة
+    const w = db.prepare('INSERT INTO wages(store_id,origin,k,fee) VALUES(?,?,?,0)'), og = db.prepare('INSERT INTO origins(store_id,name,active) VALUES(?,?,1)');
+    for (const o of ['عراقي محلي', 'إماراتي', 'تركي', 'إيطالي', 'هندي']) { og.run(sid, o); for (const k of CARATS) w.run(sid, o, k); }
+    db.prepare("INSERT INTO branches(id,store_id,name,active) VALUES('main',?,'الفرع الرئيسي',1)").run(sid);
+    audit(db, sid, ownerName, 'نظام', 'إنشاء المتجر');
+  })();
+  return sid;
+}
+const legalRequired = (db, body) => { // الموافقة على الشروط والخصوصية عند التسجيل إن كانت منشورة
+  const docs = legal.signupDocs(db);
+  if (docs.length && body.accept_legal !== true) throw new Reject('LEGAL_REQUIRED', 'يجب الموافقة على ' + docs.map((d) => legal.KIND_LABEL[d.kind]).join(' و'));
+  return docs;
+};
+const recordLegal = (db, sid, docs) => { if (docs.length) legal.record(db, sid, (db.prepare("SELECT id FROM users WHERE store_id=? AND role='owner'").get(sid) || {}).id, docs); };
+
+// تسجيل متجر جديد بكلمة مرور (المالك)
+function register(db, body) {
+  const store = normName(body.store_name), name = String(body.name || '').trim(), pw = String(body.password || ''), email = String(body.email || '').trim().toLowerCase();
+  need(store.length >= 2 && store.length <= 80, 'اسم المتجر من 2 إلى 80 حرفاً');
+  need(name.length >= 2 && name.length <= 60, 'اسم المستخدم من 2 إلى 60 حرفاً');
+  need(pw.length >= 8, 'كلمة المرور 8 أحرف على الأقل');
+  need(body.password_confirm === undefined || body.password_confirm === pw, 'تأكيد كلمة المرور لا يطابق كلمة المرور');
+  need(!email || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email), 'البريد الإلكتروني غير صالح');
+  if (nameTaken(db, store)) throw new Reject('NAME_TAKEN', 'اسم المتجر مستخدم بالفعل — اختر اسماً مختلفاً، أو سجّل الدخول إن كان متجرك');
+  const docs = legalRequired(db, body), sid = createStore(db, store, name, pw, { email: email || null }); recordLegal(db, sid, docs);
+  return { store_id: sid };
+}
+
+// دخول بالاسم وكلمة المرور (وبالتحقق الثنائي إن كان مفعّلاً). تُرجع { choose } أو { user, storeName }
+function login(db, fails, body) {
+  const ref = normName(body.store_id), name = String(body.name || '').trim(), key = ref.toLowerCase() + '|' + name;
+  const f = fails.get(key) || { n: 0, until: 0 };
+  assertNotLocked(f);
+  // اسم المتجر قد يتكرر في بيانات قديمة: نطابق كلمة المرور في كل المتاجر المحتملة بدل رفض الدخول
+  const cands = [];
+  for (const st of db.prepare('SELECT id,name,created_at FROM stores WHERE id=? OR lower(name)=lower(?)').all(ref, ref)) {
+    const u = db.prepare('SELECT * FROM users WHERE store_id=? AND name=? AND active=1 AND has_pw=1').get(st.id, name);
+    if (u && passwordMatches(u, body.password)) cands.push({ u, st });
+  }
+  if (!cands.length) { failLock(fails, key, f); throw new Reject('AUTH', 'بيانات الدخول غير صحيحة — تأكد من اسم المتجر (أو رمزه) واسم المستخدم وكلمة المرور'); }
+  let pick = cands[0];
+  if (cands.length > 1) {
+    pick = cands.find((c) => c.st.id === String(body.pick || ''));
+    if (!pick) return { choose: cands.map((c) => ({ store_id: c.st.id, store_name: c.st.name, created_at: c.st.created_at, role: c.u.role })) };
+  }
+  const { u, st } = pick;
+  if (u.totp_on) {
+    if (!body.code) throw new Reject('TOTP_REQUIRED', 'أدخل رمز التحقق الثنائي من تطبيق المصادقة');
+    if (!verifyTotp(u.totp_secret, body.code)) { failLock(fails, key, f); throw new Reject('AUTH', 'رمز التحقق غير صحيح'); }
+  }
+  fails.delete(key);
+  return { user: u, storeName: st.name };
+}
+
+// Google: تسجيل متجر جديد بعد التحقق من الرمز (التحقق نفسه يبقى في server.js لأنه غير متزامن)
+function googleRegister(db, g, rawStoreName, body) {
+  const store = normName(rawStoreName);
+  need(store.length >= 2 && store.length <= 80, 'اسم المتجر من 2 إلى 80 حرفاً');
+  if (nameTaken(db, store)) throw new Reject('NAME_TAKEN', 'اسم المتجر مستخدم بالفعل — اختر اسماً مختلفاً، أو سجّل الدخول إن كان متجرك');
+  const docs = legalRequired(db, body), owner = (g.name || g.email.split('@')[0]).slice(0, 60), sid = createStore(db, store, owner, null, { email: g.email, google_sub: g.sub }); recordLegal(db, sid, docs);
+  audit(db, sid, owner, 'مستخدم', 'إنشاء الحساب عبر Google (' + g.email + ')');
+  return { user: db.prepare('SELECT * FROM users WHERE store_id=? AND google_sub=?').get(sid, g.sub), storeName: store };
+}
+// Google: دخول بحساب مرتبط. تُرجع { choose } أو { user, storeName }
+function googleLogin(db, sub, storeRef) {
+  const rows = db.prepare('SELECT u.*, s.name AS sname FROM users u JOIN stores s ON s.id=u.store_id WHERE u.google_sub=? AND u.active=1').all(sub);
+  if (!rows.length) throw new Reject('NO_ACCOUNT', 'لا يوجد حساب مرتبط بهذا الحساب في Google — أنشئ متجراً جديداً بحساب Google، أو اربطه من الإعدادات بعد الدخول');
+  let u = rows[0];
+  if (rows.length > 1) { u = rows.find((r) => r.store_id === storeRef); if (!u) return { choose: rows.map((r) => ({ store_id: r.store_id, store_name: r.sname, role: r.role })) }; }
+  return { user: u, storeName: u.sname };
+}
+// Google: ربط حساب Google بالمستخدم الحالي
+function googleLink(db, a, g) {
+  if (db.prepare('SELECT 1 FROM users WHERE store_id=? AND google_sub=? AND id!=?').get(a.store_id, g.sub, a.id)) throw new Reject('EXISTS', 'حساب Google هذا مرتبط بمستخدم آخر في المتجر');
+  db.prepare('UPDATE users SET google_sub=?, email=COALESCE(email,?) WHERE id=?').run(g.sub, g.email, a.id);
+  audit(db, a.store_id, a.name, 'مستخدم', 'ربط حساب Google (' + g.email + ')'); return { ok: true, email: g.email };
+}
+
+// ===== إدارة المستخدمين =====
+function listUsers(db, storeId) {
+  return db.prepare('SELECT id,name,role,active,branch_id,totp_on FROM users WHERE store_id=?').all(storeId);
+}
+// التحقق من بيانات مستخدم جديد؛ تُرجع الفرع. (الالتقاط برمز UNIQUE يبقى في server.js)
+function validateNewUser(db, storeId, body) {
+  need(body.name && ['seller', 'accountant', 'owner'].includes(body.role) && String(body.password || '').length >= 8, 'بيانات المستخدم غير صالحة');
+  const br = body.branch_id || 'main'; need(db.prepare('SELECT 1 FROM branches WHERE store_id=? AND id=? AND active=1').get(storeId, br), 'فرع غير صالح');
+  billing.assertCanAddUser(db, storeId);
+  return br;
+}
+function insertUser(db, a, body, br) {
+  const u = mkUser(db, a.store_id, body.name, body.role, body.password); db.prepare('UPDATE users SET branch_id=? WHERE id=?').run(br, u.id); audit(db, a.store_id, a.name, 'مستخدم', `إنشاء ${body.name} (${body.role})`); return u;
+}
+function updateUser(db, a, body) {
+  const u = db.prepare('SELECT * FROM users WHERE id=? AND store_id=?').get(String(body.id || ''), a.store_id); need(u, 'مستخدم غير موجود');
+  if (body.active !== undefined) {
+    need(typeof body.active === 'boolean', 'قيمة غير صالحة'); need(body.active || u.id !== a.id, 'لا يمكنك تعطيل حسابك');
+    if (body.active && !u.active) billing.assertCanAddUser(db, a.store_id);
+    db.prepare('UPDATE users SET active=? WHERE id=?').run(body.active ? 1 : 0, u.id); audit(db, a.store_id, a.name, 'مستخدم', `${body.active ? 'تفعيل' : 'تعطيل'} ${u.name}`);
+  }
+  if (body.totp_reset === true) { db.prepare('UPDATE users SET totp_on=0,totp_secret=NULL WHERE id=?').run(u.id); audit(db, a.store_id, a.name, 'مستخدم', `إعادة ضبط التحقق الثنائي لـ ${u.name}`); }
+  if (body.password !== undefined) {
+    need(String(body.password).length >= 8, 'كلمة المرور 8 أحرف على الأقل');
+    const salt = crypto.randomBytes(16).toString('hex'); db.prepare('UPDATE users SET salt=?,hash=? WHERE id=?').run(salt, hashPw(String(body.password), salt), u.id);
+    audit(db, a.store_id, a.name, 'مستخدم', `إعادة تعيين كلمة مرور ${u.name}`);
+  }
+  return { ok: true };
+}
+
+// ===== التحقق الثنائي للمستخدم الحالي =====
+function totpSetup(db, fails, a, body) {
+  // إن كان التحقق الثنائي مفعّلاً فإعادة الإعداد تُلغي عامل التحقق الحالي، فتُشترط إعادة التحقق برمز صالح حالي
+  const cur = db.prepare('SELECT totp_on,totp_secret FROM users WHERE id=?').get(a.id);
+  if (cur && cur.totp_on) {
+    if (!body.code) throw new Reject('TOTP_REQUIRED', 'أدخل رمز التحقق الثنائي الحالي لإعادة الإعداد');
+    const key = 'totp|' + a.id, f = fails.get(key) || { n: 0, until: 0 };
+    assertNotLocked(f);
+    if (!verifyTotp(cur.totp_secret, body.code)) { failLock(fails, key, f); throw new Reject('AUTH', 'رمز التحقق غير صحيح'); }
+    fails.delete(key);
+  }
+  const secret = b32enc(crypto.randomBytes(20)); db.prepare('UPDATE users SET totp_secret=?,totp_on=0 WHERE id=?').run(secret, a.id);
+  return { secret, uri: `otpauth://totp/Dhahab:${encodeURIComponent(a.name)}?secret=${secret}&issuer=Dhahab` };
+}
+function totpEnable(db, a, body) {
+  const u = db.prepare('SELECT totp_secret FROM users WHERE id=?').get(a.id); need(u.totp_secret, 'ابدأ الإعداد أولاً');
+  if (!verifyTotp(u.totp_secret, body.code)) throw new Reject('INVALID', 'الرمز غير صحيح — تأكد من وقت جهازك');
+  db.prepare('UPDATE users SET totp_on=1 WHERE id=?').run(a.id); audit(db, a.store_id, a.name, 'مستخدم', 'تفعيل التحقق الثنائي'); return { ok: true };
+}
+function totpDisable(db, a, body) {
+  const u = db.prepare('SELECT * FROM users WHERE id=?').get(a.id);
+  if (!passwordMatches(u, body.password)) throw new Reject('AUTH', 'كلمة المرور غير صحيحة');
+  db.prepare('UPDATE users SET totp_on=0,totp_secret=NULL WHERE id=?').run(a.id); audit(db, a.store_id, a.name, 'مستخدم', 'إيقاف التحقق الثنائي'); return { ok: true };
+}
+
+// ===== كلمة المرور للمستخدم الحالي =====
+function changePassword(db, fails, a, body) {
+  const u = db.prepare('SELECT * FROM users WHERE id=?').get(a.id), k = 'pw|' + a.id, f = fails.get(k) || { n: 0, until: 0 };
+  assertNotLocked(f);
+  if (u.has_pw && !passwordMatches(u, body.old)) { failLock(fails, k, f); throw new Reject('AUTH', 'كلمة المرور الحالية غير صحيحة'); }
+  need(String(body.new || '').length >= 8, 'كلمة المرور الجديدة 8 أحرف على الأقل');
+  const salt = crypto.randomBytes(16).toString('hex'); db.prepare('UPDATE users SET salt=?,hash=?,has_pw=1 WHERE id=?').run(salt, hashPw(String(body.new), salt), a.id);
+  audit(db, a.store_id, a.name, 'مستخدم', 'تغيير كلمة المرور'); return { ok: true };
+}
+
+// ===== الجلسة والصلاحيات =====
+// يحلّ الرمز المفكوك (tok) إلى مستخدم نشط؛ الرمز نفسه يُفكّ ويُتحقق منه في server.js (سر JWT)
+function resolveSession(db, tok) {
+  const a = tok ? db.prepare('SELECT id,store_id,name,role,branch_id,totp_on,email,google_sub,has_pw FROM users WHERE id=? AND active=1').get(tok.sub) : null;
+  if (!a) throw new Reject('AUTH', 'غير مصرّح');
+  return a;
+}
+function assertRole(allowed, role) { if (allowed && !allowed.includes(role)) throw new Reject('FORBIDDEN', 'لا تملك الصلاحية'); }
+
+module.exports = {
+  Reject, need, hashPw, passwordMatches, b32enc, b32dec, totp, verifyTotp,
+  normName, nameTaken, mkUser, createStore, register, login, googleRegister, googleLogin, googleLink,
+  listUsers, validateNewUser, insertUser, updateUser, totpSetup, totpEnable, totpDisable, changePassword,
+  resolveSession, assertRole,
+};
