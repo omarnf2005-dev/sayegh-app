@@ -3,7 +3,7 @@
   "module": "engine",
   "source": "engine.js",
   "tz": "Asia/Baghdad",
-  "caseCount": 222,
+  "caseCount": 263,
   "cases": [
     {
       "id": "checkPayment/pay='cash'/received=true/card=''",
@@ -3277,8 +3277,8 @@
         "error": {
           "$error": {
             "name": "Error",
-            "code": "AML_ID_REQUIRED",
-            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
           }
         }
       }
@@ -3296,8 +3296,8 @@
         "error": {
           "$error": {
             "name": "Error",
-            "code": "AML_ID_REQUIRED",
-            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
           }
         }
       }
@@ -3332,6 +3332,939 @@
       "output": {
         "ok": true,
         "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/amlUsd=NaN/total=5240000/customer=undefined",
+      "inputHash": "b29e2481db689be48e8164c8abe0e645c246c949f6555844d6230bd0fc7a2bce",
+      "input": {
+        "amlUsd": {
+          "$number": "NaN"
+        },
+        "customer": {
+          "$undefined": true
+        },
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/amlUsd=NaN/total=0/customer=undefined",
+      "inputHash": "bbc5d4b5acce82c8b1e583fdde023b80cf6104574d9ff2387f78b3e8880941e0",
+      "input": {
+        "amlUsd": {
+          "$number": "NaN"
+        },
+        "customer": {
+          "$undefined": true
+        },
+        "total": 0,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/amlUsd=NaN/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "938ac44820c7b12ff972f246cb3b706196b6f0d89cc0bf9a4a50d074a929e61a",
+      "input": {
+        "amlUsd": {
+          "$number": "NaN"
+        },
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/usdRate=NaN/total=5240000/customer=undefined",
+      "inputHash": "b1a2210516489faae64dba435f942cf099cd272a7b74548b3824412c50bbdefd",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "total": 5240000,
+        "usdRate": {
+          "$number": "NaN"
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/usdRate=NaN/total=0/customer=undefined",
+      "inputHash": "48be8b08b9d354fd138e96b0e7c2d208dd63607e3eef9e9c82d04f954ac5d244",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "total": 0,
+        "usdRate": {
+          "$number": "NaN"
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/usdRate=NaN/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "dd5bdf98c68d836f00d5630c27f1c1dd2cdf37c65015dc8e3873e7342a7e1334",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "total": 5240000,
+        "usdRate": {
+          "$number": "NaN"
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/amlUsd=undefined/total=5240000/customer=undefined",
+      "inputHash": "3b4d947b8209866ab7a5e5580bac33308d1e41dc8bd7c502faa758083f1d75ae",
+      "input": {
+        "amlUsd": {
+          "$undefined": true
+        },
+        "customer": {
+          "$undefined": true
+        },
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/amlUsd=undefined/total=0/customer=undefined",
+      "inputHash": "3eb7905d7e10bdedb46e2d3715b59f5f38483b8390903a13400a2971628f6df1",
+      "input": {
+        "amlUsd": {
+          "$undefined": true
+        },
+        "customer": {
+          "$undefined": true
+        },
+        "total": 0,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/amlUsd=undefined/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "356020848b8bb9ce899e40ffd231111bfb5b63cba36ad9000cf2bdc63fc50ddb",
+      "input": {
+        "amlUsd": {
+          "$undefined": true
+        },
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/usdRate=undefined/total=5240000/customer=undefined",
+      "inputHash": "6a8956419b0f69ed40d9135ddef208119f02d3c4bb9454340d52788a466e1085",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "total": 5240000,
+        "usdRate": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/usdRate=undefined/total=0/customer=undefined",
+      "inputHash": "f923f8ce261819abbb0013a52485c93398dfbbf5b9d90d3be430f890755cd18e",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "total": 0,
+        "usdRate": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/usdRate=undefined/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "2241009cb2302d84fa3348ec7d3665de482d71a1ca7b98eede61b7d9abbe2e70",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "total": 5240000,
+        "usdRate": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/amlUsd=null/total=5240000/customer=undefined",
+      "inputHash": "bd77f7bb9dcdce5bcd0dc77d53b4e38dd5bdb44f6e72aec37b9da0623dd38faf",
+      "input": {
+        "amlUsd": null,
+        "customer": {
+          "$undefined": true
+        },
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/amlUsd=null/total=0/customer=undefined",
+      "inputHash": "1a90ff56f2accd450f44b66dc6610f5a99cef22c2eec5b0cb646e577e19e1768",
+      "input": {
+        "amlUsd": null,
+        "customer": {
+          "$undefined": true
+        },
+        "total": 0,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/amlUsd=null/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "001420c783e557a822431767df7fbfece4ba7691641436b243aec06edf53f8eb",
+      "input": {
+        "amlUsd": null,
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/usdRate=null/total=5240000/customer=undefined",
+      "inputHash": "d220d5f672e7d7e58ac026b41ad6265d5249f1b229dfbf2b3ce81067b7b221ab",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "total": 5240000,
+        "usdRate": null
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/usdRate=null/total=0/customer=undefined",
+      "inputHash": "3b3abbaecc47d40e6a17fb3b53ed98cb94fb5a2b5a2b83036afb02f1a2caeee2",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "total": 0,
+        "usdRate": null
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/usdRate=null/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "373f796458f9cf34dd3d0ea6f0c84ca5b19b58fd17fd8a461abaf047f57cc96a",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "total": 5240000,
+        "usdRate": null
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/amlUsd=-4000/total=5240000/customer=undefined",
+      "inputHash": "c0a19e9a82d541982fe55df388f0cdf796ca8213f27e28cccf17b012c4be8a93",
+      "input": {
+        "amlUsd": -4000,
+        "customer": {
+          "$undefined": true
+        },
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/amlUsd=-4000/total=0/customer=undefined",
+      "inputHash": "f2a8a8a60cd78f4c75e0fbd6df6c89329cd37003ca0ba1442694ea6c3b758cf5",
+      "input": {
+        "amlUsd": -4000,
+        "customer": {
+          "$undefined": true
+        },
+        "total": 0,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/amlUsd=-4000/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "e6de70c22368ce2c8323234bda117998a9be6040df15143ace7e6d986245e400",
+      "input": {
+        "amlUsd": -4000,
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/usdRate=-1310/total=5240000/customer=undefined",
+      "inputHash": "49d7dd0c631f517b09516d2bb02bdc389521d98dbd81751f860bd327a54933ba",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "total": 5240000,
+        "usdRate": -1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/usdRate=-1310/total=0/customer=undefined",
+      "inputHash": "f7e3a9d3b2298f27745fcfafcc75358534e64383a5f7e186eaff14eab711f1af",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "total": 0,
+        "usdRate": -1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/usdRate=-1310/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "9815444e8b5724d4b71a380612fc37b5f85f1a37c3362a5fe2aea48a6f560732",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "total": 5240000,
+        "usdRate": -1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/both-negative/total=5240000/customer=undefined",
+      "inputHash": "29640f7265e61f3d27e0529e8b8ab5e154327795967c95d21db0469358ebf346",
+      "input": {
+        "amlUsd": -4000,
+        "customer": {
+          "$undefined": true
+        },
+        "total": 5240000,
+        "usdRate": -1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/both-negative/total=0/customer=undefined",
+      "inputHash": "9f395aacb63cd01690a2a30e9f918b345fef28558f7234d0fbded030078fabef",
+      "input": {
+        "amlUsd": -4000,
+        "customer": {
+          "$undefined": true
+        },
+        "total": 0,
+        "usdRate": -1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/both-negative/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "e135275e6de375e22deecbc486f5abb25c3285d161a82bac5c95eea5129a200f",
+      "input": {
+        "amlUsd": -4000,
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "total": 5240000,
+        "usdRate": -1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/amlUsd=abc/total=5240000/customer=undefined",
+      "inputHash": "e7e7a35252bf85cf9abd6095df9776fabcc4c3c6254405105e536bb35a17c2bf",
+      "input": {
+        "amlUsd": "abc",
+        "customer": {
+          "$undefined": true
+        },
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/amlUsd=abc/total=0/customer=undefined",
+      "inputHash": "8c9b6e2d7c2e5d53ac364698b96784ebb2820d2cb06801b00fbaceb0225fde73",
+      "input": {
+        "amlUsd": "abc",
+        "customer": {
+          "$undefined": true
+        },
+        "total": 0,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/amlUsd=abc/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "d66ed3fd8429a990041798d7494e72c3f0d9e71625f99e68eb742a5c5470d536",
+      "input": {
+        "amlUsd": "abc",
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/usdRate=abc/total=5240000/customer=undefined",
+      "inputHash": "c9dd571e69712609e22f01fb18c81c83f2d8f314b0dd3c86dd79a81efe67c37a",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "total": 5240000,
+        "usdRate": "abc"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/usdRate=abc/total=0/customer=undefined",
+      "inputHash": "6057be17e02e2fc356beedd6a19c7cf099e2dc01e38790330ddc5e5f408afd23",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "total": 0,
+        "usdRate": "abc"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/usdRate=abc/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "8ba51a47cbcf6adafe0ffec834d52f12afaa07d686831cbcdc88822ee3425fa6",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "total": 5240000,
+        "usdRate": "abc"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/amlUsd=Infinity/total=5240000/customer=undefined",
+      "inputHash": "574235e2f63a0c300609873b79877774cc3dc4f02b4f67ee3d154b848e0bcb69",
+      "input": {
+        "amlUsd": {
+          "$number": "Infinity"
+        },
+        "customer": {
+          "$undefined": true
+        },
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/amlUsd=Infinity/total=0/customer=undefined",
+      "inputHash": "94da3eae07fb139809349a9806142b7b1fdcbe0a36af8e0906bca35c365c527d",
+      "input": {
+        "amlUsd": {
+          "$number": "Infinity"
+        },
+        "customer": {
+          "$undefined": true
+        },
+        "total": 0,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/amlUsd=Infinity/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "25bd3c063882caf2fd43c7da35c487aba59a5f58a8bd6b635d01f25bf8ccb107",
+      "input": {
+        "amlUsd": {
+          "$number": "Infinity"
+        },
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/usdRate=1e400/total=5240000/customer=undefined",
+      "inputHash": "edf67882e20cc3507d183881b0a1c69a0c2c932798913300c1b0a9c378c86c4b",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "total": 5240000,
+        "usdRate": "1e400"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/usdRate=1e400/total=0/customer=undefined",
+      "inputHash": "5a7883aac04b485f2cc44f1695bb354fd57b3985b4dc2781c864296bc345e814",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "total": 0,
+        "usdRate": "1e400"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/invalid-threshold/usdRate=1e400/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "9cdf0416cfe0c88bc7853dea37600bc6f98d4f6e9439498bd94bbb812fd54041",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "total": 5240000,
+        "usdRate": "1e400"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "THRESHOLD_INVALID",
+            "message": "إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/string-threshold-valid/total=5239999",
+      "inputHash": "f7834691baeecea8d3953fd1e0aea3288f7f950c4e02e62a266be8debd77476d",
+      "input": {
+        "amlUsd": "4000",
+        "total": 5239999,
+        "usdRate": "1310"
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/string-threshold-valid/total=5240000",
+      "inputHash": "be591e2c23c0c97b75ce9774922ceb01d03d00ae1a973c82ca73d06ed0a416a0",
+      "input": {
+        "amlUsd": "4000",
+        "total": 5240000,
+        "usdRate": "1310"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
       }
     },
     {

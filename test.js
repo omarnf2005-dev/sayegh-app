@@ -168,6 +168,64 @@ test('مكافحة غسل الأموال: بيع بقيمة غير صالحة ي
   }
 });
 
+test('مكافحة غسل الأموال: حد أو سعر صرف غير صالح يُرفض بـ THRESHOLD_INVALID لأي زبون ولا يتخطى شرط الهوية', () => {
+  const bad = [
+    { amlUsd: NaN, usdRate: 1310 }, { amlUsd: 4000, usdRate: NaN },
+    { amlUsd: undefined, usdRate: 1310 }, { amlUsd: 4000, usdRate: undefined },
+    { amlUsd: null, usdRate: 1310 }, { amlUsd: 4000, usdRate: null },
+    { amlUsd: 0, usdRate: 1310 }, { amlUsd: 4000, usdRate: 0 },
+    { amlUsd: -4000, usdRate: 1310 }, { amlUsd: 4000, usdRate: -1310 }, { amlUsd: -4000, usdRate: -1310 }, // سالبان يعطيان موجباً: يجب رفضهما
+    { amlUsd: 'abc', usdRate: 1310 }, { amlUsd: 4000, usdRate: '' }, { amlUsd: Infinity, usdRate: 1310 }, { amlUsd: 4000, usdRate: '1e400' },
+  ];
+  const custs = [undefined, null, {}, { name: 'محمد' }, { name: 'محمد', id_no: '1234567' }];
+  for (const thr of bad)
+    for (const total of [0, 1, 5240000, 1e12])
+      for (const c of custs)
+        assert.throws(() => E.checkAml(total, thr, c), (e) => e instanceof E.Reject && e.code === 'THRESHOLD_INVALID', `thr=${String(thr.amlUsd)}/${String(thr.usdRate)} total=${total}`);
+});
+
+test('مكافحة غسل الأموال: حدود الإعداد الصالحة (الأدنى والأعلى والنصي الرقمي) تبقى كما كانت', () => {
+  const min = { amlUsd: 1, usdRate: 100 }; // الحد 100 د.ع
+  assert.doesNotThrow(() => E.checkAml(99, min, undefined));
+  assert.throws(() => E.checkAml(100, min, undefined), (e) => e.code === 'AML_ID_REQUIRED');
+  assert.doesNotThrow(() => E.checkAml(100, min, { name: 'محمد', id_no: '1' }));
+  const max = { amlUsd: 1e7, usdRate: 1e5 }; // الحد 1e12 د.ع
+  assert.doesNotThrow(() => E.checkAml(1e12 - 1, max, undefined));
+  assert.throws(() => E.checkAml(1e12, max, undefined), (e) => e.code === 'AML_ID_REQUIRED');
+  assert.throws(() => E.checkAml(5240000, { amlUsd: '4000', usdRate: '1310' }, undefined), (e) => e.code === 'AML_ID_REQUIRED');
+  assert.doesNotThrow(() => E.checkAml(5239999, { amlUsd: '4000', usdRate: '1310' }, undefined));
+});
+
+test('مكافحة غسل الأموال: بيع مع حد قانوني تالف يُرفض بـ THRESHOLD_INVALID (لا 500) ولا يُسجَّل', async () => {
+  const it = await addItem({ w: 1, k: 24, origin: 'عراقي محلي' });
+  const orig = db.prepare('SELECT aml_usd FROM stores WHERE id=?').get(store).aml_usd;
+  db.prepare('UPDATE stores SET aml_usd=? WHERE id=?').run('abc', store); // نص غير رقمي في القاعدة (إعداد تالف)
+  try {
+    const r = await push(seller, [op('sale', { item_id: it.id, pay: 'cash', received: true, customer: { name: 'محمد', id_no: '1234567' } })]);
+    assert.equal(r.s, 200);
+    assert.equal(r.results[0].status, 'rejected');
+    assert.equal(r.results[0].code, 'THRESHOLD_INVALID');
+    assert.equal(db.prepare('SELECT status FROM items WHERE id=?').get(it.id).status === 'مباع', false);
+  } finally {
+    db.prepare('UPDATE stores SET aml_usd=? WHERE id=?').run(orig, store);
+  }
+});
+
+test('مكافحة غسل الأموال: شراء كسر مع سعر صرف تالف يُرفض بـ THRESHOLD_INVALID ولا يُنشأ الكسر', async () => {
+  const orig = db.prepare('SELECT usd_rate FROM stores WHERE id=?').get(store).usd_rate;
+  const countScrap = () => db.prepare("SELECT COUNT(*) AS n FROM items WHERE store_id=? AND origin='كسر'").get(store).n;
+  const before = countScrap();
+  db.prepare('UPDATE stores SET usd_rate=? WHERE id=?').run('abc', store);
+  try {
+    const r = (await push(seller, [op('scrap.buy', { w: 1, k: 21, price: 80000, received: true })])).results[0];
+    assert.equal(r.status, 'rejected');
+    assert.equal(r.code, 'THRESHOLD_INVALID');
+    assert.equal(countScrap(), before);
+  } finally {
+    db.prepare('UPDATE stores SET usd_rate=? WHERE id=?').run(orig, store);
+  }
+});
+
 test('السجل والفواتير للإضافة فقط على مستوى القاعدة + سلسلة هاش سليمة', async () => {
   assert.throws(() => db.prepare('DELETE FROM audit').run(), /append-only/);
   assert.throws(() => db.prepare("UPDATE audit SET det='x'").run(), /append-only/);
