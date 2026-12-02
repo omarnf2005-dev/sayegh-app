@@ -42,12 +42,12 @@ const custs = [undefined, null, {}, { name: 'أحمد' }, { id_no: '123' }, { na
 for (const total of totals)
   for (const customer of custs) {
     const input = { total, customer };
-    add(`checkAml/total=${s(total)}/customer=${s(customer)}`, input, () => { E.checkAml(total, AML, customer); return accepted(); });
+    add(`checkAml/total=${s(total)}/customer=${s(customer)}`, input, () => { E.checkAml(total, { ...AML, enforce: true }, customer); return accepted(); });
   }
-add('checkAml/threshold-zero/total=0/no-customer', { total: 0, amlUsd: 0, usdRate: 1310 }, () => { E.checkAml(0, { amlUsd: 0, usdRate: 1310 }, undefined); return accepted(); });
-add('checkAml/threshold-zero/total=1/no-customer', { total: 1, amlUsd: 0, usdRate: 1310 }, () => { E.checkAml(1, { amlUsd: 0, usdRate: 1310 }, undefined); return accepted(); });
-add('checkAml/custom-threshold/total=1000/no-customer', { total: 1000, amlUsd: 1, usdRate: 1000 }, () => { E.checkAml(1000, { amlUsd: 1, usdRate: 1000 }, undefined); return accepted(); });
-add('checkAml/custom-threshold/total=999/no-customer', { total: 999, amlUsd: 1, usdRate: 1000 }, () => { E.checkAml(999, { amlUsd: 1, usdRate: 1000 }, undefined); return accepted(); });
+add('checkAml/threshold-zero/total=0/no-customer', { total: 0, amlUsd: 0, usdRate: 1310 }, () => { E.checkAml(0, { amlUsd: 0, usdRate: 1310, enforce: true }, undefined); return accepted(); });
+add('checkAml/threshold-zero/total=1/no-customer', { total: 1, amlUsd: 0, usdRate: 1310 }, () => { E.checkAml(1, { amlUsd: 0, usdRate: 1310, enforce: true }, undefined); return accepted(); });
+add('checkAml/custom-threshold/total=1000/no-customer', { total: 1000, amlUsd: 1, usdRate: 1000 }, () => { E.checkAml(1000, { amlUsd: 1, usdRate: 1000, enforce: true }, undefined); return accepted(); });
+add('checkAml/custom-threshold/total=999/no-customer', { total: 999, amlUsd: 1, usdRate: 1000 }, () => { E.checkAml(999, { amlUsd: 1, usdRate: 1000, enforce: true }, undefined); return accepted(); });
 // Invalid threshold/rate: must reject (fail closed), never skip the ID requirement silently.
 const BAD_SETTINGS = [
   ['amlUsd=NaN', { amlUsd: NaN, usdRate: 1310 }], ['usdRate=NaN', { amlUsd: 4000, usdRate: NaN }],
@@ -61,11 +61,25 @@ const BAD_SETTINGS = [
 for (const [label, thr] of BAD_SETTINGS)
   for (const [total, customer] of [[5240000, undefined], [0, undefined], [5240000, { name: 'أحمد', id_no: '123' }]]) {
     const input = { total, ...thr, customer };
-    add(`checkAml/invalid-threshold/${label}/total=${s(total)}/customer=${s(customer)}`, input, () => { E.checkAml(total, thr, customer); return accepted(); });
+    add(`checkAml/invalid-threshold/${label}/total=${s(total)}/customer=${s(customer)}`, input, () => { E.checkAml(total, { ...thr, enforce: true }, customer); return accepted(); });
   }
 // Valid settings given as numeric strings still work (coerced exactly as before).
-add('checkAml/string-threshold-valid/total=5239999', { total: 5239999, amlUsd: '4000', usdRate: '1310' }, () => { E.checkAml(5239999, { amlUsd: '4000', usdRate: '1310' }, undefined); return accepted(); });
-add('checkAml/string-threshold-valid/total=5240000', { total: 5240000, amlUsd: '4000', usdRate: '1310' }, () => { E.checkAml(5240000, { amlUsd: '4000', usdRate: '1310' }, undefined); return accepted(); });
+add('checkAml/string-threshold-valid/total=5239999', { total: 5239999, amlUsd: '4000', usdRate: '1310' }, () => { E.checkAml(5239999, { amlUsd: '4000', usdRate: '1310', enforce: true }, undefined); return accepted(); });
+add('checkAml/string-threshold-valid/total=5240000', { total: 5240000, amlUsd: '4000', usdRate: '1310' }, () => { E.checkAml(5240000, { amlUsd: '4000', usdRate: '1310', enforce: true }, undefined); return accepted(); });
+
+// ---- checkAml with aml_enforce OFF (enforce:false): never rejects; returns {flagged, reason} for the invoice flag.
+const OFF_TOTALS = [0, 5239999, 5240000, 1e12, NaN, '5240000'];
+const OFF_CUSTS = [undefined, { name: 'أحمد' }, { id_no: '123' }, { name: 'أحمد', id_no: '123' }];
+for (const total of OFF_TOTALS)
+  for (const customer of OFF_CUSTS) {
+    const input = { total, customer, enforce: false };
+    add(`checkAml/off/total=${s(total)}/customer=${s(customer)}`, input, () => E.checkAml(total, { ...AML, enforce: false }, customer));
+  }
+for (const [label, thr] of BAD_SETTINGS)
+  for (const [total, customer] of [[5240000, undefined], [0, undefined], [5240000, { name: 'أحمد', id_no: '123' }]]) {
+    const input = { total, ...thr, customer, enforce: false };
+    add(`checkAml/off/invalid-threshold/${label}/total=${s(total)}/customer=${s(customer)}`, input, () => E.checkAml(total, { ...thr, enforce: false }, customer));
+  }
 
 // ---- priceItem(item, gramPrice, wagePerMithqal, stampFee, mithqal = 5)
 const normal = (w) => ({ name: 'خاتم', w, k: 21, origin: 'الإماراتي' });

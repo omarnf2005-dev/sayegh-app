@@ -76,7 +76,7 @@ function register(R, { db, need, HttpErr, archiveDir }) {
     const to = Number(q.to) || Date.now() + 1, from = Math.max(Number(q.from) || to - 90 * 864e5, to - 366 * 864e5);
     const st = db.prepare('SELECT aml_usd,usd_rate,currency FROM stores WHERE id=?').get(a.store_id), lim = st.aml_usd * st.usd_rate;
     const gm = Object.fromEntries(db.prepare('SELECT invoice_no,status,ref FROM goaml WHERE store_id=?').all(a.store_id).map((g) => [g.invoice_no, g]));
-    const rows = db.prepare('SELECT no,type,t,by,total,pay,customer,cust_id FROM invoices WHERE store_id=? AND t>=? AND t<? AND (total>=? OR customer IS NOT NULL) ORDER BY t DESC LIMIT 1000').all(a.store_id, from, to, lim)
+    const rows = db.prepare('SELECT no,type,t,by,total,pay,customer,cust_id,aml_flag FROM invoices WHERE store_id=? AND t>=? AND t<? AND (total>=? OR customer IS NOT NULL OR aml_flag IS NOT NULL) ORDER BY t DESC LIMIT 1000').all(a.store_id, from, to, lim)
       .map((r) => ({ ...r, customer: jp(r.customer, null), over: r.total >= lim, goaml: gm[r.no] || null }));
     return { limit: lim, currency: st.currency, rows };
   }, PRIV);

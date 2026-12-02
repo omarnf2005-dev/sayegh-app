@@ -213,11 +213,12 @@ const H = {
       return { item: itemOut(r), gp, gp_t: pr.t, wage_override: o, fee, cost: cost ? cost.total : null, ...E.priceItem(r, gp, fee, st.stamp_fee, st.mithqal_g) };
     });
     const total = lines.reduce((a, l) => a + l.total, 0);
-    E.checkAml(total, { amlUsd: st.aml_usd, usdRate: st.usd_rate }, p.customer);
+    const aml = E.checkAml(total, { amlUsd: st.aml_usd, usdRate: st.usd_rate, enforce: !!st.aml_enforce }, p.customer);
     const cid = p.cust_id && c.db.prepare('SELECT 1 FROM customers WHERE id=? AND store_id=?').get(p.cust_id, c.store) ? p.cust_id : null;
     const no = nextNo(c.db, c.store, 'S');
-    c.db.prepare('INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,card_no,received,customer,ex_ref,device,cust_id,branch_id) VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?)')
-      .run('inv-' + c.op.op_id, c.store, no, 'sale', c.t, c.user, JSON.stringify(lines), total, p.pay, p.card_no || null, p.customer ? JSON.stringify(p.customer) : null, exNo ? exNo.no : null, c.op.device || null, cid, branch);
+    c.db.prepare('INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,card_no,received,customer,ex_ref,device,cust_id,branch_id,aml_flag) VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?)')
+      .run('inv-' + c.op.op_id, c.store, no, 'sale', c.t, c.user, JSON.stringify(lines), total, p.pay, p.card_no || null, p.customer ? JSON.stringify(p.customer) : null, exNo ? exNo.no : null, c.op.device || null, cid, branch, aml.reason);
+    if (aml.flagged) audit(c.db, c.store, c.user, 'تنبيه امتثال', `${no} · ${aml.reason} · ${total} ${st.currency} · بلا هوية الزبون (قاعدة الهوية معطّلة)`, c.t);
     for (const r of rows) {
       c.db.prepare("UPDATE items SET status='مباع',ver=ver+1,updated_at=? WHERE id=?").run(c.t, r.id);
       chg(c.db, c.store, 'item', itemOut(getItem(c.db, c.store, r.id)));
@@ -240,14 +241,15 @@ const H = {
     if (p.pay && p.pay !== 'cash') throw new Reject('RIBA_DEFERRED', E.MSG.DEFERRED);
     E.checkPayment({ pay: 'cash', received: p.received });
     const id = 'ks-' + c.op.op_id, total = Math.round(p.w * p.price), no = nextNo(c.db, c.store, 'KS');
-    const sst = c.db.prepare('SELECT aml_usd,usd_rate FROM stores WHERE id=?').get(c.store);
-    E.checkAml(total, { amlUsd: sst.aml_usd, usdRate: sst.usd_rate }, p.customer);
+    const sst = c.db.prepare('SELECT aml_usd,usd_rate,aml_enforce FROM stores WHERE id=?').get(c.store);
+    const aml = E.checkAml(total, { amlUsd: sst.aml_usd, usdRate: sst.usd_rate, enforce: !!sst.aml_enforce }, p.customer);
     const cid = p.cust_id && c.db.prepare('SELECT 1 FROM customers WHERE id=? AND store_id=?').get(p.cust_id, c.store) ? p.cust_id : null, br = pickBranch(c, p);
     c.db.prepare("INSERT INTO items(id,store_id,name,w,k,origin,status,stamped,barcode,updated_at,added_at,branch_id) VALUES(?,?,?,?,?,?,?,1,?,?,?,?)")
       .run(id, c.store, 'كسر', p.w, p.k, E.SCRAP, E.SCRAP, 'KS' + no.slice(3), c.t, c.t, br);
     const line = { item: itemOut(getItem(c.db, c.store, id)), gp: p.price, metal: total, wage: 0, stamp: 0, total };
-    c.db.prepare('INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,received,customer,device,cust_id,branch_id) VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?,?)')
-      .run('inv-' + c.op.op_id, c.store, no, 'scrap', c.t, c.user, JSON.stringify([line]), total, 'cash', p.customer ? JSON.stringify(p.customer) : null, c.op.device || null, cid, br);
+    c.db.prepare('INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,received,customer,device,cust_id,branch_id,aml_flag) VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?,?,?)')
+      .run('inv-' + c.op.op_id, c.store, no, 'scrap', c.t, c.user, JSON.stringify([line]), total, 'cash', p.customer ? JSON.stringify(p.customer) : null, c.op.device || null, cid, br, aml.reason);
+    if (aml.flagged) audit(c.db, c.store, c.user, 'تنبيه امتثال', `${no} · ${aml.reason} · ${total} د.ع · بلا هوية الزبون (قاعدة الهوية معطّلة)`, c.t);
     chg(c.db, c.store, 'item', line.item);
     chg(c.db, c.store, 'invoice', { no, type: 'scrap', t: c.t, total, pay: 'cash', by: c.user });
     audit(c.db, c.store, c.user, 'شراء كسر', `${no} · ${p.w}غ عيار ${p.k} · ${total} د.ع`, c.t);

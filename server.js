@@ -195,7 +195,7 @@ function createApp(db, opts = {}) {
     const prices = {}, prices_t = {}; let pt = 0;
     for (const k of CARATS) { const r = db.prepare('SELECT price,t FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1').get(s, k); if (r) { prices[k] = r.price; prices_t[k] = r.t; pt = Math.max(pt, r.t); } }
     const cursor = db.prepare('SELECT COALESCE(MAX(cursor),0) c FROM changes WHERE store_id=?').get(s).c;
-    const row = db.prepare('SELECT name,stamp_fee,aml_usd,usd_rate,scrap_pct,mithqal_g,currency,dial_code,manager_wa,waste_max_pct,po_tol_pct,lead_days,conc_pct,pos_verify,tpl,price_source,iqw_key,iqw_license,iqw_interval,iqw_status,iqw_pause_until,iqw_override_h FROM stores WHERE id=?').get(s);
+    const row = db.prepare('SELECT name,stamp_fee,aml_usd,usd_rate,scrap_pct,mithqal_g,currency,dial_code,manager_wa,waste_max_pct,po_tol_pct,lead_days,conc_pct,pos_verify,tpl,price_source,iqw_key,iqw_license,iqw_interval,iqw_status,iqw_pause_until,iqw_override_h,aml_enforce FROM stores WHERE id=?').get(s);
     const { iqw_key, iqw_status, ...rest } = row, st = { ...rest, iqw_has_key: !!iqw_key, iqw_status: JSON.parse(iqw_status || '{}') }; // المفتاح لا يغادر الخادم أبداً
     const origins = db.prepare('SELECT name,active FROM origins WHERE store_id=? ORDER BY rowid').all(s).map((o) => ({ name: o.name, active: !!o.active }));
     const amanat = db.prepare('SELECT item_id,customer,phone,reason,due,cust_id,(signature IS NOT NULL) AS has_sig,t FROM amanat WHERE store_id=? AND returned_at IS NULL ORDER BY due').all(s).map((r) => ({ ...r, has_sig: !!r.has_sig }));

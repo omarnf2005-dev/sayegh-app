@@ -41,8 +41,9 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  ev(`itemModal('${c}')`);val('hn','سعد');ev(`setSt('${c}','محجوزة',document.querySelector('#hn').value)`);await sync();
  assert.equal(db.prepare("SELECT status FROM items WHERE id=?").get(c).status,'محجوزة');
  // إعدادات + تعطيل منشأ
- ev("go('st')");val('st_stamp',3000);val('st_aml',5000);val('st_rate',1400);val('st_scrap',90);val('st_mwa','07709998877');ev("saveSt2()");ev("go('pr');togO('هندي',false)");await sync();
+ ev("go('st')");val('st_stamp',3000);val('st_aml',5000);val('st_rate',1400);val('st_scrap',90);val('st_mwa','07709998877');ev("document.querySelector('#st_aml_on').checked=true");ev("saveSt2()");ev("go('pr');togO('هندي',false)");await sync();
  const st=db.prepare("SELECT stamp_fee,aml_usd,usd_rate,scrap_pct FROM stores").get();assert.deepEqual({...st},{stamp_fee:3000,aml_usd:5000,usd_rate:1400,scrap_pct:90});assert.equal(db.prepare('SELECT manager_wa FROM stores').get().manager_wa,'9647709998877','manager WhatsApp normalized');
+ assert.equal(db.prepare('SELECT aml_enforce FROM stores').get().aml_enforce,1,'owner toggle saves aml_enforce');
  assert.equal(db.prepare("SELECT active FROM origins WHERE name='هندي'").get().active,0);
  assert.ok(!ev("actOrg()").includes('هندي'),'disabled origin hidden from add form');
  // تسليم الأمانة

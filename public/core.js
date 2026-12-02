@@ -12,7 +12,7 @@ let P_=P0(),I_={q:'',k:'',o:'',s:'',add:0},AU_={t:'',u:'',a:'',b:''},AF_='',PC_=
 const role=()=>D.auth&&D.auth.user.role,me=()=>D.auth?D.auth.user.name:'';
 const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')},dayStart=s=>new Date(s+'T00:00:00').getTime();
 const tm=t=>new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),dt=t=>new Date(t).toLocaleDateString('en-GB'),isT=t=>ymd(t)===ymd(Date.now());
-const stale=()=>REQ.some(k=>!D.ptk[k]||!isT(D.ptk[k])),hasP=k=>D.prices[k]>0,over=t=>t>=D.st.aml_usd*D.st.usd_rate;
+const stale=()=>REQ.some(k=>!D.ptk[k]||!isT(D.ptk[k])),hasP=k=>D.prices[k]>0,over=t=>!!D.st.aml_enforce&&t>=D.st.aml_usd*D.st.usd_rate;
 const actOrg=()=>D.orgs.length?D.orgs.filter(o=>o.active).map(o=>o.name):Object.keys(D.wages);
 const MQ=()=>D.st.mithqal_g||5,mq=w=>g(w/MQ()),cur=()=>D.st.currency||'د.ع',IT=()=>D.brSel?D.items.filter(i=>i.branch===D.brSel):D.items;
 const wage=(i,o)=>i.origin==='كسر'?0:Math.round((o??(D.wages[i.origin]||{})[i.k]??0)*i.w/MQ());

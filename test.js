@@ -22,6 +22,7 @@ before(async () => {
   srv = http.createServer(createApp(db)); await new Promise((r) => srv.listen(0, r));
   base = 'http://localhost:' + srv.address().port;
   store = (await call('POST', '/auth/register', null, { store_name: 'متجر تجريبي', name: 'المالك', password: 'owner-pass-1' })).store_id;
+  db.prepare('UPDATE stores SET aml_enforce=1 WHERE id=?').run(store); // الافتراضي الجديد معطّل؛ هذا الملف يختبر سلوك التفعيل
   owner = await login('المالك', 'owner-pass-1');
   await call('POST', '/users', owner, { name: 'علي', role: 'seller', password: 'seller-pass-1' });
   await call('POST', '/users', owner, { name: 'سارة', role: 'accountant', password: 'acct-pass-12' });
@@ -136,7 +137,7 @@ test('مكافحة غسل الأموال: هوية الزبون إلزامية �
 });
 
 test('مكافحة غسل الأموال: قيمة NaN أو Infinity تُرفض لأي زبون ولا تتخطى شرط الهوية', () => {
-  const thr = { amlUsd: 4000, usdRate: 1310 };
+  const thr = { amlUsd: 4000, usdRate: 1310, enforce: true };
   const custs = [undefined, null, {}, { name: 'محمد' }, { name: 'محمد', id_no: '1234567' }];
   for (const total of [NaN, Infinity, -Infinity, 'abc', undefined])
     for (const c of custs)
@@ -144,7 +145,7 @@ test('مكافحة غسل الأموال: قيمة NaN أو Infinity تُرفض 
 });
 
 test('مكافحة غسل الأموال: حدود القيم الصالحة لم تتغير (تحت الحد، عنده، فوقه)', () => {
-  const thr = { amlUsd: 4000, usdRate: 1310 }; // الحد 5,240,000 د.ع
+  const thr = { amlUsd: 4000, usdRate: 1310, enforce: true }; // الحد 5,240,000 د.ع
   assert.doesNotThrow(() => E.checkAml(0, thr, undefined));
   assert.doesNotThrow(() => E.checkAml(5239999, thr, undefined));
   assert.throws(() => E.checkAml(5240000, thr, undefined), (e) => e.code === 'AML_ID_REQUIRED');
@@ -181,19 +182,19 @@ test('مكافحة غسل الأموال: حد أو سعر صرف غير صال�
   for (const thr of bad)
     for (const total of [0, 1, 5240000, 1e12])
       for (const c of custs)
-        assert.throws(() => E.checkAml(total, thr, c), (e) => e instanceof E.Reject && e.code === 'THRESHOLD_INVALID', `thr=${String(thr.amlUsd)}/${String(thr.usdRate)} total=${total}`);
+        assert.throws(() => E.checkAml(total, { ...thr, enforce: true }, c), (e) => e instanceof E.Reject && e.code === 'THRESHOLD_INVALID', `thr=${String(thr.amlUsd)}/${String(thr.usdRate)} total=${total}`);
 });
 
 test('مكافحة غسل الأموال: حدود الإعداد الصالحة (الأدنى والأعلى والنصي الرقمي) تبقى كما كانت', () => {
-  const min = { amlUsd: 1, usdRate: 100 }; // الحد 100 د.ع
+  const min = { amlUsd: 1, usdRate: 100, enforce: true }; // الحد 100 د.ع
   assert.doesNotThrow(() => E.checkAml(99, min, undefined));
   assert.throws(() => E.checkAml(100, min, undefined), (e) => e.code === 'AML_ID_REQUIRED');
   assert.doesNotThrow(() => E.checkAml(100, min, { name: 'محمد', id_no: '1' }));
-  const max = { amlUsd: 1e7, usdRate: 1e5 }; // الحد 1e12 د.ع
+  const max = { amlUsd: 1e7, usdRate: 1e5, enforce: true }; // الحد 1e12 د.ع
   assert.doesNotThrow(() => E.checkAml(1e12 - 1, max, undefined));
   assert.throws(() => E.checkAml(1e12, max, undefined), (e) => e.code === 'AML_ID_REQUIRED');
-  assert.throws(() => E.checkAml(5240000, { amlUsd: '4000', usdRate: '1310' }, undefined), (e) => e.code === 'AML_ID_REQUIRED');
-  assert.doesNotThrow(() => E.checkAml(5239999, { amlUsd: '4000', usdRate: '1310' }, undefined));
+  assert.throws(() => E.checkAml(5240000, { amlUsd: '4000', usdRate: '1310', enforce: true }, undefined), (e) => e.code === 'AML_ID_REQUIRED');
+  assert.doesNotThrow(() => E.checkAml(5239999, { amlUsd: '4000', usdRate: '1310', enforce: true }, undefined));
 });
 
 test('مكافحة غسل الأموال: بيع مع حد قانوني تالف يُرفض بـ THRESHOLD_INVALID (لا 500) ولا يُسجَّل', async () => {

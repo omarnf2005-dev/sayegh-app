@@ -8,9 +8,10 @@ const EXTRA = {
     'po_tol_pct REAL NOT NULL DEFAULT 0.5', 'lead_days INTEGER NOT NULL DEFAULT 7', 'conc_pct INTEGER NOT NULL DEFAULT 50',
     'pos_verify INTEGER NOT NULL DEFAULT 0', "tpl TEXT NOT NULL DEFAULT ''",
     "price_source TEXT NOT NULL DEFAULT 'manual'", "iqw_key TEXT NOT NULL DEFAULT ''", 'iqw_license INTEGER NOT NULL DEFAULT 0', 'iqw_interval INTEGER NOT NULL DEFAULT 30',
-    "iqw_status TEXT NOT NULL DEFAULT ''", 'iqw_pause_until INTEGER NOT NULL DEFAULT 0', 'iqw_override_h INTEGER NOT NULL DEFAULT 6'],
+    "iqw_status TEXT NOT NULL DEFAULT ''", 'iqw_pause_until INTEGER NOT NULL DEFAULT 0', 'iqw_override_h INTEGER NOT NULL DEFAULT 6',
+    'aml_enforce INTEGER NOT NULL DEFAULT 0'],
   items: ['cost TEXT', 'added_at INTEGER', "branch_id TEXT NOT NULL DEFAULT 'main'", 'pub INTEGER NOT NULL DEFAULT 0'],
-  invoices: ['cust_id TEXT', "branch_id TEXT NOT NULL DEFAULT 'main'"],
+  invoices: ['cust_id TEXT', "branch_id TEXT NOT NULL DEFAULT 'main'", 'aml_flag TEXT'],
   users: ["branch_id TEXT NOT NULL DEFAULT 'main'", 'totp_secret TEXT', 'totp_on INTEGER NOT NULL DEFAULT 0', 'email TEXT', 'google_sub TEXT', 'has_pw INTEGER NOT NULL DEFAULT 1'],
   amanat: ['cust_id TEXT'],
 };
