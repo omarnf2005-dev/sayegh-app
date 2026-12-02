@@ -1,0 +1,3940 @@
+{
+  "schema": 1,
+  "module": "engine",
+  "source": "engine.js",
+  "tz": "Asia/Baghdad",
+  "caseCount": 222,
+  "cases": [
+    {
+      "id": "checkPayment/pay='cash'/received=true/card=''",
+      "inputHash": "e09af9493030592950470f22774dedbeaa04223bc18255f51924b34a9a7acd76",
+      "input": {
+        "card": "",
+        "pay": "cash",
+        "received": true
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkPayment/pay='cash'/received=true/card=' '",
+      "inputHash": "5c074f6d730b7dc85b92ed2080a5d5a4a53d36dd530efccac3ad23d21f352708",
+      "input": {
+        "card": " ",
+        "pay": "cash",
+        "received": true
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkPayment/pay='cash'/received=true/card=' 9921 '",
+      "inputHash": "5b73cd638d27d3dd6ccb0b6ebb079209fe77ea9628a88e308e56b50d6b73f474",
+      "input": {
+        "card": " 9921 ",
+        "pay": "cash",
+        "received": true
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkPayment/pay='cash'/received=true/card=undefined",
+      "inputHash": "5975f25fc65e0a880967061e899e2249450043c8583afc698153797375ba0605",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "cash",
+        "received": true
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkPayment/pay='cash'/received=false/card=''",
+      "inputHash": "dc10452b736fd71c76c9b341d636e225faeb3def291d29fc3f464390e5698233",
+      "input": {
+        "card": "",
+        "pay": "cash",
+        "received": false
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='cash'/received=false/card=' '",
+      "inputHash": "bdbb227d104c2cb01289a89ce664f79cdd3649135856e8c50b8d70b88c7cbac0",
+      "input": {
+        "card": " ",
+        "pay": "cash",
+        "received": false
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='cash'/received=false/card=' 9921 '",
+      "inputHash": "3d77fd7faaad195d3e17b0cf04442f7fd6c6a0282645f0a5900517189b4006e4",
+      "input": {
+        "card": " 9921 ",
+        "pay": "cash",
+        "received": false
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='cash'/received=false/card=undefined",
+      "inputHash": "81d476bda758618593c44275f69161f2e93ed1d32ed14bee831cf80ed51b20f6",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "cash",
+        "received": false
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='cash'/received=1/card=''",
+      "inputHash": "9b4ccd8d421f34b5e1d8f50d9f26513a1ed1063fc3a65cfb53383409d4a6c2f0",
+      "input": {
+        "card": "",
+        "pay": "cash",
+        "received": 1
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='cash'/received=1/card=' '",
+      "inputHash": "144265332d84a6866d7ffebee07b6a87fd2f3bf467c77b491cfe02221d05c9b2",
+      "input": {
+        "card": " ",
+        "pay": "cash",
+        "received": 1
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='cash'/received=1/card=' 9921 '",
+      "inputHash": "186825505ae190455aa2558f464ed1d7daeece9bba6852432eeaa1b48737b39a",
+      "input": {
+        "card": " 9921 ",
+        "pay": "cash",
+        "received": 1
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='cash'/received=1/card=undefined",
+      "inputHash": "3b7066922534c141f0ab57f4ec50b8843fe5c197c5153bc3b3c35fe5c4f4a33e",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "cash",
+        "received": 1
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='cash'/received='true'/card=''",
+      "inputHash": "9c073f51a50655c34a6eab52b2e9fa6ee7797667f5fb14466efd36f450a3dfad",
+      "input": {
+        "card": "",
+        "pay": "cash",
+        "received": "true"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='cash'/received='true'/card=' '",
+      "inputHash": "0614f419ac9cd6f3334d9c83138fc691642e772e068f7f2cc7af99ba8e144201",
+      "input": {
+        "card": " ",
+        "pay": "cash",
+        "received": "true"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='cash'/received='true'/card=' 9921 '",
+      "inputHash": "4441fac45a518d477171f973d3cd4eadfc091f3c02c1f302b620a5bc81dbad3f",
+      "input": {
+        "card": " 9921 ",
+        "pay": "cash",
+        "received": "true"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='cash'/received='true'/card=undefined",
+      "inputHash": "53c167274736db7787f65772685878986b15b68c2c7291c18378f6b35208ec20",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "cash",
+        "received": "true"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='cash'/received=undefined/card=''",
+      "inputHash": "cb9c276baf38404f10c22b38599a26e23b02284684c69c4ccfb275c5fc480f4d",
+      "input": {
+        "card": "",
+        "pay": "cash",
+        "received": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='cash'/received=undefined/card=' '",
+      "inputHash": "1efd6e4c917c77251aa628bc0e49f12eff3b96536b1bea9283d6e32e0934f1f5",
+      "input": {
+        "card": " ",
+        "pay": "cash",
+        "received": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='cash'/received=undefined/card=' 9921 '",
+      "inputHash": "7cb4fa566cf38f2ad13a1c9255432a83b4b1ec406b7fac3f18a15b79e210f3e2",
+      "input": {
+        "card": " 9921 ",
+        "pay": "cash",
+        "received": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='cash'/received=undefined/card=undefined",
+      "inputHash": "fafc2588b2eaa21e7fbcb7475bcc0f68fc982c57b50ee0168b20e90b2fe04924",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "cash",
+        "received": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='card'/received=true/card=''",
+      "inputHash": "84bd2fdce3025e46015fa3644587fd37ca61e78ccad5d7b74d21720f89734763",
+      "input": {
+        "card": "",
+        "pay": "card",
+        "received": true
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "CARD_REF",
+            "message": "الدفع بالبطاقة يتطلب رقم عملية الجهاز البنكي."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='card'/received=true/card=' '",
+      "inputHash": "dfa7490f4f99c8394bb55fcc090c1596f15d9db0296d90d61277f93e2323e4c2",
+      "input": {
+        "card": " ",
+        "pay": "card",
+        "received": true
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "CARD_REF",
+            "message": "الدفع بالبطاقة يتطلب رقم عملية الجهاز البنكي."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='card'/received=true/card=' 9921 '",
+      "inputHash": "8024f3985afb701fb02bcb6a62f23f7493c54184686a61c5259fcd8f2ffef405",
+      "input": {
+        "card": " 9921 ",
+        "pay": "card",
+        "received": true
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkPayment/pay='card'/received=true/card=undefined",
+      "inputHash": "77d49dc34da7b4ed6a865c4b45969be9d1c576bde449784db200d6d8d2948d71",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "card",
+        "received": true
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "CARD_REF",
+            "message": "الدفع بالبطاقة يتطلب رقم عملية الجهاز البنكي."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='card'/received=false/card=''",
+      "inputHash": "54805220696306eb14cb024a430f685758a4e5c9a625d830094962f5b3e8d5f1",
+      "input": {
+        "card": "",
+        "pay": "card",
+        "received": false
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='card'/received=false/card=' '",
+      "inputHash": "b76db42ff7e0a6faf8fa302b1fd19e2ade1a87ba6498439ac52ffb6732abe716",
+      "input": {
+        "card": " ",
+        "pay": "card",
+        "received": false
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='card'/received=false/card=' 9921 '",
+      "inputHash": "813018491287e14c5c8fb2d3fe24fe90cdde5199cd3915443e483f6a35d83dcf",
+      "input": {
+        "card": " 9921 ",
+        "pay": "card",
+        "received": false
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='card'/received=false/card=undefined",
+      "inputHash": "e0645db598af390db2fedd24659737310516bfc09d9991227cccce8b610a16bf",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "card",
+        "received": false
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='card'/received=1/card=''",
+      "inputHash": "fe51b8c6c40ffb8ccfafd270b828b2c1f8106b126c70224e196acc98efdb78eb",
+      "input": {
+        "card": "",
+        "pay": "card",
+        "received": 1
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='card'/received=1/card=' '",
+      "inputHash": "2adad0f7c1e68c01357803e4fabab1892336b1046a4037403f7f68c7f28a5efc",
+      "input": {
+        "card": " ",
+        "pay": "card",
+        "received": 1
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='card'/received=1/card=' 9921 '",
+      "inputHash": "2cf011a06507b6e12061a711bc959dee59b33775ff7e6226e0ccffdb0823ce2e",
+      "input": {
+        "card": " 9921 ",
+        "pay": "card",
+        "received": 1
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='card'/received=1/card=undefined",
+      "inputHash": "416c27b8dfa891d46c993d155519e06f18aeea5b0937b46d9a07566f8a8ba445",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "card",
+        "received": 1
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='card'/received='true'/card=''",
+      "inputHash": "0e07e94dd9f79a3d99ef03b37d321e449ee9db51615190b1705dbb38c4477d3f",
+      "input": {
+        "card": "",
+        "pay": "card",
+        "received": "true"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='card'/received='true'/card=' '",
+      "inputHash": "41fab60e895cfbbe1545ddc3b4c5cc452d383d8eff773f4ad3f3b48888683d59",
+      "input": {
+        "card": " ",
+        "pay": "card",
+        "received": "true"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='card'/received='true'/card=' 9921 '",
+      "inputHash": "cc80852244576ee4283ead23d7d3fd1c9819766a420d6f122e00118f8fb6688f",
+      "input": {
+        "card": " 9921 ",
+        "pay": "card",
+        "received": "true"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='card'/received='true'/card=undefined",
+      "inputHash": "fb492cabd421a91bbf63040d8cc689f8c77bed053441ef0a013a1a350cba81a1",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "card",
+        "received": "true"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='card'/received=undefined/card=''",
+      "inputHash": "1706f3528499c98a1ed5e214c28f702c235359e7fc48e8656a9354d9219ed428",
+      "input": {
+        "card": "",
+        "pay": "card",
+        "received": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='card'/received=undefined/card=' '",
+      "inputHash": "76107ded573658428017928c716d0e310722b1bb28b3cd2731bac4b5869918ac",
+      "input": {
+        "card": " ",
+        "pay": "card",
+        "received": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='card'/received=undefined/card=' 9921 '",
+      "inputHash": "de584c3a149fa60be032b2281f5b0c7b84e4a1bd7ec93957b8e36615409dd782",
+      "input": {
+        "card": " 9921 ",
+        "pay": "card",
+        "received": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='card'/received=undefined/card=undefined",
+      "inputHash": "21e3be25b1c9a4bfadf77143a3fc5b23d756b53cd200bfb586f7b7bd50e3869f",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "card",
+        "received": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NOT_RECEIVED",
+            "message": "لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='deferred'/received=true/card=''",
+      "inputHash": "90399e72f5b24cd1da85a1021f40cfc3b6ab9b994cd5aa4d50187691d5c554dd",
+      "input": {
+        "card": "",
+        "pay": "deferred",
+        "received": true
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='deferred'/received=true/card=' '",
+      "inputHash": "81443553e8ced92eeee4544788a938f7ae163c2a4401b43a089e2a543d17573f",
+      "input": {
+        "card": " ",
+        "pay": "deferred",
+        "received": true
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='deferred'/received=true/card=' 9921 '",
+      "inputHash": "871add349d1780112dcc4ae6922e26758d6f3428030ac9fbba5422a135c5c3fc",
+      "input": {
+        "card": " 9921 ",
+        "pay": "deferred",
+        "received": true
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='deferred'/received=true/card=undefined",
+      "inputHash": "38d5714de3577f38d6dd8deb057707447190897763a09ca87866d83409331848",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "deferred",
+        "received": true
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='deferred'/received=false/card=''",
+      "inputHash": "f0bd4ea86d01baeefa8f6b5f537717a185f1e30403addad572faa460685c2adf",
+      "input": {
+        "card": "",
+        "pay": "deferred",
+        "received": false
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='deferred'/received=false/card=' '",
+      "inputHash": "d6dbda38f0b5649bf3115670ff0530e3d6945a3634fea223d069046274d4684e",
+      "input": {
+        "card": " ",
+        "pay": "deferred",
+        "received": false
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='deferred'/received=false/card=' 9921 '",
+      "inputHash": "58736f777031537ebd03c468f85d49906ca012b38980344e9017ff2cc4b6dac2",
+      "input": {
+        "card": " 9921 ",
+        "pay": "deferred",
+        "received": false
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='deferred'/received=false/card=undefined",
+      "inputHash": "db93e34feef566bd36a8b234df4e57c98a443def9830a8d95ba27652da02fcab",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "deferred",
+        "received": false
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='deferred'/received=1/card=''",
+      "inputHash": "d532532d2738a96a04aefb923f241c5bc66ca64260e00e9588c9eedb058f8eff",
+      "input": {
+        "card": "",
+        "pay": "deferred",
+        "received": 1
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='deferred'/received=1/card=' '",
+      "inputHash": "0fb92c50d216ad0e3a1196c02fc34ee3bb3285b907a41365793176a5959aec15",
+      "input": {
+        "card": " ",
+        "pay": "deferred",
+        "received": 1
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='deferred'/received=1/card=' 9921 '",
+      "inputHash": "684746636446990c132d8557934c2b27f6b7aec68a957f2688d3c976d4db32b7",
+      "input": {
+        "card": " 9921 ",
+        "pay": "deferred",
+        "received": 1
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='deferred'/received=1/card=undefined",
+      "inputHash": "acb5967463c19d2ae9ec654b552b560980ea0d68edb7cd87db1b65f9da62f211",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "deferred",
+        "received": 1
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='deferred'/received='true'/card=''",
+      "inputHash": "3a804782d631ed264be3e2abd91b644155164031c04a7f1b3d0045a443d0b0cd",
+      "input": {
+        "card": "",
+        "pay": "deferred",
+        "received": "true"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='deferred'/received='true'/card=' '",
+      "inputHash": "1d7cf822f5a9c671ad036d7c1d8200723bba2a41b379fd70f2adf6e7d3712a4d",
+      "input": {
+        "card": " ",
+        "pay": "deferred",
+        "received": "true"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='deferred'/received='true'/card=' 9921 '",
+      "inputHash": "80b1c13e172a0573f5799d273baba30c78117714308447c4f3c1fd390d9be025",
+      "input": {
+        "card": " 9921 ",
+        "pay": "deferred",
+        "received": "true"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='deferred'/received='true'/card=undefined",
+      "inputHash": "f5a801485b365668cecadee7a44bbe69f7e0ce6edc2e8abc6563853e1d03cdf0",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "deferred",
+        "received": "true"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='deferred'/received=undefined/card=''",
+      "inputHash": "c04ee061db65bbc3efc6194bcd08e9fbbcc499c7901545a7a143d5cf780a79e7",
+      "input": {
+        "card": "",
+        "pay": "deferred",
+        "received": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='deferred'/received=undefined/card=' '",
+      "inputHash": "43ef7ed2b36fec186580b51e4fe130c6ed48a6825f8cd1cd9e82917476c8e831",
+      "input": {
+        "card": " ",
+        "pay": "deferred",
+        "received": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='deferred'/received=undefined/card=' 9921 '",
+      "inputHash": "af617c4b95cccc9300e929d749e250ca229e2d89a28858985f75a3e236db8ba1",
+      "input": {
+        "card": " 9921 ",
+        "pay": "deferred",
+        "received": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='deferred'/received=undefined/card=undefined",
+      "inputHash": "2140d6b11e0ce20fac2e9cd8769694a7a8178c48474573cb3589577fd2c5bf7b",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "deferred",
+        "received": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay=''/received=true/card=''",
+      "inputHash": "8a878d6137d01238cab202b7978ebf07126e57aa550fb1ed4c2196148fb0f5ed",
+      "input": {
+        "card": "",
+        "pay": "",
+        "received": true
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay=''/received=true/card=' '",
+      "inputHash": "67ff35c1e9ab7c61ec5db90d1d89efdbfcfb94859ef79e191934d1d863a2bfbd",
+      "input": {
+        "card": " ",
+        "pay": "",
+        "received": true
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay=''/received=true/card=' 9921 '",
+      "inputHash": "7e35910ab3586d50e4ec036d7f56e5be47100e0b3547e1fd6ff216f007c12848",
+      "input": {
+        "card": " 9921 ",
+        "pay": "",
+        "received": true
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay=''/received=true/card=undefined",
+      "inputHash": "ae15c242b1ab9482b084330e2430c9ff87935ef8db769e03bd5f97f24bcea40f",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "",
+        "received": true
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay=''/received=false/card=''",
+      "inputHash": "1fcaf1707d40d93840a70e2a3c4791b353c28ec7c19157a75b92cac98d0eb39e",
+      "input": {
+        "card": "",
+        "pay": "",
+        "received": false
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay=''/received=false/card=' '",
+      "inputHash": "5c82eca1509c807c37af89d28764b22f22aed0ad27cfbcc8792b5ef53551155a",
+      "input": {
+        "card": " ",
+        "pay": "",
+        "received": false
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay=''/received=false/card=' 9921 '",
+      "inputHash": "de855d94614977e965182a75d160520d14830992288f579b5757b546915cf9bf",
+      "input": {
+        "card": " 9921 ",
+        "pay": "",
+        "received": false
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay=''/received=false/card=undefined",
+      "inputHash": "461cade58b22019291f7f368b96346ff090c6dd9cb45c12768ecca35c9be3879",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "",
+        "received": false
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay=''/received=1/card=''",
+      "inputHash": "ab45e8fbce335772406bc8dc45b5bc27bc89621d1cb55e436cdaa43c5282a271",
+      "input": {
+        "card": "",
+        "pay": "",
+        "received": 1
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay=''/received=1/card=' '",
+      "inputHash": "4155df61abf08125cebec002e59712fbe77061ed2aad79fc801540eec670e2cd",
+      "input": {
+        "card": " ",
+        "pay": "",
+        "received": 1
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay=''/received=1/card=' 9921 '",
+      "inputHash": "8328a4e1cf21c05aa8ad25dc445bfda16acdab495c62197af38b632faa4c5c56",
+      "input": {
+        "card": " 9921 ",
+        "pay": "",
+        "received": 1
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay=''/received=1/card=undefined",
+      "inputHash": "e7e8747b6d7e9df7db55e75fd2c47366c4ca434d7d2950915aba07ad9da93451",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "",
+        "received": 1
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay=''/received='true'/card=''",
+      "inputHash": "857733db120aff5ac66b7a1346ef71e8a81b384e4acbe707c906f3e048989401",
+      "input": {
+        "card": "",
+        "pay": "",
+        "received": "true"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay=''/received='true'/card=' '",
+      "inputHash": "85f1fd4f1e6c0cd9da9364b860e680cbb1276de327daa91bee8deb6130cb3795",
+      "input": {
+        "card": " ",
+        "pay": "",
+        "received": "true"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay=''/received='true'/card=' 9921 '",
+      "inputHash": "934dd9b3361fc2c40dcc50c63f6340f73c8c19a87efae68572c74ecd53ff59cc",
+      "input": {
+        "card": " 9921 ",
+        "pay": "",
+        "received": "true"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay=''/received='true'/card=undefined",
+      "inputHash": "760a6215e1abc9b8320c27f49cc119df4d15f7b163beff2efe54b3587d2cf64e",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "",
+        "received": "true"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay=''/received=undefined/card=''",
+      "inputHash": "3d0ae9ea07eea2cec99ced0b010e934c47d8cb1b116ef576ff917dccf692e183",
+      "input": {
+        "card": "",
+        "pay": "",
+        "received": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay=''/received=undefined/card=' '",
+      "inputHash": "faf1bfaea6ceb1c3fa756cad744e027826f235226182052bda2f185d73659322",
+      "input": {
+        "card": " ",
+        "pay": "",
+        "received": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay=''/received=undefined/card=' 9921 '",
+      "inputHash": "d73e0cdce7795938de9ed40c724e892ac83eb3d709c3a747b6abe3733abcdadd",
+      "input": {
+        "card": " 9921 ",
+        "pay": "",
+        "received": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay=''/received=undefined/card=undefined",
+      "inputHash": "877c7867d3675cdc9c2281dc29692d0d07364217506c0e9a7b27055277c5842d",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "",
+        "received": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='CASH'/received=true/card=''",
+      "inputHash": "10d2c55db04b64e98cbe647beb4a84a74f8e2f16fe2f8b4e517280f9073bf6f2",
+      "input": {
+        "card": "",
+        "pay": "CASH",
+        "received": true
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='CASH'/received=true/card=' '",
+      "inputHash": "89f8c978d2888becd358c9a340c1d8326d92c5233e0123052f95ddb05bd7f40d",
+      "input": {
+        "card": " ",
+        "pay": "CASH",
+        "received": true
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='CASH'/received=true/card=' 9921 '",
+      "inputHash": "c978d3c3ef3f2e039644f3f4f846779c0c5bca6ca6637675e496887c4e178a38",
+      "input": {
+        "card": " 9921 ",
+        "pay": "CASH",
+        "received": true
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='CASH'/received=true/card=undefined",
+      "inputHash": "5f2b3f95a34a1483fa62ef1c0b4c58f42321a20d1cc94dafcf4b921d407a0cf8",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "CASH",
+        "received": true
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='CASH'/received=false/card=''",
+      "inputHash": "69a8208a4740648db916aaa5b1c3adfc52bf921358e9df14264015ecc0dc5010",
+      "input": {
+        "card": "",
+        "pay": "CASH",
+        "received": false
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='CASH'/received=false/card=' '",
+      "inputHash": "e0e40c99392817f4cf8d3951eff6cc6407475014d09d42edc2ea3aa1e6421fa2",
+      "input": {
+        "card": " ",
+        "pay": "CASH",
+        "received": false
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='CASH'/received=false/card=' 9921 '",
+      "inputHash": "9464c46fc31ffdbab0290ce334de6a4a45797543a711faf40f3681ce5c479b6b",
+      "input": {
+        "card": " 9921 ",
+        "pay": "CASH",
+        "received": false
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='CASH'/received=false/card=undefined",
+      "inputHash": "631423a551f746a9ae1f8b6bd88c8b7ade2bf252a0d36e7c3d325708312eaa1e",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "CASH",
+        "received": false
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='CASH'/received=1/card=''",
+      "inputHash": "4e88cbe3f20812dd518b71ce292e74585e6a4210b4744df8afc0ba17ac1c64f5",
+      "input": {
+        "card": "",
+        "pay": "CASH",
+        "received": 1
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='CASH'/received=1/card=' '",
+      "inputHash": "56d7fd65a409606f080590fe2e7c743288411f8a772a271a364a43e24b6b8367",
+      "input": {
+        "card": " ",
+        "pay": "CASH",
+        "received": 1
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='CASH'/received=1/card=' 9921 '",
+      "inputHash": "398b120fb7439e35eb000d585e706191dd7ca21b8f3b9ba5e579bf9e76e21324",
+      "input": {
+        "card": " 9921 ",
+        "pay": "CASH",
+        "received": 1
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='CASH'/received=1/card=undefined",
+      "inputHash": "b4ed00909ba22b9f3b91a34f17f3a7ac83225c8e1b963c0196dcfe2de2d35467",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "CASH",
+        "received": 1
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='CASH'/received='true'/card=''",
+      "inputHash": "898dffc040618d323dc1c4b003730597c38ad84345bfe799112d96ae5e392e40",
+      "input": {
+        "card": "",
+        "pay": "CASH",
+        "received": "true"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='CASH'/received='true'/card=' '",
+      "inputHash": "15526199ab70d424393659fefe1830452ad3657da1f89a0fc7fa6dc1a28d7b4e",
+      "input": {
+        "card": " ",
+        "pay": "CASH",
+        "received": "true"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='CASH'/received='true'/card=' 9921 '",
+      "inputHash": "5f89c0efad10cb2efc6ebd360a421ba99f5ef9047346f722d38842f8bf242f36",
+      "input": {
+        "card": " 9921 ",
+        "pay": "CASH",
+        "received": "true"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='CASH'/received='true'/card=undefined",
+      "inputHash": "e37deb0a6fdd0814dee3874ab7f3d3c632ef5635f127d8556d62aceda3d18609",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "CASH",
+        "received": "true"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='CASH'/received=undefined/card=''",
+      "inputHash": "bab7d5398e0ada52b2009df6bd9f314ea33df2946426ef6c07105f1921ca0a00",
+      "input": {
+        "card": "",
+        "pay": "CASH",
+        "received": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='CASH'/received=undefined/card=' '",
+      "inputHash": "058501e695d671c235fd0a621b417d07e6c0ad9aadee8b2a6621870c6dddbf3c",
+      "input": {
+        "card": " ",
+        "pay": "CASH",
+        "received": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='CASH'/received=undefined/card=' 9921 '",
+      "inputHash": "cb3d33c3e83df4cf49da3c570fc21502e74438891e976cfb53922fa2baac04e4",
+      "input": {
+        "card": " 9921 ",
+        "pay": "CASH",
+        "received": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkPayment/pay='CASH'/received=undefined/card=undefined",
+      "inputHash": "c744e36650e03cfaec84643583b842b941a4989e07834f5ae63ab13c2b0a9ad2",
+      "input": {
+        "card": {
+          "$undefined": true
+        },
+        "pay": "CASH",
+        "received": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "RIBA_DEFERRED",
+            "message": "لا يجوز شرعاً بيع الذهب إلا بالتقابض في المجلس. هذا الخيار معطّل."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkNoNetting/{}",
+      "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input": {},
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkNoNetting/{ amount: 1 }",
+      "inputHash": "c2b11e657e12fd177359627ca89412018e2274d0873cfbfcf1fc50f685582e9e",
+      "input": {
+        "amount": 1
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkNoNetting/{ diff: 0 }",
+      "inputHash": "f14b9d17557c7a3add1ffad2603d109c2ebcf74f843dbb2983cc474c46232080",
+      "input": {
+        "diff": 0
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NETTING",
+            "message": "لا يُسمح بحقل «الفرق» في الاستبدال: العقدان منفصلان مالياً ومحاسبياً."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkNoNetting/{ difference: 1 }",
+      "inputHash": "c8ab27b63a87c1eaf6d1e515631b6fd522def5065e2da09f29e425eae4de8fac",
+      "input": {
+        "difference": 1
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NETTING",
+            "message": "لا يُسمح بحقل «الفرق» في الاستبدال: العقدان منفصلان مالياً ومحاسبياً."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkNoNetting/{ net: null }",
+      "inputHash": "fe98b76a73f4634fd8024ee522bd00930d93cd967e65aaaeea080f8e4e5492f5",
+      "input": {
+        "net": null
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NETTING",
+            "message": "لا يُسمح بحقل «الفرق» في الاستبدال: العقدان منفصلان مالياً ومحاسبياً."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkNoNetting/{ balance: undefined }",
+      "inputHash": "15306689e446c1bccd4cb40bf8a1c2fd183b040d1e9363fc37b351b0ca75d3f8",
+      "input": {
+        "balance": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NETTING",
+            "message": "لا يُسمح بحقل «الفرق» في الاستبدال: العقدان منفصلان مالياً ومحاسبياً."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkNoNetting/{ 'الفرق': 0 }",
+      "inputHash": "34a3c5f1142501eb6084a4c5a9f538095e3437719c6e96fcc602fadb6301d787",
+      "input": {
+        "الفرق": 0
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NETTING",
+            "message": "لا يُسمح بحقل «الفرق» في الاستبدال: العقدان منفصلان مالياً ومحاسبياً."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkNoNetting/{ Diff: 1 }",
+      "inputHash": "1ca8233ac76709077dbc41f9f1a5da6f7f98909d6bd227c6eaf57e19c13d3131",
+      "input": {
+        "Diff": 1
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkNoNetting/{ net_pay: 1 }",
+      "inputHash": "2b65222ce431a78b2ac863cebfbc4037cd7f5b0d9024b643649582b8d07a0236",
+      "input": {
+        "net_pay": 1
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkNoNetting/{ nested: { diff: 1 } }",
+      "inputHash": "508c3979cca40c4db18733e9ebdfc599b3f9bc10ad76013267e5f6e1e591d100",
+      "input": {
+        "nested": {
+          "diff": 1
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkNoNetting/{ diff: undefined }",
+      "inputHash": "9c58e2c77dae13638898a7afc365988943173b46052f92cc5dca430186b39296",
+      "input": {
+        "diff": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NETTING",
+            "message": "لا يُسمح بحقل «الفرق» في الاستبدال: العقدان منفصلان مالياً ومحاسبياً."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkNoNetting/{ balance: 0, extra: 1 }",
+      "inputHash": "44d36a8fa32b144e5f028369f9b920ca6cc43f49322e413074e549422f08efc1",
+      "input": {
+        "balance": 0,
+        "extra": 1
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NETTING",
+            "message": "لا يُسمح بحقل «الفرق» في الاستبدال: العقدان منفصلان مالياً ومحاسبياً."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkSaleItems/[]",
+      "inputHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "input": [],
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkSaleItems/[ { status: 'جديد' } ]",
+      "inputHash": "432c11ed750e262eaa30724a612e87e040cb3afcada9d63bbbf895bbada20f77",
+      "input": [
+        {
+          "status": "جديد"
+        }
+      ],
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkSaleItems/[ { status: 'مباع' } ]",
+      "inputHash": "ecff88ba2f02d1cc3b0fa7a7e10ae4720ad7de58b2a236edec14642a787f8537",
+      "input": [
+        {
+          "status": "مباع"
+        }
+      ],
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkSaleItems/[ { status: 'أمانة', note: 'ابن العم' } ]",
+      "inputHash": "70b316b21ca45a90390e90e35066b403fc330cc61fe24a4fb2b2e0b8cbcdc516",
+      "input": [
+        {
+          "note": "ابن العم",
+          "status": "أمانة"
+        }
+      ],
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "ITEM_UNAVAILABLE",
+            "message": "هذه القطعة غير متاحة للبيع: أمانة — ابن العم"
+          }
+        }
+      }
+    },
+    {
+      "id": "checkSaleItems/[ { status: 'أمانة' } ]",
+      "inputHash": "74bbeb4867cb996ae7ef1e5936cb1bea77fd97789f80b05a56f18aa2d07ad8c3",
+      "input": [
+        {
+          "status": "أمانة"
+        }
+      ],
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "ITEM_UNAVAILABLE",
+            "message": "هذه القطعة غير متاحة للبيع: أمانة"
+          }
+        }
+      }
+    },
+    {
+      "id": "checkSaleItems/[ { status: 'محجوزة' } ]",
+      "inputHash": "7ba298bfc485c09ea9fa2dc249d2de5bce7dc26a24440dc7affb7b38fd4a0a6b",
+      "input": [
+        {
+          "status": "محجوزة"
+        }
+      ],
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "ITEM_UNAVAILABLE",
+            "message": "هذه القطعة غير متاحة للبيع: محجوزة"
+          }
+        }
+      }
+    },
+    {
+      "id": "checkSaleItems/[ { status: 'عند الورشة' } ]",
+      "inputHash": "c6a9d0fb75528c9ad2ba9f67a914d7a0ff134518a475c51f3e0a0a459323b95b",
+      "input": [
+        {
+          "status": "عند الورشة"
+        }
+      ],
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "ITEM_UNAVAILABLE",
+            "message": "هذه القطعة غير متاحة للبيع: عند الورشة"
+          }
+        }
+      }
+    },
+    {
+      "id": "checkSaleItems/[ { status: 'مُسلَّمة' } ]",
+      "inputHash": "cb35c27f9fc03cd0e273f5256f2584a2aadd27e0662ecd5112a7c497e86cb28a",
+      "input": [
+        {
+          "status": "مُسلَّمة"
+        }
+      ],
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "ITEM_UNAVAILABLE",
+            "message": "هذه القطعة غير متاحة للبيع: مُسلَّمة"
+          }
+        }
+      }
+    },
+    {
+      "id": "checkSaleItems/[ { status: 'كسر' } ]",
+      "inputHash": "8a9a616a88b8a9eed84ff374b7c6339c58f0df0817bee56b1e46a2f23a683eb4",
+      "input": [
+        {
+          "status": "كسر"
+        }
+      ],
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "SCRAP_IN_SALE",
+            "message": "لا يجوز مقايضة الذهب بالذهب مع فرق نقدي. أتمم عمليتين منفصلتين."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkSaleItems/[ { status: 'جديد', origin: 'كسر' } ]",
+      "inputHash": "4f086dc79664e5d3d49007159d29309223c571a23e4bbd00efff2d1152528f4c",
+      "input": [
+        {
+          "origin": "كسر",
+          "status": "جديد"
+        }
+      ],
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "SCRAP_IN_SALE",
+            "message": "لا يجوز مقايضة الذهب بالذهب مع فرق نقدي. أتمم عمليتين منفصلتين."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkSaleItems/[ { status: 'جديد', origin: 'الإماراتي' } ]",
+      "inputHash": "2eb229b96316fa4c7aded11a528157779c87e490edd8b7a3f9193304f8abec8b",
+      "input": [
+        {
+          "origin": "الإماراتي",
+          "status": "جديد"
+        }
+      ],
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkSaleItems/[ { status: 'جديد' }, { status: 'محجوزة', note: 'x' } ]",
+      "inputHash": "e7c473052ce8f191c24a7c1a52c15c763277eec04d136a8743864b7f247ad77e",
+      "input": [
+        {
+          "status": "جديد"
+        },
+        {
+          "note": "x",
+          "status": "محجوزة"
+        }
+      ],
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "ITEM_UNAVAILABLE",
+            "message": "هذه القطعة غير متاحة للبيع: محجوزة — x"
+          }
+        }
+      }
+    },
+    {
+      "id": "checkSaleItems/[ { status: 'جديد' }, { status: 'مباع' } ]",
+      "inputHash": "ba1a2d1f7af4081521330bbaf144983f666ae20f81269db195fd5f472d6bfbd0",
+      "input": [
+        {
+          "status": "جديد"
+        },
+        {
+          "status": "مباع"
+        }
+      ],
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkSaleItems/[ null ]",
+      "inputHash": "1d8fc6ceb1f94c6326d6d5483d258fcb2e179e9869325b245d105c2219bf69fd",
+      "input": [
+        null
+      ],
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "TypeError",
+            "code": null,
+            "message": "Cannot read properties of null (reading 'status')"
+          }
+        }
+      }
+    },
+    {
+      "id": "checkSaleItems/[ { status: undefined } ]",
+      "inputHash": "103cdc44c376bc6c4320cf55f4fe8510bc5af2f673620aa70dc38534cdaf6aaf",
+      "input": [
+        {
+          "status": {
+            "$undefined": true
+          }
+        }
+      ],
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkSaleItems/undefined-list",
+      "inputHash": "c08db5f686fa766e5eefe038c8ef5b7c4d866fc4f5f189ce2bd3ab17b345e32f",
+      "input": {
+        "$undefined": true
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "TypeError",
+            "code": null,
+            "message": "items is not iterable"
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/total=0/customer=undefined",
+      "inputHash": "07fa536e94749113825027dc6de4524622d9e74956efae35e75e49cbc09c1b4d",
+      "input": {
+        "customer": {
+          "$undefined": true
+        },
+        "total": 0
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=0/customer=null",
+      "inputHash": "1ddd663f58d429f586207140376f6e7141afcdd83dd585d6d76ad49f837ba0ac",
+      "input": {
+        "customer": null,
+        "total": 0
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=0/customer={}",
+      "inputHash": "cdc4eae4a0e96742ba8cfaec900fc1fa711ae580575bc45f7be7820066bea21e",
+      "input": {
+        "customer": {},
+        "total": 0
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=0/customer={ name: 'أحمد' }",
+      "inputHash": "6433008d3da57411be675167527f7126cc053ab84bae671351cb4008cf86a089",
+      "input": {
+        "customer": {
+          "name": "أحمد"
+        },
+        "total": 0
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=0/customer={ id_no: '123' }",
+      "inputHash": "7dccb6e4534e0d21ccf25b9f8129fc501150f12c39e0c542dd362a49bf84ab8b",
+      "input": {
+        "customer": {
+          "id_no": "123"
+        },
+        "total": 0
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=0/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "3e867fa60e78ffa381cd81a2e5e9d7d4cffa9ebd6256299599569f75912d27c3",
+      "input": {
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "total": 0
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=0/customer={ name: ' ', id_no: '1' }",
+      "inputHash": "9690981ad3a95f870b87ee5d98ddb92d3a0bc9d27b83f37d7fab1fb418c9af3b",
+      "input": {
+        "customer": {
+          "id_no": "1",
+          "name": " "
+        },
+        "total": 0
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=5239999/customer=undefined",
+      "inputHash": "b57cb68aa45bd30a470980c9acbbf658363f26ef99bdd56a442eada5fd91fe8d",
+      "input": {
+        "customer": {
+          "$undefined": true
+        },
+        "total": 5239999
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=5239999/customer=null",
+      "inputHash": "24ef68ea0c21a29ef1c3415943e5206de51298a4465c363d64e3569cfcc903b4",
+      "input": {
+        "customer": null,
+        "total": 5239999
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=5239999/customer={}",
+      "inputHash": "f7f4fc8ca8484a296101afcea02dad680170987db16f0ad0b75ed05c815b8bf2",
+      "input": {
+        "customer": {},
+        "total": 5239999
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=5239999/customer={ name: 'أحمد' }",
+      "inputHash": "36790da4c9806130e77b4073e88d34fd444483ce399dd7ebbd12fd858fe42761",
+      "input": {
+        "customer": {
+          "name": "أحمد"
+        },
+        "total": 5239999
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=5239999/customer={ id_no: '123' }",
+      "inputHash": "84108cb5978a762753ee040e931b7b8a740f8e733e53b79ed75c3a18761997d7",
+      "input": {
+        "customer": {
+          "id_no": "123"
+        },
+        "total": 5239999
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=5239999/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "549b02476a780477a7d76d7b164552f7804cccd3954ea59da0126f54a0781827",
+      "input": {
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "total": 5239999
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=5239999/customer={ name: ' ', id_no: '1' }",
+      "inputHash": "c1373dbcced221533d8bf07688f2f622ba8679f1ab8789f057b163aa34ae996f",
+      "input": {
+        "customer": {
+          "id_no": "1",
+          "name": " "
+        },
+        "total": 5239999
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=5240000/customer=undefined",
+      "inputHash": "c3b2a4673b24fc2656884281f32f0e8e7e4953899ab175d5545140179e20c721",
+      "input": {
+        "customer": {
+          "$undefined": true
+        },
+        "total": 5240000
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/total=5240000/customer=null",
+      "inputHash": "77845ee849470a4fd7a7a16af40a0192ddc394092a8c270950a7f8d6f9f1d080",
+      "input": {
+        "customer": null,
+        "total": 5240000
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/total=5240000/customer={}",
+      "inputHash": "fbaa25a1de91e044d98747969d003886ecb33b1fa58925dea630f69db93d3d39",
+      "input": {
+        "customer": {},
+        "total": 5240000
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/total=5240000/customer={ name: 'أحمد' }",
+      "inputHash": "f4b6ddf4c436e30dbe22250095bfd5284873743142c96fa0ddf5c12fcf9cbbcd",
+      "input": {
+        "customer": {
+          "name": "أحمد"
+        },
+        "total": 5240000
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/total=5240000/customer={ id_no: '123' }",
+      "inputHash": "f2fb344ffd5d3f77645137a989213ce953db99d955647f2b4d3cc073a737eab1",
+      "input": {
+        "customer": {
+          "id_no": "123"
+        },
+        "total": 5240000
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "1829be822f773033fdb9dc985aba07081a8c88fa862279b54764793e95b57092",
+      "input": {
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "total": 5240000
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=5240000/customer={ name: ' ', id_no: '1' }",
+      "inputHash": "a607b05fe484f8471f5d333fcc773146530dd9ec73e818bdcdc79f56ba0d0641",
+      "input": {
+        "customer": {
+          "id_no": "1",
+          "name": " "
+        },
+        "total": 5240000
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=5240001/customer=undefined",
+      "inputHash": "c01539b7a33dceb6bbdc49aa34e529f00251d02528008d33ec83c32e611ddb86",
+      "input": {
+        "customer": {
+          "$undefined": true
+        },
+        "total": 5240001
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/total=5240001/customer=null",
+      "inputHash": "62a72332993c4a5a319f8a04a017691fcd98e7fd1200ebbcac2e1eb7c6f53e11",
+      "input": {
+        "customer": null,
+        "total": 5240001
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/total=5240001/customer={}",
+      "inputHash": "e910209fd28daa99d8d94a3712010d99b88be1414deee7a3a4fc89c7d43d8f0d",
+      "input": {
+        "customer": {},
+        "total": 5240001
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/total=5240001/customer={ name: 'أحمد' }",
+      "inputHash": "08185c8c0dba811dd0363a25be19ea9641c5445a98c805ad33b9861e603cb3c4",
+      "input": {
+        "customer": {
+          "name": "أحمد"
+        },
+        "total": 5240001
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/total=5240001/customer={ id_no: '123' }",
+      "inputHash": "69be6e644d152ff24da31f2bf1954c6612b308e282b22931e0187b6b161ee4f8",
+      "input": {
+        "customer": {
+          "id_no": "123"
+        },
+        "total": 5240001
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/total=5240001/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "c53694fe5fc71212ef963ecf5c46305f92d8301b05968d4cc937d45fdd4e777e",
+      "input": {
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "total": 5240001
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=5240001/customer={ name: ' ', id_no: '1' }",
+      "inputHash": "7ccdd863af15ad2bf5c2930b93ffc93689711ca43d0328b5d17bc0ab01c7bc7e",
+      "input": {
+        "customer": {
+          "id_no": "1",
+          "name": " "
+        },
+        "total": 5240001
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=1000000000000/customer=undefined",
+      "inputHash": "62350bc07a6ecf3d5ffb8af53f7f26dc665778621dd0f78be8b10f5eafb6984f",
+      "input": {
+        "customer": {
+          "$undefined": true
+        },
+        "total": 1000000000000
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/total=1000000000000/customer=null",
+      "inputHash": "5322eedb475654aef9703159a97c3f4910c41a343f5252f32c40e3651c8c6c2f",
+      "input": {
+        "customer": null,
+        "total": 1000000000000
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/total=1000000000000/customer={}",
+      "inputHash": "f0ec2963897d25838f05dcfa8969f060435c5f71baf45d206d2967ba1ee74c9d",
+      "input": {
+        "customer": {},
+        "total": 1000000000000
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/total=1000000000000/customer={ name: 'أحمد' }",
+      "inputHash": "6e26f27ba53919d026e610a24d21602744174b3d06a2d2623650b10f7d98b8bc",
+      "input": {
+        "customer": {
+          "name": "أحمد"
+        },
+        "total": 1000000000000
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/total=1000000000000/customer={ id_no: '123' }",
+      "inputHash": "50b82be0c6d2536ede24fac6d4c2f8adf0f73bbb0215e992ab5f277761e597c3",
+      "input": {
+        "customer": {
+          "id_no": "123"
+        },
+        "total": 1000000000000
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/total=1000000000000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "dd79860084faa3cebf36cfd54c217ee43611c9d27308cef92e335597d1038f41",
+      "input": {
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "total": 1000000000000
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=1000000000000/customer={ name: ' ', id_no: '1' }",
+      "inputHash": "1a0b29b1e0d212f0447710663e387cfaa375e74e3770704fc26d34b5891e93a8",
+      "input": {
+        "customer": {
+          "id_no": "1",
+          "name": " "
+        },
+        "total": 1000000000000
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=NaN/customer=undefined",
+      "inputHash": "60f1b9b1a142348cefd083c93cf1ded3fb7659b1a9f9ba696c211cd7b0a96262",
+      "input": {
+        "customer": {
+          "$undefined": true
+        },
+        "total": {
+          "$number": "NaN"
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=NaN/customer=null",
+      "inputHash": "5a44c815c3589243b7ea216940fc8eaba17defe48ef2d0a4d972f50bbe2560df",
+      "input": {
+        "customer": null,
+        "total": {
+          "$number": "NaN"
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=NaN/customer={}",
+      "inputHash": "24bd518fed7a0ba424be6f32c05aada0664b1201a3cc3105fc46a37788ad6363",
+      "input": {
+        "customer": {},
+        "total": {
+          "$number": "NaN"
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=NaN/customer={ name: 'أحمد' }",
+      "inputHash": "6750cdb7f2e83469c51882ee3c6ea9394c151bd1fb8df274e5590fe55a855868",
+      "input": {
+        "customer": {
+          "name": "أحمد"
+        },
+        "total": {
+          "$number": "NaN"
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=NaN/customer={ id_no: '123' }",
+      "inputHash": "7c33501d9cc6aa13f41c185ae1b22add9cc0347680271ed840019f3b4c830925",
+      "input": {
+        "customer": {
+          "id_no": "123"
+        },
+        "total": {
+          "$number": "NaN"
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=NaN/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "efea4791a6e64b0da0c80672c26ca37dba49262bcf90d65ffc32827336dc47a7",
+      "input": {
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "total": {
+          "$number": "NaN"
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total=NaN/customer={ name: ' ', id_no: '1' }",
+      "inputHash": "185c0daa4db7c6cd96e705670e2dbd908aaef9903623404a36fd32b24abdf944",
+      "input": {
+        "customer": {
+          "id_no": "1",
+          "name": " "
+        },
+        "total": {
+          "$number": "NaN"
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total='5240000'/customer=undefined",
+      "inputHash": "3afa50acfdda3ad3e0c55108ebfa261d1336df792573ce72fc76f6e79e9c15d7",
+      "input": {
+        "customer": {
+          "$undefined": true
+        },
+        "total": "5240000"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/total='5240000'/customer=null",
+      "inputHash": "4894dc0dfe69a0c5d1e2844b4bbb3034b58719dd8e65f0abf906c31409604484",
+      "input": {
+        "customer": null,
+        "total": "5240000"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/total='5240000'/customer={}",
+      "inputHash": "fe3fd17d31ca573e5c2d21807047b9f9aa5044ff2dd43812efc9b57aa80b0c1b",
+      "input": {
+        "customer": {},
+        "total": "5240000"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/total='5240000'/customer={ name: 'أحمد' }",
+      "inputHash": "7d8e7d26f9a672a9c03aa783ac8a2924512d9248be1376c9a5339d626d231be6",
+      "input": {
+        "customer": {
+          "name": "أحمد"
+        },
+        "total": "5240000"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/total='5240000'/customer={ id_no: '123' }",
+      "inputHash": "e0239c95c14624a681bf14c0c62df5b693f57ca22ae2582e86cc86979c508e8e",
+      "input": {
+        "customer": {
+          "id_no": "123"
+        },
+        "total": "5240000"
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/total='5240000'/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "6332a57d2fff5f363cb08f7f606aac2bdb8a895c5b0ccc1563968216e8afb080",
+      "input": {
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "total": "5240000"
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/total='5240000'/customer={ name: ' ', id_no: '1' }",
+      "inputHash": "a72dd4c728c8ab88c5c10ec77771a5e89f29db94fd0a67aab2d161c9ad45848c",
+      "input": {
+        "customer": {
+          "id_no": "1",
+          "name": " "
+        },
+        "total": "5240000"
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "checkAml/threshold-zero/total=0/no-customer",
+      "inputHash": "412e3739faa735b4e463e85a5fa0a53614170109727bad608112f8585207814f",
+      "input": {
+        "amlUsd": 0,
+        "total": 0,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/threshold-zero/total=1/no-customer",
+      "inputHash": "a967fb7bf64d868d9b2281d61a44a42346908cd85866704df86b8c79c292113a",
+      "input": {
+        "amlUsd": 0,
+        "total": 1,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/custom-threshold/total=1000/no-customer",
+      "inputHash": "10b95c788abd9f707abddef93cae1325158bbfeb43673b593828cfdd7235cc80",
+      "input": {
+        "amlUsd": 1,
+        "total": 1000,
+        "usdRate": 1000
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "AML_ID_REQUIRED",
+            "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
+          }
+        }
+      }
+    },
+    {
+      "id": "checkAml/custom-threshold/total=999/no-customer",
+      "inputHash": "7d5545d17ee70431cbe28732a51aa1d41a7d4e0acad18f6d7a11ce13c8321a29",
+      "input": {
+        "amlUsd": 1,
+        "total": 999,
+        "usdRate": 1000
+      },
+      "output": {
+        "ok": true,
+        "value": "accepted"
+      }
+    },
+    {
+      "id": "priceItem/gramPrice=0",
+      "inputHash": "4898a3a2f6ea8f4c692e8a9a24301fca71000b7c00cc2b8e59bac5aea81aa58c",
+      "input": {
+        "gp": 0,
+        "w": 5
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "PRICE_NOT_SET",
+            "message": "سعر الغرام لهذا العيار غير مُدخل."
+          }
+        }
+      }
+    },
+    {
+      "id": "priceItem/gramPrice=-1",
+      "inputHash": "1bca5aa70f7a5d8799cfbb49931ff644242090427cf2ebe9926a8dcb390255b2",
+      "input": {
+        "gp": -1,
+        "w": 5
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "PRICE_NOT_SET",
+            "message": "سعر الغرام لهذا العيار غير مُدخل."
+          }
+        }
+      }
+    },
+    {
+      "id": "priceItem/gramPrice=NaN",
+      "inputHash": "e9be8b8eb4312bc80eb9b04121e478f277d43c7e2bc0fbdafdbe0095e5c29bdf",
+      "input": {
+        "gp": {
+          "$number": "NaN"
+        },
+        "w": 5
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "PRICE_NOT_SET",
+            "message": "سعر الغرام لهذا العيار غير مُدخل."
+          }
+        }
+      }
+    },
+    {
+      "id": "priceItem/gramPrice=''",
+      "inputHash": "f994f2e2ca1e210044aeced73a8bf6093cc398d846a753d1ee8911d5ac96501f",
+      "input": {
+        "gp": "",
+        "w": 5
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "PRICE_NOT_SET",
+            "message": "سعر الغرام لهذا العيار غير مُدخل."
+          }
+        }
+      }
+    },
+    {
+      "id": "priceItem/gramPrice='100'",
+      "inputHash": "8c6faec1f71681f74b45b69ee62445ee30996ea9fe83262b3d392944b45e9fd7",
+      "input": {
+        "gp": "100",
+        "w": 5
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 500,
+          "stamp": 2000,
+          "total": 52500,
+          "wage": 50000
+        }
+      }
+    },
+    {
+      "id": "priceItem/gramPrice=100",
+      "inputHash": "dd9f8d97d897e800a9bfa4163b97601c75638ace46b26964e14fdfaff22d8257",
+      "input": {
+        "gp": 100,
+        "w": 5
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 500,
+          "stamp": 2000,
+          "total": 52500,
+          "wage": 50000
+        }
+      }
+    },
+    {
+      "id": "priceItem/gramPrice=1e-9",
+      "inputHash": "f895bdfea068c222efa8bf0cf0588ff36aef981018a23ff80a2de89572b5dbc3",
+      "input": {
+        "gp": 1e-9,
+        "w": 5
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 0,
+          "stamp": 2000,
+          "total": 52000,
+          "wage": 50000
+        }
+      }
+    },
+    {
+      "id": "priceItem/gramPrice=1000000000000",
+      "inputHash": "98cf9bd7734c1314c23c034f1752eecc8836b2fdc4c00fbcafdffc1c9c877074",
+      "input": {
+        "gp": 1000000000000,
+        "w": 5
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 5000000000000,
+          "stamp": 2000,
+          "total": 5000000052000,
+          "wage": 50000
+        }
+      }
+    },
+    {
+      "id": "priceItem/weight=0",
+      "inputHash": "29861784725743c45c606c1e80e33bf24f508792cdc6a9a4fa534970b91b85ae",
+      "input": {
+        "w": 0
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 0,
+          "stamp": 2000,
+          "total": 2000,
+          "wage": 0
+        }
+      }
+    },
+    {
+      "id": "priceItem/weight=0.001",
+      "inputHash": "258d60ffe93ce22041677d525352b465bf23a6b270d3b760f322e6072b7c4bb9",
+      "input": {
+        "w": 0.001
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 120,
+          "stamp": 2000,
+          "total": 2130,
+          "wage": 10
+        }
+      }
+    },
+    {
+      "id": "priceItem/weight=0.5",
+      "inputHash": "54937b9dff90645d53e1a579d44898211c27940675eed5b95ccc54e17ad2180f",
+      "input": {
+        "w": 0.5
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 60000,
+          "stamp": 2000,
+          "total": 67000,
+          "wage": 5000
+        }
+      }
+    },
+    {
+      "id": "priceItem/weight=1",
+      "inputHash": "1462bb4a1d3f03fb6ce4b6cb6bbcd6155c417160ac8f030be23554e9fa4e4c0a",
+      "input": {
+        "w": 1
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 120000,
+          "stamp": 2000,
+          "total": 132000,
+          "wage": 10000
+        }
+      }
+    },
+    {
+      "id": "priceItem/weight=1.5",
+      "inputHash": "55ed317e08b999b5ae19f8a24683322330fef2b5e693a2a8ae17326f3f6a52d1",
+      "input": {
+        "w": 1.5
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 180000,
+          "stamp": 2000,
+          "total": 197000,
+          "wage": 15000
+        }
+      }
+    },
+    {
+      "id": "priceItem/weight=2.5",
+      "inputHash": "15be44b6cf69625802bb349ff4dad186ec3fe3929b102ea93ddb0c3c169d4396",
+      "input": {
+        "w": 2.5
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 300000,
+          "stamp": 2000,
+          "total": 327000,
+          "wage": 25000
+        }
+      }
+    },
+    {
+      "id": "priceItem/weight=5",
+      "inputHash": "b93ce1e79d553257fa8e12f4b796211cc4f9e134db1375877b95d5f2d138431b",
+      "input": {
+        "w": 5
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 600000,
+          "stamp": 2000,
+          "total": 652000,
+          "wage": 50000
+        }
+      }
+    },
+    {
+      "id": "priceItem/weight=7.5",
+      "inputHash": "545341e708f9b761f9d69f0137257357f03dc176f60e53598c93055d04d23148",
+      "input": {
+        "w": 7.5
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 900000,
+          "stamp": 2000,
+          "total": 977000,
+          "wage": 75000
+        }
+      }
+    },
+    {
+      "id": "priceItem/weight=12.345",
+      "inputHash": "96515a2895182b76206d896edb872b5e3f21836fd220990caa21df3459c202dc",
+      "input": {
+        "w": 12.345
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 1481400,
+          "stamp": 2000,
+          "total": 1606850,
+          "wage": 123450
+        }
+      }
+    },
+    {
+      "id": "priceItem/weight=-0.5",
+      "inputHash": "076a70312bc1f8b38f97e543dc3d31c117f07b4919c7cb68da4803a95d314849",
+      "input": {
+        "w": -0.5
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": -60000,
+          "stamp": 2000,
+          "total": -63000,
+          "wage": -5000
+        }
+      }
+    },
+    {
+      "id": "priceItem/weight=1000000",
+      "inputHash": "f99b16a86adf4cbbc00ed09a0ed3312afb128bb854cc8563ada64cdb764d4b83",
+      "input": {
+        "w": 1000000
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 120000000000,
+          "stamp": 2000,
+          "total": 130000002000,
+          "wage": 10000000000
+        }
+      }
+    },
+    {
+      "id": "priceItem/scrap/weight=0.5",
+      "inputHash": "54937b9dff90645d53e1a579d44898211c27940675eed5b95ccc54e17ad2180f",
+      "input": {
+        "w": 0.5
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 60000,
+          "stamp": 0,
+          "total": 60000,
+          "wage": 0
+        }
+      }
+    },
+    {
+      "id": "priceItem/scrap/weight=5",
+      "inputHash": "b93ce1e79d553257fa8e12f4b796211cc4f9e134db1375877b95d5f2d138431b",
+      "input": {
+        "w": 5
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 600000,
+          "stamp": 0,
+          "total": 600000,
+          "wage": 0
+        }
+      }
+    },
+    {
+      "id": "priceItem/scrap/no-wage-no-stamp-even-if-given",
+      "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input": {},
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 300000,
+          "stamp": 0,
+          "total": 300000,
+          "wage": 0
+        }
+      }
+    },
+    {
+      "id": "priceItem/mithqal-undefined-uses-5",
+      "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input": {},
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 500000,
+          "stamp": 2000,
+          "total": 552000,
+          "wage": 50000
+        }
+      }
+    },
+    {
+      "id": "priceItem/mithqal-zero-falls-back-to-5",
+      "inputHash": "f6812e36d0d4bb2306aa032e9f788b296c8fd0a7781ac516143a3e33e8be4237",
+      "input": {
+        "mithqal": 0
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 500000,
+          "stamp": 2000,
+          "total": 552000,
+          "wage": 50000
+        }
+      }
+    },
+    {
+      "id": "priceItem/mithqal-null-falls-back-to-5",
+      "inputHash": "f8218e85527d3f81c59293de9b71dbcfefab54b04fda722f53849c38edd7af36",
+      "input": {
+        "mithqal": null
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 500000,
+          "stamp": 2000,
+          "total": 552000,
+          "wage": 50000
+        }
+      }
+    },
+    {
+      "id": "priceItem/mithqal-3.3",
+      "inputHash": "ae311601e1179dcaba505250ec9e495c7b9f9e60c1f2ab1a31706f75e8b2d326",
+      "input": {
+        "mithqal": 3.3
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 500000,
+          "stamp": 2000,
+          "total": 577758,
+          "wage": 75758
+        }
+      }
+    },
+    {
+      "id": "priceItem/wage-undefined",
+      "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input": {},
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 500000,
+          "stamp": 2000,
+          "total": 502000,
+          "wage": 0
+        }
+      }
+    },
+    {
+      "id": "priceItem/wage-null",
+      "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input": {},
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 500000,
+          "stamp": 2000,
+          "total": 502000,
+          "wage": 0
+        }
+      }
+    },
+    {
+      "id": "priceItem/stamp-undefined-gives-NaN-total",
+      "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input": {},
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 500000,
+          "stamp": {
+            "$undefined": true
+          },
+          "total": {
+            "$number": "NaN"
+          },
+          "wage": 50000
+        }
+      }
+    },
+    {
+      "id": "priceItem/stamp-zero",
+      "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input": {},
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 500000,
+          "stamp": 0,
+          "total": 550000,
+          "wage": 50000
+        }
+      }
+    },
+    {
+      "id": "priceItem/rounding-half-up/w=0.5-gp=1",
+      "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input": {},
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 1,
+          "stamp": 0,
+          "total": 1,
+          "wage": 0
+        }
+      }
+    },
+    {
+      "id": "priceItem/rounding-half-up/w=1.5-gp=1",
+      "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input": {},
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 2,
+          "stamp": 0,
+          "total": 2,
+          "wage": 0
+        }
+      }
+    },
+    {
+      "id": "priceItem/rounding-half-up/w=2.5-gp=1",
+      "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input": {},
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 3,
+          "stamp": 0,
+          "total": 3,
+          "wage": 0
+        }
+      }
+    },
+    {
+      "id": "priceItem/rounding-negative-half/w=-0.5-gp=1",
+      "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input": {},
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": {
+            "$number": "-0"
+          },
+          "stamp": 0,
+          "total": 0,
+          "wage": {
+            "$number": "-0"
+          }
+        }
+      }
+    },
+    {
+      "id": "priceItem/wage-rounding/w=0.1-wage=1",
+      "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input": {},
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 0,
+          "stamp": 0,
+          "total": 0,
+          "wage": 0
+        }
+      }
+    },
+    {
+      "id": "priceItem/wage-rounding/w=0.5-wage=3",
+      "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input": {},
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 1,
+          "stamp": 0,
+          "total": 1,
+          "wage": 0
+        }
+      }
+    },
+    {
+      "id": "priceItem/wage-rounding/w=1.3-wage=1000",
+      "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input": {},
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 1,
+          "stamp": 0,
+          "total": 261,
+          "wage": 260
+        }
+      }
+    },
+    {
+      "id": "priceItem/large/gp=1e12-w=1e6",
+      "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input": {},
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 1000000000000000000,
+          "stamp": 0,
+          "total": 1000000000000000000,
+          "wage": 0
+        }
+      }
+    },
+    {
+      "id": "priceItem/large/gp=120000-w=1e7",
+      "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input": {},
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 1200000000000,
+          "stamp": 2000,
+          "total": 1300000002000,
+          "wage": 100000000000
+        }
+      }
+    },
+    {
+      "id": "priceItem/fractional-gram-price",
+      "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input": {},
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 360002,
+          "stamp": 0,
+          "total": 360002,
+          "wage": 0
+        }
+      }
+    },
+    {
+      "id": "priceItem/item-without-origin",
+      "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input": {},
+      "output": {
+        "ok": true,
+        "value": {
+          "metal": 200000,
+          "stamp": 2000,
+          "total": 222000,
+          "wage": 20000
+        }
+      }
+    }
+  ]
+}

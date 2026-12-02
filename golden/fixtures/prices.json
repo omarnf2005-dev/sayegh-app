@@ -1,0 +1,2929 @@
+{
+  "schema": 1,
+  "module": "prices",
+  "source": "prices.js",
+  "tz": "Asia/Baghdad",
+  "caseCount": 87,
+  "cases": [
+    {
+      "id": "DAILY_LIMIT/constant",
+      "inputHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+      "input": null,
+      "output": {
+        "ok": true,
+        "value": 90
+      }
+    },
+    {
+      "id": "parseGold/iqwealth-gramByCarat",
+      "inputHash": "ed0fa3dd2457ecfc60b7200e03a5cb6c341c976a908bcc8bce3f7558c74e5267",
+      "input": {
+        "asOf": "2026-06-15T06:00:00Z",
+        "attribution": "Source: IQWealth",
+        "data": {
+          "gramByCarat": [
+            {
+              "iqd": 120000,
+              "karat": 24,
+              "mithqalIqd": 600000,
+              "usd": 91.6
+            },
+            {
+              "iqd": 110000,
+              "karat": 22,
+              "mithqalIqd": 550000,
+              "usd": 84
+            },
+            {
+              "iqd": 105000,
+              "karat": 21,
+              "mithqalIqd": 525000,
+              "usd": 80.2
+            },
+            {
+              "iqd": 90000,
+              "karat": 18,
+              "mithqalIqd": 450000,
+              "usd": 68.7
+            },
+            {
+              "iqd": 72000,
+              "karat": 14,
+              "mithqalIqd": 360000,
+              "usd": 55
+            },
+            {
+              "iqd": 50000,
+              "karat": 9,
+              "mithqalIqd": 250000,
+              "usd": 38.2
+            }
+          ],
+          "history": [
+            {
+              "iqd": 2,
+              "karat": 24
+            }
+          ],
+          "iraqi": {
+            "k24": 3
+          },
+          "previous": [
+            {
+              "iqd": 1,
+              "karat": 24
+            }
+          ]
+        },
+        "license": "CC-BY-4.0"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "attribution": "Source: IQWealth",
+          "keys": [
+            "gramByCarat",
+            "previous",
+            "history",
+            "iraqi"
+          ],
+          "license": "CC-BY-4.0",
+          "mithqal": {
+            "9": 250000,
+            "14": 360000,
+            "18": 450000,
+            "21": 525000,
+            "22": 550000,
+            "24": 600000
+          },
+          "prices": {
+            "9": 50000,
+            "14": 72000,
+            "18": 90000,
+            "21": 105000,
+            "22": 110000,
+            "24": 120000
+          },
+          "ts": "2026-06-15T06:00:00Z",
+          "via": "data.gramByCarat[]"
+        }
+      }
+    },
+    {
+      "id": "parseGold/iqwealth-string-numbers",
+      "inputHash": "dadcd62ae3d985e4041cb4eca406dedf86898109a63480d0d1ef54ea8c89f76e",
+      "input": {
+        "data": {
+          "gramByCarat": [
+            {
+              "iqd": "120,000",
+              "karat": 24
+            },
+            {
+              "iqd": "105,000",
+              "karat": 21
+            },
+            {
+              "iqd": "90,000",
+              "karat": 18
+            }
+          ]
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "attribution": null,
+          "keys": [
+            "gramByCarat"
+          ],
+          "license": null,
+          "mithqal": {},
+          "prices": {
+            "18": 90000,
+            "21": 105000,
+            "24": 120000
+          },
+          "ts": null,
+          "via": "data.gramByCarat[]"
+        }
+      }
+    },
+    {
+      "id": "parseGold/karat_24-objects",
+      "inputHash": "9bd8eab7e963e082e72dbd91dfd7af2f12160f900dfbf421a8fb1baa686205b4",
+      "input": {
+        "karat_18": {
+          "gram": 90000
+        },
+        "karat_21": {
+          "gram": 105000
+        },
+        "karat_24": {
+          "gram": 120000,
+          "mithqal": 600000
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "attribution": null,
+          "keys": [
+            "karat_24",
+            "karat_21",
+            "karat_18"
+          ],
+          "license": null,
+          "mithqal": {
+            "24": 600000
+          },
+          "prices": {
+            "18": 90000,
+            "21": 105000,
+            "24": 120000
+          },
+          "ts": null,
+          "via": "karat keys"
+        }
+      }
+    },
+    {
+      "id": "parseGold/bare-numeric-keys",
+      "inputHash": "d12fca6990aae5825df2de7e97ad4623788a8b49d62a72a798fd577770d2532c",
+      "input": {
+        "18": 90000,
+        "21": 105000,
+        "24": 120000
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "attribution": null,
+          "keys": [
+            "18",
+            "21",
+            "24"
+          ],
+          "license": null,
+          "mithqal": {},
+          "prices": {
+            "18": 90000,
+            "21": 105000,
+            "24": 120000
+          },
+          "ts": null,
+          "via": "karat keys"
+        }
+      }
+    },
+    {
+      "id": "parseGold/array-root-price-field",
+      "inputHash": "c11c85ed295671efbecc9749aaaec4a63bdf68c36bc4f9e49bdd1ff6ab25cf1c",
+      "input": [
+        {
+          "karat": 24,
+          "price": 120000
+        },
+        {
+          "karat": 18,
+          "price": 90000
+        }
+      ],
+      "output": {
+        "ok": true,
+        "value": {
+          "attribution": null,
+          "keys": [],
+          "license": null,
+          "mithqal": {},
+          "prices": {
+            "18": 90000,
+            "24": 120000
+          },
+          "ts": null,
+          "via": "array[]"
+        }
+      }
+    },
+    {
+      "id": "parseGold/array-root-carat-field",
+      "inputHash": "3aad64a83e928e6d03eade92f6d41df3929f966503a8e3b871091c5394275762",
+      "input": [
+        {
+          "carat": 21,
+          "value": 105000
+        },
+        {
+          "carat": 18,
+          "per_gram": 90000
+        }
+      ],
+      "output": {
+        "ok": true,
+        "value": {
+          "attribution": null,
+          "keys": [],
+          "license": null,
+          "mithqal": {},
+          "prices": {
+            "18": 90000,
+            "21": 105000
+          },
+          "ts": null,
+          "via": "array[]"
+        }
+      }
+    },
+    {
+      "id": "parseGold/data.gold-with-k-suffix",
+      "inputHash": "dd8adfc72e837562a9fcda118196f7b836621a48fdf2c3fd980d680a2287b71e",
+      "input": {
+        "data": {
+          "gold": {
+            "18kt": 90000,
+            "21karat": 105000,
+            "24k": 120000
+          }
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "attribution": null,
+          "keys": [
+            "24k",
+            "18kt",
+            "21karat"
+          ],
+          "license": null,
+          "mithqal": {},
+          "prices": {
+            "18": 90000,
+            "21": 105000,
+            "24": 120000
+          },
+          "ts": null,
+          "via": "karat keys"
+        }
+      }
+    },
+    {
+      "id": "parseGold/data.prices-with-underscores",
+      "inputHash": "a06c7ce98b42687ed028279a6897290c708cdd9d678128c7ee030b4f2e029b03",
+      "input": {
+        "data": {
+          "prices": {
+            "karat_18": {
+              "iqd": 90000
+            },
+            "karat_24": {
+              "iqd": 120000
+            }
+          }
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "attribution": null,
+          "keys": [
+            "karat_18",
+            "karat_24"
+          ],
+          "license": null,
+          "mithqal": {},
+          "prices": {
+            "18": 90000,
+            "24": 120000
+          },
+          "ts": null,
+          "via": "karat keys"
+        }
+      }
+    },
+    {
+      "id": "parseGold/zero-negative-ignored",
+      "inputHash": "ba80dadad3f58813b3ebe91c755ec7e7b7a17ece87de0b9c6bb86f688d7ce05e",
+      "input": {
+        "18": 90000,
+        "21": -5,
+        "24": 0
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "attribution": null,
+          "keys": [
+            "18",
+            "21",
+            "24"
+          ],
+          "license": null,
+          "mithqal": {},
+          "prices": {
+            "18": 90000
+          },
+          "ts": null,
+          "via": "karat keys"
+        }
+      }
+    },
+    {
+      "id": "parseGold/non-numeric-ignored",
+      "inputHash": "148996263f9927105c6861128fc1e9adbb2cbb290136ada9d2ced236fd83c609",
+      "input": {
+        "18": 90000,
+        "21": null,
+        "24": "abc"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "attribution": null,
+          "keys": [
+            "18",
+            "21",
+            "24"
+          ],
+          "license": null,
+          "mithqal": {},
+          "prices": {
+            "18": 90000
+          },
+          "ts": null,
+          "via": "karat keys"
+        }
+      }
+    },
+    {
+      "id": "parseGold/out-of-set-karats-ignored",
+      "inputHash": "dcb949e25ecfa553111b77f0995c90f4a13e1090008e89592cc9517fcd4f8910",
+      "input": {
+        "18": 90000,
+        "20": 1000,
+        "21": 105000,
+        "24": 120000,
+        "100": 5
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "attribution": null,
+          "keys": [
+            "18",
+            "20",
+            "21",
+            "24",
+            "100"
+          ],
+          "license": null,
+          "mithqal": {},
+          "prices": {
+            "18": 90000,
+            "21": 105000,
+            "24": 120000
+          },
+          "ts": null,
+          "via": "karat keys"
+        }
+      }
+    },
+    {
+      "id": "parseGold/uppercase-K-prefix",
+      "inputHash": "b4c89eb5ff834d664e13282cbeb81d1cbea03a6293e8e99886a94429bb3683c3",
+      "input": {
+        "K18": 90000,
+        "K24": 120000
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "attribution": null,
+          "keys": [
+            "K24",
+            "K18"
+          ],
+          "license": null,
+          "mithqal": {},
+          "prices": {
+            "18": 90000,
+            "24": 120000
+          },
+          "ts": null,
+          "via": "karat keys"
+        }
+      }
+    },
+    {
+      "id": "parseGold/arabic-label-key",
+      "inputHash": "c1ed30bda4a4d6322a7087c8f5fae70ab6b00947e566c662b42f32c023b50e05",
+      "input": {
+        "عيار 18": 90000,
+        "عيار 24": 120000
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "attribution": null,
+          "keys": [
+            "عيار 24",
+            "عيار 18"
+          ],
+          "license": null,
+          "mithqal": {},
+          "prices": {
+            "18": 90000,
+            "24": 120000
+          },
+          "ts": null,
+          "via": "karat keys"
+        }
+      }
+    },
+    {
+      "id": "parseGold/fraction-rounding",
+      "inputHash": "26f2ccb1a267bbef56d4c1f9219c39e588c9d14ad1e13c1d6ec277b33c335a09",
+      "input": {
+        "18": 89999.5,
+        "21": 104999.4,
+        "24": 120000.5
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "attribution": null,
+          "keys": [
+            "18",
+            "21",
+            "24"
+          ],
+          "license": null,
+          "mithqal": {},
+          "prices": {
+            "18": 90000,
+            "21": 104999,
+            "24": 120001
+          },
+          "ts": null,
+          "via": "karat keys"
+        }
+      }
+    },
+    {
+      "id": "parseGold/null-json",
+      "inputHash": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+      "input": null,
+      "output": {
+        "ok": true,
+        "value": {
+          "attribution": null,
+          "keys": [],
+          "license": null,
+          "mithqal": {},
+          "prices": {},
+          "ts": null,
+          "via": ""
+        }
+      }
+    },
+    {
+      "id": "parseGold/empty-object",
+      "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input": {},
+      "output": {
+        "ok": true,
+        "value": {
+          "attribution": null,
+          "keys": [],
+          "license": null,
+          "mithqal": {},
+          "prices": {},
+          "ts": null,
+          "via": "karat keys"
+        }
+      }
+    },
+    {
+      "id": "parseGold/empty-array",
+      "inputHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+      "input": [],
+      "output": {
+        "ok": true,
+        "value": {
+          "attribution": null,
+          "keys": [],
+          "license": null,
+          "mithqal": {},
+          "prices": {},
+          "ts": null,
+          "via": "array[]"
+        }
+      }
+    },
+    {
+      "id": "parseGold/timestamp-generatedAt",
+      "inputHash": "a03f713a512d7d8773af74dd388e03ce0e7befb4cc53eb08999d98a21447eb94",
+      "input": {
+        "18": 90000,
+        "24": 120000,
+        "generatedAt": "2026-06-15T05:00:00Z"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "attribution": null,
+          "keys": [
+            "18",
+            "24",
+            "generatedAt"
+          ],
+          "license": null,
+          "mithqal": {},
+          "prices": {
+            "18": 90000,
+            "24": 120000
+          },
+          "ts": "2026-06-15T05:00:00Z",
+          "via": "karat keys"
+        }
+      }
+    },
+    {
+      "id": "parseGold/timestamp-numeric-in-data",
+      "inputHash": "af72129ac54bbc3c078f22ddf60b96256c3f8bda305e85a8976496424183a191",
+      "input": {
+        "data": {
+          "24": 120000,
+          "timestamp": 1750000000
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "attribution": null,
+          "keys": [
+            "24",
+            "timestamp"
+          ],
+          "license": null,
+          "mithqal": {},
+          "prices": {
+            "24": 120000
+          },
+          "ts": 1750000000,
+          "via": "karat keys"
+        }
+      }
+    },
+    {
+      "id": "parseGold/long-attribution-truncated",
+      "inputHash": "00f18e0cc7f73074bfe3e72ebe6750f612c3a51ad26951f3352d2e15749c7198",
+      "input": {
+        "24": 120000,
+        "attribution": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "attribution": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "keys": [
+            "24",
+            "attribution"
+          ],
+          "license": null,
+          "mithqal": {},
+          "prices": {
+            "24": 120000
+          },
+          "ts": null,
+          "via": "karat keys"
+        }
+      }
+    },
+    {
+      "id": "parseGold/license-object-serialized",
+      "inputHash": "9302f0cbbff3fe6a56d9638366d8e156a7ea8e2fd20cc91e2af95f6a6fbf85a1",
+      "input": {
+        "24": 120000,
+        "license": {
+          "tier": 2,
+          "type": "paid"
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "attribution": null,
+          "keys": [
+            "24",
+            "license"
+          ],
+          "license": "{\"type\":\"paid\",\"tier\":2}",
+          "mithqal": {},
+          "prices": {
+            "24": 120000
+          },
+          "ts": null,
+          "via": "karat keys"
+        }
+      }
+    },
+    {
+      "id": "parseGold/mithqal-only-no-gram",
+      "inputHash": "ce1818ef07d27e83364b84e173a70d8582fd546645da1d108e77fb29c38356f1",
+      "input": {
+        "24": {
+          "mithqalIqd": 600000
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "attribution": null,
+          "keys": [
+            "24"
+          ],
+          "license": null,
+          "mithqal": {
+            "24": 600000
+          },
+          "prices": {},
+          "ts": null,
+          "via": "karat keys"
+        }
+      }
+    },
+    {
+      "id": "validate/full-valid",
+      "inputHash": "e3991bc2790ab0c97d1b12485fa92bf4a30fd00cdcdc2fa67543944f5c50d4b4",
+      "input": {
+        "9": 50000,
+        "14": 72000,
+        "18": 90000,
+        "21": 105000,
+        "22": 110000,
+        "24": 120000
+      },
+      "output": {
+        "ok": true,
+        "value": null
+      }
+    },
+    {
+      "id": "validate/missing-18",
+      "inputHash": "71710144964cc0284b3a136a135ee8ed0abbca642f05547d9455f963106f490b",
+      "input": {
+        "21": 105000,
+        "24": 120000
+      },
+      "output": {
+        "ok": true,
+        "value": "سعر عيار 18 غير موجود في الاستجابة"
+      }
+    },
+    {
+      "id": "validate/missing-21",
+      "inputHash": "6b15b9a07abfa56fa1318db12b2781a65980ce1d1eb86b830ef445c0c8140754",
+      "input": {
+        "18": 90000,
+        "24": 120000
+      },
+      "output": {
+        "ok": true,
+        "value": "سعر عيار 21 غير موجود في الاستجابة"
+      }
+    },
+    {
+      "id": "validate/missing-24",
+      "inputHash": "b5eeb7206c9570badaa68643fa491987a41d7338a696e35329ec685cf1f4a798",
+      "input": {
+        "18": 90000,
+        "21": 105000
+      },
+      "output": {
+        "ok": true,
+        "value": "سعر عيار 24 غير موجود في الاستجابة"
+      }
+    },
+    {
+      "id": "validate/22-optional-valid",
+      "inputHash": "d12fca6990aae5825df2de7e97ad4623788a8b49d62a72a798fd577770d2532c",
+      "input": {
+        "18": 90000,
+        "21": 105000,
+        "24": 120000
+      },
+      "output": {
+        "ok": true,
+        "value": null
+      }
+    },
+    {
+      "id": "validate/24-equals-22",
+      "inputHash": "ef8a50e06754ae49704a13a1989e2b9568ac2c02b7b1bbcfe0c30e6919f41039",
+      "input": {
+        "18": 90000,
+        "21": 105000,
+        "22": 110000,
+        "24": 110000
+      },
+      "output": {
+        "ok": true,
+        "value": "ترتيب الأسعار غير منطقي (عيار 24 ≤ عيار 22)"
+      }
+    },
+    {
+      "id": "validate/22-above-24",
+      "inputHash": "27640b459693450af48153996dbbb233258696abc701abf10eb14d9b0a7c15eb",
+      "input": {
+        "18": 90000,
+        "21": 105000,
+        "22": 110000,
+        "24": 100000
+      },
+      "output": {
+        "ok": true,
+        "value": "ترتيب الأسعار غير منطقي (عيار 24 ≤ عيار 22)"
+      }
+    },
+    {
+      "id": "validate/14-not-below-18",
+      "inputHash": "7eeeab5b6ba43d147fddd51ea50f0e6bf5520dea5d3b368be504b64a68d5c3c8",
+      "input": {
+        "14": 90000,
+        "18": 90000,
+        "21": 105000,
+        "24": 120000
+      },
+      "output": {
+        "ok": true,
+        "value": "ترتيب الأسعار غير منطقي (عيار 18 ≤ عيار 14)"
+      }
+    },
+    {
+      "id": "validate/9-above-14",
+      "inputHash": "0851372f49fd0440578e9430859d7fcb539b8d0cccc3a311ca0e5fdb8e394eed",
+      "input": {
+        "9": 80000,
+        "14": 72000,
+        "18": 90000,
+        "21": 105000,
+        "24": 120000
+      },
+      "output": {
+        "ok": true,
+        "value": "ترتيب الأسعار غير منطقي (عيار 14 ≤ عيار 9)"
+      }
+    },
+    {
+      "id": "validate/zero-18-is-missing",
+      "inputHash": "ec5fd1c673b5853065146d377de5850efce4e8fac4fd68a6b2a5e5af91b0baa4",
+      "input": {
+        "18": 0,
+        "21": 105000,
+        "24": 120000
+      },
+      "output": {
+        "ok": true,
+        "value": "سعر عيار 18 غير موجود في الاستجابة"
+      }
+    },
+    {
+      "id": "validate/negative-18-is-missing",
+      "inputHash": "3cf369dcce174ad5c36dc7586c0eaafe5ed6982387299603494bafd7ed4b1c77",
+      "input": {
+        "18": -1,
+        "21": 105000,
+        "24": 120000
+      },
+      "output": {
+        "ok": true,
+        "value": "سعر عيار 18 غير موجود في الاستجابة"
+      }
+    },
+    {
+      "id": "validate/minimal-strictly-descending",
+      "inputHash": "298223a9881509168189bd0a39d410d0741d5569ef57687a160f2fff4403013b",
+      "input": {
+        "18": 1,
+        "21": 2,
+        "24": 3
+      },
+      "output": {
+        "ok": true,
+        "value": null
+      }
+    },
+    {
+      "id": "validate/all-equal-rejected",
+      "inputHash": "ecb03c97dfcc39dda2c9f797c1ca54e7c42bca352d1bd0df316d45dfe7344e03",
+      "input": {
+        "18": 1,
+        "21": 1,
+        "24": 1
+      },
+      "output": {
+        "ok": true,
+        "value": "ترتيب الأسعار غير منطقي (عيار 24 ≤ عيار 21)"
+      }
+    },
+    {
+      "id": "validate/string-prices-compared-lexicographically",
+      "inputHash": "ecb562d326e265aae9c7c17411d9d00cd7a3114873dcaae90529a89b5ed49f31",
+      "input": {
+        "18": "90000",
+        "21": "105000",
+        "24": "120000"
+      },
+      "output": {
+        "ok": true,
+        "value": "ترتيب الأسعار غير منطقي (عيار 21 ≤ عيار 18)"
+      }
+    },
+    {
+      "id": "validate/empty-map",
+      "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input": {},
+      "output": {
+        "ok": true,
+        "value": "سعر عيار 18 غير موجود في الاستجابة"
+      }
+    },
+    {
+      "id": "dec/empty-string",
+      "inputHash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+      "input": "",
+      "output": {
+        "ok": true,
+        "value": ""
+      }
+    },
+    {
+      "id": "dec/unknown-prefix",
+      "inputHash": "f28e72421d81941190d589c24123240c4d2712f3cac8d81dddd8a50eaca840fa",
+      "input": "v0:abc",
+      "output": {
+        "ok": true,
+        "value": ""
+      }
+    },
+    {
+      "id": "dec/fixed-blob-right-key",
+      "inputHash": "140ab6c38f0931f1f29dd5def5566041a82ad1b809d392985357ea507df5a2c6",
+      "input": "v1:N+rpwYnnC9QACEKcDAy0hTMA+G1W55gx57csH7oBxKWM/w2EkLmWiJjuHDuY",
+      "output": {
+        "ok": true,
+        "value": "IQW-TEST-KEY-0001"
+      }
+    },
+    {
+      "id": "dec/fixed-blob-wrong-key",
+      "inputHash": "140ab6c38f0931f1f29dd5def5566041a82ad1b809d392985357ea507df5a2c6",
+      "input": "v1:N+rpwYnnC9QACEKcDAy0hTMA+G1W55gx57csH7oBxKWM/w2EkLmWiJjuHDuY",
+      "output": {
+        "ok": true,
+        "value": ""
+      }
+    },
+    {
+      "id": "dec/fixed-blob-no-secret",
+      "inputHash": "140ab6c38f0931f1f29dd5def5566041a82ad1b809d392985357ea507df5a2c6",
+      "input": "v1:N+rpwYnnC9QACEKcDAy0hTMA+G1W55gx57csH7oBxKWM/w2EkLmWiJjuHDuY",
+      "output": {
+        "ok": true,
+        "value": ""
+      }
+    },
+    {
+      "id": "dec/tampered-last-char",
+      "inputHash": "0acd151cc74b4e43472632c54ffb920966d07611f4ab7bf3bb7dbef5cbe9afcb",
+      "input": "v1:N+rpwYnnC9QACEKcDAy0hTMA+G1W55gx57csH7oBxKWM/w2EkLmWiJjuHDuA",
+      "output": {
+        "ok": true,
+        "value": ""
+      }
+    },
+    {
+      "id": "dec/jwt-secret-fallback-is-not-same-key",
+      "inputHash": "140ab6c38f0931f1f29dd5def5566041a82ad1b809d392985357ea507df5a2c6",
+      "input": "v1:N+rpwYnnC9QACEKcDAy0hTMA+G1W55gx57csH7oBxKWM/w2EkLmWiJjuHDuY",
+      "output": {
+        "ok": true,
+        "value": "IQW-TEST-KEY-0001"
+      }
+    },
+    {
+      "id": "enc/no-secret-throws",
+      "inputHash": "ba2df4903a2c14e86dc3bcca58911b44ac1d2514b7227bf6eb08cfb978f55a1b",
+      "input": "x",
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "Error",
+            "code": "NO_SECRET",
+            "message": "اضبط JWT_SECRET (أو DATA_KEY) قبل حفظ مفتاح API بأمان"
+          }
+        }
+      }
+    },
+    {
+      "id": "enc-dec/roundtrip-ascii",
+      "inputHash": "22a2c98307d3f24566822809472484d4402d7a10f868006bb5d3a7e268a4de09",
+      "input": "API-KEY-123",
+      "output": {
+        "ok": true,
+        "value": {
+          "length": 55,
+          "plain": "API-KEY-123",
+          "prefix": true
+        }
+      }
+    },
+    {
+      "id": "enc-dec/roundtrip-arabic",
+      "inputHash": "0d3d62e87f9439bb9a72343037882e34f8434b13e5bb43dab202cf755dcbf86b",
+      "input": "مفتاح-٣٢",
+      "output": {
+        "ok": true,
+        "value": {
+          "length": 63,
+          "plain": "مفتاح-٣٢"
+        }
+      }
+    },
+    {
+      "id": "enc-dec/roundtrip-empty",
+      "inputHash": "12ae32cb1ec02d01eda3581b127c1fee3b0dc53572ed6baf239721a03d82e126",
+      "input": "",
+      "output": {
+        "ok": true,
+        "value": {
+          "length": 43,
+          "plain": ""
+        }
+      }
+    },
+    {
+      "id": "syncStore/manual-source-skipped",
+      "inputHash": "b0dfb5a750e76d8d7677cd3ff645451f422ecf4b1e81f51b7052192c08eade51",
+      "input": {
+        "key": "FIXED_BLOB",
+        "source": "manual"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [],
+          "history_rows": 0,
+          "latest": {},
+          "pause_after": 0,
+          "result": {
+            "skipped": "manual"
+          },
+          "status_after": {}
+        }
+      }
+    },
+    {
+      "id": "syncStore/no-license-ack-skipped",
+      "inputHash": "1ce21c388486cbe80d022730ef30fa0261bb39fd8e94b9f0bba724cb3fcd9d53",
+      "input": {
+        "key": "FIXED_BLOB",
+        "license": 0
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [],
+          "history_rows": 0,
+          "latest": {},
+          "pause_after": 0,
+          "result": {
+            "skipped": "ack"
+          },
+          "status_after": {}
+        }
+      }
+    },
+    {
+      "id": "syncStore/pause-override-skipped",
+      "inputHash": "fa9f8dd88c2c7fa3a52a6570727c6f370b95536d323026b4f313b743ec0f5195",
+      "input": {
+        "key": "FIXED_BLOB",
+        "pauseUntil": 1781517600000
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [],
+          "history_rows": 0,
+          "latest": {},
+          "pause_after": 1781517600000,
+          "result": {
+            "skipped": "override"
+          },
+          "status_after": {}
+        }
+      }
+    },
+    {
+      "id": "syncStore/interval-not-elapsed",
+      "inputHash": "74ceeb06e615f8a7fd017efafb1a8e8d931fc07066b5ed2dc344c7b299f8a58b",
+      "input": {
+        "key": "FIXED_BLOB",
+        "status": "{\"t\":1781513640000}"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [],
+          "history_rows": 0,
+          "latest": {},
+          "pause_after": 0,
+          "result": {
+            "skipped": "interval"
+          },
+          "status_after": {
+            "t": 1781513640000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/interval-exactly-elapsed-proceeds",
+      "inputHash": "bef708fc7a5df8ce130ce4a1f41e0b44f3df4bca1e150de3afd6752fb39d20b7",
+      "input": {
+        "key": "FIXED_BLOB",
+        "status": "{\"t\":1781512200000}"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "GET https://iraqsm.com/api/v1/gold"
+          ],
+          "history_rows": 6,
+          "latest": {
+            "9": 50000,
+            "14": 72000,
+            "18": 90000,
+            "21": 105000,
+            "22": 110000,
+            "24": 120000
+          },
+          "pause_after": 0,
+          "result": {
+            "applied": true,
+            "applied_t": 1781514000000,
+            "attr": {
+              "$undefined": true
+            },
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "prices": {
+              "9": 50000,
+              "14": 72000,
+              "18": 90000,
+              "21": 105000,
+              "22": 110000,
+              "24": 120000
+            },
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          },
+          "status_after": {
+            "applied_t": 1781514000000,
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/interval-one-ms-short-skipped",
+      "inputHash": "ba688973a084f94d668a6ea300c5e95c3220aca28b788089beceb971d6512bfe",
+      "input": {
+        "key": "FIXED_BLOB",
+        "status": "{\"t\":1781512200001}"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [],
+          "history_rows": 0,
+          "latest": {},
+          "pause_after": 0,
+          "result": {
+            "skipped": "interval"
+          },
+          "status_after": {
+            "t": 1781512200001
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/no-key-message",
+      "inputHash": "0944d67c4d96fe949834700d0cb784b99ee5b0b6205b0667d842ece155405df2",
+      "input": {
+        "key": ""
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [],
+          "history_rows": 0,
+          "latest": {},
+          "pause_after": 0,
+          "result": {
+            "msg": "لا يوجد مفتاح صالح (أعد إدخاله)",
+            "ok": false,
+            "req": {
+              "d": "2026-06-15",
+              "n": 0
+            },
+            "t": 1781514000000
+          },
+          "status_after": {
+            "msg": "لا يوجد مفتاح صالح (أعد إدخاله)",
+            "ok": false,
+            "req": {
+              "d": "2026-06-15",
+              "n": 0
+            },
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/first-sync-applies",
+      "inputHash": "7d7364a10e9167da4174446b920db1170e15dff4adf447d7552f600479afddd6",
+      "input": {
+        "key": "FIXED_BLOB"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "GET https://iraqsm.com/api/v1/gold"
+          ],
+          "history_rows": 6,
+          "latest": {
+            "9": 50000,
+            "14": 72000,
+            "18": 90000,
+            "21": 105000,
+            "22": 110000,
+            "24": 120000
+          },
+          "pause_after": 0,
+          "result": {
+            "applied": true,
+            "applied_t": 1781514000000,
+            "attr": {
+              "$undefined": true
+            },
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "prices": {
+              "9": 50000,
+              "14": 72000,
+              "18": 90000,
+              "21": 105000,
+              "22": 110000,
+              "24": 120000
+            },
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          },
+          "status_after": {
+            "applied_t": 1781514000000,
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/same-prices-recent-no-apply",
+      "inputHash": "6962f8025a72466c4cbcbe8ac0c65f61a3c02de73dc9545751f00306ae38b9a6",
+      "input": {
+        "history": [
+          [
+            24,
+            120000,
+            1781510400000
+          ],
+          [
+            22,
+            110000,
+            1781510400000
+          ],
+          [
+            21,
+            105000,
+            1781510400000
+          ],
+          [
+            18,
+            90000,
+            1781510400000
+          ],
+          [
+            14,
+            72000,
+            1781510400000
+          ],
+          [
+            9,
+            50000,
+            1781510400000
+          ]
+        ],
+        "key": "FIXED_BLOB"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "GET https://iraqsm.com/api/v1/gold"
+          ],
+          "history_rows": 12,
+          "latest": {
+            "9": 50000,
+            "14": 72000,
+            "18": 90000,
+            "21": 105000,
+            "22": 110000,
+            "24": 120000
+          },
+          "pause_after": 0,
+          "result": {
+            "applied": true,
+            "applied_t": 1781514000000,
+            "attr": {
+              "$undefined": true
+            },
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "prices": {
+              "9": 50000,
+              "14": 72000,
+              "18": 90000,
+              "21": 105000,
+              "22": 110000,
+              "24": 120000
+            },
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          },
+          "status_after": {
+            "applied_t": 1781514000000,
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/same-18-21-24-recent-no-apply",
+      "inputHash": "4da8c68564654691098b1f598e3f59847fda86a06fc7510322d254148c5ad42b",
+      "input": {
+        "history": [
+          [
+            24,
+            120000,
+            1781510400000
+          ],
+          [
+            21,
+            105000,
+            1781510400000
+          ],
+          [
+            18,
+            90000,
+            1781510400000
+          ]
+        ],
+        "key": "FIXED_BLOB",
+        "reply": {
+          "body": {
+            "data": {
+              "gramByCarat": [
+                {
+                  "iqd": 90000,
+                  "karat": 18
+                },
+                {
+                  "iqd": 105000,
+                  "karat": 21
+                },
+                {
+                  "iqd": 120000,
+                  "karat": 24
+                }
+              ]
+            }
+          },
+          "status": 200
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "GET https://iraqsm.com/api/v1/gold"
+          ],
+          "history_rows": 3,
+          "latest": {
+            "18": 90000,
+            "21": 105000,
+            "24": 120000
+          },
+          "pause_after": 0,
+          "result": {
+            "applied": false,
+            "applied_t": {
+              "$undefined": true
+            },
+            "attr": {
+              "$undefined": true
+            },
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "prices": {
+              "18": 90000,
+              "21": 105000,
+              "24": 120000
+            },
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          },
+          "status_after": {
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/same-prices-stale-6h-applies",
+      "inputHash": "981bd8931273517ebd3cfb5b391cbdeaa84c6826ff48278753de92b012c94a63",
+      "input": {
+        "history": [
+          [
+            24,
+            120000,
+            1781488800000
+          ],
+          [
+            21,
+            105000,
+            1781488800000
+          ],
+          [
+            18,
+            90000,
+            1781488800000
+          ]
+        ],
+        "key": "FIXED_BLOB"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "GET https://iraqsm.com/api/v1/gold"
+          ],
+          "history_rows": 9,
+          "latest": {
+            "9": 50000,
+            "14": 72000,
+            "18": 90000,
+            "21": 105000,
+            "22": 110000,
+            "24": 120000
+          },
+          "pause_after": 0,
+          "result": {
+            "applied": true,
+            "applied_t": 1781514000000,
+            "attr": {
+              "$undefined": true
+            },
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "prices": {
+              "9": 50000,
+              "14": 72000,
+              "18": 90000,
+              "21": 105000,
+              "22": 110000,
+              "24": 120000
+            },
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          },
+          "status_after": {
+            "applied_t": 1781514000000,
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/same-prices-exactly-6h-not-stale",
+      "inputHash": "d3d5eb19ddd223447fdf54365ee8f9e66f4347dc55fabd0b45fa7a1fecdff797",
+      "input": {
+        "history": [
+          [
+            24,
+            120000,
+            1781492400000
+          ],
+          [
+            21,
+            105000,
+            1781492400000
+          ],
+          [
+            18,
+            90000,
+            1781492400000
+          ]
+        ],
+        "key": "FIXED_BLOB"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "GET https://iraqsm.com/api/v1/gold"
+          ],
+          "history_rows": 9,
+          "latest": {
+            "9": 50000,
+            "14": 72000,
+            "18": 90000,
+            "21": 105000,
+            "22": 110000,
+            "24": 120000
+          },
+          "pause_after": 0,
+          "result": {
+            "applied": true,
+            "applied_t": 1781514000000,
+            "attr": {
+              "$undefined": true
+            },
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "prices": {
+              "9": 50000,
+              "14": 72000,
+              "18": 90000,
+              "21": 105000,
+              "22": 110000,
+              "24": 120000
+            },
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          },
+          "status_after": {
+            "applied_t": 1781514000000,
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/change-exactly-15pct-not-a-jump",
+      "inputHash": "82c686ac5fe444317eef098db75ec4a2483b49d639f2c1966ed5b134c83bff2a",
+      "input": {
+        "history": [
+          [
+            24,
+            100000,
+            1781510400000
+          ],
+          [
+            21,
+            90000,
+            1781510400000
+          ],
+          [
+            18,
+            80000,
+            1781510400000
+          ]
+        ],
+        "key": "FIXED_BLOB",
+        "reply": {
+          "body": {
+            "data": {
+              "gramByCarat": [
+                {
+                  "iqd": 80000,
+                  "karat": 18
+                },
+                {
+                  "iqd": 90000,
+                  "karat": 21
+                },
+                {
+                  "iqd": 115000,
+                  "karat": 24
+                }
+              ]
+            }
+          },
+          "status": 200
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "GET https://iraqsm.com/api/v1/gold"
+          ],
+          "history_rows": 6,
+          "latest": {
+            "18": 80000,
+            "21": 90000,
+            "24": 115000
+          },
+          "pause_after": 0,
+          "result": {
+            "applied": true,
+            "applied_t": 1781514000000,
+            "attr": {
+              "$undefined": true
+            },
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "prices": {
+              "18": 80000,
+              "21": 90000,
+              "24": 115000
+            },
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          },
+          "status_after": {
+            "applied_t": 1781514000000,
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/change-15pct-plus-1-is-pending",
+      "inputHash": "fedbc3e3775c9ebd1497a94d14b8c58d1d385f8ecf3eaba14fbe381b180e66f6",
+      "input": {
+        "history": [
+          [
+            24,
+            100000,
+            1781510400000
+          ],
+          [
+            21,
+            90000,
+            1781510400000
+          ],
+          [
+            18,
+            80000,
+            1781510400000
+          ]
+        ],
+        "key": "FIXED_BLOB",
+        "reply": {
+          "body": {
+            "data": {
+              "gramByCarat": [
+                {
+                  "iqd": 80000,
+                  "karat": 18
+                },
+                {
+                  "iqd": 90000,
+                  "karat": 21
+                },
+                {
+                  "iqd": 115001,
+                  "karat": 24
+                }
+              ]
+            }
+          },
+          "status": 200
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "GET https://iraqsm.com/api/v1/gold"
+          ],
+          "history_rows": 3,
+          "latest": {
+            "18": 80000,
+            "21": 90000,
+            "24": 100000
+          },
+          "pause_after": 0,
+          "result": {
+            "msg": "تغيّر مفاجئ >15% في عيار 24 (100000 ← 115001) — لم يُطبَّق، راجعه واعتمده يدوياً",
+            "ok": false,
+            "pending": true,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          },
+          "status_after": {
+            "msg": "تغيّر مفاجئ >15% في عيار 24 (100000 ← 115001) — لم يُطبَّق، راجعه واعتمده يدوياً",
+            "ok": false,
+            "pending": {
+              "prices": {
+                "18": 80000,
+                "21": 90000,
+                "24": 115001
+              },
+              "ts": null
+            },
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/drop-20pct-pending",
+      "inputHash": "7de99162d8c82175b85f86d434362e2d5d5a3a0444cd35876ac458060235d24f",
+      "input": {
+        "history": [
+          [
+            24,
+            100000,
+            1781510400000
+          ],
+          [
+            21,
+            70000,
+            1781510400000
+          ],
+          [
+            18,
+            60000,
+            1781510400000
+          ]
+        ],
+        "key": "FIXED_BLOB",
+        "reply": {
+          "body": {
+            "data": {
+              "gramByCarat": [
+                {
+                  "iqd": 60000,
+                  "karat": 18
+                },
+                {
+                  "iqd": 70000,
+                  "karat": 21
+                },
+                {
+                  "iqd": 80000,
+                  "karat": 24
+                }
+              ]
+            }
+          },
+          "status": 200
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "GET https://iraqsm.com/api/v1/gold"
+          ],
+          "history_rows": 3,
+          "latest": {
+            "18": 60000,
+            "21": 70000,
+            "24": 100000
+          },
+          "pause_after": 0,
+          "result": {
+            "msg": "تغيّر مفاجئ >15% في عيار 24 (100000 ← 80000) — لم يُطبَّق، راجعه واعتمده يدوياً",
+            "ok": false,
+            "pending": true,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          },
+          "status_after": {
+            "msg": "تغيّر مفاجئ >15% في عيار 24 (100000 ← 80000) — لم يُطبَّق، راجعه واعتمده يدوياً",
+            "ok": false,
+            "pending": {
+              "prices": {
+                "18": 60000,
+                "21": 70000,
+                "24": 80000
+              },
+              "ts": null
+            },
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/jump-only-in-22-ignored",
+      "inputHash": "6b2f6477a547d6f267c62e3a994e5f1d1cff64930c79feae5932a0b9d4855514",
+      "input": {
+        "history": [
+          [
+            24,
+            200000,
+            1781510400000
+          ],
+          [
+            22,
+            110000,
+            1781510400000
+          ],
+          [
+            21,
+            105000,
+            1781510400000
+          ],
+          [
+            18,
+            90000,
+            1781510400000
+          ]
+        ],
+        "key": "FIXED_BLOB",
+        "reply": {
+          "body": {
+            "data": {
+              "gramByCarat": [
+                {
+                  "iqd": 90000,
+                  "karat": 18
+                },
+                {
+                  "iqd": 105000,
+                  "karat": 21
+                },
+                {
+                  "iqd": 160000,
+                  "karat": 22
+                },
+                {
+                  "iqd": 200000,
+                  "karat": 24
+                }
+              ]
+            }
+          },
+          "status": 200
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "GET https://iraqsm.com/api/v1/gold"
+          ],
+          "history_rows": 8,
+          "latest": {
+            "18": 90000,
+            "21": 105000,
+            "22": 160000,
+            "24": 200000
+          },
+          "pause_after": 0,
+          "result": {
+            "applied": true,
+            "applied_t": 1781514000000,
+            "attr": {
+              "$undefined": true
+            },
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "prices": {
+              "18": 90000,
+              "21": 105000,
+              "22": 160000,
+              "24": 200000
+            },
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          },
+          "status_after": {
+            "applied_t": 1781514000000,
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/http-401-message",
+      "inputHash": "1d5c72a3ceb2db3e170125bce3231a11ba1804a769756e9b76b8ba8a068124fa",
+      "input": {
+        "key": "FIXED_BLOB",
+        "reply": {
+          "body": {},
+          "status": 401
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "GET https://iraqsm.com/api/v1/gold"
+          ],
+          "history_rows": 0,
+          "latest": {},
+          "pause_after": 0,
+          "result": {
+            "msg": "مفتاح API مرفوض (HTTP 401)",
+            "ok": false,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          },
+          "status_after": {
+            "msg": "مفتاح API مرفوض (HTTP 401)",
+            "ok": false,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/http-403-message",
+      "inputHash": "a42b5b846d7e794cf1eac1a6e4ff3e89dfa55cd4acb2b16e41386af1e589ccf4",
+      "input": {
+        "key": "FIXED_BLOB",
+        "reply": {
+          "body": {},
+          "status": 403
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "GET https://iraqsm.com/api/v1/gold"
+          ],
+          "history_rows": 0,
+          "latest": {},
+          "pause_after": 0,
+          "result": {
+            "msg": "مفتاح API مرفوض (HTTP 403)",
+            "ok": false,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          },
+          "status_after": {
+            "msg": "مفتاح API مرفوض (HTTP 403)",
+            "ok": false,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/http-429-quota-message",
+      "inputHash": "d7f58f2334697dc6ba470487bd36d59bc6c02a98d4799e8d4534211da419e143",
+      "input": {
+        "key": "FIXED_BLOB",
+        "reply": {
+          "body": {},
+          "status": 429
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "GET https://iraqsm.com/api/v1/gold"
+          ],
+          "history_rows": 0,
+          "latest": {},
+          "pause_after": 0,
+          "result": {
+            "msg": "تجاوزت الحد اليومي للطلبات لدى IQWealth (429)",
+            "ok": false,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          },
+          "status_after": {
+            "msg": "تجاوزت الحد اليومي للطلبات لدى IQWealth (429)",
+            "ok": false,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/http-500-unexpected",
+      "inputHash": "f2c40c2678878d3b8cc82ab44d9dbb8d7b1a2f69b0670e50559e0169e007a7b6",
+      "input": {
+        "key": "FIXED_BLOB",
+        "reply": {
+          "body": {},
+          "status": 500
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "GET https://iraqsm.com/api/v1/gold"
+          ],
+          "history_rows": 0,
+          "latest": {},
+          "pause_after": 0,
+          "result": {
+            "msg": "رد غير متوقع من IQWealth (HTTP 500)",
+            "ok": false,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          },
+          "status_after": {
+            "msg": "رد غير متوقع من IQWealth (HTTP 500)",
+            "ok": false,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/invalid-json-body",
+      "inputHash": "61bcd8eb5d9427bc917d7465b675721bd9270563ac01535d9b502c28fc79b53d",
+      "input": {
+        "key": "FIXED_BLOB",
+        "reply": {
+          "bad": true,
+          "status": 200
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "GET https://iraqsm.com/api/v1/gold"
+          ],
+          "history_rows": 0,
+          "latest": {},
+          "pause_after": 0,
+          "result": {
+            "msg": "Unexpected token < in JSON",
+            "ok": false,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          },
+          "status_after": {
+            "msg": "Unexpected token < in JSON",
+            "ok": false,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/missing-24-validation",
+      "inputHash": "0628ceecc6fcfbae5df73505ece4eceb0432ce8e79f1c74c1f44d6e8e2a7003c",
+      "input": {
+        "key": "FIXED_BLOB",
+        "reply": {
+          "body": {
+            "data": {
+              "gramByCarat": [
+                {
+                  "iqd": 90000,
+                  "karat": 18
+                },
+                {
+                  "iqd": 105000,
+                  "karat": 21
+                }
+              ]
+            }
+          },
+          "status": 200
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "GET https://iraqsm.com/api/v1/gold"
+          ],
+          "history_rows": 0,
+          "latest": {},
+          "pause_after": 0,
+          "result": {
+            "msg": "سعر عيار 24 غير موجود في الاستجابة",
+            "ok": false,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          },
+          "status_after": {
+            "msg": "سعر عيار 24 غير موجود في الاستجابة",
+            "ok": false,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/order-violation-validation",
+      "inputHash": "51c6c13099f237aa24842592a060ea8e37b738e897d107f6e7380bf50722bd10",
+      "input": {
+        "key": "FIXED_BLOB",
+        "reply": {
+          "body": {
+            "data": {
+              "gramByCarat": [
+                {
+                  "iqd": 90000,
+                  "karat": 18
+                },
+                {
+                  "iqd": 105000,
+                  "karat": 21
+                },
+                {
+                  "iqd": 110000,
+                  "karat": 22
+                },
+                {
+                  "iqd": 100000,
+                  "karat": 24
+                }
+              ]
+            }
+          },
+          "status": 200
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "GET https://iraqsm.com/api/v1/gold"
+          ],
+          "history_rows": 0,
+          "latest": {},
+          "pause_after": 0,
+          "result": {
+            "msg": "ترتيب الأسعار غير منطقي (عيار 24 ≤ عيار 22)",
+            "ok": false,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          },
+          "status_after": {
+            "msg": "ترتيب الأسعار غير منطقي (عيار 24 ≤ عيار 22)",
+            "ok": false,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/quota-89-allows-90th-call",
+      "inputHash": "480dfb275c016df3d1b3671be701ace2ea275cd2610720a3fd25e1ba79b41d50",
+      "input": {
+        "key": "FIXED_BLOB",
+        "status": "{\"req\":{\"d\":\"2026-06-15\",\"n\":89}}"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "GET https://iraqsm.com/api/v1/gold"
+          ],
+          "history_rows": 6,
+          "latest": {
+            "9": 50000,
+            "14": 72000,
+            "18": 90000,
+            "21": 105000,
+            "22": 110000,
+            "24": 120000
+          },
+          "pause_after": 0,
+          "result": {
+            "applied": true,
+            "applied_t": 1781514000000,
+            "attr": {
+              "$undefined": true
+            },
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "prices": {
+              "9": 50000,
+              "14": 72000,
+              "18": 90000,
+              "21": 105000,
+              "22": 110000,
+              "24": 120000
+            },
+            "req": {
+              "d": "2026-06-15",
+              "n": 90
+            },
+            "t": 1781514000000
+          },
+          "status_after": {
+            "applied_t": 1781514000000,
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "req": {
+              "d": "2026-06-15",
+              "n": 90
+            },
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/quota-90-blocks-without-fetch",
+      "inputHash": "6e3b1adc4f0a2f16e1aea8c4dff3605773e9030b20d412541698cd8b6b76d155",
+      "input": {
+        "key": "FIXED_BLOB",
+        "status": "{\"req\":{\"d\":\"2026-06-15\",\"n\":90}}"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [],
+          "history_rows": 0,
+          "latest": {},
+          "pause_after": 0,
+          "result": {
+            "msg": "بلغنا 90 طلباً اليوم — توقف حفاظاً على حصة الخطة المجانية (100)",
+            "ok": false,
+            "req": {
+              "d": "2026-06-15",
+              "n": 90
+            },
+            "t": 1781514000000
+          },
+          "status_after": {
+            "msg": "بلغنا 90 طلباً اليوم — توقف حفاظاً على حصة الخطة المجانية (100)",
+            "ok": false,
+            "req": {
+              "d": "2026-06-15",
+              "n": 90
+            },
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/quota-resets-next-utc-day",
+      "inputHash": "c1d9008d22b657d467c9c848740a2bc5031e17d0b6475330f685e418fcab23d8",
+      "input": {
+        "key": "FIXED_BLOB",
+        "status": "{\"req\":{\"d\":\"2026-06-14\",\"n\":90}}"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "GET https://iraqsm.com/api/v1/gold"
+          ],
+          "history_rows": 6,
+          "latest": {
+            "9": 50000,
+            "14": 72000,
+            "18": 90000,
+            "21": 105000,
+            "22": 110000,
+            "24": 120000
+          },
+          "pause_after": 0,
+          "result": {
+            "applied": true,
+            "applied_t": 1781514000000,
+            "attr": {
+              "$undefined": true
+            },
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "prices": {
+              "9": 50000,
+              "14": 72000,
+              "18": 90000,
+              "21": 105000,
+              "22": 110000,
+              "24": 120000
+            },
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          },
+          "status_after": {
+            "applied_t": 1781514000000,
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncStore/force-bypasses-pause-and-interval",
+      "inputHash": "a892bbaf4ff3d182eb4cfcdda746a92e230b5b9fc6c3a880cfffafbea440f30e",
+      "input": {
+        "key": "FIXED_BLOB",
+        "opts": {
+          "force": true
+        },
+        "pauseUntil": 1781517600000,
+        "status": "{\"t\":1781513940000}"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "GET https://iraqsm.com/api/v1/gold"
+          ],
+          "history_rows": 6,
+          "latest": {
+            "9": 50000,
+            "14": 72000,
+            "18": 90000,
+            "21": 105000,
+            "22": 110000,
+            "24": 120000
+          },
+          "pause_after": 1781517600000,
+          "result": {
+            "applied": true,
+            "applied_t": 1781514000000,
+            "attr": {
+              "$undefined": true
+            },
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "prices": {
+              "9": 50000,
+              "14": 72000,
+              "18": 90000,
+              "21": 105000,
+              "22": 110000,
+              "24": 120000
+            },
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          },
+          "status_after": {
+            "applied_t": 1781514000000,
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            },
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "syncAll/manual-and-iqwealth-stores",
+      "inputHash": "de696624eba82dd733702ca0b57867e7d2e99a263f1e00b5f945c921a828c390",
+      "input": {
+        "stores": [
+          "manual",
+          "iqwealth"
+        ]
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "https://iraqsm.com/api/v1/gold"
+          ],
+          "out": [
+            [
+              "G2",
+              {
+                "applied": true,
+                "applied_t": 1781514000000,
+                "attr": {
+                  "$undefined": true
+                },
+                "last_ok_t": 1781514000000,
+                "msg": "",
+                "ok": true,
+                "pending": null,
+                "prices": {
+                  "9": 50000,
+                  "14": 72000,
+                  "18": 90000,
+                  "21": 105000,
+                  "22": 110000,
+                  "24": 120000
+                },
+                "req": {
+                  "d": "2026-06-15",
+                  "n": 1
+                },
+                "t": 1781514000000
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "id": "applyPending/no-pending",
+      "inputHash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "input": {},
+      "output": {
+        "ok": true,
+        "value": {
+          "message": "لا أسعار معلّقة",
+          "ok": false
+        }
+      }
+    },
+    {
+      "id": "applyPending/unknown-store-throws",
+      "inputHash": "3a071d5d93e6f1fe6d09b1e97a345128c770e45e6a1d7a520eb29409015c9ede",
+      "input": {
+        "pending": null
+      },
+      "output": {
+        "ok": false,
+        "error": {
+          "$error": {
+            "name": "TypeError",
+            "code": null,
+            "message": "Cannot read properties of undefined (reading 'iqw_status')"
+          }
+        }
+      }
+    },
+    {
+      "id": "applyPending/pending-applied",
+      "inputHash": "17637c8cc9f4413e1902ce21dc6930a2719f3b36195b3a50efddeb056bdf4106",
+      "input": {
+        "pending": {
+          "9": 50000,
+          "14": 72000,
+          "18": 90000,
+          "21": 105000,
+          "22": 110000,
+          "24": 120000
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "r": {
+            "ok": true
+          },
+          "rows": [
+            [
+              9,
+              50000
+            ],
+            [
+              14,
+              72000
+            ],
+            [
+              18,
+              90000
+            ],
+            [
+              21,
+              105000
+            ],
+            [
+              22,
+              110000
+            ],
+            [
+              24,
+              120000
+            ]
+          ],
+          "status": {
+            "applied_t": 1781514000000,
+            "last_ok_t": 1781514000000,
+            "msg": "",
+            "ok": true,
+            "pending": null,
+            "t": 1781514000000
+          }
+        }
+      }
+    },
+    {
+      "id": "applyPending/invalid-pending-rejected-by-ops",
+      "inputHash": "7a5044648bde78ba73aaacc6be744c00133871c727ce93e7897306c9417a2660",
+      "input": {
+        "pending": {
+          "24": 0
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "message": "سعر عيار 18 إلزامي",
+          "ok": false
+        }
+      }
+    },
+    {
+      "id": "testConnection/no-key-anywhere",
+      "inputHash": "8e43512f5930f9d614ed2f71798df3163e1660ecb8ae5c37166a17e996efa41b",
+      "input": {
+        "key": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [],
+          "r": {
+            "message": "أدخل مفتاح API أولاً",
+            "ok": false
+          },
+          "status": {}
+        }
+      }
+    },
+    {
+      "id": "testConnection/explicit-key-valid-reply",
+      "inputHash": "c5bddc14d89f71525b9a9290a6e2c53235b8183ff11502b3b4a21e8d5b2d7c29",
+      "input": {
+        "key": "IQW-TEST-KEY-0001"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "https://iraqsm.com/api/v1/gold"
+          ],
+          "r": {
+            "attribution": "Source: IQWealth",
+            "data_keys": [
+              "gramByCarat",
+              "previous",
+              "history",
+              "iraqi"
+            ],
+            "iraqi_preview": "{\"k24\":3}",
+            "license": "CC-BY-4.0",
+            "matched_keys": [
+              "gramByCarat",
+              "previous",
+              "history",
+              "iraqi"
+            ],
+            "message": "تم التفسير بنجاح",
+            "ok": true,
+            "parsed": {
+              "mithqal": {
+                "9": 250000,
+                "14": 360000,
+                "18": 450000,
+                "21": 525000,
+                "22": 550000,
+                "24": 600000
+              },
+              "prices": {
+                "9": 50000,
+                "14": 72000,
+                "18": 90000,
+                "21": 105000,
+                "22": 110000,
+                "24": 120000
+              },
+              "timestamp": "2026-06-15T06:00:00Z"
+            },
+            "preview": "{\"data\":{\"gramByCarat\":[{\"karat\":24,\"iqd\":120000,\"usd\":91.6,\"mithqalIqd\":600000},{\"karat\":22,\"iqd\":110000,\"usd\":84,\"mithqalIqd\":550000},{\"karat\":21,\"iqd\":105000,\"usd\":80.2,\"mithqalIqd\":525000},{\"karat\":18,\"iqd\":90000,\"usd\":68.7,\"mithqalIqd\":450000},{\"karat\":14,\"iqd\":72000,\"usd\":55,\"mithqalIqd\":360000},{\"karat\":9,\"iqd\":50000,\"usd\":38.2,\"mithqalIqd\":250000}],\"previous\":[{\"karat\":24,\"iqd\":1}],\"history\":[{\"karat\":24,\"iqd\":2}],\"iraqi\":{\"k24\":3}},\"asOf\":\"2026-06-15T06:00:00Z\",\"license\":\"CC-BY-4.0\",\"attribution\":\"Source: IQWealth\"}",
+            "requests_today": 1,
+            "top_level_keys": [
+              "data",
+              "asOf",
+              "license",
+              "attribution"
+            ],
+            "via": "data.gramByCarat[]"
+          },
+          "status": {
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "testConnection/stored-key-decrypted",
+      "inputHash": "8e43512f5930f9d614ed2f71798df3163e1660ecb8ae5c37166a17e996efa41b",
+      "input": {
+        "key": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "https://iraqsm.com/api/v1/gold"
+          ],
+          "r": {
+            "attribution": "Source: IQWealth",
+            "data_keys": [
+              "gramByCarat",
+              "previous",
+              "history",
+              "iraqi"
+            ],
+            "iraqi_preview": "{\"k24\":3}",
+            "license": "CC-BY-4.0",
+            "matched_keys": [
+              "gramByCarat",
+              "previous",
+              "history",
+              "iraqi"
+            ],
+            "message": "تم التفسير بنجاح",
+            "ok": true,
+            "parsed": {
+              "mithqal": {
+                "9": 250000,
+                "14": 360000,
+                "18": 450000,
+                "21": 525000,
+                "22": 550000,
+                "24": 600000
+              },
+              "prices": {
+                "9": 50000,
+                "14": 72000,
+                "18": 90000,
+                "21": 105000,
+                "22": 110000,
+                "24": 120000
+              },
+              "timestamp": "2026-06-15T06:00:00Z"
+            },
+            "preview": "{\"data\":{\"gramByCarat\":[{\"karat\":24,\"iqd\":120000,\"usd\":91.6,\"mithqalIqd\":600000},{\"karat\":22,\"iqd\":110000,\"usd\":84,\"mithqalIqd\":550000},{\"karat\":21,\"iqd\":105000,\"usd\":80.2,\"mithqalIqd\":525000},{\"karat\":18,\"iqd\":90000,\"usd\":68.7,\"mithqalIqd\":450000},{\"karat\":14,\"iqd\":72000,\"usd\":55,\"mithqalIqd\":360000},{\"karat\":9,\"iqd\":50000,\"usd\":38.2,\"mithqalIqd\":250000}],\"previous\":[{\"karat\":24,\"iqd\":1}],\"history\":[{\"karat\":24,\"iqd\":2}],\"iraqi\":{\"k24\":3}},\"asOf\":\"2026-06-15T06:00:00Z\",\"license\":\"CC-BY-4.0\",\"attribution\":\"Source: IQWealth\"}",
+            "requests_today": 1,
+            "top_level_keys": [
+              "data",
+              "asOf",
+              "license",
+              "attribution"
+            ],
+            "via": "data.gramByCarat[]"
+          },
+          "status": {
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "testConnection/invalid-reply-reports-validation",
+      "inputHash": "c5bddc14d89f71525b9a9290a6e2c53235b8183ff11502b3b4a21e8d5b2d7c29",
+      "input": {
+        "key": "IQW-TEST-KEY-0001"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "https://iraqsm.com/api/v1/gold"
+          ],
+          "r": {
+            "attribution": null,
+            "data_keys": [
+              "gramByCarat"
+            ],
+            "iraqi_preview": null,
+            "license": null,
+            "matched_keys": [
+              "gramByCarat"
+            ],
+            "message": "سعر عيار 18 غير موجود في الاستجابة",
+            "ok": false,
+            "parsed": {
+              "mithqal": {},
+              "prices": {
+                "21": 105000
+              },
+              "timestamp": null
+            },
+            "preview": "{\"data\":{\"gramByCarat\":[{\"karat\":21,\"iqd\":105000}]}}",
+            "requests_today": 1,
+            "top_level_keys": [
+              "data"
+            ],
+            "via": "data.gramByCarat[]"
+          },
+          "status": {
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "testConnection/http-401-reported",
+      "inputHash": "c5bddc14d89f71525b9a9290a6e2c53235b8183ff11502b3b4a21e8d5b2d7c29",
+      "input": {
+        "key": "IQW-TEST-KEY-0001"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [
+            "https://iraqsm.com/api/v1/gold"
+          ],
+          "r": {
+            "message": "مفتاح API مرفوض (HTTP 401)",
+            "ok": false,
+            "requests_today": 1
+          },
+          "status": {
+            "req": {
+              "d": "2026-06-15",
+              "n": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "testConnection/quota-reached-refused",
+      "inputHash": "c5bddc14d89f71525b9a9290a6e2c53235b8183ff11502b3b4a21e8d5b2d7c29",
+      "input": {
+        "key": "IQW-TEST-KEY-0001"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "calls": [],
+          "r": {
+            "message": "بلغتَ حدّ الطلبات اليومي الآمن",
+            "ok": false
+          },
+          "status": {
+            "req": {
+              "d": "2026-06-15",
+              "n": 90
+            }
+          }
+        }
+      }
+    }
+  ]
+}
