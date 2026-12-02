@@ -82,7 +82,7 @@ function register(R, { db, need, HttpErr, archiveDir }) {
   }, PRIV);
   R('GET', '/goaml/export', (q, b, a) => {
     const r = db.prepare('SELECT * FROM invoices WHERE store_id=? AND no=?').get(a.store_id, String(q.no || '')); need(r, 'فاتورة غير موجودة');
-    const st = db.prepare('SELECT name,currency,usd_rate FROM stores WHERE id=?').get(a.store_id), c = jp(r.customer, {}), cust = r.cust_id ? db.prepare('SELECT name,phone,id_no FROM customers WHERE id=?').get(r.cust_id) : null;
+    const st = db.prepare('SELECT name,currency,usd_rate FROM stores WHERE id=?').get(a.store_id), c = jp(r.customer, null) || {}, cust = r.cust_id ? db.prepare('SELECT name,phone,id_no FROM customers WHERE id=?').get(r.cust_id) : null;
     return { format: 'dhahab-goaml-entry-v1', note: 'قالب مساعد لإدخال البيانات في منصة GoAML يدوياً؛ ليس ملف XML رسمياً.', reporting_entity: st.name, transaction: { reference: r.no, date: new Date(r.t).toISOString(), type: r.type === 'sale' ? 'بيع معادن ثمينة' : 'شراء ذهب/كسر', amount: r.total, currency: st.currency, amount_usd_est: Math.round(r.total / st.usd_rate), payment: r.pay === 'cash' ? 'نقد' : 'بطاقة/POS', staff: r.by }, party: { name: c.name || (cust && cust.name) || '', id_number: c.id_no || (cust && cust.id_no) || '', phone: cust ? cust.phone : '' }, items: jp(r.lines, []).map((l) => ({ description: l.item.name, weight_g: l.item.w, karat: l.item.k, value: l.total })) };
   }, PRIV);
   R('GET', '/goaml', (q, b, a) => ({ rows: db.prepare('SELECT * FROM goaml WHERE store_id=? ORDER BY t DESC LIMIT 500').all(a.store_id) }), PRIV);

@@ -196,10 +196,20 @@ for (const r of ROUTES) {
 }
 
 // ---------- أخطاء مختارة وسلوكيات موثَّقة (تُثبَّت كما هي؛ أي تغيير فيها يُفسَّر في الـ PR) ----------
-test('سلوك موثَّق (خلل محتمل): تصدير GoAML لفاتورة نقدية بلا زبون يعيد 500 SERVER', async () => {
-  // jp(null, {}) يعيد null لا القيمة الافتراضية، فيفشل c.name في routes.js
+test('تصدير GoAML لفاتورة نقدية بلا زبون: 200 والطرف بحقول نصية فارغة (لا 500)', async () => {
+  // jp(null, {}) يعيد null لا القيمة الافتراضية؛ الإصلاح في معالج التصدير نفسه (routes.js) لا في jp
   const r = await call('GET', `/goaml/export?no=${C.invNo}`, C.tok.owner);
-  assert.equal(r.s, 500); assert.deepEqual(r.j, { error: 'SERVER', message: 'خطأ داخلي' });
+  assert.equal(r.s, 200);
+  assert.equal(r.j.transaction.payment, 'نقد');
+  assert.equal(r.j.transaction.reference, C.invNo);
+  assert.deepEqual(r.j.party, { name: '', id_number: '', phone: '' });
+  assert.equal(r.j.items.length, 1);
+});
+test('تصدير GoAML لفاتورة بزبون: بيانات الطرف من سجل الزبون', async () => {
+  const r = await call('GET', `/goaml/export?no=${C.invNoC}`, C.tok.owner);
+  assert.equal(r.s, 200);
+  assert.deepEqual(r.j.party, { name: 'زبون العقد', id_number: '1234567', phone: '9647701234567' });
+  assert.equal(r.j.transaction.payment, 'نقد');
 });
 test('مسار غير موجود: 404 NOT_FOUND', async () => {
   const r = await call('GET', '/nope', C.tok.owner);
