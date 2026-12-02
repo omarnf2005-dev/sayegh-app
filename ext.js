@@ -20,10 +20,10 @@ module.exports = (A) => {
 
   // ---------- الإعدادات (تحلّ محل النسخة الأولى) ----------
   H['settings.set'] = (c, p) => {
-    const cur = c.db.prepare('SELECT stamp_fee,aml_usd,usd_rate,scrap_pct,mithqal_g,currency,dial_code,manager_wa,waste_max_pct,po_tol_pct,lead_days,conc_pct,pos_verify,tpl FROM stores WHERE id=?').get(c.store);
+    const cur = c.db.prepare('SELECT stamp_fee,aml_usd,usd_rate,scrap_pct,mithqal_g,currency,dial_code,manager_wa,waste_max_pct,po_tol_pct,lead_days,conc_pct,pos_verify,tpl,aml_enforce FROM stores WHERE id=?').get(c.store);
     const next = { ...cur }, diff = [];
     const num = { stamp_fee: [0, 1e7, 1], aml_usd: [1, 1e7, 1], usd_rate: [100, 1e5, 1], scrap_pct: [50, 100, 1], lead_days: [1, 120, 1], conc_pct: [10, 100, 1],
-      pos_verify: [0, 1, 1], mithqal_g: [1, 20, 0], waste_max_pct: [0.1, 50, 0], po_tol_pct: [0, 20, 0] };
+      pos_verify: [0, 1, 1], aml_enforce: [0, 1, 1], mithqal_g: [1, 20, 0], waste_max_pct: [0.1, 50, 0], po_tol_pct: [0, 20, 0] };
     for (const [k, [lo, hi, int]] of Object.entries(num)) if (p[k] !== undefined) {
       const v = typeof p[k] === 'boolean' ? +p[k] : p[k];
       if (typeof v !== 'number' || !Number.isFinite(v) || v < lo || v > hi || (int && !Number.isInteger(v))) throw bad(`قيمة ${k} غير صالحة`);
@@ -33,8 +33,8 @@ module.exports = (A) => {
     if (p.dial_code !== undefined) { const v = digits(p.dial_code); if (!/^\d{1,4}$/.test(v)) throw bad('مفتاح الدولة غير صالح'); next.dial_code = v; if (v !== cur.dial_code) diff.push(`dial_code: ${cur.dial_code} ← ${v}`); }
     if (p.manager_wa !== undefined) { const v = digits(p.manager_wa); if (!phoneOk(v)) throw bad('رقم واتساب المدير غير صالح'); next.manager_wa = v; if (v !== cur.manager_wa) diff.push(`manager_wa: ${cur.manager_wa || '—'} ← ${v || '—'}`); }
     if (p.tpl !== undefined) { const v = String(p.tpl); if (v.length > 6000) throw bad('القوالب أطول من المسموح'); if (v && (typeof jparse(v) !== 'object' || jparse(v) === null)) throw bad('صيغة القوالب غير صالحة'); next.tpl = v; if (v !== cur.tpl) diff.push('قوالب الرسائل'); }
-    c.db.prepare('UPDATE stores SET stamp_fee=?,aml_usd=?,usd_rate=?,scrap_pct=?,mithqal_g=?,currency=?,dial_code=?,manager_wa=?,waste_max_pct=?,po_tol_pct=?,lead_days=?,conc_pct=?,pos_verify=?,tpl=? WHERE id=?')
-      .run(next.stamp_fee, next.aml_usd, next.usd_rate, next.scrap_pct, next.mithqal_g, next.currency, next.dial_code, next.manager_wa, next.waste_max_pct, next.po_tol_pct, next.lead_days, next.conc_pct, next.pos_verify, next.tpl, c.store);
+    c.db.prepare('UPDATE stores SET stamp_fee=?,aml_usd=?,usd_rate=?,scrap_pct=?,mithqal_g=?,currency=?,dial_code=?,manager_wa=?,waste_max_pct=?,po_tol_pct=?,lead_days=?,conc_pct=?,pos_verify=?,tpl=?,aml_enforce=? WHERE id=?')
+      .run(next.stamp_fee, next.aml_usd, next.usd_rate, next.scrap_pct, next.mithqal_g, next.currency, next.dial_code, next.manager_wa, next.waste_max_pct, next.po_tol_pct, next.lead_days, next.conc_pct, next.pos_verify, next.tpl, next.aml_enforce, c.store);
     chg(c.db, c.store, 'settings', next);
     if (diff.length) audit(c.db, c.store, c.user, 'تعديل إعدادات', diff.join(' · '), c.t);
     return { status: 'applied' };

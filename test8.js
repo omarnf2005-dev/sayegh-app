@@ -50,7 +50,7 @@ const ENT = { store_id: 'string', status: 'string', kind: 'string', can_write: '
   features: { workshop: 'boolean', suppliers: 'boolean', analytics: 'boolean', amanat: 'boolean', customers: 'boolean', api: 'boolean' },
   limits: { max_branches: 'number|null', max_users: 'number|null' }, period: 'null', trial_ends_at: 'number', period_start: 'null', period_end: 'null', grace_ends_at: 'null',
   cancel_at_period_end: 'boolean', suspended: 'boolean', pending: 'null', server_time: 'number', issued_at: 'number', valid_until: 'number', token: 'string' };
-const STORE_S = { name: 'string', stamp_fee: 'number', aml_usd: 'number', usd_rate: 'number', scrap_pct: 'number', mithqal_g: 'number', currency: 'string', dial_code: 'string', manager_wa: 'string',
+const STORE_S = { name: 'string', stamp_fee: 'number', aml_usd: 'number', aml_enforce: 'number', usd_rate: 'number', scrap_pct: 'number', mithqal_g: 'number', currency: 'string', dial_code: 'string', manager_wa: 'string',
   waste_max_pct: 'number', po_tol_pct: 'number', lead_days: 'number', conc_pct: 'number', pos_verify: 'number', tpl: 'string', price_source: 'string', iqw_license: 'number', iqw_interval: 'number',
   iqw_pause_until: 'number', iqw_override_h: 'number', iqw_has_key: 'boolean', iqw_status: 'object' };
 const INVOICE = { no: 'string', type: 'string', t: 'number', by: 'string', lines: ['object'], total: 'number', pay: 'string', card_no: 'null|string', customer: 'null|object', cust_id: 'null|string', branch_id: 'string', ex_ref: 'null|string' };

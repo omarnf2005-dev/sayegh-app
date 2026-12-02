@@ -3,7 +3,7 @@
   "module": "engine",
   "source": "engine.js",
   "tz": "Asia/Baghdad",
-  "caseCount": 263,
+  "caseCount": 326,
   "cases": [
     {
       "id": "checkPayment/pay='cash'/received=true/card=''",
@@ -4264,6 +4264,1275 @@
             "code": "AML_ID_REQUIRED",
             "message": "تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان."
           }
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total=0/customer=undefined",
+      "inputHash": "8c60220b7349a3eac795cd7948cd9972a29b58d17130b40d28290a9f6c45e8a7",
+      "input": {
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 0
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total=0/customer={ name: 'أحمد' }",
+      "inputHash": "962b879d6e95d1af163404a1e10fdd8c101f697afb9aca1859ac92cc3e4e293f",
+      "input": {
+        "customer": {
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": 0
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total=0/customer={ id_no: '123' }",
+      "inputHash": "94b26e4b7019e764cdde1af6f1ccb78b3a46db7d16356e9136b2d4733c45e309",
+      "input": {
+        "customer": {
+          "id_no": "123"
+        },
+        "enforce": false,
+        "total": 0
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total=0/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "15b2df76b958abf1ae2b8a019ba48fd30f69a65f7e87d1273fb8a5e598f64ffd",
+      "input": {
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": 0
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total=5239999/customer=undefined",
+      "inputHash": "d4bdbd0ba3408fc8d639dd5074a967d194d624c74cbeb1234ee8a1f2f1ddfca9",
+      "input": {
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 5239999
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total=5239999/customer={ name: 'أحمد' }",
+      "inputHash": "2d41eed6e1d7399c8da3c9a14f810afeaac6b9917368ad8bdb921880efaa7638",
+      "input": {
+        "customer": {
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": 5239999
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total=5239999/customer={ id_no: '123' }",
+      "inputHash": "2e419c1bd070c4b930dc2daabc848d2eda031ec4940b6f65f93771348e090545",
+      "input": {
+        "customer": {
+          "id_no": "123"
+        },
+        "enforce": false,
+        "total": 5239999
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total=5239999/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "9cbcc6d12417938dba92c9af150696a5ac24633d8bd0a09771d0d9147b6a95d2",
+      "input": {
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": 5239999
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total=5240000/customer=undefined",
+      "inputHash": "43ac34f596eda094e5c863164056eef796790efd91408476fe074311e46caf2b",
+      "input": {
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 5240000
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "AML_ID_MISSING"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total=5240000/customer={ name: 'أحمد' }",
+      "inputHash": "818745b428cd0fc28af08dbd965e73fe9bb7ffee2fb72095f412043a8d807fbc",
+      "input": {
+        "customer": {
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": 5240000
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "AML_ID_MISSING"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total=5240000/customer={ id_no: '123' }",
+      "inputHash": "a25becfe9574a49e098041fa859f0eaccf2105c88577c3c6cfc133d9e1c812c1",
+      "input": {
+        "customer": {
+          "id_no": "123"
+        },
+        "enforce": false,
+        "total": 5240000
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "AML_ID_MISSING"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "3f4a9f4a74cb4bfefd430de0dd8b40a5c52fc97b7244f43b5f0d5723d1af11e3",
+      "input": {
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": 5240000
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total=1000000000000/customer=undefined",
+      "inputHash": "0be26c8267865c0f7c8bc9e8ce10ec854b7fc21eb4bbfdfdecfb2e86b8c337bb",
+      "input": {
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 1000000000000
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "AML_ID_MISSING"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total=1000000000000/customer={ name: 'أحمد' }",
+      "inputHash": "1e502c759214eec3de893543af7fd09d64e6d14b8dbfd8f8ee24613d59ae6115",
+      "input": {
+        "customer": {
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": 1000000000000
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "AML_ID_MISSING"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total=1000000000000/customer={ id_no: '123' }",
+      "inputHash": "6ff3946202819efd09a30d96a2459f9a466c985df8dad4fa8717c782aaa223f5",
+      "input": {
+        "customer": {
+          "id_no": "123"
+        },
+        "enforce": false,
+        "total": 1000000000000
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "AML_ID_MISSING"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total=1000000000000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "fbfd80cb865fd513c50019849afa55e0ef075ed0cc4c8f199db5181766afbc6d",
+      "input": {
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": 1000000000000
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total=NaN/customer=undefined",
+      "inputHash": "608e79866af52796a380c21e7df1b9e6e5c792eb13976afdb831ecd8a0d6c3e4",
+      "input": {
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": {
+          "$number": "NaN"
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "TOTAL_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total=NaN/customer={ name: 'أحمد' }",
+      "inputHash": "9de42c1d641775fdd7a6c6cb31e145cb26021ff184337f4c1d7e74f8fae9f8e3",
+      "input": {
+        "customer": {
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": {
+          "$number": "NaN"
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "TOTAL_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total=NaN/customer={ id_no: '123' }",
+      "inputHash": "6935d2da536ad8b8831f63816269a8a584fb55e43c10e18fc49f5992e03b1715",
+      "input": {
+        "customer": {
+          "id_no": "123"
+        },
+        "enforce": false,
+        "total": {
+          "$number": "NaN"
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "TOTAL_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total=NaN/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "930fa4e1f5348d4c32ab83532c7bc181e5b7ac148e46ffa076b9b91933f66bf9",
+      "input": {
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": {
+          "$number": "NaN"
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total='5240000'/customer=undefined",
+      "inputHash": "ac9daf224b2d85cd0b4b10b90753bef8ce706ae53aa863fe49a8d311d4c5ed64",
+      "input": {
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": "5240000"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "AML_ID_MISSING"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total='5240000'/customer={ name: 'أحمد' }",
+      "inputHash": "b3d611be18b3659309e4abfc578b06e5bde54ded35b72f092200edb4032ab2e1",
+      "input": {
+        "customer": {
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": "5240000"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "AML_ID_MISSING"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total='5240000'/customer={ id_no: '123' }",
+      "inputHash": "dc2855ff65d1b038be9daf7f2604ef77beb0c136a3d77268810915e1aa7f10e4",
+      "input": {
+        "customer": {
+          "id_no": "123"
+        },
+        "enforce": false,
+        "total": "5240000"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "AML_ID_MISSING"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/total='5240000'/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "c1f21da6163285661f09463a87fbc064bed1a246fb1a44173a9852b4831adf0f",
+      "input": {
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": "5240000"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/amlUsd=NaN/total=5240000/customer=undefined",
+      "inputHash": "0513aa407ce759450392edfc9b7958644b97587cb900ea83a89a8a6ace05cae4",
+      "input": {
+        "amlUsd": {
+          "$number": "NaN"
+        },
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/amlUsd=NaN/total=0/customer=undefined",
+      "inputHash": "7e3c79d5a24fd5b049af4f4e71e06bb0369c5f73024b5c1fd16bd2893d022e9e",
+      "input": {
+        "amlUsd": {
+          "$number": "NaN"
+        },
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 0,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/amlUsd=NaN/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "09b14a8cdf60ccbd7c14ae6d54cd3a57cfabe50ffb042e9d6e0ed5c36b9c325c",
+      "input": {
+        "amlUsd": {
+          "$number": "NaN"
+        },
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/usdRate=NaN/total=5240000/customer=undefined",
+      "inputHash": "aae3b7a0fbd5f034691b1b8ae442a159aeb02dcd997d8c3eac71cf72e184f301",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": {
+          "$number": "NaN"
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/usdRate=NaN/total=0/customer=undefined",
+      "inputHash": "9e90b0de72998ce0af1deb644dd0f77eda7a27b5dbe0eacae37c0968a5b36253",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 0,
+        "usdRate": {
+          "$number": "NaN"
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/usdRate=NaN/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "22108d149db5f35e845bf9558403f5a744a7d11ec218245b8baa434528f163b0",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": {
+          "$number": "NaN"
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/amlUsd=undefined/total=5240000/customer=undefined",
+      "inputHash": "e22c5abb74652fcd70fe2faac779f696c1566aab792aa22cd74863c8c6000ced",
+      "input": {
+        "amlUsd": {
+          "$undefined": true
+        },
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/amlUsd=undefined/total=0/customer=undefined",
+      "inputHash": "251564f90ee4ef6851af7bfcfaf640acd5af10d884439816f38b2d9231b374af",
+      "input": {
+        "amlUsd": {
+          "$undefined": true
+        },
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 0,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/amlUsd=undefined/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "b671ee813746828fc40d48704ea801687bdc0e9e936db3af4752b67f4c735d9e",
+      "input": {
+        "amlUsd": {
+          "$undefined": true
+        },
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/usdRate=undefined/total=5240000/customer=undefined",
+      "inputHash": "b35a1988979f481a7c6acf5ddf5d9bd04491cba24a64b68e9012861b57990423",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/usdRate=undefined/total=0/customer=undefined",
+      "inputHash": "f88645c52d3389da07797cd60731747eb0e10136a82b2ebf90c0455d0b46601d",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 0,
+        "usdRate": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/usdRate=undefined/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "6f8bdacf1d4ea0d8ebb1e4c83c0b3d5aa58ed23b65a8c2ecc505ac853299b5d4",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": {
+          "$undefined": true
+        }
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/amlUsd=null/total=5240000/customer=undefined",
+      "inputHash": "1625f864d19d9ab0e1b1fd85d78f93cea14da7358552907aaf2261b3c357d1d8",
+      "input": {
+        "amlUsd": null,
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/amlUsd=null/total=0/customer=undefined",
+      "inputHash": "9ca1dc8b5cd7b3a91a344804643dbf2929b88220ebc18e3fd56d7212ab1950d2",
+      "input": {
+        "amlUsd": null,
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 0,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/amlUsd=null/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "1fe7f4c8efbb0ffa95b21867b72c771120526bd055ee2dd5a5a4927c7d27f7b9",
+      "input": {
+        "amlUsd": null,
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/usdRate=null/total=5240000/customer=undefined",
+      "inputHash": "87c37a48c3ae514e3bea8b1418e1aa4b1a5c6c1e22aed44028b945b37e58d245",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": null
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/usdRate=null/total=0/customer=undefined",
+      "inputHash": "294874e7f1c1a61e5d5b834be22e20d49d6f0117261c23c18af18c8beb84f4bf",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 0,
+        "usdRate": null
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/usdRate=null/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "e1f84b9c3c64e3406609b530022da4d73c9d181cd486c540b4576b7275f1c1e1",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": null
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/amlUsd=-4000/total=5240000/customer=undefined",
+      "inputHash": "9b7ff0e68bf24aa5a5a36127cc299aab9997b915c8748f02d5f816641317f67e",
+      "input": {
+        "amlUsd": -4000,
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/amlUsd=-4000/total=0/customer=undefined",
+      "inputHash": "eb60ea48bd4672ae77fb9f3698a181692305265110b7ff4c27df0d11f5987e4f",
+      "input": {
+        "amlUsd": -4000,
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 0,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/amlUsd=-4000/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "403f46e261c0255b57b4d40071c480ea251cb1fda626178e60dc79f6cef598f6",
+      "input": {
+        "amlUsd": -4000,
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/usdRate=-1310/total=5240000/customer=undefined",
+      "inputHash": "dca098e17d2b8c6e93791f5f9ef87e8015a19dc898f4493b7b57b04f5fbfee2d",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": -1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/usdRate=-1310/total=0/customer=undefined",
+      "inputHash": "73df857caff534367b00a75680c62063188a0c2ab8bb8da3645c813e4e8413a2",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 0,
+        "usdRate": -1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/usdRate=-1310/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "2e5b6086dd7dc993e3bb4b8c6c9c2f1552acdbec1a9f504f21478cf4f531a48a",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": -1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/both-negative/total=5240000/customer=undefined",
+      "inputHash": "40ca07ab3647da5ed3d42ad65805482f8c384736e1accaf8d41c5bbfa8960c74",
+      "input": {
+        "amlUsd": -4000,
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": -1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/both-negative/total=0/customer=undefined",
+      "inputHash": "67871e2ccb9e9fa95e5a7cabf8c1df11ff5dfa4d0ad5f27a46f0c0228d9e6ba0",
+      "input": {
+        "amlUsd": -4000,
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 0,
+        "usdRate": -1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/both-negative/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "93d4b7b1d6b232b2420c2e296faec5decdfa6d69c62249eb6d482a84efb4f5b0",
+      "input": {
+        "amlUsd": -4000,
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": -1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/amlUsd=abc/total=5240000/customer=undefined",
+      "inputHash": "08fb682000c67cfe37809200b4e6dbc397f99ea07a80488bfeb539dd485dadd2",
+      "input": {
+        "amlUsd": "abc",
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/amlUsd=abc/total=0/customer=undefined",
+      "inputHash": "fcf7b0cb8c46dc3ac95f2434f86296ba03d70d1f4465c4cefaab8a4c4df9ebb3",
+      "input": {
+        "amlUsd": "abc",
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 0,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/amlUsd=abc/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "3f66c72440ae3afdcda8d6ee6d8db34aaa17c174b1df14ce5afbc906cbe535ca",
+      "input": {
+        "amlUsd": "abc",
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/usdRate=abc/total=5240000/customer=undefined",
+      "inputHash": "40fecb023eb72092880525c04c073fc8d8e365fd4a5271e11e6ee96266fc8698",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": "abc"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/usdRate=abc/total=0/customer=undefined",
+      "inputHash": "eed79dae3799ec36c4102bed2c358fc7f5ea4ef44d0ebcb599b0f026c10bc9e2",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 0,
+        "usdRate": "abc"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/usdRate=abc/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "0bb71113f3024366e5fa32278e30cdd6e40f900c99d7c2b6e8f58489301340e0",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": "abc"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/amlUsd=Infinity/total=5240000/customer=undefined",
+      "inputHash": "512f6a6bae55d4c78329201f4a0fb96071c981f489a2679d77c90fd0ec80644b",
+      "input": {
+        "amlUsd": {
+          "$number": "Infinity"
+        },
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/amlUsd=Infinity/total=0/customer=undefined",
+      "inputHash": "b15317cb6c39ee0ca6a825eda812356e7ce08899b192c31754e4b19bf5ed18b9",
+      "input": {
+        "amlUsd": {
+          "$number": "Infinity"
+        },
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 0,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/amlUsd=Infinity/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "4aa66202c5706aee77a0b45e866eed8944fc4bcdf4642d389c1757205332ee25",
+      "input": {
+        "amlUsd": {
+          "$number": "Infinity"
+        },
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": 1310
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/usdRate=1e400/total=5240000/customer=undefined",
+      "inputHash": "8416d34841bf9ba70b87237c0a9f2dcf0468abb7a1ebf307f58de7671ce0befe",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": "1e400"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/usdRate=1e400/total=0/customer=undefined",
+      "inputHash": "0bd3c8b966f912fe2be5479c18d2c8bb8eb308d7c7cd95cd88b6f090f52c8087",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "$undefined": true
+        },
+        "enforce": false,
+        "total": 0,
+        "usdRate": "1e400"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": true,
+          "reason": "THRESHOLD_INVALID"
+        }
+      }
+    },
+    {
+      "id": "checkAml/off/invalid-threshold/usdRate=1e400/total=5240000/customer={ name: 'أحمد', id_no: '123' }",
+      "inputHash": "d0a3fcd6dd4e150b1fc4b2d9e6b27ee72e776fa00b43da1a131fc83ac5d08dac",
+      "input": {
+        "amlUsd": 4000,
+        "customer": {
+          "id_no": "123",
+          "name": "أحمد"
+        },
+        "enforce": false,
+        "total": 5240000,
+        "usdRate": "1e400"
+      },
+      "output": {
+        "ok": true,
+        "value": {
+          "flagged": false,
+          "reason": null
         }
       }
     },

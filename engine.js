@@ -46,15 +46,27 @@ function checkSaleItems(items) {
   }
 }
 
-function checkAml(total, { amlUsd, usdRate }, customer) {
+// enforce = إعداد المتجر aml_enforce، يمرّره المستدعي صراحةً (الدالة لا تقرأ قاعدة البيانات).
+// إلا «false» الصريحة تبقى القاعدة مفعّلة (فشل مغلق).
+// مفعّلة: كما كانت تماماً، وتُرمى Reject عند أي مخالفة.
+// معطّلة: لا ترفض أبداً؛ تُعيد { flagged, reason } ليُوسَم الإيصال ويُسجَّل في التدقيق
+//         عندما تبلغ العملية الحد (أو يتعذّر التحقق منه) دون اسم الزبون ورقم هويته.
+function checkAml(total, { amlUsd, usdRate, enforce }, customer) {
+  const hasId = !!(customer && customer.name && customer.id_no);
   // NaN/Infinity تجعل المقارنة أدناه كاذبة فيتخطى شرط الهوية بصمت: نرفضها قبلها.
-  if (!Number.isFinite(Number(total))) throw new Reject('TOTAL_INVALID', MSG.TOTAL);
+  const totalOk = Number.isFinite(Number(total));
   // الإعداد يجب أن يكون عدداً منتهياً موجباً (كلٌّ من العاملين على حدة: سالبان يعطيان موجباً). وإلا نفشل مغلقين.
   const usd = Number(amlUsd), rate = Number(usdRate), threshold = usd * rate;
-  if (!(Number.isFinite(usd) && usd > 0 && Number.isFinite(rate) && rate > 0 && Number.isFinite(threshold)))
-    throw new Reject('THRESHOLD_INVALID', MSG.THRESHOLD);
-  if (total >= threshold && !(customer && customer.name && customer.id_no))
-    throw new Reject('AML_ID_REQUIRED', MSG.AML);
+  const thrOk = Number.isFinite(usd) && usd > 0 && Number.isFinite(rate) && rate > 0 && Number.isFinite(threshold);
+  if (enforce !== false) {
+    if (!totalOk) throw new Reject('TOTAL_INVALID', MSG.TOTAL);
+    if (!thrOk) throw new Reject('THRESHOLD_INVALID', MSG.THRESHOLD);
+    if (total >= threshold && !hasId) throw new Reject('AML_ID_REQUIRED', MSG.AML);
+    return { flagged: false, reason: null };
+  }
+  const reason = !totalOk ? 'TOTAL_INVALID' : !thrOk ? 'THRESHOLD_INVALID' : total >= threshold ? 'AML_ID_MISSING' : null;
+  const flagged = reason !== null && !hasId;
+  return { flagged, reason: flagged ? reason : null };
 }
 
 // سعر القطعة = (الوزن × سعر الغرام) + (أجرة المثقال × الوزن ÷ 5) + الوسم. الكسر خام بلا مصنعية ولا وسم.
