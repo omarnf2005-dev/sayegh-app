@@ -23,6 +23,7 @@ const MSG = {
   EXCHANGE_REF: 'فاتورة شراء الكسر المرتبطة غير موجودة أو غير مكتملة القبض.',
   AML: 'تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان.',
   TOTAL: 'قيمة العملية غير صالحة: لا يمكن التحقق من الحد القانوني.',
+  THRESHOLD: 'إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات.',
   PRICE: 'سعر الغرام لهذا العيار غير مُدخل.',
 };
 
@@ -48,7 +49,11 @@ function checkSaleItems(items) {
 function checkAml(total, { amlUsd, usdRate }, customer) {
   // NaN/Infinity تجعل المقارنة أدناه كاذبة فيتخطى شرط الهوية بصمت: نرفضها قبلها.
   if (!Number.isFinite(Number(total))) throw new Reject('TOTAL_INVALID', MSG.TOTAL);
-  if (total >= amlUsd * usdRate && !(customer && customer.name && customer.id_no))
+  // الإعداد يجب أن يكون عدداً منتهياً موجباً (كلٌّ من العاملين على حدة: سالبان يعطيان موجباً). وإلا نفشل مغلقين.
+  const usd = Number(amlUsd), rate = Number(usdRate), threshold = usd * rate;
+  if (!(Number.isFinite(usd) && usd > 0 && Number.isFinite(rate) && rate > 0 && Number.isFinite(threshold)))
+    throw new Reject('THRESHOLD_INVALID', MSG.THRESHOLD);
+  if (total >= threshold && !(customer && customer.name && customer.id_no))
     throw new Reject('AML_ID_REQUIRED', MSG.AML);
 }
 
