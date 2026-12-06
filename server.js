@@ -74,28 +74,28 @@ function createApp(db, opts = {}) {
     catch (e) { throw new HttpErr(401, 'تعذّر التحقق من حساب Google: ' + e.message, 'GOOGLE'); }
   };
 
-  R('GET', '/legal/current', (q) => { need(legal.KINDS.includes(q.kind), 'نوع المستند غير صالح'); const d = legal.current(db, q.kind); if (!d) throw new HttpErr(404, 'لا يوجد مستند منشور', 'NOT_FOUND'); return legal.view(db, d); });
-  R('GET', '/legal/status', (q, b, a) => ({ pending: legal.pendingFor(db, a.store_id), signup_kinds: legal.SIGNUP_KINDS }));
-  R('POST', '/legal/accept', (q, body, a) => {
+  R('GET', '/legal/current', async (q) => { need(legal.KINDS.includes(q.kind), 'نوع المستند غير صالح'); const d = legal.current(db, q.kind); if (!d) throw new HttpErr(404, 'لا يوجد مستند منشور', 'NOT_FOUND'); return legal.view(db, d); });
+  R('GET', '/legal/status', async (q, b, a) => ({ pending: legal.pendingFor(db, a.store_id), signup_kinds: legal.SIGNUP_KINDS }));
+  R('POST', '/legal/accept', async (q, body, a) => {
     const docs = (Array.isArray(body.docs) ? body.docs : []).map((x) => { const d = legal.current(db, String(x && x.kind)); need(d && d.version === Number(x.version), 'إصدار المستند غير حالي — حدّث الصفحة'); return d; });
     need(docs.length, 'لا مستندات للموافقة'); legal.record(db, a.store_id, a.id, docs); audit(db, a.store_id, a.name, 'قانوني', 'موافقة على ' + docs.map((d) => `${legal.KIND_LABEL[d.kind]} v${d.version}`).join('، ')); return { ok: true };
   }, ['owner']);
   const uploadDir = opts.uploadDir || process.env.UPLOAD_DIR || path.join(path.dirname(path.resolve(process.env.DB_FILE || './dhahab.db')), 'uploads');
   // ----- المدفوعات (مالك المحل فقط؛ تعمل حتى في وضع القراءة فقط) -----
-  R('GET', '/payments/methods', (q, b, a) => ({ methods: payments.listMethods(db, { reveal: true, onlyActive: true }) }), ['owner']);
-  R('GET', '/payments/quote', (q, b, a) => payments.quote(db, a.store_id, { kind: q.kind, plan_id: q.plan_id, period: q.period }), ['owner']);
-  R('POST', '/payments/orders', (q, body, a) => ({ order: payments.orderView(db, payments.createOrder(db, a.store_id, a.id, body)) }), ['owner']);
-  R('GET', '/payments/orders', (q, b, a) => ({ orders: payments.ordersFor(db, a.store_id) }), ['owner']);
-  R('GET', '/payments/order', (q, b, a) => { const o = payments.getOrder(db, String(q.id || '')); if (!o || o.store_id !== a.store_id) throw new HttpErr(404, 'الطلب غير موجود', 'NOT_FOUND'); return { order: payments.orderView(db, o) }; }, ['owner']);
-  R('POST', '/payments/orders/cancel', (q, body, a) => ({ order: payments.orderView(db, payments.cancelOrder(db, a.store_id, String(body.id || ''))) }), ['owner']);
-  R('POST', '/payments/orders/submit', (q, body, a) => { const r = payments.submitProof(db, a.store_id, a.id, body, { uploadDir }); audit(db, a.store_id, a.name, 'اشتراك', 'تأكيد دفع بانتظار المراجعة'); return { order: payments.orderView(db, r.order) }; }, ['owner']);
-  R('GET', '/payments/receipt', (q, b, a) => { const r = payments.receiptFor(db, String(q.no || ''), a.store_id); if (!r) throw new HttpErr(404, 'الإيصال غير موجود', 'NOT_FOUND'); return { receipt: r }; }, ['owner']);
-  R('POST', '/refunds', (q, body, a) => { const r = payments.createRefund(db, a.store_id, a.id, body); return { refund: { id: r.id, status: r.status, reason: r.reason, created_at: r.created_at } }; }, ['owner']);
-  R('GET', '/refunds', (q, b, a) => ({ refunds: db.prepare('SELECT id,order_id,reason,details,status,decision_reason,refund_amount,refunded_at,created_at FROM refund_requests WHERE store_id=? ORDER BY created_at DESC').all(a.store_id) }), ['owner']);
-  R('GET', '/health', () => ({ ok: true, t: Date.now() }));
-  R('GET', '/auth/config', () => ({ google_client_id: gclient() || null }));
-  R('POST', '/auth/register', (q, body) => users.register(db, body));
-  R('POST', '/auth/login', (q, body) => { const r = users.login(db, fails, body); return 'choose' in r ? r : issue(r.user, r.storeName); });
+  R('GET', '/payments/methods', async (q, b, a) => ({ methods: payments.listMethods(db, { reveal: true, onlyActive: true }) }), ['owner']);
+  R('GET', '/payments/quote', async (q, b, a) => payments.quote(db, a.store_id, { kind: q.kind, plan_id: q.plan_id, period: q.period }), ['owner']);
+  R('POST', '/payments/orders', async (q, body, a) => ({ order: payments.orderView(db, payments.createOrder(db, a.store_id, a.id, body)) }), ['owner']);
+  R('GET', '/payments/orders', async (q, b, a) => ({ orders: payments.ordersFor(db, a.store_id) }), ['owner']);
+  R('GET', '/payments/order', async (q, b, a) => { const o = payments.getOrder(db, String(q.id || '')); if (!o || o.store_id !== a.store_id) throw new HttpErr(404, 'الطلب غير موجود', 'NOT_FOUND'); return { order: payments.orderView(db, o) }; }, ['owner']);
+  R('POST', '/payments/orders/cancel', async (q, body, a) => ({ order: payments.orderView(db, payments.cancelOrder(db, a.store_id, String(body.id || ''))) }), ['owner']);
+  R('POST', '/payments/orders/submit', async (q, body, a) => { const r = payments.submitProof(db, a.store_id, a.id, body, { uploadDir }); audit(db, a.store_id, a.name, 'اشتراك', 'تأكيد دفع بانتظار المراجعة'); return { order: payments.orderView(db, r.order) }; }, ['owner']);
+  R('GET', '/payments/receipt', async (q, b, a) => { const r = payments.receiptFor(db, String(q.no || ''), a.store_id); if (!r) throw new HttpErr(404, 'الإيصال غير موجود', 'NOT_FOUND'); return { receipt: r }; }, ['owner']);
+  R('POST', '/refunds', async (q, body, a) => { const r = payments.createRefund(db, a.store_id, a.id, body); return { refund: { id: r.id, status: r.status, reason: r.reason, created_at: r.created_at } }; }, ['owner']);
+  R('GET', '/refunds', async (q, b, a) => ({ refunds: db.prepare('SELECT id,order_id,reason,details,status,decision_reason,refund_amount,refunded_at,created_at FROM refund_requests WHERE store_id=? ORDER BY created_at DESC').all(a.store_id) }), ['owner']);
+  R('GET', '/health', async () => ({ ok: true, t: Date.now() }));
+  R('GET', '/auth/config', async () => ({ google_client_id: gclient() || null }));
+  R('POST', '/auth/register', async (q, body) => users.register(db, body));
+  R('POST', '/auth/login', async (q, body) => { const r = users.login(db, fails, body); return 'choose' in r ? r : issue(r.user, r.storeName); });
   R('POST', '/auth/google/register', async (q, body) => {
     const g = await gverify(body.credential), r = users.googleRegister(db, g, body.store_name, body);
     return issue(r.user, r.storeName);
@@ -106,7 +106,7 @@ function createApp(db, opts = {}) {
   });
   R('POST', '/auth/google/link', async (q, body, a) => users.googleLink(db, a, await gverify(body.credential)));
 
-  R('GET', '/state', (q, b, a) => {
+  R('GET', '/state', async (q, b, a) => {
     const s = a.store_id, priv = a.role !== 'seller';
     const rowsI = db.prepare("SELECT * FROM items WHERE store_id=? AND status NOT IN('مباع','مُسلَّمة')" + (priv ? '' : ' AND branch_id=?')).all(...(priv ? [s] : [s, a.branch_id]));
     const items = rowsI.map(priv ? itemFull : itemOut);
@@ -126,18 +126,18 @@ function createApp(db, opts = {}) {
   });
 
   // الكتابة الوحيدة: دفعة عمليات من طابور Outbox على الجهاز
-  R('POST', '/sync/push', (q, body, a) => {
+  R('POST', '/sync/push', async (q, body, a) => {
     need(Array.isArray(body.ops) && body.ops.length <= 200, 'ops مطلوبة (حتى 200)');
     const results = body.ops.map((op) => applyOp(db, { store: a.store_id, user: a }, { ...op, device: body.device }));
     return { results, cursor: db.prepare('SELECT COALESCE(MAX(cursor),0) c FROM changes WHERE store_id=?').get(a.store_id).c };
   });
-  R('GET', '/subscription/entitlement', (q, b, a) => { const ent = billing.entitlement(db, a.store_id); return { ...ent, token: billing.signEntitlement(ent) }; });
-  R('GET', '/sync/pull', (q, b, a) => {
+  R('GET', '/subscription/entitlement', async (q, b, a) => { const ent = billing.entitlement(db, a.store_id); return { ...ent, token: billing.signEntitlement(ent) }; });
+  R('GET', '/sync/pull', async (q, b, a) => {
     const rows = db.prepare('SELECT cursor,entity,data FROM changes WHERE store_id=? AND cursor>? ORDER BY cursor LIMIT 500').all(a.store_id, Number(q.since) || 0);
     return { changes: rows.map((r) => ({ cursor: r.cursor, entity: r.entity, data: JSON.parse(r.data) })), cursor: rows.length ? rows[rows.length - 1].cursor : Number(q.since) || 0 };
   });
 
-  R('GET', '/audit', (q, b, a) => {
+  R('GET', '/audit', async (q, b, a) => {
     const w = ['a.store_id=?'], p = [a.store_id];
     if (q.type) { w.push('a.type=?'); p.push(q.type); }
     if (q.user) { w.push('a.user=?'); p.push(q.user); }
@@ -146,47 +146,47 @@ function createApp(db, opts = {}) {
     const rows = db.prepare(`SELECT a.seq,a.t,a.type,a.user,a.det,(r.seq IS NOT NULL) AS reviewed FROM audit a LEFT JOIN reviews r ON r.store_id=a.store_id AND r.seq=a.seq WHERE ${w.join(' AND ')} ORDER BY a.seq DESC LIMIT ?`).all(...p, Math.min(Number(q.limit) || 100, 500));
     return { rows: rows.map((r) => ({ ...r, reviewed: !!r.reviewed })) };
   }, ['owner', 'accountant']);
-  R('GET', '/audit/verify', (q, b, a) => verifyAudit(db, a.store_id), ['owner', 'accountant']);
+  R('GET', '/audit/verify', async (q, b, a) => verifyAudit(db, a.store_id), ['owner', 'accountant']);
 
-  R('GET', '/reports/daily', (q, b, a) => {
+  R('GET', '/reports/daily', async (q, b, a) => {
     const [from, to] = dayRange(q.date), inv = db.prepare('SELECT * FROM invoices WHERE store_id=? AND t>=? AND t<? ORDER BY t').all(a.store_id, from, to);
     const sales = inv.filter((i) => i.type === 'sale'), by = { k: {}, origin: {}, pay: { cash: 0, card: 0 } };
     for (const i of sales) { by.pay[i.pay] += i.total; for (const l of JSON.parse(i.lines)) for (const [key, v] of [['k', l.item.k], ['origin', l.item.origin]]) { const x = (by[key][v] ||= { grams: 0, total: 0 }); x.grams += l.item.w; x.total += l.total; } }
     const sc = inv.filter((i) => i.type === 'scrap');
     return { date: new Date(from).toISOString().slice(0, 10), invoices: sales.length, total: sales.reduce((s, i) => s + i.total, 0), grams: Object.values(by.k).reduce((s, x) => s + x.grams, 0), by_carat: by.k, by_origin: by.origin, by_payment: by.pay, scrap: { count: sc.length, paid: sc.reduce((s, i) => s + i.total, 0) } };
   }, ['owner', 'accountant']);
-  R('GET', '/reports/unstamped', (q, b, a) => ({ items: db.prepare("SELECT * FROM items WHERE store_id=? AND stamped=0 AND status NOT IN('مباع','مُسلَّمة')").all(a.store_id).map(itemOut) }), ['owner', 'accountant']);
-  R('GET', '/reports/attempts', (q, b, a) => ({ rows: db.prepare("SELECT t,user,det FROM audit WHERE store_id=? AND type='محاولة منع' ORDER BY seq DESC LIMIT 200").all(a.store_id) }), ['owner', 'accountant']);
+  R('GET', '/reports/unstamped', async (q, b, a) => ({ items: db.prepare("SELECT * FROM items WHERE store_id=? AND stamped=0 AND status NOT IN('مباع','مُسلَّمة')").all(a.store_id).map(itemOut) }), ['owner', 'accountant']);
+  R('GET', '/reports/attempts', async (q, b, a) => ({ rows: db.prepare("SELECT t,user,det FROM audit WHERE store_id=? AND type='محاولة منع' ORDER BY seq DESC LIMIT 200").all(a.store_id) }), ['owner', 'accountant']);
 
-  R('GET', '/invoices', (q, b, a) => {
+  R('GET', '/invoices', async (q, b, a) => {
     const own = a.role === 'seller', to = Number(q.to) || Date.now() + 1, from = Math.max(Number(q.from) || to - 7 * 864e5, to - (own ? 62 : 366) * 864e5);
     const rows = db.prepare(`SELECT no,type,t,by,lines,total,pay,card_no,customer,cust_id,branch_id,ex_ref FROM invoices WHERE store_id=? AND t>=? AND t<? ${own ? 'AND by=?' : ''} ORDER BY t DESC LIMIT 1000`).all(...[a.store_id, from, to, ...(own ? [a.name] : [])]);
     return { rows: rows.map((r) => ({ ...r, lines: JSON.parse(r.lines).map((l) => (own ? (({ cost, ...x }) => x)(l) : l)), customer: r.customer ? JSON.parse(r.customer) : null })) };
   });
-  R('GET', '/prices/history', (q, b, a) => {
+  R('GET', '/prices/history', async (q, b, a) => {
     const since = Date.now() - Math.min(Number(q.days) || 30, 365) * 864e5, m = new Map();
     for (const r of db.prepare('SELECT t,k,price,by,source FROM price_history WHERE store_id=? AND t>=? ORDER BY t DESC,id DESC LIMIT 3000').all(a.store_id, since)) {
       const key = r.t + '|' + r.by; if (!m.has(key)) m.set(key, { t: r.t, by: r.by, source: r.source, prices: {} }); m.get(key).prices[r.k] = r.price;
     }
     return { rows: [...m.values()] };
   });
-  R('GET', '/conflicts', (q, b, a) => ({ rows: db.prepare("SELECT id,op_id,reason,op,t,status FROM conflicts WHERE store_id=? AND status='open'").all(a.store_id).map((r) => ({ ...r, op: JSON.parse(r.op) })) }), ['owner']);
-  R('POST', '/conflicts/resolve', (q, body, a) => {
+  R('GET', '/conflicts', async (q, b, a) => ({ rows: db.prepare("SELECT id,op_id,reason,op,t,status FROM conflicts WHERE store_id=? AND status='open'").all(a.store_id).map((r) => ({ ...r, op: JSON.parse(r.op) })) }), ['owner']);
+  R('POST', '/conflicts/resolve', async (q, body, a) => {
     const r = db.prepare("UPDATE conflicts SET status='resolved',resolved_by=?,note=? WHERE id=? AND store_id=? AND status='open'").run(a.name, String(body.note || ''), body.id, a.store_id);
     need(r.changes, 'تعارض غير موجود'); audit(db, a.store_id, a.name, 'حل تعارض', `#${body.id} ${body.note || ''}`); return { ok: true };
   }, ['owner']);
 
-  R('GET', '/users', (q, b, a) => ({ users: users.listUsers(db, a.store_id) }), ['owner']);
-  R('POST', '/users', (q, body, a) => {
+  R('GET', '/users', async (q, b, a) => ({ users: users.listUsers(db, a.store_id) }), ['owner']);
+  R('POST', '/users', async (q, body, a) => {
     const br = users.validateNewUser(db, a.store_id, body);
     try { return users.insertUser(db, a, body, br); }
     catch (e) { if (/UNIQUE/.test(e.message)) throw new HttpErr(409, 'الاسم مستخدم', 'EXISTS'); throw e; }
   }, ['owner']);
-  R('POST', '/users/update', (q, body, a) => users.updateUser(db, a, body), ['owner']);
-  R('POST', '/auth/totp/setup', (q, body, a) => users.totpSetup(db, fails, a, body));
-  R('POST', '/auth/totp/enable', (q, body, a) => users.totpEnable(db, a, body));
-  R('POST', '/auth/totp/disable', (q, body, a) => users.totpDisable(db, a, body));
-  R('POST', '/auth/password', (q, body, a) => users.changePassword(db, fails, a, body));
+  R('POST', '/users/update', async (q, body, a) => users.updateUser(db, a, body), ['owner']);
+  R('POST', '/auth/totp/setup', async (q, body, a) => users.totpSetup(db, fails, a, body));
+  R('POST', '/auth/totp/enable', async (q, body, a) => users.totpEnable(db, a, body));
+  R('POST', '/auth/totp/disable', async (q, body, a) => users.totpDisable(db, a, body));
+  R('POST', '/auth/password', async (q, body, a) => users.changePassword(db, fails, a, body));
 
   routes.register(R, { db, need, HttpErr, archiveDir });
   const pub = routes.publicHandler(db), adm = require('./admin').handler(db, { uploadDir });
