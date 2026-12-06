@@ -107,17 +107,17 @@ test('التمديد اليدوي وتغيير التجربة وتغيير ال�
   const part = mkStore(db); B.bootstrap(db, T0); fails(() => B.extend(db, part, { days: 3, now: T0, reason: 'سبب كافٍ' }), 'NOT_EXTENDABLE');
 });
 
-test('الترقية: أرقام الاحتساب بالدينار والتقريب إلى 250', () => {
+test('الترقية: أرقام الاحتساب بالدينار والتقريب إلى 1 دينار (نصف لأعلى)', () => {
   const db = open(':memory:'), st = mkStore(db); B.startTrial(db, st, { now: T0 });
   const pro = planId(db, 'pro'), adv = planId(db, 'advanced'), basic = planId(db, 'basic'), start = Date.UTC(2026, 5, 1, 0, 0, 0);
   B.activate(db, st, { planId: pro, period: 'month', now: start }); const end = Date.UTC(2026, 6, 1, 0, 0, 0);
   assert.equal(B.getSubscription(db, st).period_end, end);
   assert.equal(B.quoteUpgrade(db, st, adv, start).amount_iqd, 50000, 'full month difference on day 0');
-  const q = B.quoteUpgrade(db, st, adv, Date.UTC(2026, 5, 11, 0, 0, 0)); assert.equal(q.remaining_days, 20); assert.equal(q.amount_iqd, 33250, '(100000-50000)/30*20=33333.33 → 33250'); assert.equal(q.effective, 'now');
-  assert.equal(B.quoteUpgrade(db, st, adv, end - 1).amount_iqd, 1750, 'last day: 1666.67 → 1750');
+  const q = B.quoteUpgrade(db, st, adv, Date.UTC(2026, 5, 11, 0, 0, 0)); assert.equal(q.remaining_days, 20); assert.equal(q.amount_iqd, 33333, '(100000-50000)/30*20=33333.33 → 33333'); assert.equal(q.effective, 'now');
+  assert.equal(B.quoteUpgrade(db, st, adv, end - 1).amount_iqd, 1667, 'last day: 1666.67 → 1667');
   fails(() => B.quoteUpgrade(db, st, pro, start), 'SAME_PLAN'); fails(() => B.quoteUpgrade(db, st, basic, start), 'NOT_AN_UPGRADE');
   const r = B.applyUpgrade(db, st, adv, { now: Date.UTC(2026, 5, 11), actor: 'system', via: 'payment#1' });
-  assert.equal(r.subscription.plan_id, adv); assert.equal(r.subscription.period_end, end, 'period unchanged'); assert.equal(r.subscription.price_snapshot.prorated_iqd, 33250);
+  assert.equal(r.subscription.plan_id, adv); assert.equal(r.subscription.period_end, end, 'period unchanged'); assert.equal(r.subscription.price_snapshot.prorated_iqd, 33333);
   assert.equal(ev(db, st).at(-1).type, 'upgraded');
   const g = mkStore(db); B.startTrial(db, g, { now: T0 }); B.activate(db, g, { planId: pro, period: 'month', now: start });
   fails(() => B.quoteUpgrade(db, g, adv, end + 1 * DAY), 'NOT_UPGRADABLE'); // في السماح

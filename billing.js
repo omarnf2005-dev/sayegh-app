@@ -245,7 +245,11 @@ function undoCancel(db, store, { now = Date.now(), actor = 'owner' } = {}) {
 }
 
 // ---------- الترقية والتخفيض ----------
-const roundTo = (x, step) => Math.round(x / step) * step;
+// تناسب الترقية: (فرق اليوم × الأيام المتبقية) ÷ أيام المدة، يُقرَّب إلى أقرب 1 IQD والنصف لأعلى، بأعداد صحيحة فقط
+const proratedHalfUp = (diffIqd, remainingDays, periodDays) => {
+  const d = BigInt(periodDays);
+  return Number((2n * BigInt(diffIqd * remainingDays) + d) / (2n * d));
+};
 function quoteUpgrade(db, store, planId, now = Date.now()) {
   const S = getSettings(db), sub = ensureSubscription(db, store, now), st = computeStatus(sub, S, now);
   need(sub.kind === 'paid' && st.status === 'active', 'NOT_UPGRADABLE', 'الترقية متاحة للاشتراك المدفوع الفعّال فقط');
@@ -253,7 +257,7 @@ function quoteUpgrade(db, store, planId, now = Date.now()) {
   const plan = purchasable(db, planId), price = getPrice(db, plan.id, sub.period); need(price, 'NO_PRICE', 'لا يوجد سعر لهذه المدة في الباقة المطلوبة');
   const cur = sub.price_snapshot.price_iqd; need(price.price_iqd > cur, 'NOT_AN_UPGRADE', 'هذه ليست ترقية؛ استخدم جدولة التخفيض لنهاية الفترة');
   const days = PERIOD_DAYS[sub.period], remaining = Math.ceil((sub.period_end - now) / DAY);
-  const amount = roundTo(((price.price_iqd - cur) / days) * remaining, 250);
+  const amount = proratedHalfUp(price.price_iqd - cur, remaining, days);
   return { amount_iqd: Math.max(0, amount), remaining_days: remaining, period: sub.period, from: { plan_id: sub.plan_id, price_iqd: cur }, to: { plan_id: plan.id, price_iqd: price.price_iqd, code: plan.code }, daily_diff: (price.price_iqd - cur) / days, effective: 'now', period_end: sub.period_end };
 }
 function applyUpgrade(db, store, planId, { now = Date.now(), actor = 'system', via = 'manual' } = {}) {
