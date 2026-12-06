@@ -64,7 +64,7 @@ test('عرض السعر يطابق الإجراء الحقيقي بكل قواع
   B.activate(h.db, st.id, { planId: h.pid('pro'), period: 'month' }); const sub = B.getSubscription(h.db, st.id);
   const ren = await q({ plan_id: h.pid('pro'), period: 'month' }); assert.equal(ren.kind, 'renew'); assert.equal(ren.new_period_start, sub.period_end); assert.equal(ren.new_period_end, B.addMonths(sub.period_end, 1));
   assert.equal((await q({ plan_id: h.pid('advanced'), period: 'month' })).error, 'USE_UPGRADE_OR_SCHEDULE');
-  const up = await q({ kind: 'upgrade', plan_id: h.pid('advanced') }); assert.equal(up.kind, 'upgrade'); assert.equal(up.amount_iqd, B.quoteUpgrade(h.db, st.id, h.pid('advanced')).amount_iqd); assert.equal(up.amount_iqd % 250, 0);
+  const up = await q({ kind: 'upgrade', plan_id: h.pid('advanced') }); assert.equal(up.kind, 'upgrade'); assert.equal(up.amount_iqd, B.quoteUpgrade(h.db, st.id, h.pid('advanced')).amount_iqd); { const qd = B.quoteUpgrade(h.db, st.id, h.pid('advanced')), PD = { month: 30, quarter: 90, year: 365 }[qd.period], num = BigInt((qd.to.price_iqd - qd.from.price_iqd) * qd.remaining_days) * 2n + BigInt(PD); assert.equal(up.amount_iqd, Number(num / (2n * BigInt(PD)))); }
   assert.equal((await q({ kind: 'upgrade', plan_id: h.pid('basic') })).error, 'NOT_AN_UPGRADE'); assert.equal(h.db.prepare("SELECT COUNT(*) c FROM subscription_events WHERE type LIKE 'upgraded'").get().c, 0, 'quotes leave no trace');
   assert.equal(B.getSubscription(h.db, st.id).plan_id, h.pid('pro'), 'quote did not change the subscription');
   B.setSuspended(h.db, st.id, true, { reason: 'اختبار الإيقاف' }); assert.equal((await q({ plan_id: h.pid('pro'), period: 'month' })).error, 'SUSPENDED'); B.setSuspended(h.db, st.id, false, { reason: 'اختبار الإيقاف' });
