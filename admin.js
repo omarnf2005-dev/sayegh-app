@@ -112,8 +112,8 @@ const ROUTES = [];
 const R = (method, pattern, roles, fn) => ROUTES.push({ method, roles, fn, keys: [...pattern.matchAll(/:(\w+)/g)].map((m) => m[1]), re: new RegExp('^' + pattern.replace(/:(\w+)/g, '([^/]+)') + '$') });
 const ALL = ['owner', 'support', 'finance'], OWN = ['owner'];
 
-R('GET', '/me', ALL, (c) => ({ admin: c.admin }));
-R('GET', '/overview', ALL, (c) => {
+R('GET', '/me', ALL, async (c) => ({ admin: c.admin }));
+R('GET', '/overview', ALL, async (c) => {
   const rows = subscriberRows(c.db, c.now), by = {}; for (const r of rows) by[r.status] = (by[r.status] || 0) + 1;
   const pick = (f, sort) => rows.filter(f).sort(sort).slice(0, 20).map((r) => ({ store_id: r.store_id, name: r.name, plan_name: r.plan_name, status: r.status, days_left: r.days_left, access_ends_at: r.access_ends_at }));
   return { total: rows.length, by_status: by,
@@ -122,13 +122,13 @@ R('GET', '/overview', ALL, (c) => {
     recently_lapsed: pick((r) => ['readonly', 'grace'].includes(r.status) && r.access_ends_at && Math.abs(r.access_ends_at - c.now) <= 7 * DAY, (a, b) => a.access_ends_at - b.access_ends_at),
     pending_payments: c.db.prepare("SELECT COUNT(*) c FROM payment_orders WHERE status='submitted'").get().c, pending_refunds: c.db.prepare("SELECT COUNT(*) c FROM refund_requests WHERE status='new'").get().c };
 });
-R('GET', '/subscribers', ALL, (c) => ({ ...paginate(filterSubs(subscriberRows(c.db, c.now), c.query, c.now), c.query), plans: billing.listPlans(c.db).map((p) => ({ code: p.code, name: p.name })) }));
-R('GET', '/subscribers.csv', ALL, (c) => {
+R('GET', '/subscribers', ALL, async (c) => ({ ...paginate(filterSubs(subscriberRows(c.db, c.now), c.query, c.now), c.query), plans: billing.listPlans(c.db).map((p) => ({ code: p.code, name: p.name })) }));
+R('GET', '/subscribers.csv', ALL, async (c) => {
   const head = ['store_id', 'name', 'plan', 'status', 'days_left', 'access_ends_at', 'branches', 'users', 'invoices_30d', 'last_activity', 'governorate', 'created_at'];
   const lines = [head.join(',')].concat(filterSubs(subscriberRows(c.db, c.now), c.query, c.now).map((r) => [r.store_id, r.name, r.plan_code, r.status, r.days_left, isoD(r.access_ends_at), r.branches, r.users, r.invoices_30d, isoD(r.last_activity), r.governorate, isoD(r.created_at)].map(csvCell).join(',')));
   return { __csv: '\ufeff' + lines.join('\r\n') + '\r\n' };
 });
-R('GET', '/subscribers/:id', ALL, (c) => {
+R('GET', '/subscribers/:id', ALL, async (c) => {
   const id = c.params.id, store = c.db.prepare('SELECT id,name,created_at FROM stores WHERE id=?').get(id); if (!store) throw new AdminError(404, 'NOT_FOUND', 'المتجر غير موجود');
   const sub = billing.ensureSubscription(c.db, id, c.now), ent = billing.entitlement(c.db, id, c.now), row = subscriberRows(c.db, c.now).find((r) => r.store_id === id), meta = c.db.prepare('SELECT * FROM store_meta WHERE store_id=?').get(id) || {};
   const owner = c.db.prepare("SELECT name,email FROM users WHERE store_id=? AND role='owner' AND active=1 ORDER BY rowid LIMIT 1").get(id) || {}, mw = c.db.prepare('SELECT manager_wa FROM stores WHERE id=?').get(id) || {};
@@ -141,7 +141,7 @@ R('GET', '/subscribers/:id', ALL, (c) => {
     legal: c.db.prepare('SELECT kind, MAX(version) version, MAX(accepted_at) accepted_at FROM legal_acceptances WHERE store_id=? GROUP BY kind').all(id),
   };
 });
-R('POST', '/subscribers/:id/extend', ['owner', 'support'], (c) => {
+R('POST', '/subscribers/:id/extend', ['owner', 'support'], async (c) => {
   const b = c.body, before = billing.getSubscription(c.db, c.params.id); if (!before) throw new AdminError(404, 'NOT_FOUND', 'المتجر غير موجود');
   if (c.admin.role === 'support') { // الدعم: حتى 30 يوماً
     const cur = before.kind === 'trial' ? before.trial_ends_at : before.period_end;
@@ -150,10 +150,10 @@ R('POST', '/subscribers/:id/extend', ['owner', 'support'], (c) => {
   const after = billing.extend(c.db, c.params.id, { days: b.days == null ? undefined : Number(b.days), until: b.until == null ? undefined : Number(b.until), reason: b.reason, actor: c.admin.name, now: c.now });
   c.audit('subscription.extend', { store: c.params.id, before, after, reason: b.reason }); return { subscription: after };
 });
-R('POST', '/subscribers/:id/trial', OWN, (c) => { const before = billing.getSubscription(c.db, c.params.id), after = billing.setTrialDays(c.db, c.params.id, Number(c.body.days), { reason: c.body.reason, actor: c.admin.name, now: c.now }); c.audit('subscription.trial', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
-R('POST', '/subscribers/:id/plan', OWN, (c) => { const before = billing.getSubscription(c.db, c.params.id), after = billing.changePlan(c.db, c.params.id, String(c.body.plan_id || ''), { reason: c.body.reason, actor: c.admin.name, now: c.now, force: c.body.force === true }); c.audit('subscription.plan', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
-R('POST', '/subscribers/:id/suspend', OWN, (c) => { const before = billing.getSubscription(c.db, c.params.id), after = billing.setSuspended(c.db, c.params.id, c.body.on === true, { reason: c.body.reason, actor: c.admin.name, now: c.now }); c.audit(c.body.on === true ? 'subscription.suspend' : 'subscription.unsuspend', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
-R('POST', '/subscribers/:id/meta', ['owner', 'support'], (c) => {
+R('POST', '/subscribers/:id/trial', OWN, async (c) => { const before = billing.getSubscription(c.db, c.params.id), after = billing.setTrialDays(c.db, c.params.id, Number(c.body.days), { reason: c.body.reason, actor: c.admin.name, now: c.now }); c.audit('subscription.trial', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
+R('POST', '/subscribers/:id/plan', OWN, async (c) => { const before = billing.getSubscription(c.db, c.params.id), after = billing.changePlan(c.db, c.params.id, String(c.body.plan_id || ''), { reason: c.body.reason, actor: c.admin.name, now: c.now, force: c.body.force === true }); c.audit('subscription.plan', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
+R('POST', '/subscribers/:id/suspend', OWN, async (c) => { const before = billing.getSubscription(c.db, c.params.id), after = billing.setSuspended(c.db, c.params.id, c.body.on === true, { reason: c.body.reason, actor: c.admin.name, now: c.now }); c.audit(c.body.on === true ? 'subscription.suspend' : 'subscription.unsuspend', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
+R('POST', '/subscribers/:id/meta', ['owner', 'support'], async (c) => {
   const b = c.body, id = c.params.id; if (!c.db.prepare('SELECT 1 FROM stores WHERE id=?').get(id)) throw new AdminError(404, 'NOT_FOUND', 'المتجر غير موجود');
   const cur = c.db.prepare('SELECT * FROM store_meta WHERE store_id=?').get(id) || { tags: '[]', notes: '', governorate: '' };
   const tags = 'tags' in b ? [...new Set((Array.isArray(b.tags) ? b.tags : []).map((t) => String(t).trim().slice(0, 24)).filter(Boolean))].slice(0, 10) : jp(cur.tags, []);
@@ -161,8 +161,8 @@ R('POST', '/subscribers/:id/meta', ['owner', 'support'], (c) => {
   c.db.prepare('INSERT INTO store_meta(store_id,tags,notes,governorate) VALUES(?,?,?,?) ON CONFLICT(store_id) DO UPDATE SET tags=excluded.tags,notes=excluded.notes,governorate=excluded.governorate').run(id, JSON.stringify(tags), notes, gov);
   c.audit('subscriber.meta', { store: id, before: { tags: jp(cur.tags, []), governorate: cur.governorate }, after: { tags, governorate: gov } }); return { ok: true, tags, notes, governorate: gov };
 });
-R('GET', '/plans', ALL, (c) => ({ plans: billing.listPlans(c.db).map((p) => planView(c.db, p)), features: FEATURES, periods: Object.keys(PERIODS) }));
-R('POST', '/plans', OWN, (c) => {
+R('GET', '/plans', ALL, async (c) => ({ plans: billing.listPlans(c.db).map((p) => planView(c.db, p)), features: FEATURES, periods: Object.keys(PERIODS) }));
+R('POST', '/plans', OWN, async (c) => {
   const v = validatePlan(c.db, c.body, null), now = c.now, id = crypto.randomUUID();
   c.db.transaction(() => {
     c.db.prepare('INSERT INTO plans(id,code,name,description,active,visible,internal,sort,trial_eligible,max_branches,max_users,features,created_at) VALUES(?,?,?,?,?,?,0,?,?,?,?,?,?)').run(id, v.code, v.name, v.description, v.active, v.visible, v.sort, v.trial_eligible, v.max_branches, v.max_users, JSON.stringify(v.features), now);
@@ -170,7 +170,7 @@ R('POST', '/plans', OWN, (c) => {
   })();
   const plan = planView(c.db, billing.getPlan(c.db, id)); c.audit('plan.create', { target: v.code, after: plan }); return { plan };
 });
-R('POST', '/plans/:id', OWN, (c) => {
+R('POST', '/plans/:id', OWN, async (c) => {
   const cur = billing.getPlan(c.db, c.params.id); if (!cur) throw new AdminError(404, 'NOT_FOUND', 'الباقة غير موجودة');
   const v = validatePlan(c.db, c.body, cur), S = billing.getSettings(c.db);
   if (!v.active && cur.code === S.trial_plan_code) throw bad('لا يمكن تعطيل باقة التجربة المعتمدة', 'TRIAL_PLAN');
@@ -181,20 +181,20 @@ R('POST', '/plans/:id', OWN, (c) => {
   })();
   const after = planView(c.db, billing.getPlan(c.db, cur.id)); c.audit('plan.update', { target: cur.code, before, after }); return { plan: after };
 });
-R('GET', '/settings', ALL, (c) => ({ settings: billing.getSettings(c.db), plans: billing.listPlans(c.db).map((p) => ({ code: p.code, name: p.name, internal: p.internal })) }));
-R('POST', '/settings', OWN, (c) => { const before = billing.getSettings(c.db), after = billing.setSettings(c.db, c.body.settings, c.now); c.audit('settings.update', { before, after }); return { settings: after }; });
+R('GET', '/settings', ALL, async (c) => ({ settings: billing.getSettings(c.db), plans: billing.listPlans(c.db).map((p) => ({ code: p.code, name: p.name, internal: p.internal })) }));
+R('POST', '/settings', OWN, async (c) => { const before = billing.getSettings(c.db), after = billing.setSettings(c.db, c.body.settings, c.now); c.audit('settings.update', { before, after }); return { settings: after }; });
 
 // المستندات القانونية
-R('GET', '/legal', ALL, (c) => ({ kinds: legal.KINDS.map((k) => ({ kind: k, label: legal.KIND_LABEL[k] })), docs: c.db.prepare('SELECT id,kind,version,title,status,requires_reacceptance,published_at,created_by,created_at FROM legal_documents ORDER BY kind,version DESC').all() }));
-R('GET', '/legal/:id', ALL, (c) => { const d = c.db.prepare('SELECT * FROM legal_documents WHERE id=?').get(c.params.id); if (!d) throw new AdminError(404, 'NOT_FOUND', 'المستند غير موجود'); return { doc: d, preview: legal.render(c.db, d) }; });
-R('POST', '/legal', OWN, (c) => {
+R('GET', '/legal', ALL, async (c) => ({ kinds: legal.KINDS.map((k) => ({ kind: k, label: legal.KIND_LABEL[k] })), docs: c.db.prepare('SELECT id,kind,version,title,status,requires_reacceptance,published_at,created_by,created_at FROM legal_documents ORDER BY kind,version DESC').all() }));
+R('GET', '/legal/:id', ALL, async (c) => { const d = c.db.prepare('SELECT * FROM legal_documents WHERE id=?').get(c.params.id); if (!d) throw new AdminError(404, 'NOT_FOUND', 'المستند غير موجود'); return { doc: d, preview: legal.render(c.db, d) }; });
+R('POST', '/legal', OWN, async (c) => {
   const b = c.body; need(legal.KINDS.includes(b.kind), 'نوع المستند غير صالح', 'BAD_KIND'); const title = String(b.title || '').trim(), body = String(b.body || '');
   need(title.length >= 2 && title.length <= 120, 'العنوان من 2 إلى 120 حرفاً', 'BAD_TITLE'); need(body.trim().length >= 20 && body.length <= 200000, 'النص قصير جداً أو طويل جداً', 'BAD_BODY');
   const id = crypto.randomUUID(), ver = (c.db.prepare('SELECT MAX(version) v FROM legal_documents WHERE kind=?').get(b.kind).v || 0) + 1;
   c.db.prepare("INSERT INTO legal_documents(id,kind,version,title,body,status,requires_reacceptance,created_by,created_at) VALUES(?,?,?,?,?,'draft',?,?,?)").run(id, b.kind, ver, title, body, b.requires_reacceptance ? 1 : 0, c.admin.name, c.now);
   c.audit('legal.draft', { target: b.kind + ' v' + ver }); return { id, version: ver };
 });
-R('POST', '/legal/:id', OWN, (c) => {
+R('POST', '/legal/:id', OWN, async (c) => {
   const d = c.db.prepare('SELECT * FROM legal_documents WHERE id=?').get(c.params.id); if (!d) throw new AdminError(404, 'NOT_FOUND', 'المستند غير موجود');
   need(d.status === 'draft', 'المستند المنشور لا يُعدَّل؛ أنشئ إصداراً جديداً', 'IMMUTABLE');
   const title = 'title' in c.body ? String(c.body.title).trim() : d.title, body = 'body' in c.body ? String(c.body.body) : d.body;
@@ -202,7 +202,7 @@ R('POST', '/legal/:id', OWN, (c) => {
   c.db.prepare('UPDATE legal_documents SET title=?,body=?,requires_reacceptance=? WHERE id=?').run(title, body, ('requires_reacceptance' in c.body ? c.body.requires_reacceptance : d.requires_reacceptance) ? 1 : 0, d.id);
   c.audit('legal.edit', { target: d.kind + ' v' + d.version }); return { ok: true };
 });
-R('POST', '/legal/:id/publish', OWN, (c) => {
+R('POST', '/legal/:id/publish', OWN, async (c) => {
   const d = c.db.prepare('SELECT * FROM legal_documents WHERE id=?').get(c.params.id); if (!d) throw new AdminError(404, 'NOT_FOUND', 'المستند غير موجود'); need(d.status === 'draft', 'المستند منشور بالفعل', 'IMMUTABLE');
   const unknown = [...String(d.body).matchAll(/\{([a-z_]+)\}/g)].map((m) => m[1]).filter((k) => !(k in billing.getSettings(c.db)) && k !== 'last_updated');
   need(!unknown.length, 'متغيرات غير معروفة في النص: ' + [...new Set(unknown)].join('، '), 'UNKNOWN_VARS');
@@ -211,9 +211,9 @@ R('POST', '/legal/:id/publish', OWN, (c) => {
 });
 
 // المديرون
-R('GET', '/admins', OWN, (c) => ({ admins: c.db.prepare('SELECT id,name,role,active,last_login,created_at FROM platform_admins ORDER BY created_at').all() }));
-R('POST', '/admins', OWN, (c) => { const a = createAdmin(c.db, c.body, c.now); c.audit('admin.create', { target: a.name, after: { role: a.role } }); return { admin: { id: a.id, name: a.name, role: a.role }, totp_secret: a.totp_secret, otpauth: a.otpauth, note: 'احتفظ بسر التحقق الثنائي الآن — لن يُعرض مرة أخرى.' }; });
-R('POST', '/admins/:id', OWN, (c) => {
+R('GET', '/admins', OWN, async (c) => ({ admins: c.db.prepare('SELECT id,name,role,active,last_login,created_at FROM platform_admins ORDER BY created_at').all() }));
+R('POST', '/admins', OWN, async (c) => { const a = createAdmin(c.db, c.body, c.now); c.audit('admin.create', { target: a.name, after: { role: a.role } }); return { admin: { id: a.id, name: a.name, role: a.role }, totp_secret: a.totp_secret, otpauth: a.otpauth, note: 'احتفظ بسر التحقق الثنائي الآن — لن يُعرض مرة أخرى.' }; });
+R('POST', '/admins/:id', OWN, async (c) => {
   const a = c.db.prepare('SELECT * FROM platform_admins WHERE id=?').get(c.params.id); if (!a) throw new AdminError(404, 'NOT_FOUND', 'المدير غير موجود');
   const role = 'role' in c.body ? c.body.role : a.role, active = 'active' in c.body ? !!c.body.active : !!a.active; need(['owner', 'support', 'finance'].includes(role), 'دور غير صالح', 'BAD_ROLE');
   const others = c.db.prepare("SELECT COUNT(*) c FROM platform_admins WHERE role='owner' AND active=1 AND id!=?").get(a.id).c;
@@ -224,7 +224,7 @@ R('POST', '/admins/:id', OWN, (c) => {
   c.db.prepare('UPDATE platform_admins SET role=?,active=? WHERE id=?').run(role, active ? 1 : 0, a.id);
   c.audit('admin.update', { target: a.name, before: { role: a.role, active: !!a.active }, after: { role, active, reset_totp: c.body.reset_totp === true, password_changed: !!c.body.new_password } }); return { ok: true, ...out };
 });
-R('GET', '/audit', ['owner', 'finance'], (c) => {
+R('GET', '/audit', ['owner', 'finance'], async (c) => {
   const q = c.query, where = [], args = [];
   if (q.action) { where.push('action LIKE ?'); args.push(q.action + '%'); } if (q.admin) { where.push('admin_name=?'); args.push(q.admin); } if (q.store) { where.push('store_id=?'); args.push(q.store); }
   const rows = c.db.prepare(`SELECT id,t,admin_name,role,action,store_id,target,before,after,reason,ip FROM platform_audit ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT 2000`).all(...args).map((r) => ({ ...r, before: jp(r.before, null), after: jp(r.after, null) }));
@@ -236,7 +236,7 @@ const PAY = ['owner', 'finance'];
 const payRow = (r) => ({ id: r.id, store_id: r.store_id, store_name: r.store_name, kind: r.kind, plan_code: r.plan_code, plan_name: jp(r.price_snapshot, {}).plan_name, period: r.period, amount_iqd: r.amount_iqd, status: r.status, created_at: r.created_at, expires_at: r.expires_at, submitted_at: r.submitted_at,
   decided_at: r.decided_at, decided_by: r.decided_by, decision_reason: r.decision_reason, receipt_no: r.receipt_no, method: r.method || null, reference_no: r.reference_no || null, paid_at: r.paid_at || null, amount_claimed: r.amount_claimed ?? null, flags: jp(r.flags, []) });
 const PAY_SQL = `SELECT o.*, s.name store_name, p.code plan_code, sb.method, sb.reference_no, sb.paid_at, sb.amount_claimed, sb.flags FROM payment_orders o JOIN stores s ON s.id=o.store_id LEFT JOIN plans p ON p.id=o.plan_id LEFT JOIN payment_submissions sb ON sb.order_id=o.id`;
-R('GET', '/payments', PAY, (c) => {
+R('GET', '/payments', PAY, async (c) => {
   payments.expireOrders(c.db, c.now); const q = c.query, text = String(q.q || '').trim().toLowerCase();
   let rows = c.db.prepare(PAY_SQL + (q.status && q.status !== 'all' ? ' WHERE o.status=?' : '') + " ORDER BY (o.status='submitted') DESC, o.created_at DESC").all(...(q.status && q.status !== 'all' ? [q.status] : [])).map(payRow);
   if (text) rows = rows.filter((r) => r.store_name.toLowerCase().includes(text) || (r.reference_no || '').toLowerCase().includes(text) || (r.receipt_no || '').toLowerCase().includes(text));
@@ -244,34 +244,34 @@ R('GET', '/payments', PAY, (c) => {
   const counts = Object.fromEntries(c.db.prepare('SELECT status, COUNT(*) c FROM payment_orders GROUP BY status').all().map((x) => [x.status, x.c]));
   return { ...paginate(rows, q), counts };
 });
-R('GET', '/payments/:id', PAY, (c) => {
+R('GET', '/payments/:id', PAY, async (c) => {
   const r = c.db.prepare(PAY_SQL + ' WHERE o.id=?').get(c.params.id); if (!r) throw new AdminError(404, 'NOT_FOUND', 'الطلب غير موجود');
   const ent = billing.entitlement(c.db, r.store_id, c.now), sb = c.db.prepare('SELECT proof_mime,proof_hash,policy_version,submitted_at FROM payment_submissions WHERE order_id=?').get(r.id);
   return { order: payRow(r), submission: sb || null, expected: { amount_iqd: r.amount_iqd, new_period_end: jp(r.price_snapshot, {}).new_period_end }, store: { id: r.store_id, name: r.store_name, status: ent.status, plan: ent.plan, period_end: ent.period_end, trial_ends_at: ent.trial_ends_at, usage: billing.usage(c.db, r.store_id) },
     other_orders: c.db.prepare('SELECT id,kind,status,amount_iqd,created_at,receipt_no FROM payment_orders WHERE store_id=? AND id!=? ORDER BY created_at DESC LIMIT 5').all(r.store_id, r.id), refunds: c.db.prepare('SELECT id,reason,status,created_at FROM refund_requests WHERE order_id=?').all(r.id) };
 });
-R('GET', '/payments/:id/proof', PAY, (c) => {
+R('GET', '/payments/:id/proof', PAY, async (c) => {
   const sb = c.db.prepare('SELECT proof_path,proof_mime FROM payment_submissions WHERE order_id=?').get(c.params.id); if (!sb) throw new AdminError(404, 'NOT_FOUND', 'لا يوجد إيصال مرفق');
   const root = path.resolve(c.opts.uploadDir), file = path.resolve(root, sb.proof_path); if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) throw new AdminError(404, 'NOT_FOUND', 'ملف الإيصال غير موجود');
   return { __file: { path: file, mime: sb.proof_mime } };
 });
-R('POST', '/payments/:id/approve', PAY, (c) => {
+R('POST', '/payments/:id/approve', PAY, async (c) => {
   const r = payments.approveOrder(c.db, c.params.id, { actor: c.admin.name, reason: String(c.body.note || '').slice(0, 300), now: c.now });
   c.audit('payment.approve', { store: r.order.store_id, target: r.receipt_no, after: { amount_iqd: r.order.amount_iqd, kind: r.order.kind, receipt_no: r.receipt_no, period_end: r.subscription.period_end }, reason: c.body.note }); return { order: payments.orderView(c.db, r.order, { admin: true }), receipt_no: r.receipt_no };
 });
-R('POST', '/payments/:id/reject', PAY, (c) => { const o = payments.rejectOrder(c.db, c.params.id, { actor: c.admin.name, reason: c.body.reason, now: c.now }); c.audit('payment.reject', { store: o.store_id, target: o.id.slice(0, 8), reason: c.body.reason }); return { order: payments.orderView(c.db, o, { admin: true }) }; });
-R('GET', '/refunds', PAY, (c) => {
+R('POST', '/payments/:id/reject', PAY, async (c) => { const o = payments.rejectOrder(c.db, c.params.id, { actor: c.admin.name, reason: c.body.reason, now: c.now }); c.audit('payment.reject', { store: o.store_id, target: o.id.slice(0, 8), reason: c.body.reason }); return { order: payments.orderView(c.db, o, { admin: true }) }; });
+R('GET', '/refunds', PAY, async (c) => {
   const rows = c.db.prepare("SELECT r.id,r.store_id,r.order_id,r.reason,r.status,r.created_at,r.refund_amount,s.name store_name,o.amount_iqd order_amount,o.receipt_no FROM refund_requests r JOIN stores s ON s.id=r.store_id JOIN payment_orders o ON o.id=r.order_id" + (c.query.status ? ' WHERE r.status=?' : '') + " ORDER BY (r.status='new') DESC, r.created_at DESC").all(...(c.query.status ? [c.query.status] : []));
   return paginate(rows, c.query);
 });
-R('GET', '/refunds/:id', PAY, (c) => { const r = payments.refundView(c.db, c.params.id); if (!r) throw new AdminError(404, 'NOT_FOUND', 'الطلب غير موجود'); return { refund: r }; });
-R('POST', '/refunds/:id/decide', PAY, (c) => {
+R('GET', '/refunds/:id', PAY, async (c) => { const r = payments.refundView(c.db, c.params.id); if (!r) throw new AdminError(404, 'NOT_FOUND', 'الطلب غير موجود'); return { refund: r }; });
+R('POST', '/refunds/:id/decide', PAY, async (c) => {
   const r = payments.decideRefund(c.db, c.params.id, { actor: c.admin.name, decision: c.body.decision, reason: c.body.reason, amount: c.body.amount, method: c.body.method, ref: c.body.ref, action: c.body.action || 'stop_renewal', now: c.now });
   c.audit('refund.decide', { store: r.store_id, target: r.id.slice(0, 8), after: { status: r.status, refund_amount: r.refund_amount, subscription_action: r.subscription_action }, reason: c.body.reason }); return { refund: r };
 });
-R('GET', '/payment-methods', PAY, (c) => ({ methods: payments.listMethods(c.db), kinds: payments.METHOD_KINDS.map((k) => ({ kind: k, label: payments.METHOD_LABEL[k] })) }));
-R('POST', '/payment-methods', OWN, (c) => { const m = payments.saveMethod(c.db, c.body, null, c.now); c.audit('method.create', { target: m.label, after: { kind: m.kind, hint: m.account_hint } }); return { method: m }; });
-R('POST', '/payment-methods/:id', OWN, (c) => { const m = payments.saveMethod(c.db, c.body, c.params.id, c.now); c.audit('method.update', { target: m.label, after: { kind: m.kind, active: m.active, hint: m.account_hint, account_changed: c.body.account_ref !== undefined && c.body.account_ref !== '' } }); return { method: m }; });
+R('GET', '/payment-methods', PAY, async (c) => ({ methods: payments.listMethods(c.db), kinds: payments.METHOD_KINDS.map((k) => ({ kind: k, label: payments.METHOD_LABEL[k] })) }));
+R('POST', '/payment-methods', OWN, async (c) => { const m = payments.saveMethod(c.db, c.body, null, c.now); c.audit('method.create', { target: m.label, after: { kind: m.kind, hint: m.account_hint } }); return { method: m }; });
+R('POST', '/payment-methods/:id', OWN, async (c) => { const m = payments.saveMethod(c.db, c.body, c.params.id, c.now); c.audit('method.update', { target: m.label, after: { kind: m.kind, active: m.active, hint: m.account_hint, account_changed: c.body.account_ref !== undefined && c.body.account_ref !== '' } }); return { method: m }; });
 
 // ---------- المعالج ----------
 const fails = new Map();
@@ -307,7 +307,7 @@ function handler(db, opts = {}) {
       if (!route.roles.includes(adm.role)) throw new AdminError(403, 'FORBIDDEN', 'لا تملك صلاحية هذا الإجراء');
       const audit = (action, o = {}) => db.prepare('INSERT INTO platform_audit(t,admin_id,admin_name,role,action,store_id,target,before,after,reason,ip) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
         .run(now, adm.id, adm.name, adm.role, action, o.store || null, o.target || null, o.before ? JSON.stringify(o.before) : null, o.after ? JSON.stringify(o.after) : null, String(o.reason || ''), ip);
-      const out = route.fn({ db, opts, admin: adm, body, query: q, params: Object.fromEntries(route.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])])), now, audit });
+      const out = await route.fn({ db, opts, admin: adm, body, query: q, params: Object.fromEntries(route.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])])), now, audit });
       if (out && out.__csv) { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="subscribers.csv"', 'cache-control': 'no-store' }); res.end(out.__csv); return true; }
       if (out && out.__file) { res.writeHead(200, { 'content-type': out.__file.mime, 'content-disposition': 'inline', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; sandbox" }); res.end(fs.readFileSync(out.__file.path)); return true; }
       send(200, out); return true;
