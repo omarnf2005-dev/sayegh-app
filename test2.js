@@ -13,8 +13,10 @@ const routes = require('./routes');
 
 let srv, base, db, owner, seller, acct, store, adir;
 const id = () => crypto.randomUUID();
+// DIAG: surface err.cause (e.g. ECONNRESET, UND_ERR_SOCKET) that "fetch failed" hides
+const dfetch = async (...a) => { try { return await fetch(...a); } catch (err) { const c = err && err.cause; throw new Error((err && err.message) + ' | cause: ' + ((c && c.code) || '') + ' ' + ((c && c.message) || String(c)), { cause: err }); } };
 const call = async (method, p, token, body, headers = {}) => {
-  const r = await fetch(base + p, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
+  const r = await dfetch(base + p, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
   const ct = r.headers.get('content-type') || '';
   return { s: r.status, ...(ct.includes('json') ? await r.json() : { html: await r.text() }) };
 };

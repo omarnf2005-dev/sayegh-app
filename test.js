@@ -9,8 +9,10 @@ const E = require('./engine');
 
 let srv, base, db, owner, seller, acct, store;
 const id = () => crypto.randomUUID();
+// DIAG: surface err.cause (e.g. ECONNRESET, UND_ERR_SOCKET) that "fetch failed" hides
+const dfetch = async (...a) => { try { return await fetch(...a); } catch (err) { const c = err && err.cause; throw new Error((err && err.message) + ' | cause: ' + ((c && c.code) || '') + ' ' + ((c && c.message) || String(c)), { cause: err }); } };
 const call = async (method, path, token, body) => {
-  const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const r = await dfetch(base + path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
   return { s: r.status, ...(await r.json()) };
 };
 const push = (tok, ops) => call('POST', '/sync/push', tok, { device: 'dev1', ops });
