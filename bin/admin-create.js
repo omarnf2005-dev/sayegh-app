@@ -35,7 +35,10 @@ async function run({ name, dbFile, prompt = promptHidden, out = console.log } = 
   if (pw !== pw2) throw new Error('كلمتا المرور غير متطابقتين.');
   const db = open(dbFile);
   const a = createAdmin(db, { name, password: pw, role: 'owner' }); // db.js لا يوفّر close؛ يُغلق المقبض بانتهاء العملية
+  // سر TOTP يُطبع مرة واحدة فقط إلى الطرفية بعد نجاح الإنشاء؛ لا يُكتب في ملف ولا يُسجَّل.
   out(a.name); out('تم إنشاء المدير بنجاح.');
+  out('احفظ هذا السر الآن في تطبيق المصادقة. لن يُعرض مرة أخرى.'); out(a.totp_secret);
+  out('بعد إضافته نفّذ الأمر Clear-Host لمسح الشاشة.');
   return a.name;
 }
 
