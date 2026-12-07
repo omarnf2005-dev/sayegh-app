@@ -39,15 +39,15 @@ function register(R, { db, need, HttpErr, archiveDir }) {
   const PRIV = ['owner', 'accountant'], dt = (d) => new Date(d || Date.now());
 
   // ----- الزبائن -----
-  R('GET', '/customers/stats', (q, b, a) => ({ stats: A.customerStats(db, a.store_id) }));
-  R('GET', '/customers/profile', (q, b, a) => {
+  R('GET', '/customers/stats', async (q, b, a) => ({ stats: A.customerStats(db, a.store_id) }));
+  R('GET', '/customers/profile', async (q, b, a) => {
     const c = db.prepare('SELECT id,name,phone,id_no,notes,created_at,(id_image IS NOT NULL) AS has_img FROM customers WHERE id=? AND store_id=?').get(String(q.id || ''), a.store_id); need(c, 'زبون غير موجود');
     const inv = db.prepare("SELECT no,type,t,total,pay,lines FROM invoices WHERE store_id=? AND cust_id=? ORDER BY t DESC LIMIT 30").all(a.store_id, c.id).map((r) => ({ ...r, lines: jp(r.lines, []).map((l) => ({ item: l.item, total: l.total })) }));
     const am = db.prepare('SELECT item_id,reason,due FROM amanat WHERE store_id=? AND cust_id=? AND returned_at IS NULL').all(a.store_id, c.id);
     return { customer: { ...c, has_img: !!c.has_img }, stats: A.customerStats(db, a.store_id)[c.id] || null, invoices: inv, amanat: am };
   });
-  R('GET', '/customers/image', (q, b, a) => { const r = db.prepare('SELECT id_image FROM customers WHERE id=? AND store_id=?').get(String(q.id || ''), a.store_id); need(r && r.id_image, 'لا توجد صورة'); return { image: r.id_image }; }, ['owner']);
-  R('GET', '/customers/match', (q, b, a) => {
+  R('GET', '/customers/image', async (q, b, a) => { const r = db.prepare('SELECT id_image FROM customers WHERE id=? AND store_id=?').get(String(q.id || ''), a.store_id); need(r && r.id_image, 'لا توجد صورة'); return { image: r.id_image }; }, ['owner']);
+  R('GET', '/customers/match', async (q, b, a) => {
     const it = db.prepare('SELECT * FROM items WHERE id=? AND store_id=?').get(String(q.item_id || ''), a.store_id); need(it, 'قطعة غير موجودة');
     const stats = A.customerStats(db, a.store_id), ids = Object.entries(stats).filter(([, s]) => s.pref_origin === it.origin && s.pref_k === it.k).map(([id]) => id);
     const rows = ids.length ? db.prepare(`SELECT id,name,phone FROM customers WHERE store_id=? AND active=1 AND id IN(${ids.map(() => '?').join(',')})`).all(a.store_id, ...ids) : [];
@@ -55,7 +55,7 @@ function register(R, { db, need, HttpErr, archiveDir }) {
   });
 
   // ----- نظرة التشغيل: الورش والموردون والمشتريات -----
-  R('GET', '/ops/overview', (q, b, a) => {
+  R('GET', '/ops/overview', async (q, b, a) => {
     const s = a.store_id; let ev = { suppliers: [], workshops: [] }, evalError = null;
     try { ev = A.evaluations(db, s); } catch (e) { evalError = e.message; console.error('[ops/overview] evaluation failed:', e.message); } // التقييم لا يمنع عرض القوائم
     const workshops = db.prepare('SELECT id,name,phone,active' + (a.role === 'owner' ? ',token' : '') + ' FROM workshops WHERE store_id=?').all(s).map((w) => ({ ...w, active: !!w.active }));
@@ -68,11 +68,11 @@ function register(R, { db, need, HttpErr, archiveDir }) {
   }, PRIV);
 
   // ----- التحليلات والتنبؤ والمساعد -----
-  R('GET', '/analytics', (q, b, a) => A.compute(db, a.store_id, { branch: q.branch || null }), PRIV);
-  R('POST', '/assistant', (q, body, a) => { need(typeof body.q === 'string' && body.q.trim() && body.q.length < 300, 'اكتب سؤالاً قصيراً'); return A.answer(db, a.store_id, body.q); }, PRIV);
+  R('GET', '/analytics', async (q, b, a) => A.compute(db, a.store_id, { branch: q.branch || null }), PRIV);
+  R('POST', '/assistant', async (q, body, a) => { need(typeof body.q === 'string' && body.q.trim() && body.q.length < 300, 'اكتب سؤالاً قصيراً'); return A.answer(db, a.store_id, body.q); }, PRIV);
 
   // ----- الامتثال: سجل العمليات الكبيرة وGoAML والأرشيف -----
-  R('GET', '/reports/large', (q, b, a) => {
+  R('GET', '/reports/large', async (q, b, a) => {
     const to = Number(q.to) || Date.now() + 1, from = Math.max(Number(q.from) || to - 90 * 864e5, to - 366 * 864e5);
     const st = db.prepare('SELECT aml_usd,usd_rate,currency FROM stores WHERE id=?').get(a.store_id), lim = st.aml_usd * st.usd_rate;
     const gm = Object.fromEntries(db.prepare('SELECT invoice_no,status,ref FROM goaml WHERE store_id=?').all(a.store_id).map((g) => [g.invoice_no, g]));
@@ -80,19 +80,19 @@ function register(R, { db, need, HttpErr, archiveDir }) {
       .map((r) => ({ ...r, customer: jp(r.customer, null), over: r.total >= lim, goaml: gm[r.no] || null }));
     return { limit: lim, currency: st.currency, rows };
   }, PRIV);
-  R('GET', '/goaml/export', (q, b, a) => {
+  R('GET', '/goaml/export', async (q, b, a) => {
     const r = db.prepare('SELECT * FROM invoices WHERE store_id=? AND no=?').get(a.store_id, String(q.no || '')); need(r, 'فاتورة غير موجودة');
     const st = db.prepare('SELECT name,currency,usd_rate FROM stores WHERE id=?').get(a.store_id), c = jp(r.customer, null) || {}, cust = r.cust_id ? db.prepare('SELECT name,phone,id_no FROM customers WHERE id=?').get(r.cust_id) : null;
     return { format: 'dhahab-goaml-entry-v1', note: 'قالب مساعد لإدخال البيانات في منصة GoAML يدوياً؛ ليس ملف XML رسمياً.', reporting_entity: st.name, transaction: { reference: r.no, date: new Date(r.t).toISOString(), type: r.type === 'sale' ? 'بيع معادن ثمينة' : 'شراء ذهب/كسر', amount: r.total, currency: st.currency, amount_usd_est: Math.round(r.total / st.usd_rate), payment: r.pay === 'cash' ? 'نقد' : 'بطاقة/POS', staff: r.by }, party: { name: c.name || (cust && cust.name) || '', id_number: c.id_no || (cust && cust.id_no) || '', phone: cust ? cust.phone : '' }, items: jp(r.lines, []).map((l) => ({ description: l.item.name, weight_g: l.item.w, karat: l.item.k, value: l.total })) };
   }, PRIV);
-  R('GET', '/goaml', (q, b, a) => ({ rows: db.prepare('SELECT * FROM goaml WHERE store_id=? ORDER BY t DESC LIMIT 500').all(a.store_id) }), PRIV);
-  R('GET', '/archive/list', (q, b, a) => ({ rows: listArchives(archiveDir, a.store_id) }), PRIV);
-  R('GET', '/archive/get', (q, b, a) => { const r = readArchive(archiveDir, a.store_id, String(q.m || '')); need(r, 'الأرشيف غير موجود'); return r; }, PRIV);
-  R('POST', '/archive/run', (q, body, a) => ({ created: archiveMonths(db, archiveDir).length }), ['owner']);
-  R('GET', '/pos/tx', (q, b, a) => ({ rows: db.prepare('SELECT * FROM pos_tx WHERE store_id=? ORDER BY t DESC LIMIT 200').all(a.store_id) }), PRIV);
+  R('GET', '/goaml', async (q, b, a) => ({ rows: db.prepare('SELECT * FROM goaml WHERE store_id=? ORDER BY t DESC LIMIT 500').all(a.store_id) }), PRIV);
+  R('GET', '/archive/list', async (q, b, a) => ({ rows: listArchives(archiveDir, a.store_id) }), PRIV);
+  R('GET', '/archive/get', async (q, b, a) => { const r = readArchive(archiveDir, a.store_id, String(q.m || '')); need(r, 'الأرشيف غير موجود'); return r; }, PRIV);
+  R('POST', '/archive/run', async (q, body, a) => ({ created: archiveMonths(db, archiveDir).length }), ['owner']);
+  R('GET', '/pos/tx', async (q, b, a) => ({ rows: db.prepare('SELECT * FROM pos_tx WHERE store_id=? ORDER BY t DESC LIMIT 200').all(a.store_id) }), PRIV);
 
   // ----- مصدر أسعار الذهب التلقائي (IQWealth) -----
-  R('POST', '/prices/source', (q, body, a) => {
+  R('POST', '/prices/source', async (q, body, a) => {
     const st = db.prepare('SELECT * FROM stores WHERE id=?').get(a.store_id);
     need(['manual', 'iqwealth'].includes(body.source), 'مصدر غير صالح');
     let key = st.iqw_key;
@@ -109,23 +109,23 @@ function register(R, { db, need, HttpErr, archiveDir }) {
     require('./ops').audit(db, a.store_id, a.name, 'مصدر الأسعار', `المصدر: ${body.source === 'iqwealth' ? 'IQWealth تلقائي' : 'يدوي'} · كل ${iv} دقيقة${typeof body.api_key === 'string' && body.api_key.trim() ? ' · تم تحديث المفتاح' : ''}`);
     return { ok: true };
   }, ['owner']);
-  R('POST', '/prices/test', (q, body, a) => P.testConnection(db, a.store_id, typeof body.api_key === 'string' && body.api_key.trim() ? body.api_key.trim() : null), ['owner']);
+  R('POST', '/prices/test', async (q, body, a) => P.testConnection(db, a.store_id, typeof body.api_key === 'string' && body.api_key.trim() ? body.api_key.trim() : null), ['owner']);
   R('POST', '/prices/sync-now', async (q, body, a) => {
     const st = db.prepare('SELECT price_source FROM stores WHERE id=?').get(a.store_id); need(st.price_source === 'iqwealth', 'المصدر الحالي يدوي');
     return P.syncStore(db, a.store_id, { force: true });
   }, ['owner']);
-  R('POST', '/prices/apply-pending', (q, body, a) => { const r = P.applyPending(db, a.store_id, a.name); need(r.ok, r.message); return r; }, ['owner']);
+  R('POST', '/prices/apply-pending', async (q, body, a) => { const r = P.applyPending(db, a.store_id, a.name); need(r.ok, r.message); return r; }, ['owner']);
 
   // ----- مفاتيح API المفتوح -----
-  R('GET', '/apikeys', (q, b, a) => ({ rows: db.prepare('SELECT id,name,prefix,sandbox,scopes,created_at,last_used,active FROM api_keys WHERE store_id=? ORDER BY created_at DESC').all(a.store_id).map((r) => ({ ...r, sandbox: !!r.sandbox, active: !!r.active })) }), ['owner']);
-  R('POST', '/apikeys', (q, body, a) => {
+  R('GET', '/apikeys', async (q, b, a) => ({ rows: db.prepare('SELECT id,name,prefix,sandbox,scopes,created_at,last_used,active FROM api_keys WHERE store_id=? ORDER BY created_at DESC').all(a.store_id).map((r) => ({ ...r, sandbox: !!r.sandbox, active: !!r.active })) }), ['owner']);
+  R('POST', '/apikeys', async (q, body, a) => {
     const name = String(body.name || '').trim(); need(name && name.length <= 60, 'اسم المفتاح مطلوب');
     const scopes = ['read', 'pos', 'read,pos'].includes(body.scopes) ? body.scopes : 'read', sandbox = body.sandbox === true ? 1 : 0;
     const key = `dhs_${sandbox ? 'test' : 'live'}_${crypto.randomBytes(20).toString('hex')}`, id = crypto.randomUUID();
     db.prepare('INSERT INTO api_keys(id,store_id,name,prefix,key_hash,sandbox,scopes,created_at) VALUES(?,?,?,?,?,?,?,?)').run(id, a.store_id, name, key.slice(0, 13), sha(key), sandbox, scopes, Date.now());
     return { id, key, note: 'احتفظ بالمفتاح الآن — لن يُعرض مرة أخرى.' };
   }, ['owner']);
-  R('POST', '/apikeys/revoke', (q, body, a) => { const r = db.prepare('UPDATE api_keys SET active=0 WHERE id=? AND store_id=?').run(String(body.id || ''), a.store_id); need(r.changes, 'مفتاح غير موجود'); return { ok: true }; }, ['owner']);
+  R('POST', '/apikeys/revoke', async (q, body, a) => { const r = db.prepare('UPDATE api_keys SET active=0 WHERE id=? AND store_id=?').run(String(body.id || ''), a.store_id); need(r.changes, 'مفتاح غير موجود'); return { ok: true }; }, ['owner']);
 }
 
 // ===== الواجهات العامة: API v1 بمفتاح، إشعار POS، بوابتا الزبون والورشة =====
