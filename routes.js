@@ -39,17 +39,17 @@ function register(R, { db, need, HttpErr, archiveDir }) {
   const PRIV = ['owner', 'accountant'], dt = (d) => new Date(d || Date.now());
 
   // ----- الزبائن -----
-  R('GET', '/customers/stats', async (q, b, a) => ({ stats: A.customerStats(db, a.store_id) }));
+  R('GET', '/customers/stats', async (q, b, a) => ({ stats: await A.customerStats(db, a.store_id) }));
   R('GET', '/customers/profile', async (q, b, a) => {
     const c = db.prepare('SELECT id,name,phone,id_no,notes,created_at,(id_image IS NOT NULL) AS has_img FROM customers WHERE id=? AND store_id=?').get(String(q.id || ''), a.store_id); need(c, 'زبون غير موجود');
     const inv = db.prepare("SELECT no,type,t,total,pay,lines FROM invoices WHERE store_id=? AND cust_id=? ORDER BY t DESC LIMIT 30").all(a.store_id, c.id).map((r) => ({ ...r, lines: jp(r.lines, []).map((l) => ({ item: l.item, total: l.total })) }));
     const am = db.prepare('SELECT item_id,reason,due FROM amanat WHERE store_id=? AND cust_id=? AND returned_at IS NULL').all(a.store_id, c.id);
-    return { customer: { ...c, has_img: !!c.has_img }, stats: A.customerStats(db, a.store_id)[c.id] || null, invoices: inv, amanat: am };
+    return { customer: { ...c, has_img: !!c.has_img }, stats: (await A.customerStats(db, a.store_id))[c.id] || null, invoices: inv, amanat: am };
   });
   R('GET', '/customers/image', async (q, b, a) => { const r = db.prepare('SELECT id_image FROM customers WHERE id=? AND store_id=?').get(String(q.id || ''), a.store_id); need(r && r.id_image, 'لا توجد صورة'); return { image: r.id_image }; }, ['owner']);
   R('GET', '/customers/match', async (q, b, a) => {
     const it = db.prepare('SELECT * FROM items WHERE id=? AND store_id=?').get(String(q.item_id || ''), a.store_id); need(it, 'قطعة غير موجودة');
-    const stats = A.customerStats(db, a.store_id), ids = Object.entries(stats).filter(([, s]) => s.pref_origin === it.origin && s.pref_k === it.k).map(([id]) => id);
+    const stats = await A.customerStats(db, a.store_id), ids = Object.entries(stats).filter(([, s]) => s.pref_origin === it.origin && s.pref_k === it.k).map(([id]) => id);
     const rows = ids.length ? db.prepare(`SELECT id,name,phone FROM customers WHERE store_id=? AND active=1 AND id IN(${ids.map(() => '?').join(',')})`).all(a.store_id, ...ids) : [];
     return { count: rows.length, customers: rows };
   });
@@ -57,7 +57,7 @@ function register(R, { db, need, HttpErr, archiveDir }) {
   // ----- نظرة التشغيل: الورش والموردون والمشتريات -----
   R('GET', '/ops/overview', async (q, b, a) => {
     const s = a.store_id; let ev = { suppliers: [], workshops: [] }, evalError = null;
-    try { ev = A.evaluations(db, s); } catch (e) { evalError = e.message; console.error('[ops/overview] evaluation failed:', e.message); } // التقييم لا يمنع عرض القوائم
+    try { ev = await A.evaluations(db, s); } catch (e) { evalError = e.message; console.error('[ops/overview] evaluation failed:', e.message); } // التقييم لا يمنع عرض القوائم
     const workshops = db.prepare('SELECT id,name,phone,active' + (a.role === 'owner' ? ',token' : '') + ' FROM workshops WHERE store_id=?').all(s).map((w) => ({ ...w, active: !!w.active }));
     const orders = db.prepare('SELECT * FROM work_orders WHERE store_id=? ORDER BY t_sent DESC LIMIT 300').all(s).map((o) => ({ ...o, item_ids: jp(o.item_ids, []) }));
     const suppliers = db.prepare('SELECT id,name,phone,notes,active FROM suppliers WHERE store_id=?').all(s).map((x) => ({ ...x, active: !!x.active }));
