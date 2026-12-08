@@ -22,6 +22,7 @@ table{width:100%;border-collapse:collapse}th,td{padding:8px 10px;border-bottom:1
 .mo{position:fixed;inset:0;background:#000a;display:flex;align-items:flex-start;justify-content:center;padding:24px 10px;overflow:auto;z-index:20}.mo .card{max-width:860px;width:100%;margin:0}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--card2);border:1px solid var(--gold);padding:10px 18px;border-radius:10px;z-index:30;display:none}
 .login{max-width:380px;margin:8vh auto}pre{white-space:pre-wrap;background:#0f0e0b;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:340px;overflow:auto}
+.pw{position:relative}.pw input{padding-inline-end:40px}.pw button{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);background:none;border:0;color:var(--mut);cursor:pointer;padding:6px;line-height:0;border-radius:6px}.pw button:hover,.pw button:focus-visible,.pw button[aria-pressed=true]{color:var(--gold)}
 .tl{border-right:2px solid var(--line);padding-right:12px;margin:0}.tl li{margin:6px 0;list-style:none}.pager{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:10px}
 </style>
 </head>
@@ -56,8 +57,9 @@ const closeM=()=>{$('#mo').innerHTML=''};
 
 /* ---------- تسجيل الدخول ---------- */
 function loginView(){return `<div class="card login"><div class="logo" style="text-align:center">ذَهَب — لوحة المالك</div><div class="k" style="text-align:center">دخول مدير المنصة</div>
-<label>اسم المدير</label><input id="ln" autocomplete="username"><label>كلمة المرور</label><input id="lp" type="password" autocomplete="current-password"><label>رمز التحقق الثنائي (6 أرقام)</label><input id="lc" inputmode="numeric" maxlength="6" onkeydown="if(event.key==='Enter')doLogin()">
+<label>اسم المدير</label><input id="ln" autocomplete="username"><label>كلمة المرور</label><div class="pw"><input id="lp" type="password" autocomplete="current-password"><button type="button" id="lpt" aria-label="إظهار كلمة المرور" aria-pressed="false" onclick="togglePw()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/><path id="lpx" d="M3 3l18 18" style="display:none"/></svg></button></div><label>رمز التحقق الثنائي (6 أرقام)</label><input id="lc" inputmode="numeric" maxlength="6" onkeydown="if(event.key==='Enter')doLogin()">
 <div id="lerr" class="al bad" style="display:none"></div><button class="btn g" id="lbtn" style="width:100%;margin-top:12px" onclick="doLogin()">دخول</button></div>`}
+function togglePw(){const i=$('#lp'),b=$('#lpt'),show=i.type==='password';i.type=show?'text':'password';b.setAttribute('aria-pressed',String(show));b.setAttribute('aria-label',show?'إخفاء كلمة المرور':'إظهار كلمة المرور');$('#lpx').style.display=show?'':'none'}
 async function doLogin(){
   const b={name:$('#ln').value.trim(),password:$('#lp').value,code:$('#lc').value.trim()};$('#lbtn').disabled=true;
   try{const r=await api('POST','/login',b);S.token=r.token;S.admin=r.admin;sessionStorage.setItem('adm_token',r.token);sessionStorage.setItem('adm_admin',JSON.stringify(r.admin));S.view='home';render()}
