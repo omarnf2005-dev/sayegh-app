@@ -259,9 +259,9 @@ R('GET', '/payments/:id/proof', PAY, async (c) => {
 });
 R('POST', '/payments/:id/approve', PAY, async (c) => {
   const r = payments.approveOrder(c.db, c.params.id, { actor: c.admin.name, reason: String(c.body.note || '').slice(0, 300), now: c.now });
-  c.audit('payment.approve', { store: r.order.store_id, target: r.receipt_no, after: { amount_iqd: r.order.amount_iqd, kind: r.order.kind, receipt_no: r.receipt_no, period_end: r.subscription.period_end }, reason: c.body.note }); return { order: payments.orderView(c.db, r.order, { admin: true }), receipt_no: r.receipt_no };
+  c.audit('payment.approve', { store: r.order.store_id, target: r.receipt_no, after: { amount_iqd: r.order.amount_iqd, kind: r.order.kind, receipt_no: r.receipt_no, period_end: r.subscription.period_end }, reason: c.body.note }); return { order: await payments.orderView(c.db, r.order, { admin: true }), receipt_no: r.receipt_no };
 });
-R('POST', '/payments/:id/reject', PAY, async (c) => { const o = payments.rejectOrder(c.db, c.params.id, { actor: c.admin.name, reason: c.body.reason, now: c.now }); c.audit('payment.reject', { store: o.store_id, target: o.id.slice(0, 8), reason: c.body.reason }); return { order: payments.orderView(c.db, o, { admin: true }) }; });
+R('POST', '/payments/:id/reject', PAY, async (c) => { const o = payments.rejectOrder(c.db, c.params.id, { actor: c.admin.name, reason: c.body.reason, now: c.now }); c.audit('payment.reject', { store: o.store_id, target: o.id.slice(0, 8), reason: c.body.reason }); return { order: await payments.orderView(c.db, o, { admin: true }) }; });
 R('GET', '/refunds', PAY, async (c) => {
   const rows = c.db.prepare("SELECT r.id,r.store_id,r.order_id,r.reason,r.status,r.created_at,r.refund_amount,s.name store_name,o.amount_iqd order_amount,o.receipt_no FROM refund_requests r JOIN stores s ON s.id=r.store_id JOIN payment_orders o ON o.id=r.order_id" + (c.query.status ? ' WHERE r.status=?' : '') + " ORDER BY (r.status='new') DESC, r.created_at DESC").all(...(c.query.status ? [c.query.status] : []));
   return paginate(rows, c.query);
@@ -272,8 +272,8 @@ R('POST', '/refunds/:id/decide', PAY, async (c) => {
   c.audit('refund.decide', { store: r.store_id, target: r.id.slice(0, 8), after: { status: r.status, refund_amount: r.refund_amount, subscription_action: r.subscription_action }, reason: c.body.reason }); return { refund: r };
 });
 R('GET', '/payment-methods', PAY, async (c) => ({ methods: payments.listMethods(c.db), kinds: payments.METHOD_KINDS.map((k) => ({ kind: k, label: payments.METHOD_LABEL[k] })) }));
-R('POST', '/payment-methods', OWN, async (c) => { const m = payments.saveMethod(c.db, c.body, null, c.now); c.audit('method.create', { target: m.label, after: { kind: m.kind, hint: m.account_hint } }); return { method: m }; });
-R('POST', '/payment-methods/:id', OWN, async (c) => { const m = payments.saveMethod(c.db, c.body, c.params.id, c.now); c.audit('method.update', { target: m.label, after: { kind: m.kind, active: m.active, hint: m.account_hint, account_changed: c.body.account_ref !== undefined && c.body.account_ref !== '' } }); return { method: m }; });
+R('POST', '/payment-methods', OWN, async (c) => { const m = await payments.saveMethod(c.db, c.body, null, c.now); c.audit('method.create', { target: m.label, after: { kind: m.kind, hint: m.account_hint } }); return { method: m }; });
+R('POST', '/payment-methods/:id', OWN, async (c) => { const m = await payments.saveMethod(c.db, c.body, c.params.id, c.now); c.audit('method.update', { target: m.label, after: { kind: m.kind, active: m.active, hint: m.account_hint, account_changed: c.body.account_ref !== undefined && c.body.account_ref !== '' } }); return { method: m }; });
 
 // ---------- المعالج ----------
 const fails = new Map();
