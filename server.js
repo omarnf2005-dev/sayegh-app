@@ -95,13 +95,13 @@ function createApp(db, opts = {}) {
   R('GET', '/health', async () => ({ ok: true, t: Date.now() }));
   R('GET', '/auth/config', async () => ({ google_client_id: gclient() || null }));
   R('POST', '/auth/register', async (q, body) => users.register(db, body));
-  R('POST', '/auth/login', async (q, body) => { const r = users.login(db, fails, body); return 'choose' in r ? r : issue(r.user, r.storeName); });
+  R('POST', '/auth/login', async (q, body) => { const r = await users.login(db, fails, body); return 'choose' in r ? r : issue(r.user, r.storeName); });
   R('POST', '/auth/google/register', async (q, body) => {
-    const g = await gverify(body.credential), r = users.googleRegister(db, g, body.store_name, body);
+    const g = await gverify(body.credential), r = await users.googleRegister(db, g, body.store_name, body);
     return issue(r.user, r.storeName);
   });
   R('POST', '/auth/google/login', async (q, body) => {
-    const g = await gverify(body.credential), r = users.googleLogin(db, g.sub, String(body.store_id || ''));
+    const g = await gverify(body.credential), r = await users.googleLogin(db, g.sub, String(body.store_id || ''));
     return 'choose' in r ? r : issue(r.user, r.storeName);
   });
   R('POST', '/auth/google/link', async (q, body, a) => users.googleLink(db, a, await gverify(body.credential)));
@@ -176,10 +176,10 @@ function createApp(db, opts = {}) {
     need(r.changes, 'تعارض غير موجود'); audit(db, a.store_id, a.name, 'حل تعارض', `#${body.id} ${body.note || ''}`); return { ok: true };
   }, ['owner']);
 
-  R('GET', '/users', async (q, b, a) => ({ users: users.listUsers(db, a.store_id) }), ['owner']);
+  R('GET', '/users', async (q, b, a) => ({ users: await users.listUsers(db, a.store_id) }), ['owner']);
   R('POST', '/users', async (q, body, a) => {
-    const br = users.validateNewUser(db, a.store_id, body);
-    try { return users.insertUser(db, a, body, br); }
+    const br = await users.validateNewUser(db, a.store_id, body);
+    try { return await users.insertUser(db, a, body, br); }
     catch (e) { if (/UNIQUE/.test(e.message)) throw new HttpErr(409, 'الاسم مستخدم', 'EXISTS'); throw e; }
   }, ['owner']);
   R('POST', '/users/update', async (q, body, a) => users.updateUser(db, a, body), ['owner']);
@@ -212,7 +212,7 @@ function createApp(db, opts = {}) {
       let a = null;
       if (!open_.has(url.pathname)) {
         const t = readToken((req.headers.authorization || '').replace(/^Bearer /, ''));
-        a = users.resolveSession(db, t); // يرمي Reject('AUTH') إن لم يوجد مستخدم نشط
+        a = await users.resolveSession(db, t); // يرمي Reject('AUTH') إن لم يوجد مستخدم نشط
         users.assertRole(r.roles, a.role); // يرمي Reject('FORBIDDEN') إن لم يكن الدور مسموحاً
         const gr = billing.guardRoute(db, a.store_id, req.method, url.pathname);
         if (gr) throw new HttpErr(gr.status, gr.message, gr.code);
