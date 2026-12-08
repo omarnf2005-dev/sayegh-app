@@ -84,13 +84,13 @@ function createApp(db, opts = {}) {
   // ----- المدفوعات (مالك المحل فقط؛ تعمل حتى في وضع القراءة فقط) -----
   R('GET', '/payments/methods', async (q, b, a) => ({ methods: payments.listMethods(db, { reveal: true, onlyActive: true }) }), ['owner']);
   R('GET', '/payments/quote', async (q, b, a) => payments.quote(db, a.store_id, { kind: q.kind, plan_id: q.plan_id, period: q.period }), ['owner']);
-  R('POST', '/payments/orders', async (q, body, a) => ({ order: payments.orderView(db, payments.createOrder(db, a.store_id, a.id, body)) }), ['owner']);
-  R('GET', '/payments/orders', async (q, b, a) => ({ orders: payments.ordersFor(db, a.store_id) }), ['owner']);
-  R('GET', '/payments/order', async (q, b, a) => { const o = payments.getOrder(db, String(q.id || '')); if (!o || o.store_id !== a.store_id) throw new HttpErr(404, 'الطلب غير موجود', 'NOT_FOUND'); return { order: payments.orderView(db, o) }; }, ['owner']);
-  R('POST', '/payments/orders/cancel', async (q, body, a) => ({ order: payments.orderView(db, payments.cancelOrder(db, a.store_id, String(body.id || ''))) }), ['owner']);
-  R('POST', '/payments/orders/submit', async (q, body, a) => { const r = payments.submitProof(db, a.store_id, a.id, body, { uploadDir }); audit(db, a.store_id, a.name, 'اشتراك', 'تأكيد دفع بانتظار المراجعة'); return { order: payments.orderView(db, r.order) }; }, ['owner']);
-  R('GET', '/payments/receipt', async (q, b, a) => { const r = payments.receiptFor(db, String(q.no || ''), a.store_id); if (!r) throw new HttpErr(404, 'الإيصال غير موجود', 'NOT_FOUND'); return { receipt: r }; }, ['owner']);
-  R('POST', '/refunds', async (q, body, a) => { const r = payments.createRefund(db, a.store_id, a.id, body); return { refund: { id: r.id, status: r.status, reason: r.reason, created_at: r.created_at } }; }, ['owner']);
+  R('POST', '/payments/orders', async (q, body, a) => ({ order: await payments.orderView(db, payments.createOrder(db, a.store_id, a.id, body)) }), ['owner']);
+  R('GET', '/payments/orders', async (q, b, a) => ({ orders: await payments.ordersFor(db, a.store_id) }), ['owner']);
+  R('GET', '/payments/order', async (q, b, a) => { const o = payments.getOrder(db, String(q.id || '')); if (!o || o.store_id !== a.store_id) throw new HttpErr(404, 'الطلب غير موجود', 'NOT_FOUND'); return { order: await payments.orderView(db, o) }; }, ['owner']);
+  R('POST', '/payments/orders/cancel', async (q, body, a) => ({ order: await payments.orderView(db, await payments.cancelOrder(db, a.store_id, String(body.id || ''))) }), ['owner']);
+  R('POST', '/payments/orders/submit', async (q, body, a) => { const r = await payments.submitProof(db, a.store_id, a.id, body, { uploadDir }); audit(db, a.store_id, a.name, 'اشتراك', 'تأكيد دفع بانتظار المراجعة'); return { order: await payments.orderView(db, r.order) }; }, ['owner']);
+  R('GET', '/payments/receipt', async (q, b, a) => { const r = await payments.receiptFor(db, String(q.no || ''), a.store_id); if (!r) throw new HttpErr(404, 'الإيصال غير موجود', 'NOT_FOUND'); return { receipt: r }; }, ['owner']);
+  R('POST', '/refunds', async (q, body, a) => { const r = await payments.createRefund(db, a.store_id, a.id, body); return { refund: { id: r.id, status: r.status, reason: r.reason, created_at: r.created_at } }; }, ['owner']);
   R('GET', '/refunds', async (q, b, a) => ({ refunds: db.prepare('SELECT id,order_id,reason,details,status,decision_reason,refund_amount,refunded_at,created_at FROM refund_requests WHERE store_id=? ORDER BY created_at DESC').all(a.store_id) }), ['owner']);
   R('GET', '/health', async () => ({ ok: true, t: Date.now() }));
   R('GET', '/auth/config', async () => ({ google_client_id: gclient() || null }));

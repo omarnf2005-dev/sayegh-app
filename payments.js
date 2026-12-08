@@ -34,7 +34,7 @@ function listMethods(db, { reveal = false, onlyActive = false } = {}) {
       account_hint: mask(ref), has_account: !!ref, ...(reveal ? { account_ref: ref } : {}) };
   });
 }
-function saveMethod(db, b, id, now = Date.now()) {
+async function saveMethod(db, b, id, now = Date.now()) {
   const cur = id ? db.prepare('SELECT * FROM payment_methods WHERE id=?').get(id) : null; need(!id || cur, 'NOT_FOUND', 'طريقة الدفع غير موجودة', 404);
   const kind = b.kind ?? (cur && cur.kind); need(METHOD_KINDS.includes(kind), 'BAD_KIND', 'نوع الطريقة غير صالح');
   const label = String(b.label ?? (cur && cur.label) ?? '').trim(); need(label.length >= 2 && label.length <= 60, 'BAD_LABEL', 'اسم الطريقة من 2 إلى 60 حرفاً');
@@ -85,7 +85,7 @@ function createOrder(db, store, userId, body, now = Date.now()) {
     return getOrder(db, id);
   })();
 }
-function cancelOrder(db, store, id, now = Date.now()) {
+async function cancelOrder(db, store, id, now = Date.now()) {
   const o = getOrder(db, id); need(o && o.store_id === store, 'NOT_FOUND', 'الطلب غير موجود', 404); need(o.status === 'pending', 'NOT_CANCELLABLE', 'لا يمكن إلغاء هذا الطلب');
   db.prepare("UPDATE payment_orders SET status='cancelled',decided_at=? WHERE id=?").run(now, id); return getOrder(db, id);
 }
@@ -98,7 +98,7 @@ function sniff(buf) {
   if (buf.length >= 5 && buf.subarray(0, 5).toString() === '%PDF-') return ['application/pdf', 'pdf'];
   return null;
 }
-function submitProof(db, store, userId, body, { uploadDir, now = Date.now() } = {}) {
+async function submitProof(db, store, userId, body, { uploadDir, now = Date.now() } = {}) {
   need(uploadDir, 'NO_UPLOAD_DIR', 'مجلد الرفع غير مهيأ', 500);
   const o = getOrder(db, String(body.order_id || '')); need(o && o.store_id === store, 'NOT_FOUND', 'الطلب غير موجود', 404);
   if (o.status === 'pending' && o.expires_at <= now) { db.prepare("UPDATE payment_orders SET status='expired' WHERE id=?").run(o.id); throw new PayError('ORDER_EXPIRED', 'انتهت مهلة الطلب — أنشئ طلباً جديداً', 409); }
@@ -159,20 +159,20 @@ function rejectOrder(db, id, { actor = 'admin', reason, now = Date.now() } = {})
 }
 
 // ---------- عرض الطلبات والإيصالات ----------
-function orderView(db, o, { admin = false } = {}) {
+async function orderView(db, o, { admin = false } = {}) {
   const sb = db.prepare('SELECT method,reference_no,paid_at,amount_claimed,proof_mime,flags,submitted_at,policy_version FROM payment_submissions WHERE order_id=?').get(o.id);
   return { id: o.id, kind: o.kind, plan_id: o.plan_id, plan_name: o.price_snapshot.plan_name, period: o.period, amount_iqd: o.amount_iqd, status: o.status, created_at: o.created_at, expires_at: o.expires_at, submitted_at: o.submitted_at,
     decided_at: o.decided_at, decision_reason: o.decision_reason, receipt_no: o.receipt_no, new_period_end: o.price_snapshot.new_period_end,
     submission: sb ? { ...sb, flags: admin ? jp(sb.flags, []) : undefined } : null };
 }
-function ordersFor(db, store, now = Date.now()) { expireOrders(db, now); return db.prepare('SELECT * FROM payment_orders WHERE store_id=? ORDER BY created_at DESC LIMIT 100').all(store).map(orderRow).map((o) => orderView(db, o)); }
-function receiptFor(db, no, store) {
+async function ordersFor(db, store, now = Date.now()) { expireOrders(db, now); const out = []; for (const o of db.prepare('SELECT * FROM payment_orders WHERE store_id=? ORDER BY created_at DESC LIMIT 100').all(store).map(orderRow)) out.push(await orderView(db, o)); return out; }
+async function receiptFor(db, no, store) {
   const r = db.prepare('SELECT * FROM receipts WHERE no=?').get(no); if (!r || (store && r.store_id !== store)) return null;
   return { no: r.no, issued_at: r.issued_at, amount_iqd: r.amount_iqd, ...jp(r.snapshot, {}) };
 }
 
 // ---------- الاسترداد ----------
-function createRefund(db, store, userId, b, now = Date.now()) {
+async function createRefund(db, store, userId, b, now = Date.now()) {
   const o = getOrder(db, String(b.order_id || '')); need(o && o.store_id === store, 'NOT_FOUND', 'الدفعة غير موجودة', 404); need(o.status === 'approved', 'NOT_REFUNDABLE', 'يمكن طلب الاسترداد للدفعات المعتمدة فقط');
   need(REFUND_REASONS.includes(b.reason), 'BAD_REASON', 'اختر سبب الاسترداد'); const details = String(b.details || '').trim(); need(details.length >= 5 && details.length <= 1000, 'BAD_DETAILS', 'اشرح الحالة (5 أحرف على الأقل)');
   if (db.prepare("SELECT 1 FROM refund_requests WHERE order_id=? AND status IN ('new','approved')").get(o.id)) throw new PayError('REFUND_EXISTS', 'يوجد طلب استرداد لهذه الدفعة بالفعل', 409);
