@@ -42,26 +42,27 @@ function forecastSeries(y) {
   return { f: r1(f), lo: r1(Math.max(0, f - 1.28 * sg)), hi: r1(f + 1.28 * sg), method: idx ? 'holt-seasonal' : 'holt', n, acc: last.length >= 3 ? Math.max(0, Math.round((1 - mean(last)) * 100)) : null };
 }
 
-function load(db, store, now, branch) {
+async function load(db, store, now, branch) {
   const st = db.prepare('SELECT * FROM stores WHERE id=?').get(store);
   const bf = branch ? ' AND branch_id=@b' : '';
-  const q = (sql, ...a) => db.prepare(sql).all(...a);
-  const invoices = q(`SELECT no,type,t,by,lines,total,pay,cust_id,branch_id,ex_ref FROM invoices WHERE store_id=? AND t>=?${branch ? ' AND branch_id=?' : ''} ORDER BY t`, ...[store, now - 800 * DAY, ...(branch ? [branch] : [])]).map((r) => ({ ...r, lines: jp(r.lines, []).filter((l) => l && l.item) }));
-  const items = q(`SELECT * FROM items WHERE store_id=? AND status IN('جديد','كسر')${branch ? ' AND branch_id=?' : ''}`, ...[store, ...(branch ? [branch] : [])]);
+  const q = async (sql, ...a) => db.prepare(sql).all(...a);
+  const invoices = (await q(`SELECT no,type,t,by,lines,total,pay,cust_id,branch_id,ex_ref FROM invoices WHERE store_id=? AND t>=?${branch ? ' AND branch_id=?' : ''} ORDER BY t`, ...[store, now - 800 * DAY, ...(branch ? [branch] : [])])).map((r) => ({ ...r, lines: jp(r.lines, []).filter((l) => l && l.item) }));
+  const items = await q(`SELECT * FROM items WHERE store_id=? AND status IN('جديد','كسر')${branch ? ' AND branch_id=?' : ''}`, ...[store, ...(branch ? [branch] : [])]);
   const prices = {}; for (const k of [9, 14, 18, 21, 22, 24]) { const r = db.prepare('SELECT price FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1').get(store, k); if (r) prices[k] = r.price; }
-  const pos = q('SELECT * FROM purchase_orders WHERE store_id=?', store).map((r) => ({ ...r, lines: jp(r.lines, []) }));
-  const receipts = q('SELECT * FROM po_receipts WHERE store_id=?', store).map((r) => ({ ...r, detail: jp(r.detail, {}) }));
-  const orders = q('SELECT * FROM work_orders WHERE store_id=?', store);
-  const suppliers = q('SELECT * FROM suppliers WHERE store_id=?', store), workshops = q('SELECT * FROM workshops WHERE store_id=?', store);
-  const customers = q('SELECT id,name FROM customers WHERE store_id=? AND active=1', store);
-  const pays = q('SELECT * FROM supplier_payments WHERE store_id=?', store);
+  const pos = (await q('SELECT * FROM purchase_orders WHERE store_id=?', store)).map((r) => ({ ...r, lines: jp(r.lines, []) }));
+  const receipts = (await q('SELECT * FROM po_receipts WHERE store_id=?', store)).map((r) => ({ ...r, detail: jp(r.detail, {}) }));
+  const orders = await q('SELECT * FROM work_orders WHERE store_id=?', store);
+  const suppliers = await q('SELECT * FROM suppliers WHERE store_id=?', store), workshops = await q('SELECT * FROM workshops WHERE store_id=?', store);
+  const customers = await q('SELECT id,name FROM customers WHERE store_id=? AND active=1', store);
+  const pays = await q('SELECT * FROM supplier_payments WHERE store_id=?', store);
   return { st, invoices, items, prices, pos, receipts, orders, suppliers, workshops, customers, pays, now };
 }
 
 // تقييم الموردين والورش (مستقل عن التحليلات الكاملة حتى لا يتعطل عرض القوائم بسبب بيانات تاريخية)
-function evaluate(D, db, store) {
+async function evaluate(D, db, store) {
   const { st } = D;
-  const supEval = D.suppliers.map((s) => {
+  const supEval = [];
+  for (const s of D.suppliers) {
     const pos = D.pos.filter((p) => p.supplier_id === s.id), closed = pos.filter((p) => p.status === 'received'), rc = D.receipts.filter((r) => pos.some((p) => p.id === r.po_id));
     const ordered = sum(closed, (p) => sum(p.lines, (l) => l.w)), recv = sum(closed, (p) => sum(rc.filter((r) => r.po_id === p.id), (r) => r.w_total));
     const short = ordered ? Math.max(0, (ordered - recv) / ordered * 100) : 0, pieces = sum(rc, (r) => r.pieces), uns = pieces ? sum(rc, (r) => r.unstamped) / pieces * 100 : 0;
@@ -70,8 +71,9 @@ function evaluate(D, db, store) {
     const value = sum(rc, (r) => r.value_iqd), extra = sum(rc, (r) => r.extra_iqd), rg = sum(rc, (r) => r.w_total);
     const eff = rg ? Math.round((value + extra) / rg * (1 + short / 100)) : null, paid = sum(D.pays.filter((p) => p.supplier_id === s.id), (p) => p.amount);
     const alerts = []; if (short > st.po_tol_pct * 2) alerts.push('نقص في الوزن'); if (uns > 10) alerts.push('قطع بلا وسم'); if (late > 30) alerts.push('تأخر في التوريد');
-    return { id: s.id, name: s.name, orders: pos.length, ordered_g: r1(ordered), received_g: r1(recv), shortage_pct: r2(short), unstamped_pct: r1(uns), avg_days: days.length ? r1(mean(days)) : null, late_pct: r1(late), premium_pct: prem.length ? r1(mean(prem)) : null, eff_cost_g: eff, payable: value, paid, balance: value - paid, alerts };
-  }).sort((a, b) => (a.eff_cost_g ?? Infinity) - (b.eff_cost_g ?? Infinity));
+    supEval.push({ id: s.id, name: s.name, orders: pos.length, ordered_g: r1(ordered), received_g: r1(recv), shortage_pct: r2(short), unstamped_pct: r1(uns), avg_days: days.length ? r1(mean(days)) : null, late_pct: r1(late), premium_pct: prem.length ? r1(mean(prem)) : null, eff_cost_g: eff, payable: value, paid, balance: value - paid, alerts  });
+  }
+  supEval.sort((a, b) => (a.eff_cost_g ?? Infinity) - (b.eff_cost_g ?? Infinity));
   const wsEval = D.workshops.map((w) => {
     const os = D.orders.filter((o) => o.workshop_id === w.id), done = os.filter((o) => o.status === 'received');
     const loss = done.length ? sum(done, (o) => o.loss_g) / sum(done, (o) => o.w_in) * 100 : null, late = done.length ? done.filter((o) => o.late_days > 0).length / done.length * 100 : null;
@@ -80,16 +82,16 @@ function evaluate(D, db, store) {
 
   return { supEval, wsEval };
 }
-function loadOps(db, store) {
-  const q = (sql) => db.prepare(sql).all(store);
-  return { st: db.prepare('SELECT * FROM stores WHERE id=?').get(store), pos: q('SELECT * FROM purchase_orders WHERE store_id=?').map((r) => ({ ...r, lines: jp(r.lines, []) })),
-    receipts: q('SELECT * FROM po_receipts WHERE store_id=?').map((r) => ({ ...r, detail: jp(r.detail, {}) })), orders: q('SELECT * FROM work_orders WHERE store_id=?'),
-    suppliers: q('SELECT * FROM suppliers WHERE store_id=?'), workshops: q('SELECT * FROM workshops WHERE store_id=?'), pays: q('SELECT * FROM supplier_payments WHERE store_id=?') };
+async function loadOps(db, store) {
+  const q = async (sql) => db.prepare(sql).all(store);
+  return { st: db.prepare('SELECT * FROM stores WHERE id=?').get(store), pos: (await q('SELECT * FROM purchase_orders WHERE store_id=?')).map((r) => ({ ...r, lines: jp(r.lines, []) })),
+    receipts: (await q('SELECT * FROM po_receipts WHERE store_id=?')).map((r) => ({ ...r, detail: jp(r.detail, {}) })), orders: await q('SELECT * FROM work_orders WHERE store_id=?'),
+    suppliers: await q('SELECT * FROM suppliers WHERE store_id=?'), workshops: await q('SELECT * FROM workshops WHERE store_id=?'), pays: await q('SELECT * FROM supplier_payments WHERE store_id=?') };
 }
-function evaluations(db, store) { const { supEval, wsEval } = evaluate(loadOps(db, store), db, store); return { suppliers: supEval, workshops: wsEval }; }
+async function evaluations(db, store) { const { supEval, wsEval } = await evaluate(await loadOps(db, store), db, store); return { suppliers: supEval, workshops: wsEval }; }
 
-function compute(db, store, opts = {}) {
-  const now = opts.now || Date.now(), D = load(db, store, now, opts.branch), { st, prices } = D;
+async function compute(db, store, opts = {}) {
+  const now = opts.now || Date.now(), D = await load(db, store, now, opts.branch), { st, prices } = D;
   const sales = D.invoices.filter((i) => i.type === 'sale'), scraps = D.invoices.filter((i) => i.type === 'scrap');
   const W = 30, cut = now - W * DAY, cut7 = now - 7 * DAY;
   const lines = (list, from = 0) => list.filter((i) => i.t >= from).flatMap((i) => i.lines.map((l) => ({ ...l, t: i.t, cust: i.cust_id, by: i.by, inv: i })));
@@ -160,7 +162,7 @@ function compute(db, store, opts = {}) {
     }
   }
 
-  const { supEval, wsEval } = evaluate(D, db, store);
+  const { supEval, wsEval } = await evaluate(D, db, store);
 
   // ---- التركّز
   const share = (m) => { const t = sum(Object.values(m)); return Object.entries(m).map(([k, v]) => ({ name: k, value: Math.round(v), pct: t ? r1(v / t * 100) : 0 })).sort((a, b) => b.pct - a.pct); };
@@ -219,29 +221,29 @@ function period(q, now) {
   if (/السنه|العام/.test(q)) return { from: new Date(d0.getFullYear(), 0, 1).getTime(), to: day + DAY, label: 'هذه السنة' };
   return { from: new Date(d0.getFullYear(), d0.getMonth(), 1).getTime(), to: day + DAY, label: 'هذا الشهر' };
 }
-function answer(db, store, question, now = Date.now()) {
+async function answer(db, store, question, now = Date.now()) {
   const q = norm(question), P = period(q, now), f = (n) => Math.round(n).toLocaleString('en-US');
   const origins = db.prepare('SELECT name FROM origins WHERE store_id=?').all(store).map((o) => o.name), org = origins.find((o) => q.includes(norm(o).split(' ')[0]) && norm(o).split(' ')[0].length > 2);
   const km = q.match(/عيار\s*(\d+)/) || q.match(/\b(9|14|18|21|22|24)\b/), k = km ? +km[1] : null;
   const filt = (item) => (!org || item.origin === org) && (!k || item.k === k), tag = `${org ? ' ' + org : ''}${k ? ' عيار ' + k : ''}`;
   const st = db.prepare('SELECT currency FROM stores WHERE id=?').get(store).currency;
-  const inv = (type) => db.prepare('SELECT * FROM invoices WHERE store_id=? AND type=? AND t>=? AND t<?').all(store, type, P.from, P.to).map((r) => ({ ...r, lines: jp(r.lines, []) }));
+  const inv = async (type) => db.prepare('SELECT * FROM invoices WHERE store_id=? AND type=? AND t>=? AND t<?').all(store, type, P.from, P.to).map((r) => ({ ...r, lines: jp(r.lines, []) }));
   {
-    if (/تغطيه|يكفي|ينفد|نفاد/.test(q)) { const a = compute(db, store, { now }).turnover.filter((t) => (!org || t.origin === org) && (!k || t.k === k)); return { text: a.length ? a.slice(0, 6).map((t) => `${t.origin} عيار ${t.k}: ${t.cover_days === null ? 'بلا مبيعات حديثة' : 'يكفي ' + t.cover_days + ' يوماً'} (${t.stock_g} غ)`).join('\n') : 'لا توجد أصناف مطابقة.' }; }
-    if (/ربح|هامش/.test(q)) { const a = compute(db, store, { now }).margins.filter((m) => !org || m.origin === org); return { text: a.length ? a.map((m) => `${m.origin}: صافي ${f(m.net_g)} ${st}/غرام (هامش ${m.margin_pct}%)${m.est ? ' — تقديري' : ''}`).join('\n') : 'لا مبيعات كافية لحساب الهامش.' }; }
+    if (/تغطيه|يكفي|ينفد|نفاد/.test(q)) { const a = (await compute(db, store, { now })).turnover.filter((t) => (!org || t.origin === org) && (!k || t.k === k)); return { text: a.length ? a.slice(0, 6).map((t) => `${t.origin} عيار ${t.k}: ${t.cover_days === null ? 'بلا مبيعات حديثة' : 'يكفي ' + t.cover_days + ' يوماً'} (${t.stock_g} غ)`).join('\n') : 'لا توجد أصناف مطابقة.' }; }
+    if (/ربح|هامش/.test(q)) { const a = (await compute(db, store, { now })).margins.filter((m) => !org || m.origin === org); return { text: a.length ? a.map((m) => `${m.origin}: صافي ${f(m.net_g)} ${st}/غرام (هامش ${m.margin_pct}%)${m.est ? ' — تقديري' : ''}`).join('\n') : 'لا مبيعات كافية لحساب الهامش.' }; }
     if (/امانات|امانه/.test(q)) { const n = db.prepare('SELECT COUNT(*) c FROM amanat WHERE store_id=? AND returned_at IS NULL').get(store).c, due = db.prepare('SELECT COUNT(*) c FROM amanat WHERE store_id=? AND returned_at IS NULL AND due<=?').get(store, new Date(now).toISOString().slice(0, 10)).c; return { text: `لديك ${n} أمانة مفتوحة، منها ${due} مستحقة أو متأخرة.` }; }
-    if (/سعر/.test(q)) { const kk = [24, 21, 18, 22, 14, 9].filter((c) => !k || c === k).map((c) => [c, db.prepare('SELECT price FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1').get(store, c)]).filter(([, r]) => r); return { text: kk.length ? kk.map(([c, r]) => `عيار ${c}: ${f(r.price)} ${st}`).join('\n') : 'لم تُدخَل أسعار.' }; }
+    if (/سعر/.test(q)) { const kk = []; for (const c of [24, 21, 18, 22, 14, 9]) { if (k && c !== k) continue; const r = db.prepare('SELECT price FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1').get(store, c); if (r) kk.push([c, r]); } return { text: kk.length ? kk.map(([c, r]) => `عيار ${c}: ${f(r.price)} ${st}`).join('\n') : 'لم تُدخَل أسعار.' }; }
     if (/زبائن|عملاء|زبون/.test(q)) { const n = db.prepare('SELECT COUNT(*) c FROM customers WHERE store_id=? AND active=1').get(store).c; return { text: `لديك ${n} زبوناً مسجَّلاً.` }; }
-    if (/فواتير|فاتوره/.test(q)) { const s = inv('sale'); return { text: `${P.label}: ${s.length} فاتورة بيع بإجمالي ${f(sum(s, (x) => x.total))} ${st}.` }; }
-    if (/اشتريت|شراء|كسر/.test(q) && !/مخزون/.test(q)) { const s = inv('scrap'); const g = sum(s, (x) => sum(x.lines.filter((l) => filt(l.item) || true), (l) => l.item.w)); return { text: `${P.label}: اشتريت كسراً ${r1(g)} غرام في ${s.length} عملية بمبلغ ${f(sum(s, (x) => x.total))} ${st}.` }; }
+    if (/فواتير|فاتوره/.test(q)) { const s = await inv('sale'); return { text: `${P.label}: ${s.length} فاتورة بيع بإجمالي ${f(sum(s, (x) => x.total))} ${st}.` }; }
+    if (/اشتريت|شراء|كسر/.test(q) && !/مخزون/.test(q)) { const s = await inv('scrap'); const g = sum(s, (x) => sum(x.lines.filter((l) => filt(l.item) || true), (l) => l.item.w)); return { text: `${P.label}: اشتريت كسراً ${r1(g)} غرام في ${s.length} عملية بمبلغ ${f(sum(s, (x) => x.total))} ${st}.` }; }
     if (/مخزون|عندي|لدي|متوفر|متبقي/.test(q)) { const items = db.prepare("SELECT * FROM items WHERE store_id=? AND status IN('جديد','كسر','محجوزة','عند الورشه')").all(store).filter(filt); return { text: `المخزون${tag}: ${items.length} قطعة بوزن ${r1(sum(items, (i) => i.w))} غرام.` }; }
-    if (/بعت|مبيعات|بيع|بعنا|مبيع/.test(q) || org || k) { const ls = inv('sale').flatMap((i) => i.lines).filter((l) => filt(l.item)); return { text: `${P.label}${tag ? ' —' + tag : ''}: بعت ${r1(sum(ls, (l) => l.item.w))} غرام (${ls.length} قطعة) بقيمة ${f(sum(ls, (l) => l.total))} ${st}.` }; }
+    if (/بعت|مبيعات|بيع|بعنا|مبيع/.test(q) || org || k) { const ls = (await inv('sale')).flatMap((i) => i.lines).filter((l) => filt(l.item)); return { text: `${P.label}${tag ? ' —' + tag : ''}: بعت ${r1(sum(ls, (l) => l.item.w))} غرام (${ls.length} قطعة) بقيمة ${f(sum(ls, (l) => l.total))} ${st}.` }; }
   }
   return { text: 'لم أفهم السؤال. جرّب مثلاً: «كم بعت من الإماراتي هذا الشهر؟» أو «كم يكفي مخزون عيار 21؟» أو «كم أمانة مفتوحة؟» أو «ما هامش الربح؟».' };
 }
 
 // إحصاءات الزبائن (تفضيل المنشأ والعيار وإجمالي الإنفاق) من كل الفواتير
-function customerStats(db, store) {
+async function customerStats(db, store) {
   const prefs = {};
   for (const r of db.prepare("SELECT t,total,lines,cust_id FROM invoices WHERE store_id=? AND type='sale' AND cust_id IS NOT NULL").all(store)) {
     const p = (prefs[r.cust_id] ||= { n: 0, spent: 0, o: {}, k: {}, w: 0, last: 0 }); p.n++; p.spent += r.total; p.last = Math.max(p.last, r.t);
