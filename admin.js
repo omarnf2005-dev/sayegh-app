@@ -46,7 +46,7 @@ function paginate(rows, q) {
 const csvCell = (v) => { let s = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
 const isoD = (t) => (t ? new Date(t).toISOString() : '');
 
-function subscriberRows(db, now) {
+async function subscriberRows(db, now) {
   const S = billing.getSettings(db);
   const cnt = (sql) => new Map(db.prepare(sql).all().map((r) => [r.k, r.c]));
   const branches = cnt('SELECT store_id k, COUNT(*) c FROM branches WHERE active=1 GROUP BY store_id'), users = cnt('SELECT store_id k, COUNT(*) c FROM users WHERE active=1 GROUP BY store_id');
@@ -71,7 +71,7 @@ function filterSubs(rows, q, now) {
 }
 
 // ---------- الباقات ----------
-function validatePlan(db, b, existing) {
+async function validatePlan(db, b, existing) {
   const out = {};
   const code = String(b.code ?? (existing && existing.code) ?? '').trim();
   need(/^[a-z0-9_-]{2,30}$/.test(code), 'رمز الباقة: حروف إنجليزية صغيرة وأرقام و - _ (2 إلى 30)', 'BAD_CODE');
@@ -107,7 +107,7 @@ function writePrices(db, planId, prices, now) {
     }
   }
 }
-const planView = (db, p) => ({ ...p, subscribers: db.prepare('SELECT COUNT(*) c FROM subscriptions WHERE plan_id=?').get(p.id).c, prices: Object.fromEntries(Object.keys(PERIODS).map((k) => [k, (billing.getPrice(db, p.id, k) || {}).price_iqd ?? null])) });
+const planView = async (db, p) => ({ ...p, subscribers: db.prepare('SELECT COUNT(*) c FROM subscriptions WHERE plan_id=?').get(p.id).c, prices: Object.fromEntries(Object.keys(PERIODS).map((k) => [k, (billing.getPrice(db, p.id, k) || {}).price_iqd ?? null])) });
 
 // ---------- جدول المسارات ----------
 const ROUTES = [];
@@ -116,7 +116,7 @@ const ALL = ['owner', 'support', 'finance'], OWN = ['owner'];
 
 R('GET', '/me', ALL, async (c) => ({ admin: c.admin }));
 R('GET', '/overview', ALL, async (c) => {
-  const rows = subscriberRows(c.db, c.now), by = {}; for (const r of rows) by[r.status] = (by[r.status] || 0) + 1;
+  const rows = await subscriberRows(c.db, c.now), by = {}; for (const r of rows) by[r.status] = (by[r.status] || 0) + 1;
   const pick = (f, sort) => rows.filter(f).sort(sort).slice(0, 20).map((r) => ({ store_id: r.store_id, name: r.name, plan_name: r.plan_name, status: r.status, days_left: r.days_left, access_ends_at: r.access_ends_at }));
   return { total: rows.length, by_status: by,
     expiring_paid: pick((r) => r.kind === 'paid' && r.can_write && r.access_ends_at <= c.now + 7 * DAY, (a, b) => a.access_ends_at - b.access_ends_at),
@@ -124,15 +124,15 @@ R('GET', '/overview', ALL, async (c) => {
     recently_lapsed: pick((r) => ['readonly', 'grace'].includes(r.status) && r.access_ends_at && Math.abs(r.access_ends_at - c.now) <= 7 * DAY, (a, b) => a.access_ends_at - b.access_ends_at),
     pending_payments: c.db.prepare("SELECT COUNT(*) c FROM payment_orders WHERE status='submitted'").get().c, pending_refunds: c.db.prepare("SELECT COUNT(*) c FROM refund_requests WHERE status='new'").get().c };
 });
-R('GET', '/subscribers', ALL, async (c) => ({ ...paginate(filterSubs(subscriberRows(c.db, c.now), c.query, c.now), c.query), plans: billing.listPlans(c.db).map((p) => ({ code: p.code, name: p.name })) }));
+R('GET', '/subscribers', ALL, async (c) => ({ ...paginate(filterSubs(await subscriberRows(c.db, c.now), c.query, c.now), c.query), plans: billing.listPlans(c.db).map((p) => ({ code: p.code, name: p.name })) }));
 R('GET', '/subscribers.csv', ALL, async (c) => {
   const head = ['store_id', 'name', 'plan', 'status', 'days_left', 'access_ends_at', 'branches', 'users', 'invoices_30d', 'last_activity', 'governorate', 'created_at'];
-  const lines = [head.join(',')].concat(filterSubs(subscriberRows(c.db, c.now), c.query, c.now).map((r) => [r.store_id, r.name, r.plan_code, r.status, r.days_left, isoD(r.access_ends_at), r.branches, r.users, r.invoices_30d, isoD(r.last_activity), r.governorate, isoD(r.created_at)].map(csvCell).join(',')));
+  const lines = [head.join(',')].concat(filterSubs(await subscriberRows(c.db, c.now), c.query, c.now).map((r) => [r.store_id, r.name, r.plan_code, r.status, r.days_left, isoD(r.access_ends_at), r.branches, r.users, r.invoices_30d, isoD(r.last_activity), r.governorate, isoD(r.created_at)].map(csvCell).join(',')));
   return { __csv: '\ufeff' + lines.join('\r\n') + '\r\n' };
 });
 R('GET', '/subscribers/:id', ALL, async (c) => {
   const id = c.params.id, store = c.db.prepare('SELECT id,name,created_at FROM stores WHERE id=?').get(id); if (!store) throw new AdminError(404, 'NOT_FOUND', 'المتجر غير موجود');
-  const sub = billing.ensureSubscription(c.db, id, c.now), ent = billing.entitlement(c.db, id, c.now), row = subscriberRows(c.db, c.now).find((r) => r.store_id === id), meta = c.db.prepare('SELECT * FROM store_meta WHERE store_id=?').get(id) || {};
+  const sub = billing.ensureSubscription(c.db, id, c.now), ent = billing.entitlement(c.db, id, c.now), row = (await subscriberRows(c.db, c.now)).find((r) => r.store_id === id), meta = c.db.prepare('SELECT * FROM store_meta WHERE store_id=?').get(id) || {};
   const owner = c.db.prepare("SELECT name,email FROM users WHERE store_id=? AND role='owner' AND active=1 ORDER BY rowid LIMIT 1").get(id) || {}, mw = c.db.prepare('SELECT manager_wa FROM stores WHERE id=?').get(id) || {};
   return {
     store: { ...store, governorate: meta.governorate || '', tags: jp(meta.tags, []), notes: meta.notes || '' }, contact: { owner_name: owner.name || '', owner_email: owner.email || '', manager_wa: mw.manager_wa || '' },
@@ -163,25 +163,25 @@ R('POST', '/subscribers/:id/meta', ['owner', 'support'], async (c) => {
   c.db.prepare('INSERT INTO store_meta(store_id,tags,notes,governorate) VALUES(?,?,?,?) ON CONFLICT(store_id) DO UPDATE SET tags=excluded.tags,notes=excluded.notes,governorate=excluded.governorate').run(id, JSON.stringify(tags), notes, gov);
   c.audit('subscriber.meta', { store: id, before: { tags: jp(cur.tags, []), governorate: cur.governorate }, after: { tags, governorate: gov } }); return { ok: true, tags, notes, governorate: gov };
 });
-R('GET', '/plans', ALL, async (c) => ({ plans: billing.listPlans(c.db).map((p) => planView(c.db, p)), features: FEATURES, periods: Object.keys(PERIODS) }));
+R('GET', '/plans', ALL, async (c) => { const plans = []; for (const p of billing.listPlans(c.db)) plans.push(await planView(c.db, p)); return { plans, features: FEATURES, periods: Object.keys(PERIODS) }; });
 R('POST', '/plans', OWN, async (c) => {
-  const v = validatePlan(c.db, c.body, null), now = c.now, id = crypto.randomUUID();
+  const v = await validatePlan(c.db, c.body, null), now = c.now, id = crypto.randomUUID();
   c.db.transaction(() => {
     c.db.prepare('INSERT INTO plans(id,code,name,description,active,visible,internal,sort,trial_eligible,max_branches,max_users,features,created_at) VALUES(?,?,?,?,?,?,0,?,?,?,?,?,?)').run(id, v.code, v.name, v.description, v.active, v.visible, v.sort, v.trial_eligible, v.max_branches, v.max_users, JSON.stringify(v.features), now);
     writePrices(c.db, id, v.prices, now);
   })();
-  const plan = planView(c.db, billing.getPlan(c.db, id)); c.audit('plan.create', { target: v.code, after: plan }); return { plan };
+  const plan = await planView(c.db, billing.getPlan(c.db, id)); c.audit('plan.create', { target: v.code, after: plan }); return { plan };
 });
 R('POST', '/plans/:id', OWN, async (c) => {
   const cur = billing.getPlan(c.db, c.params.id); if (!cur) throw new AdminError(404, 'NOT_FOUND', 'الباقة غير موجودة');
-  const v = validatePlan(c.db, c.body, cur), S = billing.getSettings(c.db);
+  const v = await validatePlan(c.db, c.body, cur), S = billing.getSettings(c.db);
   if (!v.active && cur.code === S.trial_plan_code) throw bad('لا يمكن تعطيل باقة التجربة المعتمدة', 'TRIAL_PLAN');
-  const before = planView(c.db, cur);
+  const before = await planView(c.db, cur);
   c.db.transaction(() => {
     c.db.prepare('UPDATE plans SET name=?,description=?,active=?,visible=?,sort=?,trial_eligible=?,max_branches=?,max_users=?,features=? WHERE id=?').run(v.name, v.description, v.active, cur.internal ? 0 : v.visible, v.sort, v.trial_eligible, v.max_branches, v.max_users, JSON.stringify(v.features), cur.id);
     writePrices(c.db, cur.id, v.prices, c.now);
   })();
-  const after = planView(c.db, billing.getPlan(c.db, cur.id)); c.audit('plan.update', { target: cur.code, before, after }); return { plan: after };
+  const after = await planView(c.db, billing.getPlan(c.db, cur.id)); c.audit('plan.update', { target: cur.code, before, after }); return { plan: after };
 });
 R('GET', '/settings', ALL, async (c) => ({ settings: billing.getSettings(c.db), plans: billing.listPlans(c.db).map((p) => ({ code: p.code, name: p.name, internal: p.internal })) }));
 R('POST', '/settings', OWN, async (c) => { const before = billing.getSettings(c.db), after = billing.setSettings(c.db, c.body.settings, c.now); c.audit('settings.update', { before, after }); return { settings: after }; });
