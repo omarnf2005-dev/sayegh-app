@@ -15,6 +15,8 @@ const need = (c, msg, code) => { if (!c) throw bad(msg, code); };
 const jp = (s, d) => { try { const v = JSON.parse(s); return v == null ? d : v; } catch { return d; } };
 const hashPw = (pw, salt) => crypto.scryptSync(String(pw), salt, 64).toString('hex');
 const pwOk = (a, pw) => { const x = Buffer.from(hashPw(pw, a.salt), 'hex'), y = Buffer.from(a.hash, 'hex'); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+// حساب وهمي ثابت (ليس سراً): يُستخدم عند غياب المدير ليُنفَّذ scrypt في كل محاولة فيتساوى العمل والزمن
+const DUMMY_ADMIN = { salt: '00112233445566778899aabbccddeeff' }; DUMMY_ADMIN.hash = hashPw('dummy-admin-password', DUMMY_ADMIN.salt);
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 const mac = (body) => crypto.createHmac('sha256', billing.getSecret() + '|admin-session').update(body).digest('base64url');
 function makeToken(a, now = Date.now()) { const body = b64({ aud: 'admin', sub: a.id, role: a.role, exp: now + SESSION_MS }); return body + '.' + mac(body); }
@@ -293,8 +295,11 @@ function handler(db, opts = {}) {
         const name = String(body.name || '').trim(), key = name.toLowerCase(), f = fails.get(key) || { n: 0, until: 0 };
         if (f.until > now) throw new AdminError(429, 'LOCKED', 'محاولات كثيرة، انتظر دقيقة');
         const a = db.prepare('SELECT * FROM platform_admins WHERE name=? AND active=1').get(name), { verifyTotp } = require('./server');
-        const good = a && pwOk(a, body.password) && verifyTotp(a.totp_secret, String(body.code || ''));
-        if (!good) { f.n++; if (f.n >= 5) { f.until = now + 60e3; f.n = 0; } fails.set(key, f); throw new AdminError(401, 'AUTH', 'بيانات الدخول أو رمز التحقق غير صحيحة'); }
+        const pwGood = pwOk(a || DUMMY_ADMIN, body.password), codeGood = verifyTotp(a ? a.totp_secret : 'JBSWY3DPEHPK3PXP', String(body.code || '')); // بلا short-circuit: نفس العمل لكل محاولة
+        const good = !!a && pwGood && codeGood;
+        if (!good) {
+          db.prepare("INSERT INTO platform_audit(t,admin_id,admin_name,role,action,reason) VALUES(?,NULL,?,'','admin.login_failed','')").run(now, name.slice(0, 80)); // الاسم المُدخَل فقط، بلا كلمة مرور أو رمز
+          f.n++; if (f.n >= 5) { f.until = now + 60e3; f.n = 0; } fails.set(key, f); throw new AdminError(401, 'AUTH', 'بيانات الدخول أو رمز التحقق غير صحيحة'); }
         fails.delete(key); db.prepare('UPDATE platform_admins SET last_login=? WHERE id=?').run(now, a.id);
         db.prepare("INSERT INTO platform_audit(t,admin_id,admin_name,role,action,reason,ip) VALUES(?,?,?,?,'admin.login','',?)").run(now, a.id, a.name, a.role, ip);
         return send(200, { token: makeToken(a, now), admin: { id: a.id, name: a.name, role: a.role }, expires_at: now + SESSION_MS }), true;
