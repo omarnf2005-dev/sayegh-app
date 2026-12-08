@@ -298,7 +298,7 @@ function handler(db, opts = {}) {
         const pwGood = pwOk(a || DUMMY_ADMIN, body.password), codeGood = verifyTotp(a ? a.totp_secret : 'JBSWY3DPEHPK3PXP', String(body.code || '')); // بلا short-circuit: نفس العمل لكل محاولة
         const good = !!a && pwGood && codeGood;
         if (!good) {
-          db.prepare("INSERT INTO platform_audit(t,admin_id,admin_name,role,action,reason,ip) VALUES(?,NULL,?,'','admin.login_failed','',?)").run(now, name.slice(0, 80), ip); // الاسم المُدخَل فقط، بلا كلمة مرور أو رمز
+          db.prepare("INSERT INTO platform_audit(t,admin_id,admin_name,role,action,reason) VALUES(?,NULL,?,'','admin.login_failed','')").run(now, name.slice(0, 80)); // الاسم المُدخَل فقط، بلا كلمة مرور أو رمز
           f.n++; if (f.n >= 5) { f.until = now + 60e3; f.n = 0; } fails.set(key, f); throw new AdminError(401, 'AUTH', 'بيانات الدخول أو رمز التحقق غير صحيحة'); }
         fails.delete(key); db.prepare('UPDATE platform_admins SET last_login=? WHERE id=?').run(now, a.id);
         db.prepare("INSERT INTO platform_audit(t,admin_id,admin_name,role,action,reason,ip) VALUES(?,?,?,?,'admin.login','',?)").run(now, a.id, a.name, a.role, ip);
