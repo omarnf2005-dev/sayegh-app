@@ -174,3 +174,14 @@ test('الإعدادات: التحقق والتطبيق على المتاجر ا
   const st = await h.store(); assert.equal(B.entitlement(h.db, st.id).days_left, 30, 'new stores get the new default trial'); assert.equal(B.getSettings(h.db).review_days_min, 3, 'a rejected patch applies nothing');
   const g = await h.adm('GET', '/settings', o.token); assert.equal(g.settings.grace_days, 3); assert.ok(g.plans.some((p) => p.code === 'trial')); h.close();
 });
+
+test('تدقيق تعديل الباقة: قيمة before مُعبّأة بلقطة الباقة قبل التعديل لا كائناً فارغاً', async () => {
+  const h = await harness(); const o = await h.mk('owner1');
+  const cr = await h.adm('POST', '/plans', o.token, { code: 'aud1', name: 'باقة التدقيق', max_branches: 2, prices: { month: 70000 } }); assert.equal(cr.s, 200);
+  const up = await h.adm('POST', '/plans/' + cr.plan.id, o.token, { name: 'باقة التدقيق+', max_branches: 5, prices: { month: 75000 } }); assert.equal(up.s, 200);
+  const row = (await h.adm('GET', '/audit?action=plan.update', o.token)).rows.find((r) => r.target === 'aud1'); assert.ok(row, 'يوجد سجل تدقيق لتعديل الباقة');
+  assert.ok(row.before && typeof row.before === 'object' && Object.keys(row.before).length > 0, 'before ليست كائناً فارغاً');
+  assert.equal(row.before.code, 'aud1'); assert.equal(row.before.name, 'باقة التدقيق'); assert.equal(row.before.max_branches, 2);
+  assert.equal(row.before.prices.month, 70000, 'before يحمل السعر القديم');
+  assert.equal(row.after.name, 'باقة التدقيق+'); assert.equal(row.after.prices.month, 75000); h.close();
+});
