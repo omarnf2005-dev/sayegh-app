@@ -117,7 +117,7 @@ async function syncStore(db, id, opts = {}) {
     const changed = Object.entries(p.prices).some(([k, v]) => !last[k] || last[k].price !== v), stale = !last[24] || now - Math.max(...Object.values(last).map((x) => x.t)) > 6 * 3600e3;
     let applied = false;
     if (changed || stale) {
-      const res = applyOp(db, { store: id, user: { name: 'IQWealth (تلقائي)', role: 'owner', branch_id: 'main' } }, { op_id: 'iqw-' + crypto.randomUUID(), type: 'price.set', payload: { prices: p.prices, source: 'api' }, t: now });
+      const res = applyOp(db, { store: id, user: { name: 'IQWealth (تلقائي)', role: 'owner', branch_id: 'main' } }, { op_id: 'iqw-' + crypto.randomUUID(), type: 'price.set', payload: { prices: p.prices, source: 'api' }, t: opts.now || Date.now() }); // وقت التطبيق لا وقت بدء الجلب: تعديل يدوي حصل أثناء الجلب يجب ألا يتأخر عن السعر المفروض
       if (res.status !== 'applied') throw new Error('رفض النظام الأسعار: ' + (res.message || res.code));
       applied = true;
     }
