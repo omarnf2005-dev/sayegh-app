@@ -9,6 +9,7 @@ const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { open } = require('./db');
 const { createSqliteClient } = require('./lib/db/adapters/sqlite.ts');
+const { clientOf } = require('./lib/db/client-of.ts');
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -198,4 +199,11 @@ test('ملف على القرص: الكتابة عبر المحوّل تبقى ب
     raw.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('clientOf: عميل واحد لكل مقبض، ومقبض آخر عميل آخر، ومعاملة تعمل عبره', async () => {
+  const a = memDb().raw, b = memDb().raw;
+  assert.equal(clientOf(a), clientOf(a)); assert.notEqual(clientOf(a), clientOf(b));
+  await clientOf(a).tx(async (tx) => { await tx.run('INSERT INTO t (v) VALUES (?)', ['x']); });
+  assert.equal((await clientOf(a).one('SELECT v FROM t')).v, 'x');
 });
