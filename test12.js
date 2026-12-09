@@ -114,3 +114,41 @@ test('الدور غير المسموح يُرفض بـ 403 على مسار مح�
     assert.equal((await call('GET', '/users', owner)).s, 200, 'المالك يمرّ');
   } finally { srv.close(); }
 });
+
+// ---- توصيف (M1.2.11 characterization): createStore حين يفشل بعد أن كُتبت معظم صفوفه
+test('توصيف createStore: فشل متأخر (إدراج الفرع الرئيسي) يتراجع عن كل شيء، وما بعده ينجح كاملاً', async () => {
+  const db = open(':memory:');
+  const tables = () => db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => r.name);
+  const counts = () => Object.fromEntries(tables().map((t) => [t, db.prepare(`SELECT COUNT(*) AS n FROM "${t}"`).get().n]));
+  const head = () => db.prepare('SELECT seq,hash FROM audit ORDER BY seq DESC LIMIT 1').get() || null;
+  const storeTables = () => tables().filter((t) => db.prepare(`PRAGMA table_info("${t}")`).all().some((c) => c.name === 'store_id'));
+  await register(db, 'متجر سابق'); // بيانات موجودة مسبقاً كي لا تكون المقارنة على قاعدة فارغة
+  const before = counts(), headBefore = head();
+  assert.ok(storeTables().length > 10, 'الفحص العام يشمل كل جداول store_id');
+
+  db.exec("CREATE TEMP TRIGGER fail_branch BEFORE INSERT ON branches BEGIN SELECT RAISE(ABORT, 'محاكاة فشل إدراج الفرع'); END");
+  try {
+    // الفشل يقع بعد stores والمالك والتجربة والأصول والأجور، وقبل التدقيق
+    assert.throws(() => U.createStore(db, 'متجر فاشل', 'المالك', 'owner-pass-1'), (e) => e.message === 'محاكاة فشل إدراج الفرع');
+    assert.deepEqual(counts(), before, 'عدد صفوف كل جدول كما كان (الكل أو لا شيء)');
+    assert.deepEqual(head(), headBefore, 'رأس سلسلة التدقيق كما كان');
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM stores WHERE name='متجر فاشل'").get().n, 0);
+    for (const t of storeTables()) {
+      const n = db.prepare(`SELECT COUNT(*) AS n FROM "${t}" WHERE store_id NOT IN (SELECT id FROM stores)`).get().n;
+      assert.equal(n, 0, 'لا صفوف يتيمة في ' + t);
+    }
+  } finally {
+    db.exec('DROP TRIGGER IF EXISTS fail_branch');
+  }
+
+  // بعد زوال سبب الفشل: استدعاء عادي ينجح بمجموعة كاملة
+  const sid = U.createStore(db, 'متجر لاحق', 'المالك', 'owner-pass-1');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM stores WHERE name='متجر لاحق'").get().n, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM users WHERE store_id=? AND role='owner'").get(sid).n, 1);
+  assert.equal(db.prepare("SELECT kind FROM subscriptions WHERE store_id=?").get(sid).kind, 'trial');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM origins WHERE store_id=?').get(sid).n, 5);
+  assert.ok(db.prepare('SELECT COUNT(*) AS n FROM wages WHERE store_id=?').get(sid).n >= 5);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM branches WHERE store_id=? AND id='main'").get(sid).n, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit WHERE store_id=? AND det='إنشاء المتجر'").get(sid).n, 1);
+  assert.equal(counts().stores, before.stores + 1);
+});
