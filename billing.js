@@ -2,6 +2,7 @@
 // محرك الاشتراكات والباقات: حالات الاشتراك، التجربة والسماح والقراءة فقط، تغيير الباقة، الإلغاء، والتصريح (Entitlement)
 // المصدر الوحيد للوقت هو وقت الخادم؛ كل الدوال تقبل now للاختبار.
 const crypto = require('node:crypto');
+const { clientOf } = require('./lib/db/client-of.ts');
 
 const DAY = 864e5, MIN = 6e4;
 const PERIODS = { month: 1, quarter: 3, year: 12 };
@@ -38,22 +39,22 @@ function getSettings(db) {
   return out;
 }
 async function setSettings(db, patch, now = Date.now()) {
-  const up = db.prepare('INSERT INTO platform_settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at');
-  db.transaction(() => {
+  const UP = ('INSERT INTO platform_settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at');
+  await clientOf(db).tx(async (tx) => {
     for (const [k, v] of Object.entries(patch || {})) {
       if (!(k in DEFAULTS)) throw new BillingError('UNKNOWN_SETTING', 'إعداد غير معروف: ' + k);
-      if (RANGES[k]) { const n = Number(v); if (!Number.isFinite(n) || n < RANGES[k][0] || n > RANGES[k][1] || (k !== 'usd_rate' && !Number.isInteger(n))) throw new BillingError('BAD_SETTING', `قيمة ${k} يجب أن تكون بين ${RANGES[k][0]} و${RANGES[k][1]}`); up.run(k, JSON.stringify(n), now); }
+      if (RANGES[k]) { const n = Number(v); if (!Number.isFinite(n) || n < RANGES[k][0] || n > RANGES[k][1] || (k !== 'usd_rate' && !Number.isInteger(n))) throw new BillingError('BAD_SETTING', `قيمة ${k} يجب أن تكون بين ${RANGES[k][0]} و${RANGES[k][1]}`); await tx.run(UP, [k, JSON.stringify(n), now]); }
       else if (k === 'expiry_notice_days') {
         if (!Array.isArray(v) || v.length > 8 || v.some((x) => !Number.isInteger(x) || x < 0 || x > 90)) throw new BillingError('BAD_SETTING', 'أيام التنبيه: حتى 8 أرقام صحيحة بين 0 و90');
-        up.run(k, JSON.stringify([...new Set(v)].sort((a, b) => b - a)), now);
+        await tx.run(UP, [k, JSON.stringify([...new Set(v)].sort((a, b) => b - a)), now]);
       } else if (k === 'trial_plan_code') {
-        if (!db.prepare('SELECT 1 FROM plans WHERE code=? AND active=1').get(String(v))) throw new BillingError('BAD_SETTING', 'باقة التجربة غير موجودة أو معطَّلة');
-        up.run(k, JSON.stringify(String(v)), now);
-      } else up.run(k, JSON.stringify(String(v).slice(0, 10)), now);
+        if (!(await tx.one('SELECT 1 FROM plans WHERE code=? AND active=1', [String(v)]))) throw new BillingError('BAD_SETTING', 'باقة التجربة غير موجودة أو معطَّلة');
+        await tx.run(UP, [k, JSON.stringify(String(v)), now]);
+      } else await tx.run(UP, [k, JSON.stringify(String(v).slice(0, 10)), now]);
     }
     const s = getSettings(db);
     if (s.review_days_min > s.review_days_max || s.payout_days_min > s.payout_days_max) throw new BillingError('BAD_SETTING', 'الحد الأدنى يجب ألا يتجاوز الحد الأعلى');
-  })();
+  });
   return getSettings(db);
 }
 
@@ -176,7 +177,7 @@ function activate(db, store, { planId, period, now = Date.now(), actor = 'system
 // ---------- أدوات المدير: تمديد وتعديل ----------
 async function extend(db, store, { days, until, now = Date.now(), actor = 'admin', reason } = {}) {
   needReason(reason);
-  return db.transaction(() => {
+  return clientOf(db).tx(async (tx) => {
     const S = getSettings(db), sub = ensureSubscription(db, store, now); need(sub.kind !== 'partner', 'NOT_EXTENDABLE', 'اشتراك الشريك بلا انتهاء ولا يحتاج تمديداً');
     need((days != null) !== (until != null), 'BAD_ARGS', 'حدّد إما عدد الأيام أو تاريخاً محدداً');
     if (days != null) need(Number.isInteger(days) && days >= 1 && days <= 3650, 'BAD_DAYS', 'عدد الأيام من 1 إلى 3650');
@@ -184,41 +185,41 @@ async function extend(db, store, { days, until, now = Date.now(), actor = 'admin
     const before = brief(sub);
     if (sub.kind === 'trial') {
       const t = until != null ? until : Math.max(sub.trial_ends_at, now) + days * DAY;
-      db.prepare('UPDATE subscriptions SET trial_ends_at=?,updated_at=? WHERE store_id=?').run(t, now, store);
+      await tx.run('UPDATE subscriptions SET trial_ends_at=?,updated_at=? WHERE store_id=?', [t, now, store]);
     } else {
       const e = until != null ? until : Math.max(sub.period_end, now) + days * DAY;
-      db.prepare('UPDATE subscriptions SET period_end=?,grace_ends_at=?,updated_at=? WHERE store_id=?').run(e, e + S.grace_days * DAY, now, store);
+      await tx.run('UPDATE subscriptions SET period_end=?,grace_ends_at=?,updated_at=? WHERE store_id=?', [e, e + S.grace_days * DAY, now, store]);
     }
     const after = getSubscription(db, store); logEvent(db, store, 'admin.extended', actor, reason, before, brief(after), now); return after;
-  })();
+  });
 }
 async function setTrialDays(db, store, days, { now = Date.now(), actor = 'admin', reason } = {}) {
   needReason(reason); need(Number.isInteger(days) && days >= 0 && days <= 365, 'BAD_DAYS', 'مدة التجربة من 0 إلى 365 يوماً');
-  return db.transaction(() => {
+  return clientOf(db).tx(async (tx) => {
     const sub = ensureSubscription(db, store, now); need(sub.kind === 'trial', 'NOT_TRIAL', 'المتجر ليس في فترة تجريبية'); const before = brief(sub);
-    db.prepare('UPDATE subscriptions SET trial_ends_at=?,updated_at=? WHERE store_id=?').run(sub.started_at + days * DAY, now, store);
+    await tx.run('UPDATE subscriptions SET trial_ends_at=?,updated_at=? WHERE store_id=?', [sub.started_at + days * DAY, now, store]);
     const after = getSubscription(db, store); logEvent(db, store, 'admin.trial_changed', actor, reason, before, brief(after), now); return after;
-  })();
+  });
 }
 async function changePlan(db, store, planId, { now = Date.now(), actor = 'admin', reason, force = false } = {}) {
   needReason(reason);
-  return db.transaction(() => {
+  return clientOf(db).tx(async (tx) => {
     const sub = ensureSubscription(db, store, now), plan = getPlan(db, planId); need(plan && plan.active, 'BAD_PLAN', 'الباقة غير موجودة أو معطَّلة');
     if (!force) { const fit = checkLimits(db, store, plan); if (fit.length) throw limitsError(fit); }
     const before = brief(sub);
     let snap = sub.price_snapshot; const price = sub.period ? getPrice(db, plan.id, sub.period) : null;
     if (sub.kind === 'paid' && price) snap = { plan_code: plan.code, period: sub.period, price_iqd: price.price_iqd, version: price.version, via: 'admin' };
-    db.prepare('UPDATE subscriptions SET plan_id=?,price_snapshot=?,pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?').run(plan.id, JSON.stringify(snap), now, store);
+    await tx.run('UPDATE subscriptions SET plan_id=?,price_snapshot=?,pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?', [plan.id, JSON.stringify(snap), now, store]);
     const after = getSubscription(db, store); logEvent(db, store, 'admin.plan_changed', actor, reason, before, brief(after), now); return after;
-  })();
+  });
 }
 async function setSuspended(db, store, on, { now = Date.now(), actor = 'admin', reason } = {}) {
   needReason(reason);
-  return db.transaction(() => {
+  return clientOf(db).tx(async (tx) => {
     const sub = ensureSubscription(db, store, now); const before = brief(sub);
-    db.prepare('UPDATE subscriptions SET suspended=?,suspended_at=?,suspended_reason=?,updated_at=? WHERE store_id=?').run(on ? 1 : 0, on ? now : null, on ? reason : null, now, store);
+    await tx.run('UPDATE subscriptions SET suspended=?,suspended_at=?,suspended_reason=?,updated_at=? WHERE store_id=?', [on ? 1 : 0, on ? now : null, on ? reason : null, now, store]);
     const after = getSubscription(db, store); logEvent(db, store, on ? 'admin.suspended' : 'admin.unsuspended', actor, reason, before, brief(after), now); return after;
-  })();
+  });
 }
 
 // ---------- الإلغاء ----------
@@ -234,14 +235,14 @@ function requestCancel(db, store, { reason, note = '', now = Date.now(), actor =
   })();
 }
 async function undoCancel(db, store, { now = Date.now(), actor = 'owner' } = {}) {
-  return db.transaction(() => {
+  return clientOf(db).tx(async (tx) => {
     const sub = ensureSubscription(db, store, now);
     need(sub.cancel_at_period_end, 'NOT_CANCELLED', 'لا يوجد إلغاء مجدول');
     need(now < sub.period_end, 'CANNOT_UNDO', 'انتهت الفترة؛ جدّد الاشتراك بدل التراجع عن الإلغاء');
     const before = brief(sub);
-    db.prepare('UPDATE subscriptions SET cancel_at_period_end=0,cancel_reason=NULL,cancel_note=NULL,cancel_requested_at=NULL,updated_at=? WHERE store_id=?').run(now, store);
+    await tx.run('UPDATE subscriptions SET cancel_at_period_end=0,cancel_reason=NULL,cancel_note=NULL,cancel_requested_at=NULL,updated_at=? WHERE store_id=?', [now, store]);
     const after = getSubscription(db, store); logEvent(db, store, 'cancel.undone', actor, '', before, brief(after), now); return after;
-  })();
+  });
 }
 
 // ---------- الترقية والتخفيض ----------
@@ -269,22 +270,22 @@ function applyUpgrade(db, store, planId, { now = Date.now(), actor = 'system', v
   })();
 }
 async function scheduleChange(db, store, { planId, period, now = Date.now(), actor = 'owner' } = {}) {
-  return db.transaction(() => {
+  return clientOf(db).tx(async (tx) => {
     const S = getSettings(db), sub = ensureSubscription(db, store, now), st = computeStatus(sub, S, now);
     need(sub.kind === 'paid' && ['active', 'grace'].includes(st.status), 'NOT_SCHEDULABLE', 'التغيير المجدول متاح للاشتراك المدفوع فقط');
     const plan = purchasable(db, planId), per = period || sub.period; need(PERIODS[per], 'BAD_PERIOD', 'مدة غير صالحة'); need(getPrice(db, plan.id, per), 'NO_PRICE', 'لا يوجد سعر لهذه المدة');
     need(plan.id !== sub.plan_id || per !== sub.period, 'SAME_PLAN', 'لا يوجد تغيير');
     const fit = checkLimits(db, store, plan); if (fit.length) throw limitsError(fit);
-    const before = brief(sub); db.prepare('UPDATE subscriptions SET pending_plan_id=?,pending_period=?,cancel_at_period_end=0,cancel_reason=NULL,updated_at=? WHERE store_id=?').run(plan.id, per, now, store);
+    const before = brief(sub); await tx.run('UPDATE subscriptions SET pending_plan_id=?,pending_period=?,cancel_at_period_end=0,cancel_reason=NULL,updated_at=? WHERE store_id=?', [plan.id, per, now, store]);
     const after = getSubscription(db, store); logEvent(db, store, 'change.scheduled', actor, `${plan.code}/${per}`, before, brief(after), now); return after;
-  })();
+  });
 }
 async function cancelScheduled(db, store, { now = Date.now(), actor = 'owner' } = {}) {
-  return db.transaction(() => {
+  return clientOf(db).tx(async (tx) => {
     const sub = ensureSubscription(db, store, now); need(sub.pending_plan_id, 'NO_PENDING', 'لا يوجد تغيير مجدول'); const before = brief(sub);
-    db.prepare('UPDATE subscriptions SET pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?').run(now, store);
+    await tx.run('UPDATE subscriptions SET pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?', [now, store]);
     const after = getSubscription(db, store); logEvent(db, store, 'change.unscheduled', actor, '', before, brief(after), now); return after;
-  })();
+  });
 }
 
 // الإلغاء الفوري (قرار إداري، مثلاً بعد استرداد كامل): قراءة فقط من الآن
@@ -360,10 +361,10 @@ async function tick(db, now = Date.now()) {
   for (const sub of db.prepare('SELECT * FROM subscriptions').all().map(subRow)) {
     const st = computeStatus(sub, S, now);
     if (st.status !== sub.last_status) {
-      db.transaction(() => {
-        db.prepare('UPDATE subscriptions SET last_status=? WHERE store_id=?').run(st.status, sub.store_id);
+      await clientOf(db).tx(async (tx) => {
+        await tx.run('UPDATE subscriptions SET last_status=? WHERE store_id=?', [st.status, sub.store_id]);
         logEvent(db, sub.store_id, 'status.' + st.status, 'system', '', { status: sub.last_status }, { status: st.status }, now);
-      })();
+      });
       out.push({ store_id: sub.store_id, from: sub.last_status, to: st.status });
     }
   }
