@@ -129,7 +129,7 @@ test('توصيف createStore: فشل متأخر (إدراج الفرع الرئ�
   db.exec("CREATE TEMP TRIGGER fail_branch BEFORE INSERT ON branches BEGIN SELECT RAISE(ABORT, 'محاكاة فشل إدراج الفرع'); END");
   try {
     // الفشل يقع بعد stores والمالك والتجربة والأصول والأجور، وقبل التدقيق
-    assert.throws(() => U.createStore(db, 'متجر فاشل', 'المالك', 'owner-pass-1'), (e) => e.message === 'محاكاة فشل إدراج الفرع');
+    await assert.rejects(() => U.createStore(db, 'متجر فاشل', 'المالك', 'owner-pass-1'), (e) => e.message === 'محاكاة فشل إدراج الفرع');
     assert.deepEqual(counts(), before, 'عدد صفوف كل جدول كما كان (الكل أو لا شيء)');
     assert.deepEqual(head(), headBefore, 'رأس سلسلة التدقيق كما كان');
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM stores WHERE name='متجر فاشل'").get().n, 0);
@@ -142,7 +142,7 @@ test('توصيف createStore: فشل متأخر (إدراج الفرع الرئ�
   }
 
   // بعد زوال سبب الفشل: استدعاء عادي ينجح بمجموعة كاملة
-  const sid = U.createStore(db, 'متجر لاحق', 'المالك', 'owner-pass-1');
+  const sid = await U.createStore(db, 'متجر لاحق', 'المالك', 'owner-pass-1');
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM stores WHERE name='متجر لاحق'").get().n, 1);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM users WHERE store_id=? AND role='owner'").get(sid).n, 1);
   assert.equal(db.prepare("SELECT kind FROM subscriptions WHERE store_id=?").get(sid).kind, 'trial');
@@ -166,7 +166,7 @@ test('توصيف createStore: فشل startTrial (BAD_DAYS من إعداد trial_
   db.prepare("INSERT INTO platform_settings(key,value,updated_at) VALUES('trial_days',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run('999', Date.now());
   const before = counts(), headBefore = head(); // اللقطة بعد ضبط الإعداد التالف كي لا يُحسب صفه ضمن الفرق
   try {
-    assert.throws(() => U.createStore(db, 'متجر فاشل', 'المالك', 'owner-pass-1'), (e) => e instanceof B.BillingError && e.code === 'BAD_DAYS');
+    await assert.rejects(() => U.createStore(db, 'متجر فاشل', 'المالك', 'owner-pass-1'), (e) => e instanceof B.BillingError && e.code === 'BAD_DAYS');
     assert.deepEqual(counts(), before, 'عدد صفوف كل جدول كما كان (الكل أو لا شيء)');
     assert.deepEqual(head(), headBefore, 'رأس سلسلة التدقيق كما كان');
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM stores WHERE name='متجر فاشل'").get().n, 0);
@@ -174,7 +174,7 @@ test('توصيف createStore: فشل startTrial (BAD_DAYS من إعداد trial_
     if (raw) db.prepare("UPDATE platform_settings SET value=? WHERE key='trial_days'").run(raw.value);
     else db.prepare("DELETE FROM platform_settings WHERE key='trial_days'").run();
   }
-  const sid = U.createStore(db, 'متجر لاحق', 'المالك', 'owner-pass-1');
+  const sid = await U.createStore(db, 'متجر لاحق', 'المالك', 'owner-pass-1');
   assert.equal(db.prepare('SELECT kind FROM subscriptions WHERE store_id=?').get(sid).kind, 'trial');
   assert.equal(counts().stores, before.stores + 1);
 });

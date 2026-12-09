@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const billing = require('./billing');
 const legal = require('./legal');
+const { clientOf } = require('./lib/db/client-of.ts');
 
 const { DAY, PERIODS } = billing;
 const HOUR = 36e5, MAX_PROOF = 2 * 1024 * 1024, MAX_OPEN = 3;
@@ -117,13 +118,13 @@ async function submitProof(db, store, userId, body, { uploadDir, now = Date.now(
   const dir = path.join(uploadDir, 'payments'); fs.mkdirSync(dir, { recursive: true }); const file = path.join(dir, crypto.randomUUID() + '.' + type[1]); fs.writeFileSync(file, buf, { mode: 0o600 });
   const policy = await legal.current(db, 'refund');
   try {
-    db.transaction(() => {
-      try { db.prepare('INSERT INTO payment_submissions(order_id,method,reference_no,paid_at,amount_claimed,proof_path,proof_mime,proof_hash,policy_version,submitted_by,submitted_at,flags) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
-        .run(o.id, method.kind, ref, paidAt, claimed, path.relative(uploadDir, file), type[0], hash, policy ? policy.version : null, userId || null, now, JSON.stringify(flags)); }
+    await clientOf(db).tx(async (t) => {
+      try { await t.run('INSERT INTO payment_submissions(order_id,method,reference_no,paid_at,amount_claimed,proof_path,proof_mime,proof_hash,policy_version,submitted_by,submitted_at,flags) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+        [o.id, method.kind, ref, paidAt, claimed, path.relative(uploadDir, file), type[0], hash, policy ? policy.version : null, userId || null, now, JSON.stringify(flags)]); }
       catch (e) { if (/UNIQUE/i.test(e.message)) throw new PayError('DUPLICATE_REFERENCE', 'رقم العملية هذا مُستخدم من قبل — تأكد من الرقم أو تواصل مع الإدارة', 409); throw e; }
-      db.prepare("UPDATE payment_orders SET status='submitted',submitted_at=? WHERE id=? AND status='pending'").run(now, o.id);
+      await t.run("UPDATE payment_orders SET status='submitted',submitted_at=? WHERE id=? AND status='pending'", [now, o.id]);
       billing.logEvent(db, store, 'payment.submitted', 'owner', `${method.kind} ${ref}`, null, null, now);
-    })();
+    });
   } catch (e) { try { fs.unlinkSync(file); } catch { /* */ } throw e; }
   return { order: getOrder(db, o.id), flags };
 }
@@ -149,13 +150,13 @@ function approveOrder(db, id, { actor = 'admin', via = 'manual', now = Date.now(
     return { order: getOrder(db, o.id), receipt_no: no, subscription: sub };
   })();
 }
-function rejectOrder(db, id, { actor = 'admin', reason, now = Date.now() } = {}) {
+async function rejectOrder(db, id, { actor = 'admin', reason, now = Date.now() } = {}) {
   need(String(reason || '').trim().length >= 3, 'REASON_REQUIRED', 'سبب الرفض إلزامي (3 أحرف على الأقل) ويظهر للمحل');
-  return db.transaction(() => {
+  return clientOf(db).tx(async (t) => {
     const o = getOrder(db, id); need(o, 'NOT_FOUND', 'الطلب غير موجود', 404); need(o.status === 'submitted', 'ALREADY_DECIDED', 'الطلب ليس بانتظار القرار (حالته: ' + o.status + ')', 409);
-    db.prepare("UPDATE payment_orders SET status='rejected',decided_at=?,decided_by=?,decision_reason=? WHERE id=?").run(now, actor, String(reason).trim().slice(0, 300), id);
+    await t.run("UPDATE payment_orders SET status='rejected',decided_at=?,decided_by=?,decision_reason=? WHERE id=?", [now, actor, String(reason).trim().slice(0, 300), id]);
     billing.logEvent(db, o.store_id, 'payment.rejected', actor, String(reason).slice(0, 120), null, null, now); return getOrder(db, id);
-  })();
+  });
 }
 
 // ---------- عرض الطلبات والإيصالات ----------
