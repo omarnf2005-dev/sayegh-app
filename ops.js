@@ -2,6 +2,7 @@
 const crypto = require('node:crypto');
 const E = require('./engine');
 const { Reject } = E;
+const { clientOf } = require('./lib/db/client-of.ts');
 
 const ROLE_OPS = {
   owner: new Set(['item.add', 'item.stamp', 'price.set', 'wage.set', 'sale', 'scrap.buy', 'attempt.log', 'item.setstatus', 'amanah.add', 'amanah.return', 'settings.set', 'origin.set', 'review.mark']),
@@ -258,8 +259,10 @@ const H = {
 };
 
 // نقطة الدخول الوحيدة لأي كتابة. idempotent بمعرّف العملية، وكل رفض يُسجَّل في التدقيق.
-function applyOp(db, ctx, op) {
-  return db.transaction(() => {
+// M1.2.11c: معاملة خارجية عبر clientOf(db).tx، والمعالج داخل نقطة حفظ متداخلة tx.tx (الرفض يتراجع عن كتابات المعالج
+// فقط، ويبقى سجل التدقيق وصف ops في المعاملة الخارجية). المسار R: المعالجات والدوال المشتركة تبقى متزامنة على c.db حتى M1.2.11-H.
+async function applyOp(db, ctx, op) {
+  return clientOf(db).tx(async (tx) => {
     const done = db.prepare('SELECT result FROM ops WHERE store_id=? AND op_id=?').get(ctx.store, op.op_id);
     if (done) return { ...JSON.parse(done.result), duplicate: true };
     const now = Date.now(), t = Math.min(Number(op.t) || now, now);
@@ -271,7 +274,7 @@ function applyOp(db, ctx, op) {
       if (!H[op.type]) throw bad('نوع عملية غير معروف');
       const gd = require('./billing').guardOp(db, ctx.store, op, t, now); // الاشتراك: قراءة فقط/ميزة/حد الفروع
       if (gd) throw new Reject(gd.code, gd.message);
-      res = db.transaction(() => H[op.type](c, op.payload || {}))();
+      res = await tx.tx(async () => H[op.type](c, op.payload || {}));
     } catch (e) {
       if (!(e instanceof Reject)) throw e;
       res = { status: 'rejected', code: e.code, message: e.message };
@@ -285,7 +288,7 @@ function applyOp(db, ctx, op) {
     if (res.lines) res.lines = res.lines.map(({ cost, ...l }) => l); // لا تُعاد التكلفة في نتيجة العملية
     if (ID_RE.test(op.op_id || '')) db.prepare('INSERT INTO ops(store_id,op_id,result) VALUES(?,?,?)').run(ctx.store, op.op_id, JSON.stringify(res));
     return res;
-  })();
+  });
 }
 
 const api = { applyOp, audit, verifyAudit, chg, itemOut, itemFull, priceAt, priceRow, wageFee, ROLE_OPS, H, getItem, nextNo, bad, needPos, needCarat, ID_RE, jparse, pickBranch, COMPLIANCE };

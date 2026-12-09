@@ -177,11 +177,11 @@ add('applyPending/no-pending', {}, () => {
   return P.applyPending(db, STORE, 'المالك', NOW);
 });
 add('applyPending/unknown-store-throws', { pending: null }, () => P.applyPending(open(':memory:'), 'NOPE', 'المالك', NOW));
-add('applyPending/pending-applied', { pending: PRICES_A }, () => {
+add('applyPending/pending-applied', { pending: PRICES_A }, async () => {
   const db = open(':memory:');
   db.prepare('INSERT INTO stores(id,name,created_at,price_source,iqw_status) VALUES(?,?,?,?,?)').run(STORE, 'محل', NOW, 'iqwealth', JSON.stringify({ ok: false, pending: { prices: PRICES_A, ts: null } }));
   db.prepare('INSERT INTO branches(id,store_id,name,active) VALUES(?,?,?,1)').run('main', STORE, 'الفرع الرئيسي');
-  const r = P.applyPending(db, STORE, 'المالك', NOW);
+  const r = await P.applyPending(db, STORE, 'المالك', NOW);
   return { r, status: JSON.parse(db.prepare('SELECT iqw_status s FROM stores WHERE id=?').get(STORE).s), rows: db.prepare('SELECT k,price FROM price_history ORDER BY k').all().map((x) => [x.k, x.price]) };
 });
 add('applyPending/invalid-pending-rejected-by-ops', { pending: { 24: 0 } }, () => {

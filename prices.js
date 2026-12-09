@@ -9,6 +9,18 @@ const secret = () => process.env.DATA_KEY || process.env.JWT_SECRET || '';
 const kdf = () => crypto.createHash('sha256').update('dhahab-key|' + secret()).digest();
 const jp = (s, d) => { try { return JSON.parse(s); } catch { return d; } };
 const today = (t) => new Date(t).toISOString().slice(0, 10);
+// قفل مؤقت لكل متجر (M1.2.11c): طابور وعود لكل مقبض ثم لكل متجر. يُسلسل كتلة 2 في syncStore وجسم applyPending
+// لأن await applyOp كسر ذرّيتهما. لا يُمسَك أثناء الجلب. يُحرَّر في finally ولا يغيّر الخطأ ولا القيمة المُعادة.
+const storeLocks = new WeakMap();
+async function withStoreLock(db, id, fn) {
+  let m = storeLocks.get(db);
+  if (!m) storeLocks.set(db, (m = new Map()));
+  const prev = m.get(id);
+  let release;
+  const mine = new Promise((r) => { release = r; });
+  m.set(id, mine);
+  try { if (prev) await prev; return await fn(); } finally { release(); if (m.get(id) === mine) m.delete(id); }
+}
 
 // ---- تشفير مفتاح API في قاعدة البيانات (AES-256-GCM) بمفتاح مشتق من JWT_SECRET أو DATA_KEY
 function enc(plain) {
@@ -74,7 +86,9 @@ function note(db, id, st, ok, msg, now) { // سجّل في التدقيق عند
 
 // سباق التزامن (M1.2.4): الجلب ينتظر الشبكة، وفي الأثناء قد يتغيّر المتجر (تعديل يدوي، اعتماد معلّق، تحويل المصدر، تغيير المفتاح، طلب آخر).
 // لذلك: (1) نحجز الحصة في كتلة متزامنة قبل أول await، (2) بعد الجلب نعيد القراءة ونفحص ونطبّق ونحفظ في كتلة متزامنة واحدة بلا await،
-// (3) نحفظ الحالة بالدمج في الحالة الحيّة لا في نسخة قديمة. تنبيه: الكتلتان يجب أن تصبحا client.tx() في M1.2.11 (عند PostgreSQL).
+// (3) نحفظ الحالة بالدمج في الحالة الحيّة لا في نسخة قديمة. M1.2.11c: صار applyOp غير متزامن، فكتلة 2 فيها await؛
+// ذرّيتها تحفظها الآن withStoreLock (قفل مؤقت لكل متجر، يشمل applyPending). في M1.2b (PostgreSQL) يُستبدل القفل بمعاملة
+// client.tx واحدة مع نسخة من applyOp تقبل tx مفتوحة.
 async function syncStore(db, id, opts = {}) {
   const now = opts.now || Date.now(), fetchImpl = opts.fetchImpl || fetch;
   // ---- كتلة متزامنة 1 (بلا await): الفحوص وحجز الحصة
@@ -98,48 +112,52 @@ async function syncStore(db, id, opts = {}) {
   r.n++; save(db, id, { ...s, req: r }); // حجز الحصة قبل الانتظار
   let json, err;
   try { json = await fetchGold(key, fetchImpl); } catch (e) { err = e; }
-  // ---- كتلة متزامنة 2 (بلا await): إعادة القراءة ثم الفحص ثم التطبيق ثم الحفظ
-  const cur = db.prepare('SELECT * FROM stores WHERE id=?').get(id);
-  if (cur.price_source !== 'iqwealth') return { skipped: 'manual' };
-  if (!cur.iqw_license) return { skipped: 'ack' };
-  if (cur.iqw_key !== st.iqw_key) return { skipped: 'key' }; // المفتاح تغيّر أثناء الجلب: لا تُطبَّق نتيجة المفتاح القديم
-  if (!opts.force && now < cur.iqw_pause_until) return { skipped: 'override' };
-  try {
-    if (err) throw err;
-    const p = parseGold(json), bad = validate(p.prices);
-    if (bad) throw new Error(bad);
-    const last = {}; for (const k of [18, 21, 24, 22]) { const x = db.prepare('SELECT price,t FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1').get(id, k); if (x) last[k] = x; }
-    const jump = [18, 21, 24].find((k) => last[k] && Math.abs(p.prices[k] - last[k].price) / last[k].price > 0.15);
-    if (jump) { // قفزة مفاجئة >15%: لا تُطبَّق تلقائياً، ينتظر اعتماد المالك
-      note(db, id, cur, false, 'تغيّر مفاجئ في السعر', now);
-      return { ok: false, ...fin({ ok: false, msg: `تغيّر مفاجئ >15% في عيار ${jump} (${last[jump].price} ← ${p.prices[jump]}) — لم يُطبَّق، راجعه واعتمده يدوياً`, pending: { prices: p.prices, ts: p.ts } }), pending: true };
+  // ---- كتلة 2 تحت قفل المتجر (M1.2.11c): إعادة القراءة ثم الفحص ثم التطبيق (await applyOp) ثم الحفظ، دون تداخل مع كتلة 2 أخرى أو applyPending
+  return withStoreLock(db, id, async () => {
+    const cur = db.prepare('SELECT * FROM stores WHERE id=?').get(id);
+    if (cur.price_source !== 'iqwealth') return { skipped: 'manual' };
+    if (!cur.iqw_license) return { skipped: 'ack' };
+    if (cur.iqw_key !== st.iqw_key) return { skipped: 'key' }; // المفتاح تغيّر أثناء الجلب: لا تُطبَّق نتيجة المفتاح القديم
+    if (!opts.force && now < cur.iqw_pause_until) return { skipped: 'override' };
+    try {
+      if (err) throw err;
+      const p = parseGold(json), bad = validate(p.prices);
+      if (bad) throw new Error(bad);
+      const last = {}; for (const k of [18, 21, 24, 22]) { const x = db.prepare('SELECT price,t FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1').get(id, k); if (x) last[k] = x; }
+      const jump = [18, 21, 24].find((k) => last[k] && Math.abs(p.prices[k] - last[k].price) / last[k].price > 0.15);
+      if (jump) { // قفزة مفاجئة >15%: لا تُطبَّق تلقائياً، ينتظر اعتماد المالك
+        note(db, id, cur, false, 'تغيّر مفاجئ في السعر', now);
+        return { ok: false, ...fin({ ok: false, msg: `تغيّر مفاجئ >15% في عيار ${jump} (${last[jump].price} ← ${p.prices[jump]}) — لم يُطبَّق، راجعه واعتمده يدوياً`, pending: { prices: p.prices, ts: p.ts } }), pending: true };
+      }
+      const changed = Object.entries(p.prices).some(([k, v]) => !last[k] || last[k].price !== v), stale = !last[24] || now - Math.max(...Object.values(last).map((x) => x.t)) > 6 * 3600e3;
+      let applied = false;
+      if (changed || stale) {
+        const res = await applyOp(db, { store: id, user: { name: 'IQWealth (تلقائي)', role: 'owner', branch_id: 'main' } }, { op_id: 'iqw-' + crypto.randomUUID(), type: 'price.set', payload: { prices: p.prices, source: 'api' }, t: opts.now || Date.now() }); // وقت التطبيق لا وقت بدء الجلب: تعديل يدوي حصل أثناء الجلب يجب ألا يتأخر عن السعر المفروض
+        if (res.status !== 'applied') throw new Error('رفض النظام الأسعار: ' + (res.message || res.code));
+        applied = true;
+      }
+      note(db, id, cur, true, '', now);
+      const liveAppliedT = jp(db.prepare('SELECT iqw_status FROM stores WHERE id=?').get(id).iqw_status, {}).applied_t;
+      return { ok: true, applied, prices: p.prices, ...fin({ ok: true, msg: '', pending: null, last_ok_t: now, applied_t: applied ? now : liveAppliedT, attr: p.attribution || undefined }) };
+    } catch (e) {
+      note(db, id, cur, false, e.message, now);
+      return { ok: false, ...fin({ ok: false, msg: e.message }) };
     }
-    const changed = Object.entries(p.prices).some(([k, v]) => !last[k] || last[k].price !== v), stale = !last[24] || now - Math.max(...Object.values(last).map((x) => x.t)) > 6 * 3600e3;
-    let applied = false;
-    if (changed || stale) {
-      const res = applyOp(db, { store: id, user: { name: 'IQWealth (تلقائي)', role: 'owner', branch_id: 'main' } }, { op_id: 'iqw-' + crypto.randomUUID(), type: 'price.set', payload: { prices: p.prices, source: 'api' }, t: opts.now || Date.now() }); // وقت التطبيق لا وقت بدء الجلب: تعديل يدوي حصل أثناء الجلب يجب ألا يتأخر عن السعر المفروض
-      if (res.status !== 'applied') throw new Error('رفض النظام الأسعار: ' + (res.message || res.code));
-      applied = true;
-    }
-    note(db, id, cur, true, '', now);
-    const liveAppliedT = jp(db.prepare('SELECT iqw_status FROM stores WHERE id=?').get(id).iqw_status, {}).applied_t;
-    return { ok: true, applied, prices: p.prices, ...fin({ ok: true, msg: '', pending: null, last_ok_t: now, applied_t: applied ? now : liveAppliedT, attr: p.attribution || undefined }) };
-  } catch (e) {
-    note(db, id, cur, false, e.message, now);
-    return { ok: false, ...fin({ ok: false, msg: e.message }) };
-  }
+  });
 }
 async function syncAll(db, opts = {}) { const out = []; for (const { id } of db.prepare("SELECT id FROM stores WHERE price_source='iqwealth'").all()) out.push([id, await syncStore(db, id, opts)]); return out; }
 
 // اعتماد أسعار معلّقة بعد قفزة مفاجئة (يدوياً من المالك)
-function applyPending(db, id, user, now = Date.now()) {
-  const st = db.prepare('SELECT iqw_status FROM stores WHERE id=?').get(id), s = jp(st.iqw_status, {});
-  if (!s.pending) return { ok: false, message: 'لا أسعار معلّقة' };
-  const res = applyOp(db, { store: id, user: { name: user, role: 'owner', branch_id: 'main' } }, { op_id: 'iqw-' + crypto.randomUUID(), type: 'price.set', payload: { prices: s.pending.prices, source: 'api' }, t: now });
-  if (res.status !== 'applied') return { ok: false, message: res.message || res.code };
-  save(db, id, { ...s, ok: true, msg: '', pending: null, last_ok_t: now, applied_t: now, t: now });
-  audit(db, id, user, 'مصدر الأسعار', 'اعتماد أسعار معلّقة بعد تغيّر مفاجئ', now);
-  return { ok: true };
+async function applyPending(db, id, user, now = Date.now()) {
+  return withStoreLock(db, id, async () => { // القفل نفسه: كانت ذرّية (بلا await) قبل M1.2.11c
+    const st = db.prepare('SELECT iqw_status FROM stores WHERE id=?').get(id), s = jp(st.iqw_status, {});
+    if (!s.pending) return { ok: false, message: 'لا أسعار معلّقة' };
+    const res = await applyOp(db, { store: id, user: { name: user, role: 'owner', branch_id: 'main' } }, { op_id: 'iqw-' + crypto.randomUUID(), type: 'price.set', payload: { prices: s.pending.prices, source: 'api' }, t: now });
+    if (res.status !== 'applied') return { ok: false, message: res.message || res.code };
+    save(db, id, { ...s, ok: true, msg: '', pending: null, last_ok_t: now, applied_t: now, t: now });
+    audit(db, id, user, 'مصدر الأسعار', 'اعتماد أسعار معلّقة بعد تغيّر مفاجئ', now);
+    return { ok: true };
+  });
 }
 // اختبار الاتصال: يعرض للمالك ما استلمه النظام فعلاً وكيف فُسّر (يستهلك طلباً واحداً من الحصة)
 async function testConnection(db, id, key, opts = {}) {

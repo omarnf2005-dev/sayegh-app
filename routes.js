@@ -114,7 +114,7 @@ function register(R, { db, need, HttpErr, archiveDir }) {
     const st = db.prepare('SELECT price_source FROM stores WHERE id=?').get(a.store_id); need(st.price_source === 'iqwealth', 'المصدر الحالي يدوي');
     return P.syncStore(db, a.store_id, { force: true });
   }, ['owner']);
-  R('POST', '/prices/apply-pending', async (q, body, a) => { const r = P.applyPending(db, a.store_id, a.name); need(r.ok, r.message); return r; }, ['owner']);
+  R('POST', '/prices/apply-pending', async (q, body, a) => { const r = await P.applyPending(db, a.store_id, a.name); need(r.ok, r.message); return r; }, ['owner']);
 
   // ----- مفاتيح API المفتوح -----
   R('GET', '/apikeys', async (q, b, a) => ({ rows: db.prepare('SELECT id,name,prefix,sandbox,scopes,created_at,last_used,active FROM api_keys WHERE store_id=? ORDER BY created_at DESC').all(a.store_id).map((r) => ({ ...r, sandbox: !!r.sandbox, active: !!r.active })) }), ['owner']);

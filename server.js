@@ -128,7 +128,8 @@ function createApp(db, opts = {}) {
   // الكتابة الوحيدة: دفعة عمليات من طابور Outbox على الجهاز
   R('POST', '/sync/push', async (q, body, a) => {
     need(Array.isArray(body.ops) && body.ops.length <= 200, 'ops مطلوبة (حتى 200)');
-    const results = body.ops.map((op) => applyOp(db, { store: a.store_id, user: a }, { ...op, device: body.device }));
+    const results = []; // بالتسلسل وبالترتيب نفسه (لا Promise.all): كل عملية تكتمل قبل التالية
+    for (const op of body.ops) results.push(await applyOp(db, { store: a.store_id, user: a }, { ...op, device: body.device }));
     return { results, cursor: db.prepare('SELECT COALESCE(MAX(cursor),0) c FROM changes WHERE store_id=?').get(a.store_id).c };
   });
   R('GET', '/subscription/entitlement', async (q, b, a) => { const ent = billing.entitlement(db, a.store_id); return { ...ent, token: billing.signEntitlement(ent) }; });
