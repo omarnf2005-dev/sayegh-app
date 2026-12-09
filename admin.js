@@ -149,10 +149,10 @@ R('POST', '/subscribers/:id/extend', ['owner', 'support'], async (c) => {
     const cur = before.kind === 'trial' ? before.trial_ends_at : before.period_end;
     need(b.days != null ? Number(b.days) <= 30 : (b.until != null && cur != null && Number(b.until) <= Math.max(cur, c.now) + 30 * DAY), 'صلاحية الدعم: تمديد حتى 30 يوماً فقط', 'SUPPORT_LIMIT');
   }
-  const after = billing.extend(c.db, c.params.id, { days: b.days == null ? undefined : Number(b.days), until: b.until == null ? undefined : Number(b.until), reason: b.reason, actor: c.admin.name, now: c.now });
+  const after = await billing.extend(c.db, c.params.id, { days: b.days == null ? undefined : Number(b.days), until: b.until == null ? undefined : Number(b.until), reason: b.reason, actor: c.admin.name, now: c.now });
   c.audit('subscription.extend', { store: c.params.id, before, after, reason: b.reason }); return { subscription: after };
 });
-R('POST', '/subscribers/:id/trial', OWN, async (c) => { const before = billing.getSubscription(c.db, c.params.id), after = billing.setTrialDays(c.db, c.params.id, Number(c.body.days), { reason: c.body.reason, actor: c.admin.name, now: c.now }); c.audit('subscription.trial', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
+R('POST', '/subscribers/:id/trial', OWN, async (c) => { const before = billing.getSubscription(c.db, c.params.id), after = await billing.setTrialDays(c.db, c.params.id, Number(c.body.days), { reason: c.body.reason, actor: c.admin.name, now: c.now }); c.audit('subscription.trial', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
 R('POST', '/subscribers/:id/plan', OWN, async (c) => { const before = billing.getSubscription(c.db, c.params.id), after = await billing.changePlan(c.db, c.params.id, String(c.body.plan_id || ''), { reason: c.body.reason, actor: c.admin.name, now: c.now, force: c.body.force === true }); c.audit('subscription.plan', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
 R('POST', '/subscribers/:id/suspend', OWN, async (c) => { const before = billing.getSubscription(c.db, c.params.id), after = await billing.setSuspended(c.db, c.params.id, c.body.on === true, { reason: c.body.reason, actor: c.admin.name, now: c.now }); c.audit(c.body.on === true ? 'subscription.suspend' : 'subscription.unsuspend', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
 R('POST', '/subscribers/:id/meta', ['owner', 'support'], async (c) => {
@@ -184,7 +184,7 @@ R('POST', '/plans/:id', OWN, async (c) => {
   const after = await planView(c.db, billing.getPlan(c.db, cur.id)); c.audit('plan.update', { target: cur.code, before, after }); return { plan: after };
 });
 R('GET', '/settings', ALL, async (c) => ({ settings: billing.getSettings(c.db), plans: (await billing.listPlans(c.db)).map((p) => ({ code: p.code, name: p.name, internal: p.internal })) }));
-R('POST', '/settings', OWN, async (c) => { const before = billing.getSettings(c.db), after = billing.setSettings(c.db, c.body.settings, c.now); c.audit('settings.update', { before, after }); return { settings: after }; });
+R('POST', '/settings', OWN, async (c) => { const before = billing.getSettings(c.db), after = await billing.setSettings(c.db, c.body.settings, c.now); c.audit('settings.update', { before, after }); return { settings: after }; });
 
 // المستندات القانونية
 R('GET', '/legal', ALL, async (c) => ({ kinds: legal.KINDS.map((k) => ({ kind: k, label: legal.KIND_LABEL[k] })), docs: c.db.prepare('SELECT id,kind,version,title,status,requires_reacceptance,published_at,created_by,created_at FROM legal_documents ORDER BY kind,version DESC').all() }));

@@ -37,7 +37,7 @@ function getSettings(db) {
   for (const r of db.prepare('SELECT key,value FROM platform_settings').all()) if (r.key in DEFAULTS) out[r.key] = jp(r.value, DEFAULTS[r.key]);
   return out;
 }
-function setSettings(db, patch, now = Date.now()) {
+async function setSettings(db, patch, now = Date.now()) {
   const up = db.prepare('INSERT INTO platform_settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at');
   db.transaction(() => {
     for (const [k, v] of Object.entries(patch || {})) {
@@ -174,7 +174,7 @@ function activate(db, store, { planId, period, now = Date.now(), actor = 'system
 }
 
 // ---------- أدوات المدير: تمديد وتعديل ----------
-function extend(db, store, { days, until, now = Date.now(), actor = 'admin', reason } = {}) {
+async function extend(db, store, { days, until, now = Date.now(), actor = 'admin', reason } = {}) {
   needReason(reason);
   return db.transaction(() => {
     const S = getSettings(db), sub = ensureSubscription(db, store, now); need(sub.kind !== 'partner', 'NOT_EXTENDABLE', 'اشتراك الشريك بلا انتهاء ولا يحتاج تمديداً');
@@ -192,7 +192,7 @@ function extend(db, store, { days, until, now = Date.now(), actor = 'admin', rea
     const after = getSubscription(db, store); logEvent(db, store, 'admin.extended', actor, reason, before, brief(after), now); return after;
   })();
 }
-function setTrialDays(db, store, days, { now = Date.now(), actor = 'admin', reason } = {}) {
+async function setTrialDays(db, store, days, { now = Date.now(), actor = 'admin', reason } = {}) {
   needReason(reason); need(Number.isInteger(days) && days >= 0 && days <= 365, 'BAD_DAYS', 'مدة التجربة من 0 إلى 365 يوماً');
   return db.transaction(() => {
     const sub = ensureSubscription(db, store, now); need(sub.kind === 'trial', 'NOT_TRIAL', 'المتجر ليس في فترة تجريبية'); const before = brief(sub);
@@ -233,7 +233,7 @@ function requestCancel(db, store, { reason, note = '', now = Date.now(), actor =
     const after = getSubscription(db, store); logEvent(db, store, 'cancel.requested', actor, reason, before, brief(after), now); return after;
   })();
 }
-function undoCancel(db, store, { now = Date.now(), actor = 'owner' } = {}) {
+async function undoCancel(db, store, { now = Date.now(), actor = 'owner' } = {}) {
   return db.transaction(() => {
     const sub = ensureSubscription(db, store, now);
     need(sub.cancel_at_period_end, 'NOT_CANCELLED', 'لا يوجد إلغاء مجدول');
