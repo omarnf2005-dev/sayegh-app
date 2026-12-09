@@ -53,7 +53,7 @@ test('تزامن: جلبان متوازيان بـ force يُحسب كلاهما
 test('تزامن: تعديل يدوي أثناء الجلب يمنع السعر الآلي، ومع force يُطبَّق', async () => {
   const db = mkStore(), c = controlled();
   const a = P.syncStore(db, STORE, { fetchImpl: c.fetchImpl });
-  assert.equal(manualSet(db, { 18: 89000, 21: 104000, 24: 119000 }).status, 'applied');
+  assert.equal((await manualSet(db, { 18: 89000, 21: 104000, 24: 119000 })).status, 'applied');
   assert.ok(db.prepare('SELECT iqw_pause_until p FROM stores WHERE id=?').get(STORE).p > Date.now(), 'manual edit set the pause');
   c.settle(0);
   const ra = await a;
@@ -61,7 +61,7 @@ test('تزامن: تعديل يدوي أثناء الجلب يمنع السعر 
   assert.equal(latest(db, 24), 119000, 'automatic price was not applied');
   const c2 = controlled();
   const b = P.syncStore(db, STORE, { force: true, fetchImpl: c2.fetchImpl });
-  manualSet(db, { 18: 89500, 21: 104500, 24: 119500 });
+  await manualSet(db, { 18: 89500, 21: 104500, 24: 119500 });
   c2.settle(0);
   const rb = await b;
   assert.equal(rb.ok, true); assert.equal(rb.applied, true);
@@ -71,7 +71,7 @@ test('تزامن: تعديل يدوي أثناء الجلب يمنع السعر 
 test('تزامن: اعتماد المعلّق أثناء جلب فاشل لا يُعيد المعلّق', async () => {
   const db = mkStore(JSON.stringify({ ok: false, msg: 'x', pending: { prices: PA, ts: null } })), c = controlled();
   const a = P.syncStore(db, STORE, { force: true, fetchImpl: c.fetchImpl });
-  assert.equal(P.applyPending(db, STORE, 'المالك').ok, true);
+  assert.equal((await P.applyPending(db, STORE, 'المالك')).ok, true);
   assert.equal(status(db).pending, null);
   c.settle(0, 500, {});
   const r = await a;
