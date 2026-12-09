@@ -596,6 +596,8 @@ tests/
 | **M1.2.11-H** | الدوال المشتركة (`audit`، `logEvent`، `ensureSubscription`، `getSettings`، `getSubscription`، `entitlement`، `getPlan`/`getPrice`، `chg`، `getItem`، `nextNo`…) والمعالجات التسعة والعشرون تصبح async | 0 جديدة | مرتفع | Opus / high |
 | **M1.2.11e** | `bootstrap` و`migrate` داخل `open()` (القرار 14؛ قد يبقيان متزامنين حتى M1.2b) | 1 + كتلة الترحيل | يُحدَّد | يُحدَّد |
 
+**M1.2.11a note (Path R):** `billing.getPrice` is the only shared helper called inside the `client.tx` bodies (via `writePrices`). Not mutation-detectable (each runs synchronously in order on the same connection, and a failing statement would otherwise become an unhandled rejection; PostgreSQL in M1.2b will expose any missing await): `await tx.run` for `INSERT INTO plans`, `UPDATE plans`, the legal archive statement, `plan_prices` deactivate, and `await tx.one` for `MAX(version)`.
+
 - **هـ. سياسة معتمدة:** قبل الدفعتين c وd تُضاف اختبارات توصيف للحالات غير المغطاة (عدّاد `scrap.buy` تحت رفض AML مفروض، وفشل `tick` في منتصف الطريق، وفشل `createStore` في منتصف الطريق)، كلٌّ في PR صغير مستقل.
 - **و. سياسة معتمدة:** الكتابات المالية غير الذرّية القائمة اليوم تبقى **كما هي بالضبط** خلال M1.2.11 (`provider_ref` في `settleFromProvider` خارج معاملة الاعتماد، وملف `submitProof` وانتهاء الصلاحية خارج المعاملة، وتدقيق المنصة بعد الاعتماد، وموافقة التسجيل القانونية)، وتُسجَّل في الـ backlog لـ PR مستقل يغيّر السلوك.
 - **ز.** بنود التزامن على PostgreSQL (كتابة `ensureSubscription` في مسارات القراءة، وقراءة-ثم-كتابة في `audit` خارج المعاملات) تُعالَج في M1.2b.
