@@ -220,7 +220,7 @@ test('توصيف decideRefund cancel_now حين يفشل cancelNow (NOT_PAID): �
   const { h, st, id, snap } = await refundFixture();
   h.db.prepare("UPDATE subscriptions SET kind='trial' WHERE store_id=?").run(st.id); // لا اشتراك مدفوع ليُلغى فوراً
   const before = snap();
-  assert.throws(() => P.decideRefund(h.db, id, { actor: 'fin1', decision: 'approve', amount: 50000, method: 'زين كاش', ref: 'RF-CN', action: 'cancel_now' }), (e) => e instanceof B.BillingError && e.code === 'NOT_PAID');
+  await assert.rejects(() => P.decideRefund(h.db, id, { actor: 'fin1', decision: 'approve', amount: 50000, method: 'زين كاش', ref: 'RF-CN', action: 'cancel_now' }), (e) => e instanceof B.BillingError && e.code === 'NOT_PAID');
   assert.deepEqual(snap(), before, 'كل الجداول كما كانت: طلب الاسترداد ما زال new، لا حدث ولا تعديل اشتراك (الكل أو لا شيء)');
   assert.equal(P.refundView(h.db, id).status, 'new');
   h.close();
@@ -231,7 +231,7 @@ test('توصيف decideRefund stop_renewal حين يفشل requestCancel (Billin
   h.db.prepare("UPDATE subscriptions SET kind='trial' WHERE store_id=?").run(st.id); // requestCancel ترمي NOT_PAID
   const subBefore = JSON.stringify(h.db.prepare('SELECT * FROM subscriptions WHERE store_id=?').get(st.id)), evBefore = events();
   let r;
-  assert.doesNotThrow(() => { r = P.decideRefund(h.db, id, { actor: 'fin1', decision: 'approve', amount: 25000, method: 'زين كاش', ref: 'RF-SR', action: 'stop_renewal', reason: 'استرداد جزئي' }); });
+  await assert.doesNotReject(async () => { r = await P.decideRefund(h.db, id, { actor: 'fin1', decision: 'approve', amount: 25000, method: 'زين كاش', ref: 'RF-SR', action: 'stop_renewal', reason: 'استرداد جزئي' }); });
   assert.equal(r.status, 'approved'); assert.equal(r.refund_amount, 25000); assert.equal(r.refund_method, 'زين كاش'); assert.equal(r.refund_ref, 'RF-SR'); assert.equal(r.subscription_action, 'stop_renewal'); assert.equal(r.decided_by, 'fin1');
   assert.equal(JSON.stringify(h.db.prepare('SELECT * FROM subscriptions WHERE store_id=?').get(st.id)), subBefore, 'صف الاشتراك لم يتغيّر');
   const added = events().slice(evBefore.length);

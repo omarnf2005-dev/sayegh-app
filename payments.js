@@ -187,22 +187,22 @@ async function createRefund(db, store, userId, b, now = Date.now()) {
 function refundView(db, id) {
   const r = db.prepare('SELECT r.*, o.amount_iqd order_amount, o.receipt_no, s.name store_name FROM refund_requests r JOIN payment_orders o ON o.id=r.order_id JOIN stores s ON s.id=r.store_id WHERE r.id=?').get(id); return r && { ...r, flags: jp(r.flags, []) };
 }
-function decideRefund(db, id, { actor = 'admin', decision, reason = '', amount, method, ref, action = 'stop_renewal', now = Date.now() } = {}) {
-  return db.transaction(() => {
+async function decideRefund(db, id, { actor = 'admin', decision, reason = '', amount, method, ref, action = 'stop_renewal', now = Date.now() } = {}) {
+  return clientOf(db).tx(async (t) => {
     const r = refundView(db, id); need(r, 'NOT_FOUND', 'الطلب غير موجود', 404); need(r.status === 'new', 'ALREADY_DECIDED', 'تم البت في هذا الطلب سابقاً', 409);
     if (decision === 'reject') {
       need(String(reason).trim().length >= 3, 'REASON_REQUIRED', 'سبب الرفض إلزامي (3 أحرف على الأقل)');
-      db.prepare("UPDATE refund_requests SET status='rejected',decided_by=?,decision_reason=?,updated_at=? WHERE id=?").run(actor, String(reason).trim().slice(0, 300), now, id);
+      await t.run("UPDATE refund_requests SET status='rejected',decided_by=?,decision_reason=?,updated_at=? WHERE id=?", [actor, String(reason).trim().slice(0, 300), now, id]);
       billing.logEvent(db, r.store_id, 'refund.rejected', actor, String(reason).slice(0, 120), null, null, now); return refundView(db, id);
     }
     need(decision === 'approve', 'BAD_DECISION', 'القرار: اعتماد أو رفض');
     const amt = Number(amount); need(Number.isInteger(amt) && amt >= 1 && amt <= r.order_amount, 'BAD_AMOUNT', `مبلغ الاسترداد عدد صحيح من 1 إلى ${r.order_amount}`);
     need(String(method || '').trim().length >= 2, 'BAD_METHOD', 'اذكر طريقة التحويل'); need(String(ref || '').trim().length >= 2, 'BAD_REFERENCE', 'اذكر مرجع تحويل الاسترداد'); need(REFUND_ACTIONS.includes(action), 'BAD_ACTION', 'إجراء الاشتراك غير صالح');
-    if (action === 'cancel_now') billing.cancelNow(db, r.store_id, { reason: 'استرداد ' + id.slice(0, 8), actor, now });
-    else if (action === 'stop_renewal') { try { billing.requestCancel(db, r.store_id, { reason: 'استرداد', actor, now }); } catch (e) { if (!(e instanceof billing.BillingError)) throw e; } }
-    db.prepare("UPDATE refund_requests SET status='approved',decided_by=?,decision_reason=?,refund_amount=?,refund_method=?,refund_ref=?,refunded_at=?,subscription_action=?,updated_at=? WHERE id=?").run(actor, String(reason).slice(0, 300), amt, String(method).trim().slice(0, 40), String(ref).trim().slice(0, 80), now, action, now, id);
+    if (action === 'cancel_now') await billing.cancelNow(db, r.store_id, { reason: 'استرداد ' + id.slice(0, 8), actor, now, tx: t });
+    else if (action === 'stop_renewal') { try { await billing.requestCancel(db, r.store_id, { reason: 'استرداد', actor, now, tx: t }); } catch (e) { if (!(e instanceof billing.BillingError)) throw e; } }
+    await t.run("UPDATE refund_requests SET status='approved',decided_by=?,decision_reason=?,refund_amount=?,refund_method=?,refund_ref=?,refunded_at=?,subscription_action=?,updated_at=? WHERE id=?", [actor, String(reason).slice(0, 300), amt, String(method).trim().slice(0, 40), String(ref).trim().slice(0, 80), now, action, now, id]);
     billing.logEvent(db, r.store_id, 'refund.approved', actor, `${amt} IQD / ${action}`, null, null, now); return refundView(db, id);
-  })();
+  });
 }
 
 // ---------- واجهة المزوّد ----------
