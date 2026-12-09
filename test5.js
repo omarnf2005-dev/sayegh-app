@@ -136,15 +136,15 @@ test('التخفيض المجدول والإلغاء والتراجع عنه', a
   assert.equal(B.entitlement(db, st, start + 2 * DAY).pending.plan_id, basic);
   const ren = B.activate(db, st, { now: end + 1 * DAY }); assert.equal(ren.plan_id, basic, 'renewal after period end uses the scheduled plan'); assert.equal(ren.pending_plan_id, null); assert.equal(ren.price_snapshot.price_iqd, 25000);
   // الإلغاء
-  const c = mkStore(db); await B.startTrial(db, c, { now: T0 }); fails(() => B.requestCancel(db, c, { reason: 'غالٍ', now: T0 }), 'NOT_PAID');
-  B.activate(db, c, { planId: pro, period: 'month', now: start }); fails(() => B.requestCancel(db, c, { reason: '', now: start }), 'REASON_REQUIRED');
-  const rc = B.requestCancel(db, c, { reason: 'سعر مرتفع', note: 'x', now: start + 5 * DAY }); assert.equal(rc.cancel_at_period_end, true);
+  const c = mkStore(db); await B.startTrial(db, c, { now: T0 }); await failsAsync(() => B.requestCancel(db, c, { reason: 'غالٍ', now: T0 }), 'NOT_PAID');
+  B.activate(db, c, { planId: pro, period: 'month', now: start }); await failsAsync(() => B.requestCancel(db, c, { reason: '', now: start }), 'REASON_REQUIRED');
+  const rc = await B.requestCancel(db, c, { reason: 'سعر مرتفع', note: 'x', now: start + 5 * DAY }); assert.equal(rc.cancel_at_period_end, true);
   assert.equal(B.entitlement(db, c, end - 1).status, 'cancelled_pending'); assert.equal(B.entitlement(db, c, end - 1).can_write, true);
   assert.equal(B.entitlement(db, c, end).status, 'readonly');
   assert.equal((await B.undoCancel(db, c, { now: end - 1 })).cancel_at_period_end, false); assert.equal(B.entitlement(db, c, end).status, 'grace');
-  B.requestCancel(db, c, { reason: 'سبب آخر', now: end - 10 }); await failsAsync(() => B.undoCancel(db, c, { now: end }), 'CANNOT_UNDO'); await failsAsync(() => B.undoCancel(db, st, { now: end }), 'NOT_CANCELLED');
+  await B.requestCancel(db, c, { reason: 'سبب آخر', now: end - 10 }); await failsAsync(() => B.undoCancel(db, c, { now: end }), 'CANNOT_UNDO'); await failsAsync(() => B.undoCancel(db, st, { now: end }), 'NOT_CANCELLED');
   const gr = mkStore(db); await B.startTrial(db, gr, { now: T0 }); B.activate(db, gr, { planId: pro, period: 'month', now: start });
-  B.requestCancel(db, gr, { reason: 'في السماح', now: end + DAY }); assert.equal(B.entitlement(db, gr, end + DAY + 1).status, 'readonly', 'cancel during grace ends access immediately');
+  await B.requestCancel(db, gr, { reason: 'في السماح', now: end + DAY }); assert.equal(B.entitlement(db, gr, end + DAY + 1).status, 'readonly', 'cancel during grace ends access immediately');
   B.activate(db, c, { planId: pro, period: 'month', now: end + 40 * DAY }); assert.equal(B.getSubscription(db, c).cancel_at_period_end, false, 'renewal clears cancellation');
 });
 

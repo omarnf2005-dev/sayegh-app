@@ -223,16 +223,16 @@ async function setSuspended(db, store, on, { now = Date.now(), actor = 'admin', 
 }
 
 // ---------- الإلغاء ----------
-function requestCancel(db, store, { reason, note = '', now = Date.now(), actor = 'owner' } = {}) {
+async function requestCancel(db, store, { reason, note = '', now = Date.now(), actor = 'owner', tx } = {}) {
   need(String(reason || '').trim().length >= 2, 'REASON_REQUIRED', 'اختر سبب الإلغاء');
-  return db.transaction(() => {
+  return withTx(db, tx, async (t) => {
     const S = getSettings(db), sub = ensureSubscription(db, store, now), st = computeStatus(sub, S, now);
     need(sub.kind === 'paid', 'NOT_PAID', 'لا يوجد اشتراك مدفوع لإلغائه');
     need(['active', 'grace'].includes(st.status), 'NOT_CANCELLABLE', 'لا يمكن الإلغاء في الحالة الحالية');
     const before = brief(sub);
-    db.prepare('UPDATE subscriptions SET cancel_at_period_end=1,cancel_reason=?,cancel_note=?,cancel_requested_at=?,pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?').run(String(reason).slice(0, 80), String(note).slice(0, 500), now, now, store);
+    await t.run('UPDATE subscriptions SET cancel_at_period_end=1,cancel_reason=?,cancel_note=?,cancel_requested_at=?,pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?', [String(reason).slice(0, 80), String(note).slice(0, 500), now, now, store]);
     const after = getSubscription(db, store); logEvent(db, store, 'cancel.requested', actor, reason, before, brief(after), now); return after;
-  })();
+  });
 }
 async function undoCancel(db, store, { now = Date.now(), actor = 'owner' } = {}) {
   return clientOf(db).tx(async (tx) => {
@@ -289,13 +289,13 @@ async function cancelScheduled(db, store, { now = Date.now(), actor = 'owner' } 
 }
 
 // الإلغاء الفوري (قرار إداري، مثلاً بعد استرداد كامل): قراءة فقط من الآن
-function cancelNow(db, store, { reason, actor = 'admin', now = Date.now() } = {}) {
+async function cancelNow(db, store, { reason, actor = 'admin', now = Date.now(), tx } = {}) {
   needReason(reason);
-  return db.transaction(() => {
+  return withTx(db, tx, async (t) => {
     const sub = ensureSubscription(db, store, now); need(sub.kind === 'paid', 'NOT_PAID', 'لا يوجد اشتراك مدفوع لإلغائه'); const before = brief(sub);
-    db.prepare('UPDATE subscriptions SET cancel_at_period_end=1,cancel_reason=?,cancel_requested_at=?,period_end=?,grace_ends_at=?,pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?').run(String(reason).slice(0, 80), now, Math.min(sub.period_end, now), Math.min(sub.grace_ends_at || now, now), now, store);
+    await t.run('UPDATE subscriptions SET cancel_at_period_end=1,cancel_reason=?,cancel_requested_at=?,period_end=?,grace_ends_at=?,pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?', [String(reason).slice(0, 80), now, Math.min(sub.period_end, now), Math.min(sub.grace_ends_at || now, now), now, store]);
     const after = getSubscription(db, store); logEvent(db, store, 'cancel.now', actor, reason, before, brief(after), now); return after;
-  })();
+  });
 }
 // تشغيل تجريبي: يطبّق نفس التحقق الحقيقي ثم يتراجع عن كل شيء
 class DryRun extends Error { constructor(v) { super('dry-run'); this.value = v; } }

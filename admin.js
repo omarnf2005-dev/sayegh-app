@@ -269,7 +269,7 @@ R('GET', '/refunds', PAY, async (c) => {
 });
 R('GET', '/refunds/:id', PAY, async (c) => { const r = payments.refundView(c.db, c.params.id); if (!r) throw new AdminError(404, 'NOT_FOUND', 'الطلب غير موجود'); return { refund: r }; });
 R('POST', '/refunds/:id/decide', PAY, async (c) => {
-  const r = payments.decideRefund(c.db, c.params.id, { actor: c.admin.name, decision: c.body.decision, reason: c.body.reason, amount: c.body.amount, method: c.body.method, ref: c.body.ref, action: c.body.action || 'stop_renewal', now: c.now });
+  const r = await payments.decideRefund(c.db, c.params.id, { actor: c.admin.name, decision: c.body.decision, reason: c.body.reason, amount: c.body.amount, method: c.body.method, ref: c.body.ref, action: c.body.action || 'stop_renewal', now: c.now });
   c.audit('refund.decide', { store: r.store_id, target: r.id.slice(0, 8), after: { status: r.status, refund_amount: r.refund_amount, subscription_action: r.subscription_action }, reason: c.body.reason }); return { refund: r };
 });
 R('GET', '/payment-methods', PAY, async (c) => ({ methods: payments.listMethods(c.db), kinds: payments.METHOD_KINDS.map((k) => ({ kind: k, label: payments.METHOD_LABEL[k] })) }));
