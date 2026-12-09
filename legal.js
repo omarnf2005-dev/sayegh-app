@@ -50,20 +50,22 @@ function seed(db, now = Date.now()) {
 }
 
 // استبدال المتغيرات؛ المتغير المجهول يبقى كما هو ليظهر الخطأ بوضوح في المعاينة
-function render(db, doc) {
+async function render(db, doc) {
   const S = billing.getSettings(db), vars = { ...S, last_updated: iso(doc.published_at || doc.created_at) };
   return String(doc.body).replace(/\{([a-z_]+)\}/g, (m, k) => (k in vars && typeof vars[k] !== 'object' ? String(vars[k]) : m));
 }
-const view = (db, d) => d && { id: d.id, kind: d.kind, version: d.version, title: d.title, status: d.status, requires_reacceptance: !!d.requires_reacceptance, published_at: d.published_at, text: render(db, d) };
-const current = (db, kind) => db.prepare("SELECT * FROM legal_documents WHERE kind=? AND status='published' ORDER BY version DESC LIMIT 1").get(kind) || null;
-const signupDocs = (db) => SIGNUP_KINDS.map((k) => current(db, k)).filter(Boolean);
+const view = async (db, d) => d && { id: d.id, kind: d.kind, version: d.version, title: d.title, status: d.status, requires_reacceptance: !!d.requires_reacceptance, published_at: d.published_at, text: await render(db, d) };
+const current = async (db, kind) => db.prepare("SELECT * FROM legal_documents WHERE kind=? AND status='published' ORDER BY version DESC LIMIT 1").get(kind) || null;
+const signupDocs = async (db) => { const out = []; for (const k of SIGNUP_KINDS) { const d = await current(db, k); if (d) out.push(d); } return out; };
 
 // ما يلزم أن يوافق عليه المتجر الآن: نشر جديد يتطلب إعادة موافقة، أو مستند تسجيل لم يوافَق عليه قط
-function pendingFor(db, store) {
+async function pendingFor(db, store) {
   const last = (kind) => (db.prepare('SELECT MAX(version) v FROM legal_acceptances WHERE store_id=? AND kind=?').get(store, kind) || {}).v || 0;
-  return SIGNUP_KINDS.map((k) => current(db, k)).filter((d) => d && (last(d.kind) === 0 || (d.requires_reacceptance && last(d.kind) < d.version))).map((d) => view(db, d));
+  const out = [];
+  for (const k of SIGNUP_KINDS) { const d = await current(db, k); if (d && (last(d.kind) === 0 || (d.requires_reacceptance && last(d.kind) < d.version))) out.push(await view(db, d)); }
+  return out;
 }
-function record(db, store, userId, docs, ip = null, now = Date.now()) {
+async function record(db, store, userId, docs, ip = null, now = Date.now()) {
   for (const d of docs) db.prepare('INSERT INTO legal_acceptances(store_id,user_id,kind,version,accepted_at,ip) VALUES(?,?,?,?,?,?)').run(store, userId || null, d.kind, d.version, now, ip);
 }
 module.exports = { KINDS, SIGNUP_KINDS, KIND_LABEL, seed, render, view, current, signupDocs, pendingFor, record };

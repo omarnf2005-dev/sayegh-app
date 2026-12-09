@@ -188,7 +188,7 @@ R('POST', '/settings', OWN, async (c) => { const before = billing.getSettings(c.
 
 // المستندات القانونية
 R('GET', '/legal', ALL, async (c) => ({ kinds: legal.KINDS.map((k) => ({ kind: k, label: legal.KIND_LABEL[k] })), docs: c.db.prepare('SELECT id,kind,version,title,status,requires_reacceptance,published_at,created_by,created_at FROM legal_documents ORDER BY kind,version DESC').all() }));
-R('GET', '/legal/:id', ALL, async (c) => { const d = c.db.prepare('SELECT * FROM legal_documents WHERE id=?').get(c.params.id); if (!d) throw new AdminError(404, 'NOT_FOUND', 'المستند غير موجود'); return { doc: d, preview: legal.render(c.db, d) }; });
+R('GET', '/legal/:id', ALL, async (c) => { const d = c.db.prepare('SELECT * FROM legal_documents WHERE id=?').get(c.params.id); if (!d) throw new AdminError(404, 'NOT_FOUND', 'المستند غير موجود'); return { doc: d, preview: await legal.render(c.db, d) }; });
 R('POST', '/legal', OWN, async (c) => {
   const b = c.body; need(legal.KINDS.includes(b.kind), 'نوع المستند غير صالح', 'BAD_KIND'); const title = String(b.title || '').trim(), body = String(b.body || '');
   need(title.length >= 2 && title.length <= 120, 'العنوان من 2 إلى 120 حرفاً', 'BAD_TITLE'); need(body.trim().length >= 20 && body.length <= 200000, 'النص قصير جداً أو طويل جداً', 'BAD_BODY');

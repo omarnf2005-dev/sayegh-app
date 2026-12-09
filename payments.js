@@ -115,7 +115,7 @@ async function submitProof(db, store, userId, body, { uploadDir, now = Date.now(
   if (o.amount_iqd === 0 ? claimed > 0 : Math.abs(claimed - o.amount_iqd) / o.amount_iqd >= 0.01) flags.push('amount_mismatch');
   if (db.prepare('SELECT 1 FROM payment_submissions WHERE proof_hash=?').get(hash)) flags.push('duplicate_proof');
   const dir = path.join(uploadDir, 'payments'); fs.mkdirSync(dir, { recursive: true }); const file = path.join(dir, crypto.randomUUID() + '.' + type[1]); fs.writeFileSync(file, buf, { mode: 0o600 });
-  const policy = legal.current(db, 'refund');
+  const policy = await legal.current(db, 'refund');
   try {
     db.transaction(() => {
       try { db.prepare('INSERT INTO payment_submissions(order_id,method,reference_no,paid_at,amount_claimed,proof_path,proof_mime,proof_hash,policy_version,submitted_by,submitted_at,flags) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
