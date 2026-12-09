@@ -6,6 +6,7 @@ const path = require('node:path');
 const billing = require('./billing');
 const legal = require('./legal');
 const payments = require('./payments');
+const { clientOf } = require('./lib/db/client-of.ts');
 
 const { DAY, PERIODS, FEATURES } = billing;
 const SESSION_MS = 8 * 3600e3, MAX_BODY = 1e6;
@@ -97,13 +98,13 @@ async function validatePlan(db, b, existing) {
   }
   return out;
 }
-function writePrices(db, planId, prices, now) {
+async function writePrices(db, tx, planId, prices, now) { // db: المقبض الخام لقراءة getPrice المشتركة (المسار R)، tx: عميل المعاملة للكتابة
   for (const [per, v] of Object.entries(prices || {})) {
     const cur = billing.getPrice(db, planId, per);
-    if (v === null) db.prepare('UPDATE plan_prices SET active=0 WHERE plan_id=? AND period=?').run(planId, per);
+    if (v === null) await tx.run('UPDATE plan_prices SET active=0 WHERE plan_id=? AND period=?', [planId, per]);
     else if (!cur || cur.price_iqd !== v) {
-      const ver = (db.prepare('SELECT MAX(version) v FROM plan_prices WHERE plan_id=? AND period=?').get(planId, per).v || 0) + 1;
-      db.prepare('INSERT INTO plan_prices(plan_id,period,price_iqd,active,version,created_at) VALUES(?,?,?,1,?,?)').run(planId, per, v, ver, now);
+      const ver = ((await tx.one('SELECT MAX(version) v FROM plan_prices WHERE plan_id=? AND period=?', [planId, per])).v || 0) + 1;
+      await tx.run('INSERT INTO plan_prices(plan_id,period,price_iqd,active,version,created_at) VALUES(?,?,?,1,?,?)', [planId, per, v, ver, now]);
     }
   }
 }
@@ -166,10 +167,10 @@ R('POST', '/subscribers/:id/meta', ['owner', 'support'], async (c) => {
 R('GET', '/plans', ALL, async (c) => { const plans = []; for (const p of await billing.listPlans(c.db)) plans.push(await planView(c.db, p)); return { plans, features: FEATURES, periods: Object.keys(PERIODS) }; });
 R('POST', '/plans', OWN, async (c) => {
   const v = await validatePlan(c.db, c.body, null), now = c.now, id = crypto.randomUUID();
-  c.db.transaction(() => {
-    c.db.prepare('INSERT INTO plans(id,code,name,description,active,visible,internal,sort,trial_eligible,max_branches,max_users,features,created_at) VALUES(?,?,?,?,?,?,0,?,?,?,?,?,?)').run(id, v.code, v.name, v.description, v.active, v.visible, v.sort, v.trial_eligible, v.max_branches, v.max_users, JSON.stringify(v.features), now);
-    writePrices(c.db, id, v.prices, now);
-  })();
+  await clientOf(c.db).tx(async (tx) => {
+    await tx.run('INSERT INTO plans(id,code,name,description,active,visible,internal,sort,trial_eligible,max_branches,max_users,features,created_at) VALUES(?,?,?,?,?,?,0,?,?,?,?,?,?)', [id, v.code, v.name, v.description, v.active, v.visible, v.sort, v.trial_eligible, v.max_branches, v.max_users, JSON.stringify(v.features), now]);
+    await writePrices(c.db, tx, id, v.prices, now);
+  });
   const plan = await planView(c.db, billing.getPlan(c.db, id)); c.audit('plan.create', { target: v.code, after: plan }); return { plan };
 });
 R('POST', '/plans/:id', OWN, async (c) => {
@@ -177,10 +178,10 @@ R('POST', '/plans/:id', OWN, async (c) => {
   const v = await validatePlan(c.db, c.body, cur), S = billing.getSettings(c.db);
   if (!v.active && cur.code === S.trial_plan_code) throw bad('لا يمكن تعطيل باقة التجربة المعتمدة', 'TRIAL_PLAN');
   const before = await planView(c.db, cur);
-  c.db.transaction(() => {
-    c.db.prepare('UPDATE plans SET name=?,description=?,active=?,visible=?,sort=?,trial_eligible=?,max_branches=?,max_users=?,features=? WHERE id=?').run(v.name, v.description, v.active, cur.internal ? 0 : v.visible, v.sort, v.trial_eligible, v.max_branches, v.max_users, JSON.stringify(v.features), cur.id);
-    writePrices(c.db, cur.id, v.prices, c.now);
-  })();
+  await clientOf(c.db).tx(async (tx) => {
+    await tx.run('UPDATE plans SET name=?,description=?,active=?,visible=?,sort=?,trial_eligible=?,max_branches=?,max_users=?,features=? WHERE id=?', [v.name, v.description, v.active, cur.internal ? 0 : v.visible, v.sort, v.trial_eligible, v.max_branches, v.max_users, JSON.stringify(v.features), cur.id]);
+    await writePrices(c.db, tx, cur.id, v.prices, c.now);
+  });
   const after = await planView(c.db, billing.getPlan(c.db, cur.id)); c.audit('plan.update', { target: cur.code, before, after }); return { plan: after };
 });
 R('GET', '/settings', ALL, async (c) => ({ settings: billing.getSettings(c.db), plans: (await billing.listPlans(c.db)).map((p) => ({ code: p.code, name: p.name, internal: p.internal })) }));
@@ -208,7 +209,7 @@ R('POST', '/legal/:id/publish', OWN, async (c) => {
   const d = c.db.prepare('SELECT * FROM legal_documents WHERE id=?').get(c.params.id); if (!d) throw new AdminError(404, 'NOT_FOUND', 'المستند غير موجود'); need(d.status === 'draft', 'المستند منشور بالفعل', 'IMMUTABLE');
   const unknown = [...String(d.body).matchAll(/\{([a-z_]+)\}/g)].map((m) => m[1]).filter((k) => !(k in billing.getSettings(c.db)) && k !== 'last_updated');
   need(!unknown.length, 'متغيرات غير معروفة في النص: ' + [...new Set(unknown)].join('، '), 'UNKNOWN_VARS');
-  c.db.transaction(() => { c.db.prepare("UPDATE legal_documents SET status='archived' WHERE kind=? AND status='published'").run(d.kind); c.db.prepare("UPDATE legal_documents SET status='published',published_at=? WHERE id=?").run(c.now, d.id); })();
+  await clientOf(c.db).tx(async (tx) => { await tx.run("UPDATE legal_documents SET status='archived' WHERE kind=? AND status='published'", [d.kind]); await tx.run("UPDATE legal_documents SET status='published',published_at=? WHERE id=?", [c.now, d.id]); });
   c.audit('legal.publish', { target: d.kind + ' v' + d.version, after: { requires_reacceptance: !!d.requires_reacceptance } }); return { ok: true, version: d.version };
 });
 
