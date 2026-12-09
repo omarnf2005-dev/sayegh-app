@@ -86,7 +86,7 @@ test('المشتركون: بحث وفلاتر وترقيم وتصدير، وخل
   B.activate(h.db, s1.id, { planId: B.getPlanByCode(h.db, 'pro').id, period: 'month' }); B.activate(h.db, s2.id, { planId: B.getPlanByCode(h.db, 'basic').id, period: 'month' });
   h.db.prepare("UPDATE subscriptions SET period_end=?,grace_ends_at=? WHERE store_id=?").run(now + 2 * DAY, now + 9 * DAY, s2.id); // ينتهي قريباً
   h.db.prepare("UPDATE subscriptions SET trial_ends_at=? WHERE store_id=?").run(now - DAY, s3.id); // انتهت تجربته
-  B.setSuspended(h.db, s4.id, true, { reason: 'اختبار الإيقاف' });
+  await B.setSuspended(h.db, s4.id, true, { reason: 'اختبار الإيقاف' });
   h.db.prepare("INSERT INTO store_meta(store_id,tags,notes,governorate) VALUES(?,?,?,?)").run(s1.id, '["vip"]', 'x', 'بغداد');
   const all = await h.adm('GET', '/subscribers?size=100', o.token); assert.equal(all.total, 5); assert.ok(all.plans.length >= 5);
   const by = (q) => h.adm('GET', '/subscribers?' + q, o.token).then((r) => r.rows.map((x) => x.name).sort());

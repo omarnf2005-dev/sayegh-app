@@ -135,7 +135,7 @@ async function listUsers(db, storeId) {
 async function validateNewUser(db, storeId, body) {
   need(body.name && ['seller', 'accountant', 'owner'].includes(body.role) && String(body.password || '').length >= 8, 'بيانات المستخدم غير صالحة');
   const br = body.branch_id || 'main'; need(db.prepare('SELECT 1 FROM branches WHERE store_id=? AND id=? AND active=1').get(storeId, br), 'فرع غير صالح');
-  billing.assertCanAddUser(db, storeId);
+  await billing.assertCanAddUser(db, storeId);
   return br;
 }
 async function insertUser(db, a, body, br) {
@@ -145,7 +145,7 @@ async function updateUser(db, a, body) {
   const u = db.prepare('SELECT * FROM users WHERE id=? AND store_id=?').get(String(body.id || ''), a.store_id); need(u, 'مستخدم غير موجود');
   if (body.active !== undefined) {
     need(typeof body.active === 'boolean', 'قيمة غير صالحة'); need(body.active || u.id !== a.id, 'لا يمكنك تعطيل حسابك');
-    if (body.active && !u.active) billing.assertCanAddUser(db, a.store_id);
+    if (body.active && !u.active) await billing.assertCanAddUser(db, a.store_id);
     db.prepare('UPDATE users SET active=? WHERE id=?').run(body.active ? 1 : 0, u.id); audit(db, a.store_id, a.name, 'مستخدم', `${body.active ? 'تفعيل' : 'تعطيل'} ${u.name}`);
   }
   if (body.totp_reset === true) { db.prepare('UPDATE users SET totp_on=0,totp_secret=NULL WHERE id=?').run(u.id); audit(db, a.store_id, a.name, 'مستخدم', `إعادة ضبط التحقق الثنائي لـ ${u.name}`); }
