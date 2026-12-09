@@ -203,3 +203,33 @@ test('تدقيق تعديل الباقة: قيمة before مُعبّأة بلق�
   assert.equal(row.before.prices.month, 70000, 'before يحمل السعر القديم');
   assert.equal(row.after.name, 'باقة التدقيق+'); assert.equal(row.after.prices.month, 75000); h.close();
 });
+
+test('الباقات: فشل آخر كتابة في إنشاء الباقة يتراجع عن إدراج الباقة ولا يُدقَّق شيء', async () => {
+  const h = await harness(); const o = await h.mk('owner1');
+  h.db.exec("CREATE TRIGGER t_fail_price_ins BEFORE INSERT ON plan_prices WHEN NEW.price_iqd = 7777 BEGIN SELECT RAISE(ABORT,'forced price failure'); END");
+  const r = await h.adm('POST', '/plans', o.token, { code: 'rb1', name: 'باقة التراجع', prices: { month: 7777 } });
+  assert.ok(r.s >= 400 && !r.plan, 'the failure reaches the caller as an error'); assert.equal(h.db.prepare("SELECT COUNT(*) c FROM plans WHERE code='rb1'").get().c, 0, 'plans insert rolled back');
+  assert.equal((await h.adm('GET', '/audit?action=plan.create', o.token)).rows.filter((x) => x.target === 'rb1').length, 0, 'no plan.create audit'); h.close();
+});
+
+test('الباقات: فشل آخر كتابة في تعديل الباقة يتراجع عن تعديل الباقة ولا يُدقَّق شيء', async () => {
+  const h = await harness(); const o = await h.mk('owner1');
+  const cr = await h.adm('POST', '/plans', o.token, { code: 'rb2', name: 'باقة أصلية', max_branches: 2, prices: { month: 5000 } }); assert.equal(cr.s, 200);
+  h.db.exec("CREATE TRIGGER t_fail_price_upd BEFORE INSERT ON plan_prices WHEN NEW.price_iqd = 7777 BEGIN SELECT RAISE(ABORT,'forced price failure'); END");
+  const r = await h.adm('POST', '/plans/' + cr.plan.id, o.token, { name: 'اسم جديد', max_branches: 9, prices: { month: 7777 } });
+  assert.ok(r.s >= 400 && !r.plan, 'the failure reaches the caller as an error'); const row = h.db.prepare('SELECT name,max_branches FROM plans WHERE id=?').get(cr.plan.id); assert.deepEqual([row.name, row.max_branches], ['باقة أصلية', 2], 'plans update rolled back');
+  assert.deepEqual(h.db.prepare('SELECT price_iqd,version FROM plan_prices WHERE plan_id=?').all(cr.plan.id).map((x) => [x.price_iqd, x.version]), [[5000, 1]], 'prices unchanged');
+  assert.equal((await h.adm('GET', '/audit?action=plan.update', o.token)).rows.filter((x) => x.target === 'rb2').length, 0, 'no plan.update audit'); h.close();
+});
+
+test('المستندات القانونية: فشل آخر كتابة في النشر يتراجع عن أرشفة المنشور ويبقى المستند مسودة', async () => {
+  const h = await harness(); const o = await h.mk('owner1');
+  const body = 'نص الشروط الكافي للطول المطلوب لنشر المستند القانوني في هذا الاختبار.';
+  const d1 = await h.adm('POST', '/legal', o.token, { kind: 'terms', title: 'شروط الاستخدام', body }); assert.equal((await h.adm('POST', `/legal/${d1.id}/publish`, o.token)).s, 200);
+  const d2 = await h.adm('POST', '/legal', o.token, { kind: 'terms', title: 'شروط محدّثة', body: body + ' بند جديد.' });
+  h.db.exec("CREATE TRIGGER t_fail_publish BEFORE UPDATE ON legal_documents WHEN NEW.status = 'published' AND OLD.status = 'draft' BEGIN SELECT RAISE(ABORT,'forced publish failure'); END");
+  const r = await h.adm('POST', `/legal/${d2.id}/publish`, o.token); assert.ok(r.s >= 400 && r.ok !== true, 'the failure reaches the caller as an error');
+  const st = (id) => h.db.prepare('SELECT status FROM legal_documents WHERE id=?').get(id).status; assert.equal(st(d1.id), 'published', 'archive rolled back'); assert.equal(st(d2.id), 'draft');
+  assert.equal((await h.adm('GET', '/audit?action=legal.publish', o.token)).rows.filter((x) => x.target === 'terms v2').length, 0, 'no legal.publish audit for v2'); h.close();
+});
+
