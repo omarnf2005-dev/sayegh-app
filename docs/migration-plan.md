@@ -589,7 +589,7 @@ tests/
 | الدفعة | المحتوى | المعاملات | المخاطر | النموذج / الجهد |
 |---|---|---|---|---|
 | **M1.2.11-0** — **DONE** | `clientOf(db)` في `lib/db/client-of.ts` (عميل واحد لكل مقبض) واختبار واحد في `test13` (337 → 338) | 0 | منخفض | Sonnet / medium |
-| **M1.2.11a** | الإدارة: `admin.js` (3) و`writePrices` | 3 | منخفض | Sonnet / medium |
+| **M1.2.11a** — **DONE (PR #43)** | الإدارة: `admin.js` (3) و`writePrices` | 3 | منخفض | Sonnet / medium |
 | **M1.2.11b** | أوراق الاشتراكات: `setSettings`، `extend`، `setTrialDays`، `changePlan`، `setSuspended`، `undoCancel`، `scheduleChange`، `cancelScheduled`، `tick` | 9 | متوسط | Sonnet / high |
 | **M1.2.11c** | العمليات: `applyOp` (خارجية ثم متداخلة) | 2 (متداخلتان) | مرتفع | Opus / high |
 | **M1.2.11d** | قلب المال: `startTrial`، `activate`، `applyUpgrade`، `requestCancel`، `cancelNow`، `preview`، معاملات المدفوعات الخمس، `createStore`. ضمانات القرار 15: فحص طفرة على قاعدة مالية (الاحتساب النسبي وتراجع الإيصال)، ومقارنة خط الأساس الكاملة، ومراجعة المالك لفرق الاختبارات قبل الدمج | 12 | مرتفع جداً | Opus / xhigh |
