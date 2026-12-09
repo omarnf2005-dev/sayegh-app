@@ -203,3 +203,39 @@ test('رفع إيصال كبير (~1.9MB) يعمل عبر HTTP ضمن حد ال�
   const big = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), crypto.randomBytes(1.9 * 1024 * 1024)]); const r = await h.submit(st, o.id, m.id, { amount: 50000, proof: proof(big) }); assert.equal(r.s, 200, JSON.stringify(r).slice(0, 200));
   const huge = await h.raw('POST', '/users', st.token, { name: 'x'.repeat(2.2e6), role: 'seller', password: 'seller-pass-1' }).catch((e) => ({ s: 0, e })); assert.ok(huge.s === 413 || huge.s === 0, 'other routes keep the 2MB cap'); h.close();
 });
+
+// ---- توصيف (M1.2.11d): decideRefund حين يفشل إجراء الاشتراك
+async function refundFixture() {
+  const h = await harness(), owner = await h.mkAdmin('own1', 'owner'), fin = await h.mkAdmin('fin1', 'finance'), m = await h.method(owner), st = await h.store();
+  const o = await h.order(st, 'pro', 'month'); await h.submit(st, o.id, m.id, { amount: o.amount_iqd });
+  assert.equal((await h.adm('POST', `/payments/${o.id}/approve`, fin.token, {})).s, 200);
+  const rf = await h.raw('POST', '/refunds', st.token, { order_id: o.id, reason: 'duplicate', details: 'دفعت مرتين لنفس الشهر' }); assert.equal(rf.s, 200);
+  const tables = () => h.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => r.name);
+  const snap = () => Object.fromEntries(tables().map((t) => [t, h.db.prepare(`SELECT * FROM "${t}"`).all().map((r) => JSON.stringify(r)).sort()]));
+  const events = () => h.db.prepare('SELECT type FROM subscription_events WHERE store_id=? ORDER BY id').all(st.id).map((r) => r.type);
+  return { h, st, o, id: rf.refund.id, snap, events };
+}
+
+test('توصيف decideRefund cancel_now حين يفشل cancelNow (NOT_PAID): يرمي BillingError ولا يتغيّر أي جدول', async () => {
+  const { h, st, id, snap } = await refundFixture();
+  h.db.prepare("UPDATE subscriptions SET kind='trial' WHERE store_id=?").run(st.id); // لا اشتراك مدفوع ليُلغى فوراً
+  const before = snap();
+  assert.throws(() => P.decideRefund(h.db, id, { actor: 'fin1', decision: 'approve', amount: 50000, method: 'زين كاش', ref: 'RF-CN', action: 'cancel_now' }), (e) => e instanceof B.BillingError && e.code === 'NOT_PAID');
+  assert.deepEqual(snap(), before, 'كل الجداول كما كانت: طلب الاسترداد ما زال new، لا حدث ولا تعديل اشتراك (الكل أو لا شيء)');
+  assert.equal(P.refundView(h.db, id).status, 'new');
+  h.close();
+});
+
+test('توصيف decideRefund stop_renewal حين يفشل requestCancel (BillingError): يُبتلع، والقرار يُثبَّت دون أي أثر على الاشتراك', async () => {
+  const { h, st, id, snap, events } = await refundFixture();
+  h.db.prepare("UPDATE subscriptions SET kind='trial' WHERE store_id=?").run(st.id); // requestCancel ترمي NOT_PAID
+  const subBefore = JSON.stringify(h.db.prepare('SELECT * FROM subscriptions WHERE store_id=?').get(st.id)), evBefore = events();
+  let r;
+  assert.doesNotThrow(() => { r = P.decideRefund(h.db, id, { actor: 'fin1', decision: 'approve', amount: 25000, method: 'زين كاش', ref: 'RF-SR', action: 'stop_renewal', reason: 'استرداد جزئي' }); });
+  assert.equal(r.status, 'approved'); assert.equal(r.refund_amount, 25000); assert.equal(r.refund_method, 'زين كاش'); assert.equal(r.refund_ref, 'RF-SR'); assert.equal(r.subscription_action, 'stop_renewal'); assert.equal(r.decided_by, 'fin1');
+  assert.equal(JSON.stringify(h.db.prepare('SELECT * FROM subscriptions WHERE store_id=?').get(st.id)), subBefore, 'صف الاشتراك لم يتغيّر');
+  const added = events().slice(evBefore.length);
+  assert.deepEqual(added, ['refund.approved'], 'حدث واحد فقط؛ لا cancel.requested');
+  assert.ok(!events().includes('cancel.requested'));
+  h.close();
+});
