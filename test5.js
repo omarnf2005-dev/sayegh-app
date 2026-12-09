@@ -167,6 +167,15 @@ test('tick: تسجيل كل انتقال حالة مرة واحدة، والأح
   assert.throws(() => db.prepare("UPDATE subscription_events SET actor='x'").run(), /append-only/); assert.throws(() => db.prepare('DELETE FROM subscription_events').run(), /append-only/);
 });
 
+test('tick: فشل متجر في المنتصف يُبقي من سبقه مثبَّتاً ولا يلمس الفاشل ولا اللاحق', async () => {
+  const db = open(':memory:'), [s1, s2, s3] = [mkStore(db), mkStore(db), mkStore(db)]; for (const id of [s1, s2, s3]) B.startTrial(db, id, { now: T0 });
+  db.exec(`CREATE TRIGGER t_fail_tick BEFORE INSERT ON subscription_events WHEN NEW.store_id = '${s2}' AND NEW.type LIKE 'status.%' BEGIN SELECT RAISE(ABORT,'forced tick failure'); END`);
+  const status = (id) => db.prepare('SELECT last_status FROM subscriptions WHERE store_id=?').get(id).last_status, changed = (id) => ev(db, id).filter((e) => e.type.startsWith('status.')).map((e) => e.type);
+  await assert.rejects(() => B.tick(db, T0 + 15 * DAY), /forced tick failure/);
+  assert.deepEqual([status(s1), changed(s1)], ['readonly', ['status.readonly']], 'the store before the failing one stays committed');
+  assert.deepEqual([status(s2), changed(s2)], ['trial', []], 'the failing store is rolled back'); assert.deepEqual([status(s3), changed(s3)], ['trial', []], 'the store after is untouched');
+});
+
 test('الإعدادات: افتراضات، تحقق، وتطبيع', async () => {
   const db = open(':memory:'); assert.equal(B.getSettings(db).trial_days, 14); assert.equal(B.getSettings(db).grace_days, 7);
   const s = await B.setSettings(db, { trial_days: 21, expiry_notice_days: [1, 7, 3, 7, 0] }); assert.equal(s.trial_days, 21); assert.deepEqual(s.expiry_notice_days, [7, 3, 1, 0]);
