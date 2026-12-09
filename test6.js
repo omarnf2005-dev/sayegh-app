@@ -154,6 +154,24 @@ test('المستندات القانونية: نسخ، نشر غير قابل ل�
   assert.equal((await h.raw('POST', '/legal/accept', st.token, { docs: [{ kind: 'terms', version: 4 }] })).ok, true, 'accepting terms works even when read-only'); h.close();
 });
 
+test('المستندات القانونية: فشل تسجيل الموافقة يُعاد خطأً ولا يُخزَّن شيء', async () => {
+  const h = await harness(); const o = await h.mk('owner1');
+  const st = await h.store('بلا موافقة');
+  const body = 'نص الشروط الكافي للطول المطلوب لنشر المستند القانوني في هذا الاختبار.'; const d = await h.adm('POST', '/legal', o.token, { kind: 'terms', title: 'شروط الاستخدام', body }); await h.adm('POST', `/legal/${d.id}/publish`, o.token);
+  const before = h.db.prepare('SELECT COUNT(*) n FROM legal_acceptances WHERE store_id=?').get(st.id).n;
+  h.db.exec("CREATE TRIGGER t_fail_accept BEFORE INSERT ON legal_acceptances BEGIN SELECT RAISE(ABORT,'forced acceptance failure'); END");
+  const r = await h.raw('POST', '/legal/accept', st.token, { docs: [{ kind: 'terms', version: 1 }] });
+  assert.ok(r.s >= 400 && r.ok !== true, 'the failure reaches the caller as an error'); assert.equal(h.db.prepare('SELECT COUNT(*) n FROM legal_acceptances WHERE store_id=?').get(st.id).n, before, 'no acceptance row stored'); h.close();
+});
+
+test('المستندات القانونية: فشل تسجيل الموافقة أثناء إنشاء الحساب يُعاد خطأً ولا تُخزَّن موافقة', async () => {
+  const h = await harness(); const o = await h.mk('owner1');
+  const body = 'نص الشروط الكافي للطول المطلوب لنشر المستند القانوني في هذا الاختبار.'; const d = await h.adm('POST', '/legal', o.token, { kind: 'terms', title: 'شروط الاستخدام', body }); await h.adm('POST', `/legal/${d.id}/publish`, o.token);
+  h.db.exec("CREATE TRIGGER t_fail_signup_accept BEFORE INSERT ON legal_acceptances BEGIN SELECT RAISE(ABORT,'forced acceptance failure'); END");
+  const r = await h.raw('POST', '/auth/register', null, { store_name: 'متجر فاشل', name: 'مالك', password: 'password-1', password_confirm: 'password-1', accept_legal: true });
+  assert.ok(r.s >= 400 && !r.token && r.ok !== true, 'the failure reaches the caller as an error'); assert.equal(h.db.prepare('SELECT COUNT(*) n FROM legal_acceptances').get().n, 0, 'no acceptance row stored'); h.close();
+});
+
 test('المديرون: إنشاء من اللوحة، آخر مالك محمي، وتصفير التحقق الثنائي', async () => {
   const h = await harness(); const o = await h.mk('owner1');
   const c = await h.adm('POST', '/admins', o.token, { name: 'support9', password: 'long-enough-pw', role: 'support' }); assert.equal(c.s, 200); assert.match(c.totp_secret, /^[A-Z2-7]{32}$/); assert.ok(c.note);

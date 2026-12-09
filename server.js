@@ -74,11 +74,11 @@ function createApp(db, opts = {}) {
     catch (e) { throw new HttpErr(401, 'تعذّر التحقق من حساب Google: ' + e.message, 'GOOGLE'); }
   };
 
-  R('GET', '/legal/current', async (q) => { need(legal.KINDS.includes(q.kind), 'نوع المستند غير صالح'); const d = legal.current(db, q.kind); if (!d) throw new HttpErr(404, 'لا يوجد مستند منشور', 'NOT_FOUND'); return legal.view(db, d); });
-  R('GET', '/legal/status', async (q, b, a) => ({ pending: legal.pendingFor(db, a.store_id), signup_kinds: legal.SIGNUP_KINDS }));
+  R('GET', '/legal/current', async (q) => { need(legal.KINDS.includes(q.kind), 'نوع المستند غير صالح'); const d = await legal.current(db, q.kind); if (!d) throw new HttpErr(404, 'لا يوجد مستند منشور', 'NOT_FOUND'); return legal.view(db, d); });
+  R('GET', '/legal/status', async (q, b, a) => ({ pending: await legal.pendingFor(db, a.store_id), signup_kinds: legal.SIGNUP_KINDS }));
   R('POST', '/legal/accept', async (q, body, a) => {
-    const docs = (Array.isArray(body.docs) ? body.docs : []).map((x) => { const d = legal.current(db, String(x && x.kind)); need(d && d.version === Number(x.version), 'إصدار المستند غير حالي — حدّث الصفحة'); return d; });
-    need(docs.length, 'لا مستندات للموافقة'); legal.record(db, a.store_id, a.id, docs); audit(db, a.store_id, a.name, 'قانوني', 'موافقة على ' + docs.map((d) => `${legal.KIND_LABEL[d.kind]} v${d.version}`).join('، ')); return { ok: true };
+    const docs = []; for (const x of (Array.isArray(body.docs) ? body.docs : [])) { const d = await legal.current(db, String(x && x.kind)); need(d && d.version === Number(x.version), 'إصدار المستند غير حالي — حدّث الصفحة'); docs.push(d); }
+    need(docs.length, 'لا مستندات للموافقة'); await legal.record(db, a.store_id, a.id, docs); audit(db, a.store_id, a.name, 'قانوني', 'موافقة على ' + docs.map((d) => `${legal.KIND_LABEL[d.kind]} v${d.version}`).join('، ')); return { ok: true };
   }, ['owner']);
   const uploadDir = opts.uploadDir || process.env.UPLOAD_DIR || path.join(path.dirname(path.resolve(process.env.DB_FILE || './dhahab.db')), 'uploads');
   // ----- المدفوعات (مالك المحل فقط؛ تعمل حتى في وضع القراءة فقط) -----

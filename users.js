@@ -58,11 +58,11 @@ function createStore(db, storeName, ownerName, pw, extra = {}) {
   return sid;
 }
 const legalRequired = async (db, body) => { // الموافقة على الشروط والخصوصية عند التسجيل إن كانت منشورة
-  const docs = legal.signupDocs(db);
+  const docs = await legal.signupDocs(db);
   if (docs.length && body.accept_legal !== true) throw new Reject('LEGAL_REQUIRED', 'يجب الموافقة على ' + docs.map((d) => legal.KIND_LABEL[d.kind]).join(' و'));
   return docs;
 };
-const recordLegal = async (db, sid, docs) => { if (docs.length) legal.record(db, sid, (db.prepare("SELECT id FROM users WHERE store_id=? AND role='owner'").get(sid) || {}).id, docs); };
+const recordLegal = async (db, sid, docs) => { if (docs.length) await legal.record(db, sid, (db.prepare("SELECT id FROM users WHERE store_id=? AND role='owner'").get(sid) || {}).id, docs); };
 
 // تسجيل متجر جديد بكلمة مرور (المالك)
 async function register(db, body) {
