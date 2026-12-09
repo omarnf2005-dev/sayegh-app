@@ -601,7 +601,7 @@ tests/
 - **ز.** بنود التزامن على PostgreSQL (كتابة `ensureSubscription` في مسارات القراءة، وقراءة-ثم-كتابة في `audit` خارج المعاملات) تُعالَج في M1.2b.
 - **ح.** موضع `clientOf` هو `lib/db/client-of.ts`. ستستورد شيفرة الإنتاج `lib/` لأول مرة في M1.2.11a، ويشمل قبولها تشغيلاً حقيقياً لـ `npm start` وتشغيل المالك لـ `docker build` ثم `/health`.
 
-**M1.2.11-0: DONE.**
+**M1.2.11-0: DONE (PR #42).**
 
 ### 4.11 Owner dashboard and login (planned) [تصميم]
 
