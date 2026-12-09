@@ -152,3 +152,29 @@ test('توصيف createStore: فشل متأخر (إدراج الفرع الرئ�
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit WHERE store_id=? AND det='إنشاء المتجر'").get(sid).n, 1);
   assert.equal(counts().stores, before.stores + 1);
 });
+
+// ---- توصيف (M1.2.11d): createStore حين يفشل billing.startTrial (من البيانات لا من الشيفرة)
+test('توصيف createStore: فشل startTrial (BAD_DAYS من إعداد trial_days) يرمي BillingError ويتراجع عن كل شيء، وبعد الاستعادة ينجح', async () => {
+  const B = require('./billing');
+  const db = open(':memory:');
+  const tables = () => db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => r.name);
+  const counts = () => Object.fromEntries(tables().map((t) => [t, db.prepare(`SELECT COUNT(*) AS n FROM "${t}"`).get().n]));
+  const head = () => db.prepare('SELECT seq,hash FROM audit ORDER BY seq DESC LIMIT 1').get() || null;
+  await register(db, 'متجر سابق');
+  const raw = db.prepare("SELECT value FROM platform_settings WHERE key='trial_days'").get();
+  // إعداد تالف مباشرة في الجدول (setSettings يرفضه)، فتفشل startTrial بعد أن كُتب المتجر والمالك
+  db.prepare("INSERT INTO platform_settings(key,value,updated_at) VALUES('trial_days',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run('999', Date.now());
+  const before = counts(), headBefore = head(); // اللقطة بعد ضبط الإعداد التالف كي لا يُحسب صفه ضمن الفرق
+  try {
+    assert.throws(() => U.createStore(db, 'متجر فاشل', 'المالك', 'owner-pass-1'), (e) => e instanceof B.BillingError && e.code === 'BAD_DAYS');
+    assert.deepEqual(counts(), before, 'عدد صفوف كل جدول كما كان (الكل أو لا شيء)');
+    assert.deepEqual(head(), headBefore, 'رأس سلسلة التدقيق كما كان');
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM stores WHERE name='متجر فاشل'").get().n, 0);
+  } finally {
+    if (raw) db.prepare("UPDATE platform_settings SET value=? WHERE key='trial_days'").run(raw.value);
+    else db.prepare("DELETE FROM platform_settings WHERE key='trial_days'").run();
+  }
+  const sid = U.createStore(db, 'متجر لاحق', 'المالك', 'owner-pass-1');
+  assert.equal(db.prepare('SELECT kind FROM subscriptions WHERE store_id=?').get(sid).kind, 'trial');
+  assert.equal(counts().stores, before.stores + 1);
+});
