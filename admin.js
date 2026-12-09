@@ -124,7 +124,7 @@ R('GET', '/overview', ALL, async (c) => {
     recently_lapsed: pick((r) => ['readonly', 'grace'].includes(r.status) && r.access_ends_at && Math.abs(r.access_ends_at - c.now) <= 7 * DAY, (a, b) => a.access_ends_at - b.access_ends_at),
     pending_payments: c.db.prepare("SELECT COUNT(*) c FROM payment_orders WHERE status='submitted'").get().c, pending_refunds: c.db.prepare("SELECT COUNT(*) c FROM refund_requests WHERE status='new'").get().c };
 });
-R('GET', '/subscribers', ALL, async (c) => ({ ...paginate(filterSubs(await subscriberRows(c.db, c.now), c.query, c.now), c.query), plans: billing.listPlans(c.db).map((p) => ({ code: p.code, name: p.name })) }));
+R('GET', '/subscribers', ALL, async (c) => ({ ...paginate(filterSubs(await subscriberRows(c.db, c.now), c.query, c.now), c.query), plans: (await billing.listPlans(c.db)).map((p) => ({ code: p.code, name: p.name })) }));
 R('GET', '/subscribers.csv', ALL, async (c) => {
   const head = ['store_id', 'name', 'plan', 'status', 'days_left', 'access_ends_at', 'branches', 'users', 'invoices_30d', 'last_activity', 'governorate', 'created_at'];
   const lines = [head.join(',')].concat(filterSubs(await subscriberRows(c.db, c.now), c.query, c.now).map((r) => [r.store_id, r.name, r.plan_code, r.status, r.days_left, isoD(r.access_ends_at), r.branches, r.users, r.invoices_30d, isoD(r.last_activity), r.governorate, isoD(r.created_at)].map(csvCell).join(',')));
@@ -153,8 +153,8 @@ R('POST', '/subscribers/:id/extend', ['owner', 'support'], async (c) => {
   c.audit('subscription.extend', { store: c.params.id, before, after, reason: b.reason }); return { subscription: after };
 });
 R('POST', '/subscribers/:id/trial', OWN, async (c) => { const before = billing.getSubscription(c.db, c.params.id), after = billing.setTrialDays(c.db, c.params.id, Number(c.body.days), { reason: c.body.reason, actor: c.admin.name, now: c.now }); c.audit('subscription.trial', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
-R('POST', '/subscribers/:id/plan', OWN, async (c) => { const before = billing.getSubscription(c.db, c.params.id), after = billing.changePlan(c.db, c.params.id, String(c.body.plan_id || ''), { reason: c.body.reason, actor: c.admin.name, now: c.now, force: c.body.force === true }); c.audit('subscription.plan', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
-R('POST', '/subscribers/:id/suspend', OWN, async (c) => { const before = billing.getSubscription(c.db, c.params.id), after = billing.setSuspended(c.db, c.params.id, c.body.on === true, { reason: c.body.reason, actor: c.admin.name, now: c.now }); c.audit(c.body.on === true ? 'subscription.suspend' : 'subscription.unsuspend', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
+R('POST', '/subscribers/:id/plan', OWN, async (c) => { const before = billing.getSubscription(c.db, c.params.id), after = await billing.changePlan(c.db, c.params.id, String(c.body.plan_id || ''), { reason: c.body.reason, actor: c.admin.name, now: c.now, force: c.body.force === true }); c.audit('subscription.plan', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
+R('POST', '/subscribers/:id/suspend', OWN, async (c) => { const before = billing.getSubscription(c.db, c.params.id), after = await billing.setSuspended(c.db, c.params.id, c.body.on === true, { reason: c.body.reason, actor: c.admin.name, now: c.now }); c.audit(c.body.on === true ? 'subscription.suspend' : 'subscription.unsuspend', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
 R('POST', '/subscribers/:id/meta', ['owner', 'support'], async (c) => {
   const b = c.body, id = c.params.id; if (!c.db.prepare('SELECT 1 FROM stores WHERE id=?').get(id)) throw new AdminError(404, 'NOT_FOUND', 'المتجر غير موجود');
   const cur = c.db.prepare('SELECT * FROM store_meta WHERE store_id=?').get(id) || { tags: '[]', notes: '', governorate: '' };
@@ -163,7 +163,7 @@ R('POST', '/subscribers/:id/meta', ['owner', 'support'], async (c) => {
   c.db.prepare('INSERT INTO store_meta(store_id,tags,notes,governorate) VALUES(?,?,?,?) ON CONFLICT(store_id) DO UPDATE SET tags=excluded.tags,notes=excluded.notes,governorate=excluded.governorate').run(id, JSON.stringify(tags), notes, gov);
   c.audit('subscriber.meta', { store: id, before: { tags: jp(cur.tags, []), governorate: cur.governorate }, after: { tags, governorate: gov } }); return { ok: true, tags, notes, governorate: gov };
 });
-R('GET', '/plans', ALL, async (c) => { const plans = []; for (const p of billing.listPlans(c.db)) plans.push(await planView(c.db, p)); return { plans, features: FEATURES, periods: Object.keys(PERIODS) }; });
+R('GET', '/plans', ALL, async (c) => { const plans = []; for (const p of await billing.listPlans(c.db)) plans.push(await planView(c.db, p)); return { plans, features: FEATURES, periods: Object.keys(PERIODS) }; });
 R('POST', '/plans', OWN, async (c) => {
   const v = await validatePlan(c.db, c.body, null), now = c.now, id = crypto.randomUUID();
   c.db.transaction(() => {
@@ -183,7 +183,7 @@ R('POST', '/plans/:id', OWN, async (c) => {
   })();
   const after = await planView(c.db, billing.getPlan(c.db, cur.id)); c.audit('plan.update', { target: cur.code, before, after }); return { plan: after };
 });
-R('GET', '/settings', ALL, async (c) => ({ settings: billing.getSettings(c.db), plans: billing.listPlans(c.db).map((p) => ({ code: p.code, name: p.name, internal: p.internal })) }));
+R('GET', '/settings', ALL, async (c) => ({ settings: billing.getSettings(c.db), plans: (await billing.listPlans(c.db)).map((p) => ({ code: p.code, name: p.name, internal: p.internal })) }));
 R('POST', '/settings', OWN, async (c) => { const before = billing.getSettings(c.db), after = billing.setSettings(c.db, c.body.settings, c.now); c.audit('settings.update', { before, after }); return { settings: after }; });
 
 // المستندات القانونية

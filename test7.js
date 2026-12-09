@@ -67,7 +67,7 @@ test('عرض السعر يطابق الإجراء الحقيقي بكل قواع
   const up = await q({ kind: 'upgrade', plan_id: h.pid('advanced') }); assert.equal(up.kind, 'upgrade'); assert.equal(up.amount_iqd, B.quoteUpgrade(h.db, st.id, h.pid('advanced')).amount_iqd); { const qd = B.quoteUpgrade(h.db, st.id, h.pid('advanced')), PD = { month: 30, quarter: 90, year: 365 }[qd.period], num = BigInt((qd.to.price_iqd - qd.from.price_iqd) * qd.remaining_days) * 2n + BigInt(PD); assert.equal(up.amount_iqd, Number(num / (2n * BigInt(PD)))); }
   assert.equal((await q({ kind: 'upgrade', plan_id: h.pid('basic') })).error, 'NOT_AN_UPGRADE'); assert.equal(h.db.prepare("SELECT COUNT(*) c FROM subscription_events WHERE type LIKE 'upgraded'").get().c, 0, 'quotes leave no trace');
   assert.equal(B.getSubscription(h.db, st.id).plan_id, h.pid('pro'), 'quote did not change the subscription');
-  B.setSuspended(h.db, st.id, true, { reason: 'اختبار الإيقاف' }); assert.equal((await q({ plan_id: h.pid('pro'), period: 'month' })).error, 'SUSPENDED'); B.setSuspended(h.db, st.id, false, { reason: 'اختبار الإيقاف' });
+  await B.setSuspended(h.db, st.id, true, { reason: 'اختبار الإيقاف' }); assert.equal((await q({ plan_id: h.pid('pro'), period: 'month' })).error, 'SUSPENDED'); await B.setSuspended(h.db, st.id, false, { reason: 'اختبار الإيقاف' });
   const pt = await h.store(); h.db.prepare("UPDATE subscriptions SET kind='partner',plan_id=? WHERE store_id=?").run(h.pid('partner'), pt.id); assert.equal((await h.raw('GET', '/payments/quote?' + new URLSearchParams({ plan_id: h.pid('pro'), period: 'month' }), pt.token)).error, 'PARTNER'); h.close();
 });
 

@@ -43,16 +43,16 @@ test('computeStatus: كل الحالات وحدودها بالميلي ثاني�
   assert.equal(c(null, T0).status, 'none');
 });
 
-test('البذور والترحيل: باقات افتراضية، شريك للمتاجر القديمة، تجربة 14 يوماً للجديدة', () => {
+test('البذور والترحيل: باقات افتراضية، شريك للمتاجر القديمة، تجربة 14 يوماً للجديدة', async () => {
   const db = open(':memory:');
-  const all = B.listPlans(db), pub = B.listPlans(db, { visibleOnly: true });
+  const all = await B.listPlans(db), pub = await B.listPlans(db, { visibleOnly: true });
   assert.deepEqual(all.map((p) => p.code), ['trial', 'partner', 'basic', 'pro', 'advanced']);
   assert.deepEqual(pub.map((p) => p.code), ['basic', 'pro', 'advanced']);
   assert.ok(all.find((p) => p.code === 'trial').internal && Object.values(all.find((p) => p.code === 'trial').features).every(Boolean), 'trial = all features');
   assert.equal(all.find((p) => p.code === 'partner').max_branches, null);
   assert.deepEqual(pub.map((p) => [p.max_branches, p.max_users]), [[1, 3], [3, 10], [10, 50]]);
   assert.ok(pub.every((p) => p.prices.month > 0 && p.prices.quarter > 0 && p.prices.year > 0));
-  B.bootstrap(db); assert.equal(B.listPlans(db).length, 5, 'seeding is idempotent');
+  B.bootstrap(db); assert.equal((await B.listPlans(db)).length, 5, 'seeding is idempotent');
   const legacy = mkStore(db); assert.equal(B.getSubscription(db, legacy), null);
   B.bootstrap(db, T0); const sub = B.getSubscription(db, legacy);
   assert.equal(sub.kind, 'partner'); assert.equal(B.entitlement(db, legacy, T0 + 9e12).status, 'active'); assert.ok(ev(db, legacy).some((e) => e.type === 'partner.assigned'));
@@ -61,7 +61,7 @@ test('البذور والترحيل: باقات افتراضية، شريك لل
   assert.equal(B.entitlement(db, fresh, T0).days_left, 14);
 });
 
-test('التفعيل والتجديد: التجربة، المبكر، المتأخر، والأخطاء', () => {
+test('التفعيل والتجديد: التجربة، المبكر، المتأخر، والأخطاء', async () => {
   const db = open(':memory:'), st = mkStore(db); B.startTrial(db, st, { now: T0 });
   const pro = planId(db, 'pro'), basic = planId(db, 'basic'), adv = planId(db, 'advanced');
   const a = B.activate(db, st, { planId: pro, period: 'month', now: T0 + 3 * DAY, actor: 'admin' });
@@ -70,9 +70,9 @@ test('التفعيل والتجديد: التجربة، المبكر، المت�
   const e1 = a.period_end, early = B.activate(db, st, { planId: pro, period: 'month', now: T0 + 10 * DAY });
   assert.equal(early.period_start, e1); assert.equal(early.period_end, B.addMonths(e1, 1), 'early renewal extends from period end');
   fails(() => B.activate(db, st, { planId: adv, period: 'month', now: T0 + 11 * DAY }), 'USE_UPGRADE_OR_SCHEDULE');
-  B.scheduleChange(db, st, { planId: basic, now: T0 + 11 * DAY }); // يقبل: لا فروع زائدة
+  await B.scheduleChange(db, st, { planId: basic, now: T0 + 11 * DAY }); // يقبل: لا فروع زائدة
   fails(() => B.activate(db, st, { planId: pro, period: 'month', now: T0 + 12 * DAY }), 'PENDING_CHANGE');
-  B.cancelScheduled(db, st, { now: T0 + 12 * DAY });
+  await B.cancelScheduled(db, st, { now: T0 + 12 * DAY });
   const lateNow = early.grace_ends_at + 5 * DAY, late = B.activate(db, st, { planId: pro, period: 'quarter', now: lateNow });
   assert.equal(late.period_start, lateNow); assert.equal(late.period_end, B.addMonths(lateNow, 3)); assert.equal(late.price_snapshot.price_iqd, 140000);
   fails(() => B.activate(db, st, { planId: planId(db, 'trial'), period: 'month', now: lateNow }), 'BAD_PLAN');
@@ -86,7 +86,7 @@ test('التفعيل والتجديد: التجربة، المبكر، المت�
   assert.deepEqual(ev(db, st).map((x) => x.type).slice(0, 4), ['trial.started', 'activated', 'renewed.early', 'change.scheduled']);
 });
 
-test('التمديد اليدوي وتغيير التجربة وتغيير الباقة والإيقاف', () => {
+test('التمديد اليدوي وتغيير التجربة وتغيير الباقة والإيقاف', async () => {
   const db = open(':memory:'), st = mkStore(db); B.startTrial(db, st, { now: T0 });
   fails(() => B.extend(db, st, { days: 5, now: T0, reason: 'x' }), 'REASON_REQUIRED');
   fails(() => B.extend(db, st, { now: T0, reason: 'سبب كافٍ' }), 'BAD_ARGS'); fails(() => B.extend(db, st, { days: 2, until: T0 + 9 * DAY, now: T0, reason: 'سبب كافٍ' }), 'BAD_ARGS');
@@ -101,9 +101,9 @@ test('التمديد اليدوي وتغيير التجربة وتغيير ال�
   fails(() => B.setTrialDays(db, st, 9, { now: T0, reason: 'سبب كافٍ' }), 'NOT_TRIAL');
   const p0 = B.getSubscription(db, st).period_end; s = B.extend(db, st, { days: 10, now: T0 + 6 * DAY, reason: 'تعويض عطل' });
   assert.equal(s.period_end, p0 + 10 * DAY); assert.equal(s.grace_ends_at, p0 + 17 * DAY, 'grace recomputed');
-  s = B.changePlan(db, st, planId(db, 'advanced'), { now: T0 + 7 * DAY, reason: 'ترقية هدية' }); assert.equal(s.plan_id, planId(db, 'advanced')); assert.equal(s.price_snapshot.price_iqd, 100000);
-  s = B.setSuspended(db, st, true, { now: T0 + 8 * DAY, reason: 'مخالفة الشروط' }); assert.equal(B.entitlement(db, st, T0 + 9 * DAY).status, 'suspended');
-  s = B.setSuspended(db, st, false, { now: T0 + 9 * DAY, reason: 'سُوّيت' }); assert.equal(B.entitlement(db, st, T0 + 10 * DAY).status, 'active');
+  s = await B.changePlan(db, st, planId(db, 'advanced'), { now: T0 + 7 * DAY, reason: 'ترقية هدية' }); assert.equal(s.plan_id, planId(db, 'advanced')); assert.equal(s.price_snapshot.price_iqd, 100000);
+  s = await B.setSuspended(db, st, true, { now: T0 + 8 * DAY, reason: 'مخالفة الشروط' }); assert.equal(B.entitlement(db, st, T0 + 9 * DAY).status, 'suspended');
+  s = await B.setSuspended(db, st, false, { now: T0 + 9 * DAY, reason: 'سُوّيت' }); assert.equal(B.entitlement(db, st, T0 + 10 * DAY).status, 'active');
   const part = mkStore(db); B.bootstrap(db, T0); fails(() => B.extend(db, part, { days: 3, now: T0, reason: 'سبب كافٍ' }), 'NOT_EXTENDABLE');
 });
 
@@ -124,14 +124,14 @@ test('الترقية: أرقام الاحتساب بالدينار والتقر�
   const tr = mkStore(db); B.startTrial(db, tr, { now: T0 }); fails(() => B.quoteUpgrade(db, tr, adv, T0), 'NOT_UPGRADABLE');
 });
 
-test('التخفيض المجدول والإلغاء والتراجع عنه', () => {
+test('التخفيض المجدول والإلغاء والتراجع عنه', async () => {
   const db = open(':memory:'), st = mkStore(db); B.startTrial(db, st, { now: T0 });
   const pro = planId(db, 'pro'), basic = planId(db, 'basic'); const start = Date.UTC(2026, 5, 1);
   B.activate(db, st, { planId: pro, period: 'month', now: start }); const end = Date.UTC(2026, 6, 1);
   db.prepare("INSERT INTO branches(id,store_id,name,active) VALUES('b2',?,'ف2',1)").run(st);
-  try { B.scheduleChange(db, st, { planId: basic, now: start + DAY }); assert.fail('x'); } catch (e) { assert.equal(e.code, 'LIMITS_EXCEEDED'); }
+  try { await B.scheduleChange(db, st, { planId: basic, now: start + DAY }); assert.fail('x'); } catch (e) { assert.equal(e.code, 'LIMITS_EXCEEDED'); }
   db.prepare("UPDATE branches SET active=0 WHERE id='b2'").run();
-  const sch = B.scheduleChange(db, st, { planId: basic, now: start + DAY }); assert.equal(sch.pending_plan_id, basic); assert.equal(sch.plan_id, pro, 'current plan unchanged until renewal');
+  const sch = await B.scheduleChange(db, st, { planId: basic, now: start + DAY }); assert.equal(sch.pending_plan_id, basic); assert.equal(sch.plan_id, pro, 'current plan unchanged until renewal');
   assert.equal(B.entitlement(db, st, start + 2 * DAY).pending.plan_id, basic);
   const ren = B.activate(db, st, { now: end + 1 * DAY }); assert.equal(ren.plan_id, basic, 'renewal after period end uses the scheduled plan'); assert.equal(ren.pending_plan_id, null); assert.equal(ren.price_snapshot.price_iqd, 25000);
   // الإلغاء
@@ -157,11 +157,11 @@ test('التصريح الموقّع: صحيح، ومزوَّر، ومنتهٍ', 
   assert.equal(B.verifyEntitlement(tok, ent.valid_until + 1), null, 'expired token'); assert.equal(B.verifyEntitlement('', T0), null); assert.equal(B.verifyEntitlement('a.b', T0), null);
 });
 
-test('tick: تسجيل كل انتقال حالة مرة واحدة، والأحداث لا تُعدَّل', () => {
+test('tick: تسجيل كل انتقال حالة مرة واحدة، والأحداث لا تُعدَّل', async () => {
   const db = open(':memory:'), st = mkStore(db); B.startTrial(db, st, { now: T0 });
-  assert.deepEqual(B.tick(db, T0 + DAY), []);
-  const tr = B.tick(db, T0 + 15 * DAY); assert.deepEqual(tr, [{ store_id: st, from: 'trial', to: 'readonly' }]);
-  assert.deepEqual(B.tick(db, T0 + 16 * DAY), [], 'idempotent'); assert.deepEqual(B.tick(db, T0 + 15 * DAY + 91 * DAY).map((x) => x.to), ['expired']);
+  assert.deepEqual(await B.tick(db, T0 + DAY), []);
+  const tr = await B.tick(db, T0 + 15 * DAY); assert.deepEqual(tr, [{ store_id: st, from: 'trial', to: 'readonly' }]);
+  assert.deepEqual(await B.tick(db, T0 + 16 * DAY), [], 'idempotent'); assert.deepEqual((await B.tick(db, T0 + 15 * DAY + 91 * DAY)).map((x) => x.to), ['expired']);
   assert.ok(ev(db, st).some((e) => e.type === 'status.readonly') && ev(db, st).some((e) => e.type === 'status.expired'));
   assert.throws(() => db.prepare("UPDATE subscription_events SET actor='x'").run(), /append-only/); assert.throws(() => db.prepare('DELETE FROM subscription_events').run(), /append-only/);
 });

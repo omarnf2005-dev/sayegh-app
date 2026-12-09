@@ -64,7 +64,7 @@ const getPlanByCode = (db, code) => planRow(db.prepare('SELECT * FROM plans WHER
 function getPrice(db, planId, period) {
   return db.prepare('SELECT price_iqd, version FROM plan_prices WHERE plan_id=? AND period=? AND active=1 ORDER BY version DESC LIMIT 1').get(planId, period) || null;
 }
-function listPlans(db, { visibleOnly = false, includeInternal = true } = {}) {
+async function listPlans(db, { visibleOnly = false, includeInternal = true } = {}) {
   return db.prepare('SELECT * FROM plans ORDER BY sort,created_at').all().map(planRow)
     .filter((p) => (!visibleOnly || (p.visible && p.active)) && (includeInternal || !p.internal))
     .map((p) => ({ ...p, prices: Object.fromEntries(Object.keys(PERIODS).map((k) => [k, (getPrice(db, p.id, k) || {}).price_iqd ?? null])) }));
@@ -200,7 +200,7 @@ function setTrialDays(db, store, days, { now = Date.now(), actor = 'admin', reas
     const after = getSubscription(db, store); logEvent(db, store, 'admin.trial_changed', actor, reason, before, brief(after), now); return after;
   })();
 }
-function changePlan(db, store, planId, { now = Date.now(), actor = 'admin', reason, force = false } = {}) {
+async function changePlan(db, store, planId, { now = Date.now(), actor = 'admin', reason, force = false } = {}) {
   needReason(reason);
   return db.transaction(() => {
     const sub = ensureSubscription(db, store, now), plan = getPlan(db, planId); need(plan && plan.active, 'BAD_PLAN', 'الباقة غير موجودة أو معطَّلة');
@@ -212,7 +212,7 @@ function changePlan(db, store, planId, { now = Date.now(), actor = 'admin', reas
     const after = getSubscription(db, store); logEvent(db, store, 'admin.plan_changed', actor, reason, before, brief(after), now); return after;
   })();
 }
-function setSuspended(db, store, on, { now = Date.now(), actor = 'admin', reason } = {}) {
+async function setSuspended(db, store, on, { now = Date.now(), actor = 'admin', reason } = {}) {
   needReason(reason);
   return db.transaction(() => {
     const sub = ensureSubscription(db, store, now); const before = brief(sub);
@@ -268,7 +268,7 @@ function applyUpgrade(db, store, planId, { now = Date.now(), actor = 'system', v
     const after = getSubscription(db, store); logEvent(db, store, 'upgraded', actor, `${q.amount_iqd} IQD`, before, brief(after), now); return { subscription: after, quote: q };
   })();
 }
-function scheduleChange(db, store, { planId, period, now = Date.now(), actor = 'owner' } = {}) {
+async function scheduleChange(db, store, { planId, period, now = Date.now(), actor = 'owner' } = {}) {
   return db.transaction(() => {
     const S = getSettings(db), sub = ensureSubscription(db, store, now), st = computeStatus(sub, S, now);
     need(sub.kind === 'paid' && ['active', 'grace'].includes(st.status), 'NOT_SCHEDULABLE', 'التغيير المجدول متاح للاشتراك المدفوع فقط');
@@ -279,7 +279,7 @@ function scheduleChange(db, store, { planId, period, now = Date.now(), actor = '
     const after = getSubscription(db, store); logEvent(db, store, 'change.scheduled', actor, `${plan.code}/${per}`, before, brief(after), now); return after;
   })();
 }
-function cancelScheduled(db, store, { now = Date.now(), actor = 'owner' } = {}) {
+async function cancelScheduled(db, store, { now = Date.now(), actor = 'owner' } = {}) {
   return db.transaction(() => {
     const sub = ensureSubscription(db, store, now); need(sub.pending_plan_id, 'NO_PENDING', 'لا يوجد تغيير مجدول'); const before = brief(sub);
     db.prepare('UPDATE subscriptions SET pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?').run(now, store);
@@ -327,7 +327,7 @@ const OP_FEATURES = [[/^workshop\.|^workorder\./, 'workshop'], [/^supplier\.|^po
 const RO_MSG = 'الاشتراك في وضع القراءة فقط — جدّد اشتراكك لمتابعة العمل (بياناتك محفوظة ويمكن تصديرها)';
 const featOn = (ent, list) => list.some((f) => ent.features[f]);
 
-function guardRoute(db, store, method, path, now = Date.now()) {
+async function guardRoute(db, store, method, path, now = Date.now()) {
   const ent = entitlement(db, store, now);
   const feat = ROUTE_FEATURES.find(([re]) => re.test(path));
   if (feat && !featOn(ent, feat[1])) return { status: 403, code: 'FEATURE_LOCKED', message: 'هذه الميزة غير متاحة في باقتك الحالية — رقِّ اشتراكك لاستخدامها' };
@@ -349,13 +349,13 @@ function guardOp(db, store, op, t, now = Date.now()) {
   }
   return null;
 }
-function assertCanAddUser(db, store, now = Date.now()) {
+async function assertCanAddUser(db, store, now = Date.now()) {
   const ent = entitlement(db, store, now);
   if (ent.limits.max_users != null && usage(db, store).users >= ent.limits.max_users) throw new BillingError('LIMIT_USERS', `بلغتَ حد المستخدمين في باقتك (${ent.limits.max_users}) — رقِّ اشتراكك لإضافة مستخدم`, 403);
 }
 
 // ---------- المهمة الدورية ----------
-function tick(db, now = Date.now()) {
+async function tick(db, now = Date.now()) {
   const S = getSettings(db), out = [];
   for (const sub of db.prepare('SELECT * FROM subscriptions').all().map(subRow)) {
     const st = computeStatus(sub, S, now);

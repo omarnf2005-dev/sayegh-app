@@ -214,7 +214,7 @@ function createApp(db, opts = {}) {
         const t = readToken((req.headers.authorization || '').replace(/^Bearer /, ''));
         a = await users.resolveSession(db, t); // يرمي Reject('AUTH') إن لم يوجد مستخدم نشط
         users.assertRole(r.roles, a.role); // يرمي Reject('FORBIDDEN') إن لم يكن الدور مسموحاً
-        const gr = billing.guardRoute(db, a.store_id, req.method, url.pathname);
+        const gr = await billing.guardRoute(db, a.store_id, req.method, url.pathname);
         if (gr) throw new HttpErr(gr.status, gr.message, gr.code);
       }
       let body = {};
@@ -240,7 +240,7 @@ if (require.main === module) {
   const mirror = process.env.BACKUP_MIRROR_DIR, adir = process.env.ARCHIVE_DIR || './archives';
   const bk2 = () => { bk(); try { const f = backup(db, bdir); if (mirror) { fs.mkdirSync(mirror, { recursive: true }); fs.copyFileSync(f, path.join(mirror, path.basename(f))); } routes.archiveMonths(db, adir); } catch (e) { console.error('[أرشفة] فشل:', e.message); } };
   bk2(); setInterval(bk2, 6 * 3600e3).unref();
-  const tk = () => { try { billing.tick(db); payments.expireOrders(db); } catch (e) { console.error('[اشتراكات] tick:', e.message); } }; // تسجيل انتقالات حالة الاشتراك
+  const tk = () => billing.tick(db).then(() => { payments.expireOrders(db); }).catch((e) => console.error('[اشتراكات] tick:', e.message)); // تسجيل انتقالات حالة الاشتراك
   tk(); setInterval(tk, 10 * 60e3).unref();
   const ps = () => pricesMod.syncAll(db).catch((e) => console.error('[أسعار] فشل:', e.message)); // جلب أسعار IQWealth للمتاجر المفعَّلة (يحترم الفاصل والحد اليومي)
   setTimeout(ps, 5000).unref(); setInterval(ps, 5 * 60e3).unref();
