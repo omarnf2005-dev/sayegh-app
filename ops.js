@@ -20,7 +20,7 @@ function audit(db, store, user, type, det, t = Date.now()) {
   db.prepare('INSERT INTO audit(store_id,t,type,user,det,prev,hash) VALUES(?,?,?,?,?,?,?)')
     .run(store, t, type, user, det, prev, sha([prev, t, type, user, det].join('|')));
 }
-function verifyAudit(db, store) {
+async function verifyAudit(db, store) {
   let prev = 'GENESIS', n = 0;
   for (const r of db.prepare('SELECT * FROM audit WHERE store_id=? ORDER BY seq').all(store)) {
     n++;
