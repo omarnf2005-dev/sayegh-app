@@ -589,12 +589,14 @@ tests/
 | الدفعة | المحتوى | المعاملات | المخاطر | النموذج / الجهد |
 |---|---|---|---|---|
 | **M1.2.11-0** — **DONE** | `clientOf(db)` في `lib/db/client-of.ts` (عميل واحد لكل مقبض) واختبار واحد في `test13` (337 → 338) | 0 | منخفض | Sonnet / medium |
-| **M1.2.11a** | الإدارة: `admin.js` (3) و`writePrices` | 3 | منخفض | Sonnet / medium |
+| **M1.2.11a** — **DONE (PR #43)** | الإدارة: `admin.js` (3) و`writePrices` | 3 | منخفض | Sonnet / medium |
 | **M1.2.11b** | أوراق الاشتراكات: `setSettings`، `extend`، `setTrialDays`، `changePlan`، `setSuspended`، `undoCancel`، `scheduleChange`، `cancelScheduled`، `tick` | 9 | متوسط | Sonnet / high |
 | **M1.2.11c** | العمليات: `applyOp` (خارجية ثم متداخلة) | 2 (متداخلتان) | مرتفع | Opus / high |
 | **M1.2.11d** | قلب المال: `startTrial`، `activate`، `applyUpgrade`، `requestCancel`، `cancelNow`، `preview`، معاملات المدفوعات الخمس، `createStore`. ضمانات القرار 15: فحص طفرة على قاعدة مالية (الاحتساب النسبي وتراجع الإيصال)، ومقارنة خط الأساس الكاملة، ومراجعة المالك لفرق الاختبارات قبل الدمج | 12 | مرتفع جداً | Opus / xhigh |
 | **M1.2.11-H** | الدوال المشتركة (`audit`، `logEvent`، `ensureSubscription`، `getSettings`، `getSubscription`، `entitlement`، `getPlan`/`getPrice`، `chg`، `getItem`، `nextNo`…) والمعالجات التسعة والعشرون تصبح async | 0 جديدة | مرتفع | Opus / high |
 | **M1.2.11e** | `bootstrap` و`migrate` داخل `open()` (القرار 14؛ قد يبقيان متزامنين حتى M1.2b) | 1 + كتلة الترحيل | يُحدَّد | يُحدَّد |
+
+**M1.2.11a note (Path R):** `billing.getPrice` is the only shared helper called inside the `client.tx` bodies (via `writePrices`). Not mutation-detectable (each runs synchronously in order on the same connection, and a failing statement would otherwise become an unhandled rejection; PostgreSQL in M1.2b will expose any missing await): `await tx.run` for `INSERT INTO plans`, `UPDATE plans`, the legal archive statement, `plan_prices` deactivate, and `await tx.one` for `MAX(version)`.
 
 - **هـ. سياسة معتمدة:** قبل الدفعتين c وd تُضاف اختبارات توصيف للحالات غير المغطاة (عدّاد `scrap.buy` تحت رفض AML مفروض، وفشل `tick` في منتصف الطريق، وفشل `createStore` في منتصف الطريق)، كلٌّ في PR صغير مستقل.
 - **و. سياسة معتمدة:** الكتابات المالية غير الذرّية القائمة اليوم تبقى **كما هي بالضبط** خلال M1.2.11 (`provider_ref` في `settleFromProvider` خارج معاملة الاعتماد، وملف `submitProof` وانتهاء الصلاحية خارج المعاملة، وتدقيق المنصة بعد الاعتماد، وموافقة التسجيل القانونية)، وتُسجَّل في الـ backlog لـ PR مستقل يغيّر السلوك.
