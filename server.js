@@ -84,7 +84,7 @@ function createApp(db, opts = {}) {
   // ----- المدفوعات (مالك المحل فقط؛ تعمل حتى في وضع القراءة فقط) -----
   R('GET', '/payments/methods', async (q, b, a) => ({ methods: payments.listMethods(db, { reveal: true, onlyActive: true }) }), ['owner']);
   R('GET', '/payments/quote', async (q, b, a) => payments.quote(db, a.store_id, { kind: q.kind, plan_id: q.plan_id, period: q.period }), ['owner']);
-  R('POST', '/payments/orders', async (q, body, a) => ({ order: await payments.orderView(db, payments.createOrder(db, a.store_id, a.id, body)) }), ['owner']);
+  R('POST', '/payments/orders', async (q, body, a) => ({ order: await payments.orderView(db, await payments.createOrder(db, a.store_id, a.id, body)) }), ['owner']);
   R('GET', '/payments/orders', async (q, b, a) => ({ orders: await payments.ordersFor(db, a.store_id) }), ['owner']);
   R('GET', '/payments/order', async (q, b, a) => { const o = payments.getOrder(db, String(q.id || '')); if (!o || o.store_id !== a.store_id) throw new HttpErr(404, 'الطلب غير موجود', 'NOT_FOUND'); return { order: await payments.orderView(db, o) }; }, ['owner']);
   R('POST', '/payments/orders/cancel', async (q, body, a) => ({ order: await payments.orderView(db, await payments.cancelOrder(db, a.store_id, String(body.id || ''))) }), ['owner']);

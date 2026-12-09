@@ -259,7 +259,7 @@ R('GET', '/payments/:id/proof', PAY, async (c) => {
   return { __file: { path: file, mime: sb.proof_mime } };
 });
 R('POST', '/payments/:id/approve', PAY, async (c) => {
-  const r = payments.approveOrder(c.db, c.params.id, { actor: c.admin.name, reason: String(c.body.note || '').slice(0, 300), now: c.now });
+  const r = await payments.approveOrder(c.db, c.params.id, { actor: c.admin.name, reason: String(c.body.note || '').slice(0, 300), now: c.now });
   c.audit('payment.approve', { store: r.order.store_id, target: r.receipt_no, after: { amount_iqd: r.order.amount_iqd, kind: r.order.kind, receipt_no: r.receipt_no, period_end: r.subscription.period_end }, reason: c.body.note }); return { order: await payments.orderView(c.db, r.order, { admin: true }), receipt_no: r.receipt_no };
 });
 R('POST', '/payments/:id/reject', PAY, async (c) => { const o = await payments.rejectOrder(c.db, c.params.id, { actor: c.admin.name, reason: c.body.reason, now: c.now }); c.audit('payment.reject', { store: o.store_id, target: o.id.slice(0, 8), reason: c.body.reason }); return { order: await payments.orderView(c.db, o, { admin: true }) }; });

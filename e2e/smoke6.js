@@ -7,7 +7,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const owner=A.createAdmin(db,{name:'owner1',password:'admin-pass-123',role:'owner'}),sup=A.createAdmin(db,{name:'support1',password:'admin-pass-123',role:'support'});
  const api=async(m,p,b,t)=>{const r=await fetch(url+p.replace(/^\//,''),{method:m,headers:{'content-type':'application/json',...(t?{authorization:'Bearer '+t}:{})},body:b?JSON.stringify(b):undefined});return r.json()};
  const stores=[];for(const n of ['محل النور','محل الفجر','محل الأمل']){const r=await api('POST','/auth/register',{store_name:n,name:'مالك',password:'password-1',password_confirm:'password-1'});stores.push(r.store_id)}
- B.activate(db,stores[0],{planId:B.getPlanByCode(db,'pro').id,period:'month'});db.prepare('UPDATE subscriptions SET period_end=?,grace_ends_at=? WHERE store_id=?').run(Date.now()+2*864e5,Date.now()+9*864e5,stores[0]);
+ await B.activate(db,stores[0],{planId:B.getPlanByCode(db,'pro').id,period:'month'});db.prepare('UPDATE subscriptions SET period_end=?,grace_ends_at=? WHERE store_id=?').run(Date.now()+2*864e5,Date.now()+9*864e5,stores[0]);
  const errs=[],vc=new VirtualConsole();vc.on('jsdomError',e=>{if(!/Not implemented/.test(e.message))errs.push(e.message)});
  const boot=async(who)=>{const dom=await JSDOM.fromURL(url+'admin',{runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.confirm=()=>true;w.fetch=(u,o)=>fetch(new URL(u,url),o)}});await wait(300);return dom.window};
  const mk=(w)=>({ev:s=>w.eval(s),val:(id,v)=>w.eval(`document.querySelector('#${id}').value=${JSON.stringify(v)}`),txt:s=>w.eval(`document.querySelector('${s}').textContent`),w});

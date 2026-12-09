@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const billing = require('./billing');
 const legal = require('./legal');
-const { clientOf } = require('./lib/db/client-of.ts');
+const { clientOf, withTx } = require('./lib/db/client-of.ts');
 
 const { DAY, PERIODS } = billing;
 const HOUR = 36e5, MAX_PROOF = 2 * 1024 * 1024, MAX_OPEN = 3;
@@ -55,36 +55,36 @@ const getOrder = (db, id) => orderRow(db.prepare('SELECT * FROM payment_orders W
 function expireOrders(db, now = Date.now()) { return db.prepare("UPDATE payment_orders SET status='expired' WHERE status='pending' AND expires_at<=?").run(now).changes || 0; }
 
 // عرض سعر: نفس تحققات الإجراء الحقيقي ثم تراجع (حدود، أسعار، التجديد المبكر، احتساب الترقية)
-function quote(db, store, { kind, plan_id, period }, now = Date.now()) {
+async function quote(db, store, { kind, plan_id, period }, now = Date.now(), tx) {
   const sub = billing.ensureSubscription(db, store, now); need(!sub.suspended, 'SUSPENDED', 'الاشتراك موقوف — تواصل مع إدارة المنصة', 403);
   need(sub.kind !== 'partner', 'PARTNER', 'اشتراكك مجاني كشريك تجريبي ولا يحتاج دفعاً', 400);
   const plan = billing.getPlan(db, plan_id); need(plan && plan.active && !plan.internal, 'BAD_PLAN', 'الباقة غير متاحة');
   if (kind === 'upgrade') {
-    const q = billing.quoteUpgrade(db, store, plan.id, now); billing.preview(db, () => billing.applyUpgrade(db, store, plan.id, { now, actor: 'preview' }));
+    const q = billing.quoteUpgrade(db, store, plan.id, now); await billing.preview(db, async (t) => billing.applyUpgrade(db, store, plan.id, { now, actor: 'preview', tx: t }), tx);
     return { kind: 'upgrade', amount_iqd: q.amount_iqd, plan: { id: plan.id, code: plan.code, name: plan.name }, period: q.period, new_period_start: null, new_period_end: q.period_end, details: q };
   }
   need(PERIODS[period], 'BAD_PERIOD', 'مدة غير صالحة');
   const real = sub.kind === 'paid' ? 'renew' : 'subscribe', price = billing.getPrice(db, plan.id, period); need(price, 'NO_PRICE', 'لا يوجد سعر لهذه المدة في الباقة');
-  const after = billing.preview(db, () => { const s = billing.activate(db, store, { planId: plan.id, period, now, actor: 'preview' }); return { period_start: s.period_start, period_end: s.period_end }; });
+  const after = await billing.preview(db, async (t) => { const s = await billing.activate(db, store, { planId: plan.id, period, now, actor: 'preview', tx: t }); return { period_start: s.period_start, period_end: s.period_end }; }, tx);
   return { kind: real, amount_iqd: price.price_iqd, plan: { id: plan.id, code: plan.code, name: plan.name }, period, new_period_start: after.period_start, new_period_end: after.period_end, details: { price_version: price.version } };
 }
-function createOrder(db, store, userId, body, now = Date.now()) {
-  return db.transaction(() => {
+async function createOrder(db, store, userId, body, now = Date.now(), tx) {
+  return withTx(db, tx, async (t) => {
     expireOrders(db, now);
     const idem = body.idempotency_key ? String(body.idempotency_key).slice(0, 64) : null;
-    if (idem) { const ex = db.prepare('SELECT id FROM payment_orders WHERE store_id=? AND idempotency_key=?').get(store, idem); if (ex) return getOrder(db, ex.id); }
+    if (idem) { const ex = await t.one('SELECT id FROM payment_orders WHERE store_id=? AND idempotency_key=?', [store, idem]); if (ex) return getOrder(db, ex.id); }
     need(listMethods(db, { onlyActive: true }).length > 0, 'NO_METHOD', 'طرق الدفع لم تُهيَّأ بعد — تواصل مع إدارة المنصة', 503);
-    const q = quote(db, store, body, now), S = billing.getSettings(db);
-    const same = db.prepare("SELECT id FROM payment_orders WHERE store_id=? AND status='pending' AND kind=? AND plan_id=? AND period=? AND expires_at>?").get(store, q.kind, q.plan.id, q.period, now);
+    const q = await quote(db, store, body, now, t), S = billing.getSettings(db);
+    const same = await t.one("SELECT id FROM payment_orders WHERE store_id=? AND status='pending' AND kind=? AND plan_id=? AND period=? AND expires_at>?", [store, q.kind, q.plan.id, q.period, now]);
     if (same) return getOrder(db, same.id);
-    const open = db.prepare("SELECT COUNT(*) c FROM payment_orders WHERE store_id=? AND status IN ('pending','submitted')").get(store).c;
+    const open = (await t.one("SELECT COUNT(*) c FROM payment_orders WHERE store_id=? AND status IN ('pending','submitted')", [store])).c;
     need(open < MAX_OPEN, 'TOO_MANY_OPEN', `لديك ${open} طلبات دفع مفتوحة — أكمل أو ألغِ أحدها أولاً`, 409);
     const id = crypto.randomUUID();
-    db.prepare("INSERT INTO payment_orders(id,store_id,kind,plan_id,period,amount_iqd,price_snapshot,status,provider,idempotency_key,created_by,created_at,expires_at) VALUES(?,?,?,?,?,?,?,'pending','manual',?,?,?,?)")
-      .run(id, store, q.kind, q.plan.id, q.period, q.amount_iqd, JSON.stringify({ plan_code: q.plan.code, plan_name: q.plan.name, new_period_start: q.new_period_start, new_period_end: q.new_period_end, details: q.details }), idem, userId || null, now, now + S.order_ttl_hours * HOUR);
+    await t.run("INSERT INTO payment_orders(id,store_id,kind,plan_id,period,amount_iqd,price_snapshot,status,provider,idempotency_key,created_by,created_at,expires_at) VALUES(?,?,?,?,?,?,?,'pending','manual',?,?,?,?)",
+      [id, store, q.kind, q.plan.id, q.period, q.amount_iqd, JSON.stringify({ plan_code: q.plan.code, plan_name: q.plan.name, new_period_start: q.new_period_start, new_period_end: q.new_period_end, details: q.details }), idem, userId || null, now, now + S.order_ttl_hours * HOUR]);
     billing.logEvent(db, store, 'payment.order_created', 'owner', `${q.kind} ${q.plan.code}/${q.period} ${q.amount_iqd}`, null, null, now);
     return getOrder(db, id);
-  })();
+  });
 }
 async function cancelOrder(db, store, id, now = Date.now()) {
   const o = getOrder(db, id); need(o && o.store_id === store, 'NOT_FOUND', 'الطلب غير موجود', 404); need(o.status === 'pending', 'NOT_CANCELLABLE', 'لا يمكن إلغاء هذا الطلب');
@@ -135,20 +135,20 @@ function receiptNo(db, now) {
   db.prepare('INSERT INTO receipt_counters(year,last) VALUES(?,1) ON CONFLICT(year) DO UPDATE SET last=last+1').run(y);
   return `SUB-${y}-${String(db.prepare('SELECT last FROM receipt_counters WHERE year=?').get(y).last).padStart(4, '0')}`;
 }
-function approveOrder(db, id, { actor = 'admin', via = 'manual', now = Date.now(), reason = '' } = {}) {
-  return db.transaction(() => {
+async function approveOrder(db, id, { actor = 'admin', via = 'manual', now = Date.now(), reason = '', tx } = {}) {
+  return withTx(db, tx, async (t) => {
     const o = getOrder(db, id); need(o, 'NOT_FOUND', 'الطلب غير موجود', 404);
     need(o.status === 'submitted' || (via !== 'manual' && o.status === 'pending'), 'ALREADY_DECIDED', o.status === 'approved' ? 'تم اعتماد هذا الطلب سابقاً' : 'الطلب ليس بانتظار الاعتماد (حالته: ' + o.status + ')', 409);
     const store = o.store_id, tag = 'payment#' + o.id.slice(0, 8);
-    db.prepare("UPDATE payment_orders SET status='approved',decided_at=?,decided_by=?,decision_reason=? WHERE id=?").run(now, actor, reason, o.id);
-    const sub = o.kind === 'upgrade' ? billing.applyUpgrade(db, store, o.plan_id, { now, actor, via: tag }).subscription : billing.activate(db, store, { planId: o.plan_id, period: o.period, now, actor, via: tag, reason: tag });
-    const sb = db.prepare('SELECT * FROM payment_submissions WHERE order_id=?').get(o.id) || {}, st = db.prepare('SELECT name FROM stores WHERE id=?').get(store) || {}, no = receiptNo(db, now);
+    await t.run("UPDATE payment_orders SET status='approved',decided_at=?,decided_by=?,decision_reason=? WHERE id=?", [now, actor, reason, o.id]);
+    const sub = o.kind === 'upgrade' ? (await billing.applyUpgrade(db, store, o.plan_id, { now, actor, via: tag, tx: t })).subscription : await billing.activate(db, store, { planId: o.plan_id, period: o.period, now, actor, via: tag, reason: tag, tx: t });
+    const sb = (await t.one('SELECT * FROM payment_submissions WHERE order_id=?', [o.id])) || {}, st = db.prepare('SELECT name FROM stores WHERE id=?').get(store) || {}, no = receiptNo(db, now);
     const snap = { store_name: st.name, plan_name: o.price_snapshot.plan_name, plan_code: o.price_snapshot.plan_code, period: o.period, kind: o.kind, amount_iqd: o.amount_iqd, method: sb.method || via, reference_no: sb.reference_no || null, paid_at: sb.paid_at || null, period_start: sub.period_start, period_end: sub.period_end, approved_by: actor, via };
-    db.prepare('INSERT INTO receipts(no,store_id,order_id,issued_at,amount_iqd,snapshot) VALUES(?,?,?,?,?,?)').run(no, store, o.id, now, o.amount_iqd, JSON.stringify(snap));
-    db.prepare('UPDATE payment_orders SET receipt_no=? WHERE id=?').run(no, o.id);
+    await t.run('INSERT INTO receipts(no,store_id,order_id,issued_at,amount_iqd,snapshot) VALUES(?,?,?,?,?,?)', [no, store, o.id, now, o.amount_iqd, JSON.stringify(snap)]);
+    await t.run('UPDATE payment_orders SET receipt_no=? WHERE id=?', [no, o.id]);
     billing.logEvent(db, store, 'payment.approved', actor, `${no} ${o.amount_iqd} IQD`, null, { period_end: sub.period_end }, now);
     return { order: getOrder(db, o.id), receipt_no: no, subscription: sub };
-  })();
+  });
 }
 async function rejectOrder(db, id, { actor = 'admin', reason, now = Date.now() } = {}) {
   need(String(reason || '').trim().length >= 3, 'REASON_REQUIRED', 'سبب الرفض إلزامي (3 أحرف على الأقل) ويظهر للمحل');
@@ -216,11 +216,11 @@ registerProvider('manual', {
   async refund() { return { status: 'manual_required' }; },
 });
 // تسوية طلب من مزوّد آلي: تتحقق من المبلغ ثم تستعمل دالة الاعتماد نفسها
-function settleFromProvider(db, orderId, { provider, ref, paid_iqd, now = Date.now() }) {
+async function settleFromProvider(db, orderId, { provider, ref, paid_iqd, now = Date.now() }) {
   const o = getOrder(db, orderId); need(o && o.provider === provider, 'BAD_PROVIDER', 'مزوّد غير مطابق للطلب', 400);
   need(Number(paid_iqd) === o.amount_iqd, 'AMOUNT_MISMATCH', 'المبلغ المدفوع لا يطابق الطلب', 409);
   db.prepare('UPDATE payment_orders SET provider_ref=? WHERE id=?').run(String(ref || '').slice(0, 80), orderId);
-  return approveOrder(db, orderId, { actor: 'provider:' + provider, via: 'provider:' + provider, now, reason: String(ref || '') });
+  return await approveOrder(db, orderId, { actor: 'provider:' + provider, via: 'provider:' + provider, now, reason: String(ref || '') });
 }
 
 module.exports = { PayError, METHOD_KINDS, METHOD_LABEL, REFUND_REASONS, MAX_PROOF, seal, unseal, mask, listMethods, saveMethod, getOrder, expireOrders, quote, createOrder, cancelOrder, submitProof, approveOrder, rejectOrder,

@@ -65,16 +65,16 @@ test('الباقات: إنشاء وتحقق وإصدارات الأسعار وا
   const cr = await P({ code: 'gold1', name: 'ذهبية', description: 'وصف', max_branches: 4, max_users: null, features: { workshop: true, api: true, bogus: true }, prices: { month: 80000, year: 800000 }, visible: true });
   assert.equal(cr.s, 200); const id = cr.plan.id; assert.deepEqual(cr.plan.prices, { month: 80000, quarter: null, year: 800000 }); assert.equal(cr.plan.max_users, null); assert.equal(cr.plan.features.bogus, undefined); assert.equal(cr.plan.features.api, true);
   // اشتراك على الباقة ثم تغيير السعر: المشتركون القدامى يبقون على لقطتهم
-  const st = await h.store(); await h.adm('POST', `/subscribers/${st.id}/plan`, o.token, { plan_id: id, reason: 'تجربة الباقة' }); B.activate(h.db, st.id, { planId: id, period: 'month' });
+  const st = await h.store(); await h.adm('POST', `/subscribers/${st.id}/plan`, o.token, { plan_id: id, reason: 'تجربة الباقة' }); await B.activate(h.db, st.id, { planId: id, period: 'month' });
   assert.equal(B.getSubscription(h.db, st.id).price_snapshot.price_iqd, 80000);
   const up = await h.adm('POST', '/plans/' + id, o.token, { name: 'ذهبية+', prices: { month: 90000, quarter: 250000 } }); assert.equal(up.s, 200); assert.deepEqual(up.plan.prices, { month: 90000, quarter: 250000, year: 800000 });
   assert.equal(h.db.prepare("SELECT COUNT(*) c FROM plan_prices WHERE plan_id=? AND period='month'").get(id).c, 2, 'new version row'); assert.equal(B.getSubscription(h.db, st.id).price_snapshot.price_iqd, 80000, 'existing subscriber keeps the old price');
-  assert.equal(up.plan.subscribers, 1); const nxt = await h.store(); B.activate(h.db, nxt.id, { planId: id, period: 'month' }); assert.equal(B.getSubscription(h.db, nxt.id).price_snapshot.price_iqd, 90000, 'new subscribers get the new price');
+  assert.equal(up.plan.subscribers, 1); const nxt = await h.store(); await B.activate(h.db, nxt.id, { planId: id, period: 'month' }); assert.equal(B.getSubscription(h.db, nxt.id).price_snapshot.price_iqd, 90000, 'new subscribers get the new price');
   const rm = await h.adm('POST', '/plans/' + id, o.token, { prices: { year: null } }); assert.equal(rm.plan.prices.year, null); assert.equal((await h.adm('POST', '/plans/' + id, o.token, { code: 'other' })).error, 'CODE_LOCKED');
   assert.equal((await h.adm('POST', '/plans/' + id, o.token, { active: false })).plan.active, false); assert.equal(h.db.prepare('SELECT COUNT(*) c FROM plans WHERE id=?').get(id).c, 1, 'disabled, never deleted');
   const dis = await h.adm('POST', '/plans/' + id, o.token, { active: false }); assert.equal(dis.s, 200); assert.equal((await h.adm('POST', `/subscribers/${st.id}/plan`, o.token, { plan_id: id, reason: 'سبب كافٍ' })).error, 'BAD_PLAN');
   const trial = B.getPlanByCode(h.db, 'trial'); assert.equal((await h.adm('POST', '/plans/' + trial.id, o.token, { active: false })).error, 'TRIAL_PLAN');
-  assert.equal(B.activate(h.db, st.id, { planId: B.getPlanByCode(h.db, 'basic').id, period: 'month', now: Date.now() + 40 * DAY }).plan_id, B.getPlanByCode(h.db, 'basic').id);
+  assert.equal((await B.activate(h.db, st.id, { planId: B.getPlanByCode(h.db, 'basic').id, period: 'month', now: Date.now() + 40 * DAY })).plan_id, B.getPlanByCode(h.db, 'basic').id);
   assert.equal((await h.adm('POST', '/plans/ghost', o.token, { name: 'x' })).s, 404);
   const lim = await h.adm('POST', '/plans/' + B.getPlanByCode(h.db, 'pro').id, o.token, { max_branches: 1 }); assert.equal(lim.plan.max_branches, 1);
   assert.ok((await h.adm('GET', '/audit?action=plan.', o.token)).rows.length >= 3, 'plan edits are audited'); h.close();
@@ -83,7 +83,7 @@ test('الباقات: إنشاء وتحقق وإصدارات الأسعار وا
 test('المشتركون: بحث وفلاتر وترقيم وتصدير، وخلوّ الاستجابة من البيانات المالية', async () => {
   const h = await harness(); const o = await h.mk('owner1'); const names = ['ألف', 'باء', 'جيم', 'دال', 'هاء']; const stores = []; for (const n of names) stores.push(await h.store('محل ' + n));
   const [s1, s2, s3, s4] = stores; const now = Date.now();
-  B.activate(h.db, s1.id, { planId: B.getPlanByCode(h.db, 'pro').id, period: 'month' }); B.activate(h.db, s2.id, { planId: B.getPlanByCode(h.db, 'basic').id, period: 'month' });
+  await B.activate(h.db, s1.id, { planId: B.getPlanByCode(h.db, 'pro').id, period: 'month' }); await B.activate(h.db, s2.id, { planId: B.getPlanByCode(h.db, 'basic').id, period: 'month' });
   h.db.prepare("UPDATE subscriptions SET period_end=?,grace_ends_at=? WHERE store_id=?").run(now + 2 * DAY, now + 9 * DAY, s2.id); // ينتهي قريباً
   h.db.prepare("UPDATE subscriptions SET trial_ends_at=? WHERE store_id=?").run(now - DAY, s3.id); // انتهت تجربته
   await B.setSuspended(h.db, s4.id, true, { reason: 'اختبار الإيقاف' });
