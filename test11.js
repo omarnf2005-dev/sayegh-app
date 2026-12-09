@@ -215,6 +215,52 @@ test('بعد التفعيل يعود السلوك القديم كاملاً: ا�
   assert.equal(db.prepare('SELECT aml_flag FROM invoices WHERE no=?').get(ok.invoice_no).aml_flag, null);
 });
 
+// ---- توصيف (M1.2.11 characterization): يثبّت السلوك الحالي دون حكم عليه
+test('توصيف scrap.buy مع aml_enforce=1 فوق الحد: رُفض، لا صنف ولا فاتورة ولا قفزة في عدّاد الترقيم، وسجل «محاولة منع» فقط', async () => {
+  setAml(1);
+  const seqOf = () => db.prepare('SELECT seq FROM stores WHERE id=?').get(store).seq;
+  const itemsN = () => db.prepare('SELECT COUNT(*) AS n FROM items WHERE store_id=?').get(store).n;
+  const changesN = () => db.prepare('SELECT COUNT(*) AS n FROM changes WHERE store_id=?').get(store).n;
+  const auditAll = () => db.prepare('SELECT type,det FROM audit WHERE store_id=? ORDER BY seq').all(store);
+  const seq0 = seqOf(), inv0 = invCount(), items0 = itemsN(), chg0 = changesN(), aud0 = auditAll().length;
+  const o = op('scrap.buy', { w: 100, k: 24, price: 100000, received: true }); // 10,000,000 د.ع ≥ 5,240,000
+  const r = (await push(seller, [o])).results[0];
+  // الاستجابة
+  assert.equal(r.status, 'rejected');
+  assert.equal(r.code, 'AML_ID_REQUIRED');
+  assert.equal(r.invoice_no, undefined);
+  // لا صنف كسر ولا فاتورة ولا سجل تغييرات
+  assert.equal(itemsN(), items0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM items WHERE id=?').get('ks-' + o.op_id).n, 0);
+  assert.equal(invCount(), inv0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM invoices WHERE id=?').get('inv-' + o.op_id).n, 0);
+  assert.equal(changesN(), chg0);
+  // العدّاد: nextNo يزيد stores.seq قبل checkAml، لكن معاملة المعالج تتراجع فلا يبقى أثر ولا فجوة
+  assert.equal(seqOf(), seq0);
+  // التدقيق: سطر واحد فقط، من نوع «محاولة منع» (لأن AML_ID_REQUIRED ضمن COMPLIANCE)، ولا «تنبيه امتثال» ولا «شراء كسر»
+  const added = auditAll().slice(aud0);
+  assert.equal(added.length, 1);
+  assert.equal(added[0].type, 'محاولة منع');
+  assert.ok(added[0].det.startsWith('scrap.buy · AML_ID_REQUIRED: '));
+  // CURRENT BEHAVIOR — possible bug (غير مؤكَّد، قد يكون مقصوداً كـ idempotency): الرفض نفسه يُخزَّن في ops، فعملية مرفوضة
+  // لا يمكن إعادة محاولتها بنفس op_id حتى بعد تعطيل القاعدة؛ يلزم op_id جديد. لا يُصلَح هنا.
+  // النتيجة مخزَّنة في ops: إعادة إرسال العملية نفسها تعيد الرفض نفسه (duplicate) ولو أصبح الإعداد معطّلاً
+  setAml(0);
+  const again = (await push(seller, [o])).results[0];
+  assert.equal(again.status, 'rejected');
+  assert.equal(again.code, 'AML_ID_REQUIRED');
+  assert.equal(again.duplicate, true);
+  assert.equal(seqOf(), seq0);
+  assert.equal(invCount(), inv0);
+  // الرقم التالي المقبول يلي مباشرة آخر رقم دون فجوة
+  setAml(1);
+  const ok = (await push(seller, [op('scrap.buy', { w: 100, k: 24, price: 100000, received: true, customer: { name: 'محمد', id_no: '1234567' } })])).results[0];
+  assert.equal(ok.status, 'applied');
+  assert.equal(seqOf(), seq0 + 1);
+  assert.equal(ok.invoice_no, 'KS-' + String(seq0 + 1).padStart(5, '0'));
+  assert.equal(db.prepare('SELECT aml_flag FROM invoices WHERE no=?').get(ok.invoice_no).aml_flag, null);
+});
+
 // ---- الدالة النقية: العقد نفسه دون قاعدة بيانات
 test('checkAml OFF لا يرفض أبداً لأي إجمالي غير منتهٍ أو حد أو سعر تالف', () => {
   const thrs = [
