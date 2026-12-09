@@ -547,6 +547,8 @@ tests/
 
 **مؤجَّل M1.2.9b:** setSettings, extend, setTrialDays, undoCancel; needs an async-aware `fails` helper in test5.js (assert.rejects) with its own mutation check.
 
+**M1.2.9b: DONE (PR #40).** 17 assertion-await sites in test5.js (9 `await failsAsync`, 8 `await f`) are not mutation-detectable: they await the test's own assertions; a real regression is still caught by node:test's late-async-activity report.
+
 **ترتيب الاعتماد:** كل دفعة تستدعي وحدات أُحوِّلت قبلها أو تبقى متزامنة (وهذا مسموح لأن `await` على قيمة متزامنة آمن). الكتلة المتزامنة (M1.2.11) تبقى متزامنة كلها إلى ما قبل الدفعة الأخيرة، فلا تكسر أي دفعة سابقة.
 
 **حجم M1.2.11:** نحو 80 دالة و27 معاملة، وهو أكبر من حجم جلسة واحدة (الشرط في الطلب). **القرار 15** في 4.9.
