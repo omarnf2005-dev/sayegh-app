@@ -536,12 +536,14 @@ tests/
 | **M1.2.5** المستخدمون (خارج الكتلة) — **DONE (PR #34)** | `users.js` ما عدا `createStore`/`mkUser` | ~60 | 0 داخل هذه الدفعة | `test12` (جزء من 16 / 9 كتل) | جلسات، TOTP، `fails` في الذاكرة (`server.js:78`) | متوسط |
 | **M1.2.6** المدفوعات (خارج الكتلة) — **DONE (PR #35)** | `payments.js` ما عدا الكتلة | ~50% من 70 | 0 داخل هذه الدفعة | `test7` (جزء من 15 / 6 كتل) | الإيصال: الكتابة تبقى خارج المعاملة | متوسط |
 | **M1.2.7** الإدارة (خارج الكتلة) — **DONE (PR #36)** | `admin.js` ما عدا `writePrices` | ~110 | 0 داخل هذه الدفعة | `test6` و`test7` و`test9` (7) | `planView` داخل `.map`، `admin.js:207` داخل `.filter`، وتعارض e2e (القرار 16) | متوسط–مرتفع |
-| **M1.2.8** القانونية | `legal.js` (`seed` يبقى متزامناً) | 10 | 0 | لا استدعاءات مباشرة | `seed` داخل `open()` (القرار 14) | منخفض |
+| **M1.2.8** القانونية — **DONE (PR #38)** | `legal.js` (`seed` يبقى متزامناً) | 10 | 0 | لا استدعاءات مباشرة | `seed` داخل `open()` (القرار 14) | منخفض |
 | **M1.2.9** الاشتراكات (خارج الكتلة، توقيع فقط) | `billing.js` 13 دالة: `setSettings`، `listPlans`، `extend`، `setTrialDays`، `changePlan`، `setSuspended`، `undoCancel`، `scheduleChange`، `cancelScheduled`، `tick`، `bootstrap`، `assertCanAddUser`، `guardRoute` | — | تبقى متزامنة داخل المعاملات إلى الأخيرة | جزء من `test5` (37 خارج الكتلة) | `tick` مؤقت، و`guardRoute` في مسار كل طلب | **مرتفع** |
 | **M1.2.10** العمليات (خارج الكتلة) | `ops.js` دوال المساعدة خارج `applyOp`/`audit`/`H` | — | 0 | — | يحتاج فحص الدوال قبل الدفعة | متوسط |
 | **M1.2.11** الكتلة المتزامنة (**الأخيرة، مركز الاعتماد**) | `billing.js` 33 داخل الكتلة (16 معاملة)، `payments.js` 9 داخل الكتلة + 5 معاملات، `users.js` `createStore`/`mkUser`، `ops.js` `applyOp`/`audit`، `ext.js` 17 معالجاً، `admin.js` `writePrices`، وقرار `open()` | ~25 دالة تلمس القاعدة مباشرة، و30 معالجاً | **27** معاملة تتحول إلى `client.tx()` | `test5` (114 من الكتلة) وغيره؛ ومع الأعداد السابقة يبلغ مجموع استدعاءات الاختبارات 151 + 35 `open` | تداخل المعاملات المتداخلة (SAVEPOINT)، وحجم الدفعة | **مرتفع جداً** |
 
 **مؤجَّل من M1.2.7:** `admin.createAdmin` تبقى متزامنة؛ تحويلها يحتاج تعديل `test15.js` و`bin/admin-create.js` بـ `await` و`assert.throws` في `test6.js` إلى `assert.rejects`، وهو أكثر من `await`/`async`، ويتبع القرار 16.
+
+**مؤجَّل من M1.2.8:** POST /auth/register creates the store before recording legal acceptance; if recording fails the store and user remain without an acceptance row. Fix by one transaction in M1.2.11.
 
 **ترتيب الاعتماد:** كل دفعة تستدعي وحدات أُحوِّلت قبلها أو تبقى متزامنة (وهذا مسموح لأن `await` على قيمة متزامنة آمن). الكتلة المتزامنة (M1.2.11) تبقى متزامنة كلها إلى ما قبل الدفعة الأخيرة، فلا تكسر أي دفعة سابقة.
 
