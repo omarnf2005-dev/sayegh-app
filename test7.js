@@ -61,7 +61,7 @@ test('عرض السعر يطابق الإجراء الحقيقي بكل قواع
   assert.equal((await q({ plan_id: h.pid('trial'), period: 'month' })).error, 'BAD_PLAN'); assert.equal((await q({ plan_id: 'ghost', period: 'month' })).error, 'BAD_PLAN');
   h.db.prepare("UPDATE plan_prices SET active=0 WHERE plan_id=? AND period='quarter'").run(h.pid('basic')); assert.equal((await q({ plan_id: h.pid('basic'), period: 'quarter' })).error, 'NO_PRICE');
   h.db.prepare("INSERT INTO branches(id,store_id,name,active) VALUES('b2',?,'2',1)").run(st.id); assert.equal((await q({ plan_id: h.pid('basic'), period: 'month' })).error, 'LIMITS_EXCEEDED', 'limits validated at quote time'); h.db.prepare("UPDATE branches SET active=0 WHERE id='b2'").run();
-  B.activate(h.db, st.id, { planId: h.pid('pro'), period: 'month' }); const sub = B.getSubscription(h.db, st.id);
+  await B.activate(h.db, st.id, { planId: h.pid('pro'), period: 'month' }); const sub = B.getSubscription(h.db, st.id);
   const ren = await q({ plan_id: h.pid('pro'), period: 'month' }); assert.equal(ren.kind, 'renew'); assert.equal(ren.new_period_start, sub.period_end); assert.equal(ren.new_period_end, B.addMonths(sub.period_end, 1));
   assert.equal((await q({ plan_id: h.pid('advanced'), period: 'month' })).error, 'USE_UPGRADE_OR_SCHEDULE');
   const up = await q({ kind: 'upgrade', plan_id: h.pid('advanced') }); assert.equal(up.kind, 'upgrade'); assert.equal(up.amount_iqd, B.quoteUpgrade(h.db, st.id, h.pid('advanced')).amount_iqd); { const qd = B.quoteUpgrade(h.db, st.id, h.pid('advanced')), PD = { month: 30, quarter: 90, year: 365 }[qd.period], num = BigInt((qd.to.price_iqd - qd.from.price_iqd) * qd.remaining_days) * 2n + BigInt(PD); assert.equal(up.amount_iqd, Number(num / (2n * BigInt(PD)))); }
@@ -137,7 +137,7 @@ test('الاعتماد: الاشتراك والتجديد والترقية، إ�
   // سنة جديدة = عدّاد جديد
   const db2 = open(':memory:'), s2 = 'store-y'; db2.prepare('INSERT INTO stores(id,name,created_at) VALUES(?,?,?)').run(s2, 'سنة', 1); db2.prepare("INSERT INTO branches(id,store_id,name,active) VALUES('main',?,'م',1)").run(s2); await B.startTrial(db2, s2, { now: Date.UTC(2026, 11, 30) });
   const up = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-y-')); db2.prepare("INSERT INTO payment_methods(id,kind,label,instructions,account_holder,account_ref,active,sort,created_at) VALUES('m','visa','v','','','',1,0,1)").run();
-  const T = (y, mo, d) => Date.UTC(y, mo, d, 10); const run = async (now) => { const od = P.createOrder(db2, s2, null, { plan_id: B.getPlanByCode(db2, 'pro').id, period: 'month' }, now); await P.submitProof(db2, s2, null, { order_id: od.id, method_id: 'm', reference_no: ref(), paid_at: now, amount: od.amount_iqd, proof: proof(PNG()), ack_refund_policy: true }, { uploadDir: up, now }); return P.approveOrder(db2, od.id, { actor: 'a', now: now + 1000 }).receipt_no; };
+  const T = (y, mo, d) => Date.UTC(y, mo, d, 10); const run = async (now) => { const od = await P.createOrder(db2, s2, null, { plan_id: B.getPlanByCode(db2, 'pro').id, period: 'month' }, now); await P.submitProof(db2, s2, null, { order_id: od.id, method_id: 'm', reference_no: ref(), paid_at: now, amount: od.amount_iqd, proof: proof(PNG()), ack_refund_policy: true }, { uploadDir: up, now }); return (await P.approveOrder(db2, od.id, { actor: 'a', now: now + 1000 })).receipt_no; };
   assert.equal(await run(T(2026, 11, 30)), 'SUB-2026-0001'); assert.equal(await run(T(2027, 0, 5)), 'SUB-2027-0001'); assert.equal(await run(T(2027, 0, 6)), 'SUB-2027-0002'); fs.rmSync(up, { recursive: true, force: true }); h.close();
 });
 
@@ -191,11 +191,11 @@ test('واجهة المزوّد: مزوّد وهمي يسوّي الطلب عب�
   const man = P.getProvider('manual'); assert.throws(() => man.verify({}), (e) => e.code === 'NO_CALLBACK'); assert.equal((await man.refund({}, 1)).status, 'manual_required');
   const calls = []; P.registerProvider('fake', { async createOrder(o) { calls.push(o.id); return { mode: 'redirect', url: 'https://pay.example/' + o.id }; }, verify(payload) { return { ok: payload.sig === 'good', ref: payload.ref }; }, async inquiry(o) { return { status: o.provider_ref ? 'paid' : 'pending' }; }, async refund() { return { status: 'ok' }; } });
   const fake = P.getProvider('fake'); const o = await h.order(st, 'pro', 'month'); assert.equal((await fake.createOrder(o)).url, 'https://pay.example/' + o.id); assert.equal((await fake.inquiry(P.getOrder(h.db, o.id))).status, 'pending');
-  assert.throws(() => P.settleFromProvider(h.db, o.id, { provider: 'fake', ref: 'TX9', paid_iqd: 50000 }), (e) => e.code === 'BAD_PROVIDER', 'order is still manual'); h.db.prepare("UPDATE payment_orders SET provider='fake' WHERE id=?").run(o.id);
-  assert.throws(() => P.settleFromProvider(h.db, o.id, { provider: 'fake', ref: 'TX9', paid_iqd: 49999 }), (e) => e.code === 'AMOUNT_MISMATCH' && e.status === 409); assert.equal(P.getOrder(h.db, o.id).status, 'pending');
-  assert.equal(fake.verify({ sig: 'bad' }).ok, false); const r = P.settleFromProvider(h.db, o.id, { provider: 'fake', ref: 'TX9', paid_iqd: 50000 });
+  await assert.rejects(() => P.settleFromProvider(h.db, o.id, { provider: 'fake', ref: 'TX9', paid_iqd: 50000 }), (e) => e.code === 'BAD_PROVIDER', 'order is still manual'); h.db.prepare("UPDATE payment_orders SET provider='fake' WHERE id=?").run(o.id);
+  await assert.rejects(() => P.settleFromProvider(h.db, o.id, { provider: 'fake', ref: 'TX9', paid_iqd: 49999 }), (e) => e.code === 'AMOUNT_MISMATCH' && e.status === 409); assert.equal(P.getOrder(h.db, o.id).status, 'pending');
+  assert.equal(fake.verify({ sig: 'bad' }).ok, false); const r = await P.settleFromProvider(h.db, o.id, { provider: 'fake', ref: 'TX9', paid_iqd: 50000 });
   assert.match(r.receipt_no, /^SUB-\d{4}-0001$/); assert.equal(B.getSubscription(h.db, st.id).kind, 'paid'); assert.equal(P.getOrder(h.db, o.id).provider_ref, 'TX9'); assert.equal((await fake.inquiry(P.getOrder(h.db, o.id))).status, 'paid');
-  assert.equal(JSON.parse(h.db.prepare('SELECT snapshot FROM receipts').get().snapshot).via, 'provider:fake'); assert.throws(() => P.settleFromProvider(h.db, o.id, { provider: 'fake', ref: 'TX9', paid_iqd: 50000 }), (e) => e.code === 'ALREADY_DECIDED'); h.close();
+  assert.equal(JSON.parse(h.db.prepare('SELECT snapshot FROM receipts').get().snapshot).via, 'provider:fake'); await assert.rejects(() => P.settleFromProvider(h.db, o.id, { provider: 'fake', ref: 'TX9', paid_iqd: 50000 }), (e) => e.code === 'ALREADY_DECIDED'); h.close();
 });
 
 test('رفع إيصال كبير (~1.9MB) يعمل عبر HTTP ضمن حد الجسم المرفوع لهذا المسار فقط', async () => {

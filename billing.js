@@ -151,8 +151,8 @@ function purchasable(db, planId) {
 }
 
 // ---------- التفعيل والتجديد ----------
-function activate(db, store, { planId, period, now = Date.now(), actor = 'system', reason = '', via = 'manual', force = false } = {}) {
-  return db.transaction(() => {
+async function activate(db, store, { planId, period, now = Date.now(), actor = 'system', reason = '', via = 'manual', force = false, tx } = {}) {
+  return withTx(db, tx, async (t) => {
     const S = getSettings(db), sub = ensureSubscription(db, store, now), st = computeStatus(sub, S, now);
     const early = sub.kind === 'paid' && sub.period_end > now && !sub.suspended;
     const pid = planId || (sub.pending_plan_id && !early ? sub.pending_plan_id : sub.plan_id), per = period || (sub.pending_period && !early ? sub.pending_period : sub.period) || 'month';
@@ -166,12 +166,12 @@ function activate(db, store, { planId, period, now = Date.now(), actor = 'system
     const fit = checkLimits(db, store, plan); if (fit.length) throw limitsError(fit);
     const start = early ? sub.period_end : now, end = addMonths(start, PERIODS[per]), grace = end + S.grace_days * DAY, before = brief(sub);
     const snap = { plan_code: plan.code, period: per, price_iqd: price.price_iqd, version: price.version, via };
-    db.prepare("UPDATE subscriptions SET plan_id=?,kind='paid',period=?,price_snapshot=?,period_start=?,period_end=?,grace_ends_at=?,cancel_at_period_end=0,cancel_reason=NULL,cancel_note=NULL,cancel_requested_at=NULL,pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?")
-      .run(plan.id, per, JSON.stringify(snap), start, end, grace, now, store);
+    await t.run("UPDATE subscriptions SET plan_id=?,kind='paid',period=?,price_snapshot=?,period_start=?,period_end=?,grace_ends_at=?,cancel_at_period_end=0,cancel_reason=NULL,cancel_note=NULL,cancel_requested_at=NULL,pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?",
+      [plan.id, per, JSON.stringify(snap), start, end, grace, now, store]);
     const after = getSubscription(db, store);
     logEvent(db, store, sub.kind === 'paid' ? (early ? 'renewed.early' : 'renewed') : 'activated', actor, reason || `${plan.code}/${per}`, before, brief(after), now);
     return after;
-  })();
+  });
 }
 
 // ---------- أدوات المدير: تمديد وتعديل ----------
@@ -261,13 +261,13 @@ function quoteUpgrade(db, store, planId, now = Date.now()) {
   const amount = proratedHalfUp(price.price_iqd - cur, remaining, days);
   return { amount_iqd: Math.max(0, amount), remaining_days: remaining, period: sub.period, from: { plan_id: sub.plan_id, price_iqd: cur }, to: { plan_id: plan.id, price_iqd: price.price_iqd, code: plan.code }, daily_diff: (price.price_iqd - cur) / days, effective: 'now', period_end: sub.period_end };
 }
-function applyUpgrade(db, store, planId, { now = Date.now(), actor = 'system', via = 'manual' } = {}) {
-  return db.transaction(() => {
+async function applyUpgrade(db, store, planId, { now = Date.now(), actor = 'system', via = 'manual', tx } = {}) {
+  return withTx(db, tx, async (t) => {
     const q = quoteUpgrade(db, store, planId, now), sub = getSubscription(db, store), plan = getPlan(db, planId), before = brief(sub);
     const price = getPrice(db, plan.id, sub.period), snap = { plan_code: plan.code, period: sub.period, price_iqd: price.price_iqd, version: price.version, via, upgraded_from: sub.plan_id, prorated_iqd: q.amount_iqd };
-    db.prepare('UPDATE subscriptions SET plan_id=?,price_snapshot=?,pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?').run(plan.id, JSON.stringify(snap), now, store);
+    await t.run('UPDATE subscriptions SET plan_id=?,price_snapshot=?,pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?', [plan.id, JSON.stringify(snap), now, store]);
     const after = getSubscription(db, store); logEvent(db, store, 'upgraded', actor, `${q.amount_iqd} IQD`, before, brief(after), now); return { subscription: after, quote: q };
-  })();
+  });
 }
 async function scheduleChange(db, store, { planId, period, now = Date.now(), actor = 'owner' } = {}) {
   return clientOf(db).tx(async (tx) => {
@@ -299,7 +299,11 @@ async function cancelNow(db, store, { reason, actor = 'admin', now = Date.now(),
 }
 // تشغيل تجريبي: يطبّق نفس التحقق الحقيقي ثم يتراجع عن كل شيء
 class DryRun extends Error { constructor(v) { super('dry-run'); this.value = v; } }
-function preview(db, fn) { try { db.transaction(() => { throw new DryRun(fn()); })(); } catch (e) { if (e instanceof DryRun) return e.value; throw e; } return undefined; }
+async function preview(db, fn, tx) {
+  try { await withTx(db, tx, async (t) => { throw new DryRun(await fn(t)); }); }
+  catch (e) { if (e instanceof DryRun) return e.value; throw e; }
+  return undefined;
+}
 
 // ---------- التصريح الموقّع ----------
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
