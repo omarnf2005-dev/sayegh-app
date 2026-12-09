@@ -34,6 +34,7 @@ const billing = require('./billing');
 const legal = require('./legal');
 const { audit } = require('./ops');
 const { CARATS } = require('./engine');
+const { clientOf } = require('./lib/db/client-of.ts');
 
 const normName = (x) => String(x || '').trim().replace(/\s+/g, ' ');
 const nameTaken = async (db, n) => !!db.prepare('SELECT 1 FROM stores WHERE lower(name)=lower(?)').get(n);
@@ -44,17 +45,16 @@ function mkUser(db, store, name, role, pw, extra = {}) { // pw=null لحساب G
     .run(id, store, name, role, salt, hashPw(pw === null ? crypto.randomBytes(24).toString('hex') : pw, salt), extra.email || null, extra.google_sub || null, pw === null ? 0 : 1);
   return { id, name, role };
 }
-function createStore(db, storeName, ownerName, pw, extra = {}) {
+async function createStore(db, storeName, ownerName, pw, extra = {}) {
   const sid = crypto.randomUUID();
-  db.transaction(() => {
-    db.prepare('INSERT INTO stores(id,name,created_at) VALUES(?,?,?)').run(sid, storeName, Date.now());
+  await clientOf(db).tx(async (t) => {
+    await t.run('INSERT INTO stores(id,name,created_at) VALUES(?,?,?)', [sid, storeName, Date.now()]);
     mkUser(db, sid, ownerName, 'owner', pw, extra);
-    billing.startTrial(db, sid, { actor: ownerName }); // 14 يوماً بميزات كاملة
-    const w = db.prepare('INSERT INTO wages(store_id,origin,k,fee) VALUES(?,?,?,0)'), og = db.prepare('INSERT INTO origins(store_id,name,active) VALUES(?,?,1)');
-    for (const o of ['عراقي محلي', 'إماراتي', 'تركي', 'إيطالي', 'هندي']) { og.run(sid, o); for (const k of CARATS) w.run(sid, o, k); }
-    db.prepare("INSERT INTO branches(id,store_id,name,active) VALUES('main',?,'الفرع الرئيسي',1)").run(sid);
+    await billing.startTrial(db, sid, { actor: ownerName, tx: t }); // 14 يوماً بميزات كاملة
+    for (const o of ['عراقي محلي', 'إماراتي', 'تركي', 'إيطالي', 'هندي']) { await t.run('INSERT INTO origins(store_id,name,active) VALUES(?,?,1)', [sid, o]); for (const k of CARATS) await t.run('INSERT INTO wages(store_id,origin,k,fee) VALUES(?,?,?,0)', [sid, o, k]); }
+    await t.run("INSERT INTO branches(id,store_id,name,active) VALUES('main',?,'الفرع الرئيسي',1)", [sid]);
     audit(db, sid, ownerName, 'نظام', 'إنشاء المتجر');
-  })();
+  });
   return sid;
 }
 const legalRequired = async (db, body) => { // الموافقة على الشروط والخصوصية عند التسجيل إن كانت منشورة
@@ -73,7 +73,7 @@ async function register(db, body) {
   need(body.password_confirm === undefined || body.password_confirm === pw, 'تأكيد كلمة المرور لا يطابق كلمة المرور');
   need(!email || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email), 'البريد الإلكتروني غير صالح');
   if (await nameTaken(db, store)) throw new Reject('NAME_TAKEN', 'اسم المتجر مستخدم بالفعل — اختر اسماً مختلفاً، أو سجّل الدخول إن كان متجرك');
-  const docs = await legalRequired(db, body), sid = createStore(db, store, name, pw, { email: email || null }); await recordLegal(db, sid, docs);
+  const docs = await legalRequired(db, body), sid = await createStore(db, store, name, pw, { email: email || null }); await recordLegal(db, sid, docs);
   return { store_id: sid };
 }
 
@@ -108,7 +108,7 @@ async function googleRegister(db, g, rawStoreName, body) {
   const store = normName(rawStoreName);
   need(store.length >= 2 && store.length <= 80, 'اسم المتجر من 2 إلى 80 حرفاً');
   if (await nameTaken(db, store)) throw new Reject('NAME_TAKEN', 'اسم المتجر مستخدم بالفعل — اختر اسماً مختلفاً، أو سجّل الدخول إن كان متجرك');
-  const docs = await legalRequired(db, body), owner = (g.name || g.email.split('@')[0]).slice(0, 60), sid = createStore(db, store, owner, null, { email: g.email, google_sub: g.sub }); await recordLegal(db, sid, docs);
+  const docs = await legalRequired(db, body), owner = (g.name || g.email.split('@')[0]).slice(0, 60), sid = await createStore(db, store, owner, null, { email: g.email, google_sub: g.sub }); await recordLegal(db, sid, docs);
   audit(db, sid, owner, 'مستخدم', 'إنشاء الحساب عبر Google (' + g.email + ')');
   return { user: db.prepare('SELECT * FROM users WHERE store_id=? AND google_sub=?').get(sid, g.sub), storeName: store };
 }

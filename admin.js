@@ -262,7 +262,7 @@ R('POST', '/payments/:id/approve', PAY, async (c) => {
   const r = payments.approveOrder(c.db, c.params.id, { actor: c.admin.name, reason: String(c.body.note || '').slice(0, 300), now: c.now });
   c.audit('payment.approve', { store: r.order.store_id, target: r.receipt_no, after: { amount_iqd: r.order.amount_iqd, kind: r.order.kind, receipt_no: r.receipt_no, period_end: r.subscription.period_end }, reason: c.body.note }); return { order: await payments.orderView(c.db, r.order, { admin: true }), receipt_no: r.receipt_no };
 });
-R('POST', '/payments/:id/reject', PAY, async (c) => { const o = payments.rejectOrder(c.db, c.params.id, { actor: c.admin.name, reason: c.body.reason, now: c.now }); c.audit('payment.reject', { store: o.store_id, target: o.id.slice(0, 8), reason: c.body.reason }); return { order: await payments.orderView(c.db, o, { admin: true }) }; });
+R('POST', '/payments/:id/reject', PAY, async (c) => { const o = await payments.rejectOrder(c.db, c.params.id, { actor: c.admin.name, reason: c.body.reason, now: c.now }); c.audit('payment.reject', { store: o.store_id, target: o.id.slice(0, 8), reason: c.body.reason }); return { order: await payments.orderView(c.db, o, { admin: true }) }; });
 R('GET', '/refunds', PAY, async (c) => {
   const rows = c.db.prepare("SELECT r.id,r.store_id,r.order_id,r.reason,r.status,r.created_at,r.refund_amount,s.name store_name,o.amount_iqd order_amount,o.receipt_no FROM refund_requests r JOIN stores s ON s.id=r.store_id JOIN payment_orders o ON o.id=r.order_id" + (c.query.status ? ' WHERE r.status=?' : '') + " ORDER BY (r.status='new') DESC, r.created_at DESC").all(...(c.query.status ? [c.query.status] : []));
   return paginate(rows, c.query);

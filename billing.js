@@ -2,7 +2,7 @@
 // محرك الاشتراكات والباقات: حالات الاشتراك، التجربة والسماح والقراءة فقط، تغيير الباقة، الإلغاء، والتصريح (Entitlement)
 // المصدر الوحيد للوقت هو وقت الخادم؛ كل الدوال تقبل now للاختبار.
 const crypto = require('node:crypto');
-const { clientOf } = require('./lib/db/client-of.ts');
+const { clientOf, withTx } = require('./lib/db/client-of.ts');
 
 const DAY = 864e5, MIN = 6e4;
 const PERIODS = { month: 1, quarter: 3, year: 12 };
@@ -107,15 +107,15 @@ function ensureSubscription(db, store, now = Date.now()) {
   logEvent(db, store, 'partner.assigned', 'system', 'متجر قائم قبل نظام الاشتراكات', null, null, now);
   return getSubscription(db, store);
 }
-function startTrial(db, store, { now = Date.now(), days, actor = 'system' } = {}) {
-  return db.transaction(() => {
+async function startTrial(db, store, { now = Date.now(), days, actor = 'system', tx } = {}) {
+  return withTx(db, tx, async (t) => {
     need(!getSubscription(db, store), 'EXISTS', 'للمتجر اشتراك بالفعل', 409);
     const S = getSettings(db), plan = getPlanByCode(db, S.trial_plan_code); need(plan, 'NO_PLAN', 'باقة التجربة غير موجودة', 500);
     const d = days == null ? S.trial_days : days; need(Number.isInteger(d) && d >= 0 && d <= 365, 'BAD_DAYS', 'مدة التجربة غير صالحة');
-    db.prepare("INSERT INTO subscriptions(store_id,plan_id,kind,started_at,trial_ends_at,last_status,updated_at) VALUES(?,?,'trial',?,?,'trial',?)").run(store, plan.id, now, now + d * DAY, now);
+    await t.run("INSERT INTO subscriptions(store_id,plan_id,kind,started_at,trial_ends_at,last_status,updated_at) VALUES(?,?,'trial',?,?,'trial',?)", [store, plan.id, now, now + d * DAY, now]);
     logEvent(db, store, 'trial.started', actor, `${d} يوماً`, null, brief(getSubscription(db, store)), now);
     return getSubscription(db, store);
-  })();
+  });
 }
 
 // ---------- حساب الحالة (دالة نقية) ----------
