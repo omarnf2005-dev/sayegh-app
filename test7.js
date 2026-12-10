@@ -141,6 +141,20 @@ test('الاعتماد: الاشتراك والتجديد والترقية، إ�
   assert.equal(await run(T(2026, 11, 30)), 'SUB-2026-0001'); assert.equal(await run(T(2027, 0, 5)), 'SUB-2027-0001'); assert.equal(await run(T(2027, 0, 6)), 'SUB-2027-0002'); fs.rmSync(up, { recursive: true, force: true }); h.close();
 });
 
+test('توصيف لقطة الإيصال: store_name يُثبَّت باسم المحل الفعلي عند الاعتماد', async () => {
+  const h = await harness(); try {
+  const owner = await h.mkAdmin('own1', 'owner'), fin = await h.mkAdmin('fin1', 'finance'), m = await h.method(owner);
+  const NAME = 'صياغة النجمة الذهبية ٧٤١ - فرع الكرادة'; const st = await h.store(NAME), other = await h.store('محل آخر للمقارنة');
+  assert.equal(st.name, NAME); assert.equal(h.db.prepare('SELECT name FROM stores WHERE id=?').get(st.id).name, NAME, 'registration stores the name verbatim');
+  const o = await h.paid(st, 'pro', 'month', undefined, m.id); const r = await h.adm('POST', `/payments/${o.id}/approve`, fin.token, { note: 'تمت المطابقة' }); assert.equal(r.s, 200, JSON.stringify(r));
+  const row = h.db.prepare('SELECT no, snapshot FROM receipts WHERE order_id=?').get(o.id); assert.ok(row, 'receipt row exists'); assert.equal(row.no, r.receipt_no);
+  const snap = JSON.parse(row.snapshot); assert.equal(typeof snap.store_name, 'string', 'store_name is a string, not undefined/Promise'); assert.equal(snap.store_name, NAME, 'snapshot pins the store name');
+  const viaFn = await P.receiptFor(h.db, r.receipt_no, st.id); assert.equal(viaFn.store_name, NAME, 'receiptFor returns the snapshot store_name');
+  const viaHttp = await h.raw('GET', '/payments/receipt?no=' + r.receipt_no, st.token); assert.equal(viaHttp.s, 200); assert.equal(viaHttp.receipt.store_name, NAME, 'receipt route returns the snapshot store_name');
+  assert.notEqual(viaHttp.receipt.store_name, other.name);
+  } finally { h.close(); } // يُغلق الخادم حتى عند الفشل كي لا تتعلّق العملية
+});
+
 test('المحل في وضع القراءة فقط يستطيع الدفع، وبعد الاعتماد يعود للعمل', async () => {
   const h = await harness(); const owner = await h.mkAdmin('own1', 'owner'), m = await h.method(owner); const st = await h.store(); h.db.prepare("UPDATE subscriptions SET kind='paid',plan_id=?,period='month',period_end=?,grace_ends_at=? WHERE store_id=?").run(h.pid('pro'), Date.now() - 20 * DAY, Date.now() - 13 * DAY, st.id);
   assert.equal(B.entitlement(h.db, st.id).status, 'readonly'); assert.equal((await h.raw('POST', '/users', st.token, { name: 'ب', role: 'seller', password: 'seller-pass-1' })).s, 402);
