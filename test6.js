@@ -233,3 +233,105 @@ test('المستندات القانونية: فشل آخر كتابة في ال�
   assert.equal((await h.adm('GET', '/audit?action=legal.publish', o.token)).rows.filter((x) => x.target === 'terms v2').length, 0, 'no legal.publish audit for v2'); h.close();
 });
 
+
+// ---- توصيف (قبل M1.2.11-H3): مسارات النتيجة المستعملة في admin.js — اختبارات توصيف فقط، لا تغيير في شيفرة الإنتاج ----
+test('توصيف: قائمة المشتركين تصنّف من تجاوز مهلة الإبقاء «منتهٍ» ومن داخلها «قراءة فقط»', async () => {
+  const h = await harness();
+  try {
+    const o = await h.mk('owner1'), old = await h.store('محل تجاوز المهلة'), recent = await h.store('محل داخل المهلة'), now = Date.now();
+    assert.equal((await B.getSettings(h.db)).readonly_retention_days, 90, 'الافتراضي: 90 يوماً');
+    h.db.prepare('UPDATE subscriptions SET trial_ends_at=? WHERE store_id=?').run(now - 91 * DAY, old.id); // انتهت تجربته قبل 91 يوماً: أبعد من 90
+    h.db.prepare('UPDATE subscriptions SET trial_ends_at=? WHERE store_id=?').run(now - 89 * DAY, recent.id); // قبل 89 يوماً: داخل المهلة
+    const all = await h.adm('GET', '/subscribers?size=100', o.token), row = (s) => all.rows.find((r) => r.store_id === s.id);
+    assert.equal(row(old).status, 'expired'); assert.equal(row(old).can_write, false); assert.equal(row(recent).status, 'readonly'); assert.equal(row(recent).can_write, false);
+    const by = async (q) => (await h.adm('GET', '/subscribers?' + q, o.token)).rows.map((r) => r.name);
+    assert.deepEqual(await by('status=expired'), ['محل تجاوز المهلة']); assert.deepEqual(await by('status=readonly'), ['محل داخل المهلة']);
+  } finally { h.close(); }
+});
+
+test('توصيف: حفظ سعر لم يتغيّر عبر POST /plans/:id لا يضيف إصداراً في plan_prices، والمتغيّر يضيف إصداراً واحداً', async () => {
+  const h = await harness();
+  try {
+    const o = await h.mk('owner1'), cr = await h.adm('POST', '/plans', o.token, { code: 'chr1', name: 'باقة التوصيف', max_branches: 2, prices: { month: 80000 } }); assert.equal(cr.s, 200);
+    const id = cr.plan.id, n = (per = 'month') => h.db.prepare('SELECT COUNT(*) c FROM plan_prices WHERE plan_id=? AND period=?').get(id, per).c, ver = () => h.db.prepare("SELECT MAX(version) v FROM plan_prices WHERE plan_id=? AND period='month'").get(id).v;
+    assert.equal(n(), 1); assert.equal(ver(), 1);
+    const same = await h.adm('POST', '/plans/' + id, o.token, { prices: { month: 80000 } }); assert.equal(same.s, 200); assert.equal(same.plan.prices.month, 80000);
+    assert.equal(n(), 1, 'السعر نفسه: لا إصدار جديد'); assert.equal(ver(), 1);
+    const again = await h.adm('POST', '/plans/' + id, o.token, { name: 'باقة التوصيف+', prices: { month: 80000 } }); assert.equal(again.s, 200); assert.equal(n(), 1, 'حفظ مكرر: ما زال إصداراً واحداً');
+    const chg = await h.adm('POST', '/plans/' + id, o.token, { prices: { month: 90000 } }); assert.equal(chg.s, 200); assert.equal(chg.plan.prices.month, 90000);
+    assert.equal(n(), 2, 'السعر المتغيّر: إصدار واحد بالضبط'); assert.equal(ver(), 2); assert.equal(h.db.prepare("SELECT price_iqd FROM plan_prices WHERE plan_id=? AND period='month' AND version=2").get(id).price_iqd, 90000);
+    assert.equal(n('quarter'), 0, 'مدة لم تُرسل: لا صفوف');
+  } finally { h.close(); }
+});
+
+test('توصيف: GET /subscribers/:id يعيد الاشتراك الفعلي (الباقة والنوع واللقطة) لا كائناً فارغاً', async () => {
+  const h = await harness();
+  try {
+    const o = await h.mk('owner1'), st = await h.store(), pro = (await B.getPlanByCode(h.db, 'pro')).id, trialP = (await B.getPlanByCode(h.db, 'trial')).id;
+    const real = async () => JSON.parse(JSON.stringify(await B.getSubscription(h.db, st.id)));
+    let p = await h.adm('GET', '/subscribers/' + st.id, o.token), r = await real(); assert.equal(p.s, 200);
+    assert.equal(p.subscription.plan_id, trialP); assert.equal(p.subscription.kind, 'trial'); assert.equal(p.subscription.trial_ends_at, r.trial_ends_at); assert.equal(p.subscription.store_id, st.id); assert.deepEqual(p.subscription, r);
+    await B.activate(h.db, st.id, { planId: pro, period: 'month' }); p = await h.adm('GET', '/subscribers/' + st.id, o.token); r = await real();
+    assert.equal(p.subscription.plan_id, pro); assert.equal(p.subscription.kind, 'paid'); assert.equal(p.subscription.period, 'month'); assert.equal(p.subscription.period_end, r.period_end);
+    assert.equal(p.subscription.price_snapshot.price_iqd, 50000); assert.equal(p.subscription.price_snapshot.plan_code, 'pro'); assert.deepEqual(p.subscription, r);
+  } finally { h.close(); }
+});
+
+test('توصيف: تمديد المشترك — متجر مجهول 404 NOT_FOUND، والتدقيق يحفظ الحالة السابقة، وحد الدعم 30 يوماً من نهاية الفترة', async () => {
+  const h = await harness();
+  try {
+    const o = await h.mk('owner1'), sp = await h.mk('support1', 'support'), st = await h.store(), url = `/subscribers/${st.id}/extend`, trialP = (await B.getPlanByCode(h.db, 'trial')).id;
+    const unk = await h.adm('POST', '/subscribers/ghost-store/extend', o.token, { days: 2, reason: 'متجر غير موجود' }); assert.equal(unk.s, 404); assert.equal(unk.error, 'NOT_FOUND');
+    assert.equal(h.db.prepare("SELECT COUNT(*) c FROM subscriptions WHERE store_id='ghost-store'").get().c, 0, 'لا اشتراك يُنشأ لمتجر مجهول');
+    const pre = (await B.getSubscription(h.db, st.id)).trial_ends_at;
+    const ex = await h.adm('POST', url, o.token, { days: 2, reason: 'توصيف تمديد المالك' }); assert.equal(ex.s, 200);
+    const row = (await h.adm('GET', '/audit?action=subscription.extend&size=100', o.token)).rows.find((r) => r.store_id === st.id && r.reason === 'توصيف تمديد المالك'); assert.ok(row, 'سجل تدقيق التمديد');
+    assert.equal(row.before.trial_ends_at, pre, 'before = نهاية التجربة قبل الاستدعاء'); assert.equal(row.before.kind, 'trial'); assert.equal(row.before.plan_id, trialP); assert.equal(row.after.trial_ends_at, pre + 2 * DAY);
+    // حد الدعم: يُقاس من نهاية الفترة الحالية (30 يوماً مسموحة بالضبط، وبعدها بمللي ثانية مرفوضة)
+    let cur = (await B.getSubscription(h.db, st.id)).trial_ends_at;
+    const inside = await h.adm('POST', url, sp.token, { until: cur + 20 * DAY, reason: 'ضمن حد الدعم' }); assert.equal(inside.s, 200); assert.equal(inside.subscription.trial_ends_at, cur + 20 * DAY);
+    cur += 20 * DAY; const edge = await h.adm('POST', url, sp.token, { until: cur + 30 * DAY, reason: 'على حد الدعم' }); assert.equal(edge.s, 200); assert.equal((await B.getSubscription(h.db, st.id)).trial_ends_at, cur + 30 * DAY);
+    cur += 30 * DAY; const beyond = await h.adm('POST', url, sp.token, { until: cur + 30 * DAY + 1, reason: 'خارج حد الدعم' }); assert.equal(beyond.error, 'SUPPORT_LIMIT'); assert.equal((await B.getSubscription(h.db, st.id)).trial_ends_at, cur, 'المرفوض لا يغيّر شيئاً');
+    assert.equal((await h.adm('POST', url, sp.token, { days: 30, reason: 'أيام ضمن الحد' })).s, 200); assert.equal((await h.adm('POST', url, sp.token, { days: 31, reason: 'أيام خارج الحد' })).error, 'SUPPORT_LIMIT');
+  } finally { h.close(); }
+});
+
+test('توصيف: تدقيق المنصة يحفظ الحالة السابقة في before لإجراءات المشترك والإعدادات', async () => {
+  const h = await harness();
+  try {
+    const o = await h.mk('owner1'), st = await h.store(), url = (a) => `/subscribers/${st.id}/${a}`, pro = (await B.getPlanByCode(h.db, 'pro')).id;
+    const last = async (action, store = st.id) => (await h.adm('GET', `/audit?action=${action}&size=100`, o.token)).rows.find((r) => (store == null || r.store_id === store));
+    // الإجراء تجربة: before = نهاية التجربة قبل التغيير
+    let pre = await B.getSubscription(h.db, st.id); assert.equal((await h.adm('POST', url('trial'), o.token, { days: 30, reason: 'توصيف التجربة' })).s, 200);
+    let a = await last('subscription.trial'); assert.equal(a.before.trial_ends_at, pre.trial_ends_at); assert.equal(a.before.plan_id, pre.plan_id); assert.equal(a.before.kind, 'trial'); assert.equal(a.after.trial_ends_at, pre.started_at + 30 * DAY);
+    // الإجراء باقة: before.plan_id = الباقة السابقة
+    pre = await B.getSubscription(h.db, st.id); assert.equal((await h.adm('POST', url('plan'), o.token, { plan_id: pro, reason: 'توصيف الباقة' })).s, 200);
+    a = await last('subscription.plan'); assert.equal(a.before.plan_id, pre.plan_id); assert.notEqual(pre.plan_id, pro); assert.equal(a.after.plan_id, pro);
+    // الإجراء إيقاف ثم رفع الإيقاف
+    pre = await B.getSubscription(h.db, st.id); assert.equal(pre.suspended, false); assert.equal((await h.adm('POST', url('suspend'), o.token, { on: true, reason: 'توصيف الإيقاف' })).s, 200);
+    a = await last('subscription.suspend'); assert.equal(a.before.suspended, false); assert.equal(a.before.plan_id, pro); assert.equal(a.after.suspended, true);
+    assert.equal((await h.adm('POST', url('suspend'), o.token, { on: false, reason: 'توصيف رفع الإيقاف' })).s, 200); a = await last('subscription.unsuspend'); assert.equal(a.before.suspended, true); assert.equal(a.after.suspended, false);
+    // الإعدادات: before.trial_days = القيمة السابقة (14 افتراضياً) ثم 21
+    assert.equal((await h.adm('POST', '/settings', o.token, { settings: { trial_days: 21 } })).settings.trial_days, 21);
+    a = await last('settings.update', null); assert.equal(a.before.trial_days, 14); assert.equal(a.after.trial_days, 21); assert.equal(a.before.grace_days, 7);
+    assert.equal((await h.adm('POST', '/settings', o.token, { settings: { trial_days: 25 } })).settings.trial_days, 25);
+    a = await last('settings.update', null); assert.equal(a.before.trial_days, 21, 'before = القيمة السابقة مباشرة'); assert.equal(a.after.trial_days, 25);
+  } finally { h.close(); }
+});
+
+test('توصيف: GET /admin/api/payments/:id يعيد store.usage بأعداد الفروع والمستخدمين الفعلية', async () => {
+  const h = await harness();
+  try {
+    const o = await h.mk('owner1'), st = await h.store(), pro = (await B.getPlanByCode(h.db, 'pro')).id;
+    const m = await h.adm('POST', '/payment-methods', o.token, { kind: 'visa', label: 'بطاقة فيزا', instructions: 'حوّل المبلغ ثم أرسل الإيصال', account_holder: 'المالك', account_ref: '4111 1111 1111 1234' }); assert.equal(m.s, 200);
+    const ord = await h.raw('POST', '/payments/orders', st.token, { plan_id: pro, period: 'month' }); assert.equal(ord.s, 200, JSON.stringify(ord));
+    // فرع فعّال ثانٍ وفرع معطّل، ومستخدم فعّال ثانٍ ومستخدم معطّل: المطلوب العدّ الفعّال فقط
+    h.db.prepare("INSERT INTO branches(id,store_id,name,active) VALUES('b2',?,'فرع 2',1),('b3',?,'فرع 3',0)").run(st.id, st.id);
+    for (const n of ['بائع أ', 'بائع ب']) assert.equal((await h.raw('POST', '/users', st.token, { name: n, role: 'seller', password: 'seller-pass-1' })).s, 200);
+    h.db.prepare("UPDATE users SET active=0 WHERE store_id=? AND name='بائع ب'").run(st.id);
+    const nB = h.db.prepare('SELECT COUNT(*) c FROM branches WHERE store_id=? AND active=1').get(st.id).c, nU = h.db.prepare('SELECT COUNT(*) c FROM users WHERE store_id=? AND active=1').get(st.id).c;
+    assert.deepEqual([nB, nU], [2, 2]);
+    const d = await h.adm('GET', '/payments/' + ord.order.id, o.token); assert.equal(d.s, 200); assert.equal(d.store.id, st.id);
+    assert.deepEqual(d.store.usage, { branches: nB, users: nU }); assert.equal(d.store.usage.branches, 2); assert.equal(d.store.usage.users, 2); assert.equal(d.store.status, 'trial'); assert.equal(d.store.plan.code, 'trial');
+  } finally { h.close(); }
+});
