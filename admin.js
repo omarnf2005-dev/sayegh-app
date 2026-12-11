@@ -48,7 +48,7 @@ const csvCell = (v) => { let s = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.
 const isoD = (t) => (t ? new Date(t).toISOString() : '');
 
 async function subscriberRows(db, now) {
-  const S = billing.getSettings(db);
+  const S = await billing.getSettings(db);
   const cnt = (sql) => new Map(db.prepare(sql).all().map((r) => [r.k, r.c]));
   const branches = cnt('SELECT store_id k, COUNT(*) c FROM branches WHERE active=1 GROUP BY store_id'), users = cnt('SELECT store_id k, COUNT(*) c FROM users WHERE active=1 GROUP BY store_id');
   const inv30 = new Map(db.prepare('SELECT store_id k, COUNT(*) c FROM invoices WHERE t>=? GROUP BY store_id').all(now - 30 * DAY).map((r) => [r.k, r.c]));
@@ -98,9 +98,9 @@ async function validatePlan(db, b, existing) {
   }
   return out;
 }
-async function writePrices(db, tx, planId, prices, now) { // db: المقبض الخام لقراءة getPrice المشتركة (المسار R)، tx: عميل المعاملة للكتابة
+async function writePrices(db, tx, planId, prices, now) { // db: المقبض الخام، tx: عميل المعاملة للقراءة والكتابة (getPrice غير متزامنة منذ M1.2.11-H3)
   for (const [per, v] of Object.entries(prices || {})) {
-    const cur = billing.getPrice(db, planId, per);
+    const cur = await billing.getPrice(db, planId, per, tx);
     if (v === null) await tx.run('UPDATE plan_prices SET active=0 WHERE plan_id=? AND period=?', [planId, per]);
     else if (!cur || cur.price_iqd !== v) {
       const ver = ((await tx.one('SELECT MAX(version) v FROM plan_prices WHERE plan_id=? AND period=?', [planId, per])).v || 0) + 1;
@@ -108,7 +108,11 @@ async function writePrices(db, tx, planId, prices, now) { // db: المقبض ا
     }
   }
 }
-const planView = async (db, p) => ({ ...p, subscribers: db.prepare('SELECT COUNT(*) c FROM subscriptions WHERE plan_id=?').get(p.id).c, prices: Object.fromEntries(Object.keys(PERIODS).map((k) => [k, (billing.getPrice(db, p.id, k) || {}).price_iqd ?? null])) });
+const planView = async (db, p) => {
+  const subscribers = db.prepare('SELECT COUNT(*) c FROM subscriptions WHERE plan_id=?').get(p.id).c, prices = {};
+  for (const k of Object.keys(PERIODS)) prices[k] = ((await billing.getPrice(db, p.id, k)) || {}).price_iqd ?? null;
+  return { ...p, subscribers, prices };
+};
 
 // ---------- جدول المسارات ----------
 const ROUTES = [];
@@ -133,7 +137,7 @@ R('GET', '/subscribers.csv', ALL, async (c) => {
 });
 R('GET', '/subscribers/:id', ALL, async (c) => {
   const id = c.params.id, store = c.db.prepare('SELECT id,name,created_at FROM stores WHERE id=?').get(id); if (!store) throw new AdminError(404, 'NOT_FOUND', 'المتجر غير موجود');
-  const sub = billing.ensureSubscription(c.db, id, c.now), ent = billing.entitlement(c.db, id, c.now), row = (await subscriberRows(c.db, c.now)).find((r) => r.store_id === id), meta = c.db.prepare('SELECT * FROM store_meta WHERE store_id=?').get(id) || {};
+  const sub = await billing.ensureSubscription(c.db, id, c.now), ent = await billing.entitlement(c.db, id, c.now), row = (await subscriberRows(c.db, c.now)).find((r) => r.store_id === id), meta = c.db.prepare('SELECT * FROM store_meta WHERE store_id=?').get(id) || {};
   const owner = c.db.prepare("SELECT name,email FROM users WHERE store_id=? AND role='owner' AND active=1 ORDER BY rowid LIMIT 1").get(id) || {}, mw = c.db.prepare('SELECT manager_wa FROM stores WHERE id=?').get(id) || {};
   return {
     store: { ...store, governorate: meta.governorate || '', tags: jp(meta.tags, []), notes: meta.notes || '' }, contact: { owner_name: owner.name || '', owner_email: owner.email || '', manager_wa: mw.manager_wa || '' },
@@ -145,7 +149,7 @@ R('GET', '/subscribers/:id', ALL, async (c) => {
   };
 });
 R('POST', '/subscribers/:id/extend', ['owner', 'support'], async (c) => {
-  const b = c.body, before = billing.getSubscription(c.db, c.params.id); if (!before) throw new AdminError(404, 'NOT_FOUND', 'المتجر غير موجود');
+  const b = c.body, before = await billing.getSubscription(c.db, c.params.id); if (!before) throw new AdminError(404, 'NOT_FOUND', 'المتجر غير موجود');
   if (c.admin.role === 'support') { // الدعم: حتى 30 يوماً
     const cur = before.kind === 'trial' ? before.trial_ends_at : before.period_end;
     need(b.days != null ? Number(b.days) <= 30 : (b.until != null && cur != null && Number(b.until) <= Math.max(cur, c.now) + 30 * DAY), 'صلاحية الدعم: تمديد حتى 30 يوماً فقط', 'SUPPORT_LIMIT');
@@ -153,9 +157,9 @@ R('POST', '/subscribers/:id/extend', ['owner', 'support'], async (c) => {
   const after = await billing.extend(c.db, c.params.id, { days: b.days == null ? undefined : Number(b.days), until: b.until == null ? undefined : Number(b.until), reason: b.reason, actor: c.admin.name, now: c.now });
   c.audit('subscription.extend', { store: c.params.id, before, after, reason: b.reason }); return { subscription: after };
 });
-R('POST', '/subscribers/:id/trial', OWN, async (c) => { const before = billing.getSubscription(c.db, c.params.id), after = await billing.setTrialDays(c.db, c.params.id, Number(c.body.days), { reason: c.body.reason, actor: c.admin.name, now: c.now }); c.audit('subscription.trial', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
-R('POST', '/subscribers/:id/plan', OWN, async (c) => { const before = billing.getSubscription(c.db, c.params.id), after = await billing.changePlan(c.db, c.params.id, String(c.body.plan_id || ''), { reason: c.body.reason, actor: c.admin.name, now: c.now, force: c.body.force === true }); c.audit('subscription.plan', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
-R('POST', '/subscribers/:id/suspend', OWN, async (c) => { const before = billing.getSubscription(c.db, c.params.id), after = await billing.setSuspended(c.db, c.params.id, c.body.on === true, { reason: c.body.reason, actor: c.admin.name, now: c.now }); c.audit(c.body.on === true ? 'subscription.suspend' : 'subscription.unsuspend', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
+R('POST', '/subscribers/:id/trial', OWN, async (c) => { const before = await billing.getSubscription(c.db, c.params.id), after = await billing.setTrialDays(c.db, c.params.id, Number(c.body.days), { reason: c.body.reason, actor: c.admin.name, now: c.now }); c.audit('subscription.trial', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
+R('POST', '/subscribers/:id/plan', OWN, async (c) => { const before = await billing.getSubscription(c.db, c.params.id), after = await billing.changePlan(c.db, c.params.id, String(c.body.plan_id || ''), { reason: c.body.reason, actor: c.admin.name, now: c.now, force: c.body.force === true }); c.audit('subscription.plan', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
+R('POST', '/subscribers/:id/suspend', OWN, async (c) => { const before = await billing.getSubscription(c.db, c.params.id), after = await billing.setSuspended(c.db, c.params.id, c.body.on === true, { reason: c.body.reason, actor: c.admin.name, now: c.now }); c.audit(c.body.on === true ? 'subscription.suspend' : 'subscription.unsuspend', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
 R('POST', '/subscribers/:id/meta', ['owner', 'support'], async (c) => {
   const b = c.body, id = c.params.id; if (!c.db.prepare('SELECT 1 FROM stores WHERE id=?').get(id)) throw new AdminError(404, 'NOT_FOUND', 'المتجر غير موجود');
   const cur = c.db.prepare('SELECT * FROM store_meta WHERE store_id=?').get(id) || { tags: '[]', notes: '', governorate: '' };
@@ -171,21 +175,21 @@ R('POST', '/plans', OWN, async (c) => {
     await tx.run('INSERT INTO plans(id,code,name,description,active,visible,internal,sort,trial_eligible,max_branches,max_users,features,created_at) VALUES(?,?,?,?,?,?,0,?,?,?,?,?,?)', [id, v.code, v.name, v.description, v.active, v.visible, v.sort, v.trial_eligible, v.max_branches, v.max_users, JSON.stringify(v.features), now]);
     await writePrices(c.db, tx, id, v.prices, now);
   });
-  const plan = await planView(c.db, billing.getPlan(c.db, id)); c.audit('plan.create', { target: v.code, after: plan }); return { plan };
+  const plan = await planView(c.db, await billing.getPlan(c.db, id)); c.audit('plan.create', { target: v.code, after: plan }); return { plan };
 });
 R('POST', '/plans/:id', OWN, async (c) => {
-  const cur = billing.getPlan(c.db, c.params.id); if (!cur) throw new AdminError(404, 'NOT_FOUND', 'الباقة غير موجودة');
-  const v = await validatePlan(c.db, c.body, cur), S = billing.getSettings(c.db);
+  const cur = await billing.getPlan(c.db, c.params.id); if (!cur) throw new AdminError(404, 'NOT_FOUND', 'الباقة غير موجودة');
+  const v = await validatePlan(c.db, c.body, cur), S = await billing.getSettings(c.db);
   if (!v.active && cur.code === S.trial_plan_code) throw bad('لا يمكن تعطيل باقة التجربة المعتمدة', 'TRIAL_PLAN');
   const before = await planView(c.db, cur);
   await clientOf(c.db).tx(async (tx) => {
     await tx.run('UPDATE plans SET name=?,description=?,active=?,visible=?,sort=?,trial_eligible=?,max_branches=?,max_users=?,features=? WHERE id=?', [v.name, v.description, v.active, cur.internal ? 0 : v.visible, v.sort, v.trial_eligible, v.max_branches, v.max_users, JSON.stringify(v.features), cur.id]);
     await writePrices(c.db, tx, cur.id, v.prices, c.now);
   });
-  const after = await planView(c.db, billing.getPlan(c.db, cur.id)); c.audit('plan.update', { target: cur.code, before, after }); return { plan: after };
+  const after = await planView(c.db, await billing.getPlan(c.db, cur.id)); c.audit('plan.update', { target: cur.code, before, after }); return { plan: after };
 });
-R('GET', '/settings', ALL, async (c) => ({ settings: billing.getSettings(c.db), plans: (await billing.listPlans(c.db)).map((p) => ({ code: p.code, name: p.name, internal: p.internal })) }));
-R('POST', '/settings', OWN, async (c) => { const before = billing.getSettings(c.db), after = await billing.setSettings(c.db, c.body.settings, c.now); c.audit('settings.update', { before, after }); return { settings: after }; });
+R('GET', '/settings', ALL, async (c) => ({ settings: await billing.getSettings(c.db), plans: (await billing.listPlans(c.db)).map((p) => ({ code: p.code, name: p.name, internal: p.internal })) }));
+R('POST', '/settings', OWN, async (c) => { const before = await billing.getSettings(c.db), after = await billing.setSettings(c.db, c.body.settings, c.now); c.audit('settings.update', { before, after }); return { settings: after }; });
 
 // المستندات القانونية
 R('GET', '/legal', ALL, async (c) => ({ kinds: legal.KINDS.map((k) => ({ kind: k, label: legal.KIND_LABEL[k] })), docs: c.db.prepare('SELECT id,kind,version,title,status,requires_reacceptance,published_at,created_by,created_at FROM legal_documents ORDER BY kind,version DESC').all() }));
@@ -207,7 +211,8 @@ R('POST', '/legal/:id', OWN, async (c) => {
 });
 R('POST', '/legal/:id/publish', OWN, async (c) => {
   const d = c.db.prepare('SELECT * FROM legal_documents WHERE id=?').get(c.params.id); if (!d) throw new AdminError(404, 'NOT_FOUND', 'المستند غير موجود'); need(d.status === 'draft', 'المستند منشور بالفعل', 'IMMUTABLE');
-  const unknown = [...String(d.body).matchAll(/\{([a-z_]+)\}/g)].map((m) => m[1]).filter((k) => !(k in billing.getSettings(c.db)) && k !== 'last_updated');
+  const unknown = []; // for...of بدل filter: getSettings غير متزامنة، وتُستدعى لكل متغير بالترتيب نفسه كما كانت
+  for (const k of [...String(d.body).matchAll(/\{([a-z_]+)\}/g)].map((m) => m[1])) if (!(k in await billing.getSettings(c.db)) && k !== 'last_updated') unknown.push(k);
   need(!unknown.length, 'متغيرات غير معروفة في النص: ' + [...new Set(unknown)].join('، '), 'UNKNOWN_VARS');
   await clientOf(c.db).tx(async (tx) => { await tx.run("UPDATE legal_documents SET status='archived' WHERE kind=? AND status='published'", [d.kind]); await tx.run("UPDATE legal_documents SET status='published',published_at=? WHERE id=?", [c.now, d.id]); });
   c.audit('legal.publish', { target: d.kind + ' v' + d.version, after: { requires_reacceptance: !!d.requires_reacceptance } }); return { ok: true, version: d.version };
@@ -249,8 +254,8 @@ R('GET', '/payments', PAY, async (c) => {
 });
 R('GET', '/payments/:id', PAY, async (c) => {
   const r = c.db.prepare(PAY_SQL + ' WHERE o.id=?').get(c.params.id); if (!r) throw new AdminError(404, 'NOT_FOUND', 'الطلب غير موجود');
-  const ent = billing.entitlement(c.db, r.store_id, c.now), sb = c.db.prepare('SELECT proof_mime,proof_hash,policy_version,submitted_at FROM payment_submissions WHERE order_id=?').get(r.id);
-  return { order: payRow(r), submission: sb || null, expected: { amount_iqd: r.amount_iqd, new_period_end: jp(r.price_snapshot, {}).new_period_end }, store: { id: r.store_id, name: r.store_name, status: ent.status, plan: ent.plan, period_end: ent.period_end, trial_ends_at: ent.trial_ends_at, usage: billing.usage(c.db, r.store_id) },
+  const ent = await billing.entitlement(c.db, r.store_id, c.now), sb = c.db.prepare('SELECT proof_mime,proof_hash,policy_version,submitted_at FROM payment_submissions WHERE order_id=?').get(r.id);
+  return { order: payRow(r), submission: sb || null, expected: { amount_iqd: r.amount_iqd, new_period_end: jp(r.price_snapshot, {}).new_period_end }, store: { id: r.store_id, name: r.store_name, status: ent.status, plan: ent.plan, period_end: ent.period_end, trial_ends_at: ent.trial_ends_at, usage: await billing.usage(c.db, r.store_id) },
     other_orders: c.db.prepare('SELECT id,kind,status,amount_iqd,created_at,receipt_no FROM payment_orders WHERE store_id=? AND id!=? ORDER BY created_at DESC LIMIT 5').all(r.store_id, r.id), refunds: c.db.prepare('SELECT id,reason,status,created_at FROM refund_requests WHERE order_id=?').all(r.id) };
 });
 R('GET', '/payments/:id/proof', PAY, async (c) => {

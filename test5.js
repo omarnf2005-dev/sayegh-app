@@ -11,7 +11,7 @@ const B = require('./billing');
 const DAY = B.DAY, HOUR = 36e5, T0 = Date.UTC(2026, 5, 1, 9, 30, 0); // 2026-06-01 09:30 UTC
 const S = B.DEFAULTS;
 const mkStore = (db, name = 'متجر ' + crypto.randomUUID().slice(0, 6)) => { const id = crypto.randomUUID(); db.prepare('INSERT INTO stores(id,name,created_at) VALUES(?,?,?)').run(id, name, T0); db.prepare("INSERT INTO branches(id,store_id,name,active) VALUES('main',?,'الرئيسي',1)").run(id); return id; };
-const planId = (db, code) => B.getPlanByCode(db, code).id;
+const planId = async (db, code) => (await B.getPlanByCode(db, code)).id;
 const fails = (fn, code) => assert.throws(fn, (e) => e instanceof B.BillingError && e.code === code, 'expected ' + code);
 const failsAsync = (fn, code) => assert.rejects(fn, (e) => e instanceof B.BillingError && e.code === code, 'expected ' + code);
 const ev = (db, store) => db.prepare('SELECT type,actor,reason,before,after FROM subscription_events WHERE store_id=? ORDER BY id').all(store);
@@ -54,17 +54,17 @@ test('البذور والترحيل: باقات افتراضية، شريك لل
   assert.deepEqual(pub.map((p) => [p.max_branches, p.max_users]), [[1, 3], [3, 10], [10, 50]]);
   assert.ok(pub.every((p) => p.prices.month > 0 && p.prices.quarter > 0 && p.prices.year > 0));
   B.bootstrap(db); assert.equal((await B.listPlans(db)).length, 5, 'seeding is idempotent');
-  const legacy = mkStore(db); assert.equal(B.getSubscription(db, legacy), null);
-  B.bootstrap(db, T0); const sub = B.getSubscription(db, legacy);
-  assert.equal(sub.kind, 'partner'); assert.equal(B.entitlement(db, legacy, T0 + 9e12).status, 'active'); assert.ok(ev(db, legacy).some((e) => e.type === 'partner.assigned'));
+  const legacy = mkStore(db); assert.equal(await B.getSubscription(db, legacy), null);
+  B.bootstrap(db, T0); const sub = await B.getSubscription(db, legacy);
+  assert.equal(sub.kind, 'partner'); assert.equal((await B.entitlement(db, legacy, T0 + 9e12)).status, 'active'); assert.ok(ev(db, legacy).some((e) => e.type === 'partner.assigned'));
   const fresh = mkStore(db); const t = await B.startTrial(db, fresh, { now: T0 });
   assert.equal(t.kind, 'trial'); assert.equal(t.trial_ends_at, T0 + 14 * DAY); await failsAsync(() => B.startTrial(db, fresh), 'EXISTS');
-  assert.equal(B.entitlement(db, fresh, T0).days_left, 14);
+  assert.equal((await B.entitlement(db, fresh, T0)).days_left, 14);
 });
 
 test('التفعيل والتجديد: التجربة، المبكر، المتأخر، والأخطاء', async () => {
   const db = open(':memory:'), st = mkStore(db); await B.startTrial(db, st, { now: T0 });
-  const pro = planId(db, 'pro'), basic = planId(db, 'basic'), adv = planId(db, 'advanced');
+  const pro = await planId(db, 'pro'), basic = await planId(db, 'basic'), adv = await planId(db, 'advanced');
   const a = await B.activate(db, st, { planId: pro, period: 'month', now: T0 + 3 * DAY, actor: 'admin' });
   assert.equal(a.kind, 'paid'); assert.equal(a.period_start, T0 + 3 * DAY); assert.equal(a.period_end, B.addMonths(T0 + 3 * DAY, 1)); assert.equal(a.grace_ends_at, a.period_end + 7 * DAY);
   assert.deepEqual([a.price_snapshot.plan_code, a.price_snapshot.price_iqd], ['pro', 50000]);
@@ -76,8 +76,8 @@ test('التفعيل والتجديد: التجربة، المبكر، المت�
   await B.cancelScheduled(db, st, { now: T0 + 12 * DAY });
   const lateNow = early.grace_ends_at + 5 * DAY, late = await B.activate(db, st, { planId: pro, period: 'quarter', now: lateNow });
   assert.equal(late.period_start, lateNow); assert.equal(late.period_end, B.addMonths(lateNow, 3)); assert.equal(late.price_snapshot.price_iqd, 140000);
-  await failsAsync(() => B.activate(db, st, { planId: planId(db, 'trial'), period: 'month', now: lateNow }), 'BAD_PLAN');
-  await failsAsync(() => B.activate(db, st, { planId: planId(db, 'partner'), period: 'month', now: lateNow }), 'BAD_PLAN');
+  await failsAsync(async () => B.activate(db, st, { planId: await planId(db, 'trial'), period: 'month', now: lateNow }), 'BAD_PLAN');
+  await failsAsync(async () => B.activate(db, st, { planId: await planId(db, 'partner'), period: 'month', now: lateNow }), 'BAD_PLAN');
   await failsAsync(() => B.activate(db, st, { planId: pro, period: 'week', now: lateNow }), 'BAD_PERIOD');
   db.prepare("UPDATE plan_prices SET active=0 WHERE plan_id=? AND period='year'").run(pro); await failsAsync(() => B.activate(db, st, { planId: pro, period: 'year', now: lateNow }), 'NO_PRICE');
   // حدود الباقة عند التفعيل
@@ -98,59 +98,59 @@ test('التمديد اليدوي وتغيير التجربة وتغيير ال�
   s = await B.extend(db, st, { until: T0 + 100 * DAY, now: T0 + 41 * DAY, reason: 'تاريخ محدد' }); assert.equal(s.trial_ends_at, T0 + 100 * DAY);
   s = await B.setTrialDays(db, st, 30, { now: T0 + 41 * DAY, reason: 'عرض خاص' }); assert.equal(s.trial_ends_at, T0 + 30 * DAY);
   const last = ev(db, st).at(-1); assert.equal(last.type, 'admin.trial_changed'); assert.equal(JSON.parse(last.before).trial_ends_at, T0 + 100 * DAY); assert.equal(JSON.parse(last.after).trial_ends_at, T0 + 30 * DAY);
-  const pro = planId(db, 'pro'); await B.activate(db, st, { planId: pro, period: 'month', now: T0 + 5 * DAY });
+  const pro = await planId(db, 'pro'); await B.activate(db, st, { planId: pro, period: 'month', now: T0 + 5 * DAY });
   await failsAsync(() => B.setTrialDays(db, st, 9, { now: T0, reason: 'سبب كافٍ' }), 'NOT_TRIAL');
-  const p0 = B.getSubscription(db, st).period_end; s = await B.extend(db, st, { days: 10, now: T0 + 6 * DAY, reason: 'تعويض عطل' });
+  const p0 = (await B.getSubscription(db, st)).period_end; s = await B.extend(db, st, { days: 10, now: T0 + 6 * DAY, reason: 'تعويض عطل' });
   assert.equal(s.period_end, p0 + 10 * DAY); assert.equal(s.grace_ends_at, p0 + 17 * DAY, 'grace recomputed');
-  s = await B.changePlan(db, st, planId(db, 'advanced'), { now: T0 + 7 * DAY, reason: 'ترقية هدية' }); assert.equal(s.plan_id, planId(db, 'advanced')); assert.equal(s.price_snapshot.price_iqd, 100000);
-  s = await B.setSuspended(db, st, true, { now: T0 + 8 * DAY, reason: 'مخالفة الشروط' }); assert.equal(B.entitlement(db, st, T0 + 9 * DAY).status, 'suspended');
-  s = await B.setSuspended(db, st, false, { now: T0 + 9 * DAY, reason: 'سُوّيت' }); assert.equal(B.entitlement(db, st, T0 + 10 * DAY).status, 'active');
+  s = await B.changePlan(db, st, await planId(db, 'advanced'), { now: T0 + 7 * DAY, reason: 'ترقية هدية' }); assert.equal(s.plan_id, await planId(db, 'advanced')); assert.equal(s.price_snapshot.price_iqd, 100000);
+  s = await B.setSuspended(db, st, true, { now: T0 + 8 * DAY, reason: 'مخالفة الشروط' }); assert.equal((await B.entitlement(db, st, T0 + 9 * DAY)).status, 'suspended');
+  s = await B.setSuspended(db, st, false, { now: T0 + 9 * DAY, reason: 'سُوّيت' }); assert.equal((await B.entitlement(db, st, T0 + 10 * DAY)).status, 'active');
   const part = mkStore(db); B.bootstrap(db, T0); await failsAsync(() => B.extend(db, part, { days: 3, now: T0, reason: 'سبب كافٍ' }), 'NOT_EXTENDABLE');
 });
 
 test('الترقية: أرقام الاحتساب بالدينار والتقريب إلى 1 دينار (نصف لأعلى)', async () => {
   const db = open(':memory:'), st = mkStore(db); await B.startTrial(db, st, { now: T0 });
-  const pro = planId(db, 'pro'), adv = planId(db, 'advanced'), basic = planId(db, 'basic'), start = Date.UTC(2026, 5, 1, 0, 0, 0);
+  const pro = await planId(db, 'pro'), adv = await planId(db, 'advanced'), basic = await planId(db, 'basic'), start = Date.UTC(2026, 5, 1, 0, 0, 0);
   await B.activate(db, st, { planId: pro, period: 'month', now: start }); const end = Date.UTC(2026, 6, 1, 0, 0, 0);
-  assert.equal(B.getSubscription(db, st).period_end, end);
-  assert.equal(B.quoteUpgrade(db, st, adv, start).amount_iqd, 50000, 'full month difference on day 0');
-  const q = B.quoteUpgrade(db, st, adv, Date.UTC(2026, 5, 11, 0, 0, 0)); assert.equal(q.remaining_days, 20); assert.equal(q.amount_iqd, 33333, '(100000-50000)/30*20=33333.33 → 33333'); assert.equal(q.effective, 'now');
-  assert.equal(B.quoteUpgrade(db, st, adv, end - 1).amount_iqd, 1667, 'last day: 1666.67 → 1667');
-  fails(() => B.quoteUpgrade(db, st, pro, start), 'SAME_PLAN'); fails(() => B.quoteUpgrade(db, st, basic, start), 'NOT_AN_UPGRADE');
+  assert.equal((await B.getSubscription(db, st)).period_end, end);
+  assert.equal((await B.quoteUpgrade(db, st, adv, start)).amount_iqd, 50000, 'full month difference on day 0');
+  const q = await B.quoteUpgrade(db, st, adv, Date.UTC(2026, 5, 11, 0, 0, 0)); assert.equal(q.remaining_days, 20); assert.equal(q.amount_iqd, 33333, '(100000-50000)/30*20=33333.33 → 33333'); assert.equal(q.effective, 'now');
+  assert.equal((await B.quoteUpgrade(db, st, adv, end - 1)).amount_iqd, 1667, 'last day: 1666.67 → 1667');
+  await failsAsync(() => B.quoteUpgrade(db, st, pro, start), 'SAME_PLAN'); await failsAsync(() => B.quoteUpgrade(db, st, basic, start), 'NOT_AN_UPGRADE');
   const r = await B.applyUpgrade(db, st, adv, { now: Date.UTC(2026, 5, 11), actor: 'system', via: 'payment#1' });
   assert.equal(r.subscription.plan_id, adv); assert.equal(r.subscription.period_end, end, 'period unchanged'); assert.equal(r.subscription.price_snapshot.prorated_iqd, 33333);
   assert.equal(ev(db, st).at(-1).type, 'upgraded');
   const g = mkStore(db); await B.startTrial(db, g, { now: T0 }); await B.activate(db, g, { planId: pro, period: 'month', now: start });
-  fails(() => B.quoteUpgrade(db, g, adv, end + 1 * DAY), 'NOT_UPGRADABLE'); // في السماح
-  const tr = mkStore(db); await B.startTrial(db, tr, { now: T0 }); fails(() => B.quoteUpgrade(db, tr, adv, T0), 'NOT_UPGRADABLE');
+  await failsAsync(() => B.quoteUpgrade(db, g, adv, end + 1 * DAY), 'NOT_UPGRADABLE'); // في السماح
+  const tr = mkStore(db); await B.startTrial(db, tr, { now: T0 }); await failsAsync(() => B.quoteUpgrade(db, tr, adv, T0), 'NOT_UPGRADABLE');
 });
 
 test('التخفيض المجدول والإلغاء والتراجع عنه', async () => {
   const db = open(':memory:'), st = mkStore(db); await B.startTrial(db, st, { now: T0 });
-  const pro = planId(db, 'pro'), basic = planId(db, 'basic'); const start = Date.UTC(2026, 5, 1);
+  const pro = await planId(db, 'pro'), basic = await planId(db, 'basic'); const start = Date.UTC(2026, 5, 1);
   await B.activate(db, st, { planId: pro, period: 'month', now: start }); const end = Date.UTC(2026, 6, 1);
   db.prepare("INSERT INTO branches(id,store_id,name,active) VALUES('b2',?,'ف2',1)").run(st);
   try { await B.scheduleChange(db, st, { planId: basic, now: start + DAY }); assert.fail('x'); } catch (e) { assert.equal(e.code, 'LIMITS_EXCEEDED'); }
   db.prepare("UPDATE branches SET active=0 WHERE id='b2'").run();
   const sch = await B.scheduleChange(db, st, { planId: basic, now: start + DAY }); assert.equal(sch.pending_plan_id, basic); assert.equal(sch.plan_id, pro, 'current plan unchanged until renewal');
-  assert.equal(B.entitlement(db, st, start + 2 * DAY).pending.plan_id, basic);
+  assert.equal((await B.entitlement(db, st, start + 2 * DAY)).pending.plan_id, basic);
   const ren = await B.activate(db, st, { now: end + 1 * DAY }); assert.equal(ren.plan_id, basic, 'renewal after period end uses the scheduled plan'); assert.equal(ren.pending_plan_id, null); assert.equal(ren.price_snapshot.price_iqd, 25000);
   // الإلغاء
   const c = mkStore(db); await B.startTrial(db, c, { now: T0 }); await failsAsync(() => B.requestCancel(db, c, { reason: 'غالٍ', now: T0 }), 'NOT_PAID');
   await B.activate(db, c, { planId: pro, period: 'month', now: start }); await failsAsync(() => B.requestCancel(db, c, { reason: '', now: start }), 'REASON_REQUIRED');
   const rc = await B.requestCancel(db, c, { reason: 'سعر مرتفع', note: 'x', now: start + 5 * DAY }); assert.equal(rc.cancel_at_period_end, true);
-  assert.equal(B.entitlement(db, c, end - 1).status, 'cancelled_pending'); assert.equal(B.entitlement(db, c, end - 1).can_write, true);
-  assert.equal(B.entitlement(db, c, end).status, 'readonly');
-  assert.equal((await B.undoCancel(db, c, { now: end - 1 })).cancel_at_period_end, false); assert.equal(B.entitlement(db, c, end).status, 'grace');
+  assert.equal((await B.entitlement(db, c, end - 1)).status, 'cancelled_pending'); assert.equal((await B.entitlement(db, c, end - 1)).can_write, true);
+  assert.equal((await B.entitlement(db, c, end)).status, 'readonly');
+  assert.equal((await B.undoCancel(db, c, { now: end - 1 })).cancel_at_period_end, false); assert.equal((await B.entitlement(db, c, end)).status, 'grace');
   await B.requestCancel(db, c, { reason: 'سبب آخر', now: end - 10 }); await failsAsync(() => B.undoCancel(db, c, { now: end }), 'CANNOT_UNDO'); await failsAsync(() => B.undoCancel(db, st, { now: end }), 'NOT_CANCELLED');
   const gr = mkStore(db); await B.startTrial(db, gr, { now: T0 }); await B.activate(db, gr, { planId: pro, period: 'month', now: start });
-  await B.requestCancel(db, gr, { reason: 'في السماح', now: end + DAY }); assert.equal(B.entitlement(db, gr, end + DAY + 1).status, 'readonly', 'cancel during grace ends access immediately');
-  await B.activate(db, c, { planId: pro, period: 'month', now: end + 40 * DAY }); assert.equal(B.getSubscription(db, c).cancel_at_period_end, false, 'renewal clears cancellation');
+  await B.requestCancel(db, gr, { reason: 'في السماح', now: end + DAY }); assert.equal((await B.entitlement(db, gr, end + DAY + 1)).status, 'readonly', 'cancel during grace ends access immediately');
+  await B.activate(db, c, { planId: pro, period: 'month', now: end + 40 * DAY }); assert.equal((await B.getSubscription(db, c)).cancel_at_period_end, false, 'renewal clears cancellation');
 });
 
 test('التصريح الموقّع: صحيح، ومزوَّر، ومنتهٍ', async () => {
   const db = open(':memory:'), st = mkStore(db); await B.startTrial(db, st, { now: T0 });
-  const ent = B.entitlement(db, st, T0 + DAY), tok = B.signEntitlement(ent);
+  const ent = await B.entitlement(db, st, T0 + DAY), tok = B.signEntitlement(ent);
   assert.equal(ent.valid_until, T0 + DAY + 7 * DAY); assert.equal(ent.server_time, T0 + DAY); assert.equal(ent.status, 'trial'); assert.deepEqual(ent.limits, { max_branches: 10, max_users: 20 });
   assert.equal(B.verifyEntitlement(tok, T0 + 2 * DAY).store_id, st);
   const [body, mac] = tok.split('.'), forged = Buffer.from(JSON.stringify({ ...ent, status: 'active', can_write: true, valid_until: 9e15 })).toString('base64url');
@@ -177,11 +177,11 @@ test('tick: فشل متجر في المنتصف يُبقي من سبقه مثب�
 });
 
 test('الإعدادات: افتراضات، تحقق، وتطبيع', async () => {
-  const db = open(':memory:'); assert.equal(B.getSettings(db).trial_days, 14); assert.equal(B.getSettings(db).grace_days, 7);
+  const db = open(':memory:'); assert.equal((await B.getSettings(db)).trial_days, 14); assert.equal((await B.getSettings(db)).grace_days, 7);
   const s = await B.setSettings(db, { trial_days: 21, expiry_notice_days: [1, 7, 3, 7, 0] }); assert.equal(s.trial_days, 21); assert.deepEqual(s.expiry_notice_days, [7, 3, 1, 0]);
   const f = (p) => assert.rejects(() => B.setSettings(db, p), (e) => e instanceof B.BillingError);
   await f({ trial_days: -1 }); await f({ trial_days: 'abc' }); await f({ trial_days: 1.5 }); await f({ grace_days: 61 }); await f({ nope: 1 }); await f({ trial_plan_code: 'ghost' }); await f({ expiry_notice_days: [1, 'x'] }); await f({ review_days_min: 9, review_days_max: 5 });
-  assert.equal(B.getSettings(db).review_days_min, 3, 'a rejected patch changes nothing'); const st = mkStore(db); assert.equal((await B.startTrial(db, st, { now: T0 })).trial_ends_at, T0 + 21 * DAY);
+  assert.equal((await B.getSettings(db)).review_days_min, 3, 'a rejected patch changes nothing'); const st = mkStore(db); assert.equal((await B.startTrial(db, st, { now: T0 })).trial_ends_at, T0 + 21 * DAY);
 });
 
 // ------------------------------- الفرض عبر HTTP -------------------------------
@@ -226,8 +226,8 @@ test('HTTP: العمليات المعلّقة قبل القطع تُقبل، و�
 
 test('HTTP: بوابات الميزات وحدود الفروع والمستخدمين حسب الباقة', async () => {
   const h = harness(); await h.ready; const st = await h.newStore('متجر الباقات');
-  const setPlan = (code, period = 'month') => { const pid = planId(h.db, code); const now = Date.now(); h.db.prepare("UPDATE subscriptions SET plan_id=?,kind='paid',period=?,period_start=?,period_end=?,grace_ends_at=? WHERE store_id=?").run(pid, period, now, now + 30 * DAY, now + 37 * DAY, st.id); };
-  setPlan('basic');
+  const setPlan = async (code, period = 'month') => { const pid = await planId(h.db, code); const now = Date.now(); h.db.prepare("UPDATE subscriptions SET plan_id=?,kind='paid',period=?,period_start=?,period_end=?,grace_ends_at=? WHERE store_id=?").run(pid, period, now, now + 30 * DAY, now + 37 * DAY, st.id); };
+  await setPlan('basic');
   assert.equal((await h.call('GET', '/analytics', st.token)).error, 'FEATURE_LOCKED'); assert.equal((await h.call('GET', '/ops/overview', st.token)).s, 403); assert.equal((await h.call('POST', '/apikeys', st.token, { name: 'k' })).s, 403);
   const w = await h.push(st.token, [h.op('workshop.set', { id: crypto.randomUUID(), name: 'ورشة', phone: '' })]); assert.deepEqual([w.results[0].status, w.results[0].code], ['rejected', 'FEATURE_LOCKED']);
   const br = (id) => h.op('branch.set', { id, name: 'فرع ' + id });
@@ -236,14 +236,14 @@ test('HTTP: بوابات الميزات وحدود الفروع والمستخد
   assert.equal(u1.s, 200); assert.equal(u2.s, 200); const u3 = await h.call('POST', '/users', st.token, { name: 'بائع3', role: 'seller', password: 'seller-pass-1' }); assert.equal(u3.s, 403); assert.equal(u3.error, 'LIMIT_USERS');
   assert.equal((await h.call('POST', '/users/update', st.token, { id: u2.id, active: false })).s, 200); assert.equal((await h.call('POST', '/users', st.token, { name: 'بائع3', role: 'seller', password: 'seller-pass-1' })).s, 200);
   assert.equal((await h.call('POST', '/users/update', st.token, { id: u2.id, active: true })).error, 'LIMIT_USERS', 'reactivation counts too');
-  setPlan('pro'); assert.equal((await h.call('GET', '/analytics', st.token)).s, 200); assert.equal((await h.call('GET', '/ops/overview', st.token)).s, 200); assert.equal((await h.call('POST', '/apikeys', st.token, { name: 'k' })).error, 'FEATURE_LOCKED');
+  await setPlan('pro'); assert.equal((await h.call('GET', '/analytics', st.token)).s, 200); assert.equal((await h.call('GET', '/ops/overview', st.token)).s, 200); assert.equal((await h.call('POST', '/apikeys', st.token, { name: 'k' })).error, 'FEATURE_LOCKED');
   assert.equal((await h.push(st.token, [br('b2'), br('b3'), br('b4')])).results.map((x) => x.status === 'applied' ? 'ok' : x.code).join(), 'ok,ok,LIMIT_BRANCHES');
   assert.equal((await h.push(st.token, [h.op('branch.set', { id: 'b3', name: 'تعديل اسم', active: true })])).results[0].status, 'applied', 'editing an active branch is not blocked');
-  setPlan('advanced'); const key = await h.call('POST', '/apikeys', st.token, { name: 'k' }); assert.equal(key.s, 200);
+  await setPlan('advanced'); const key = await h.call('POST', '/apikeys', st.token, { name: 'k' }); assert.equal(key.s, 200);
   const pub = (k) => fetch(`http://localhost:${h.srv.address().port}/api/v1/prices`, { headers: { 'x-api-key': k } });
   assert.equal((await pub(key.key)).status, 200);
-  setPlan('pro'); const denied = await pub(key.key); assert.equal(denied.status, 403); assert.equal((await denied.json()).error, 'FEATURE_LOCKED', 'public API follows the plan');
-  h.db.prepare("UPDATE subscriptions SET plan_id=?,period_end=?,grace_ends_at=? WHERE store_id=?").run(planId(h.db, 'advanced'), Date.now() - 9 * DAY, Date.now() - 2 * DAY, st.id);
+  await setPlan('pro'); const denied = await pub(key.key); assert.equal(denied.status, 403); assert.equal((await denied.json()).error, 'FEATURE_LOCKED', 'public API follows the plan');
+  h.db.prepare("UPDATE subscriptions SET plan_id=?,period_end=?,grace_ends_at=? WHERE store_id=?").run(await planId(h.db, 'advanced'), Date.now() - 9 * DAY, Date.now() - 2 * DAY, st.id);
   assert.equal((await h.call('GET', '/state', st.token)).entitlement.status, 'readonly'); h.close();
 });
 

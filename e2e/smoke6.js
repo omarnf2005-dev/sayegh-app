@@ -7,7 +7,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const owner=A.createAdmin(db,{name:'owner1',password:'admin-pass-123',role:'owner'}),sup=A.createAdmin(db,{name:'support1',password:'admin-pass-123',role:'support'});
  const api=async(m,p,b,t)=>{const r=await fetch(url+p.replace(/^\//,''),{method:m,headers:{'content-type':'application/json',...(t?{authorization:'Bearer '+t}:{})},body:b?JSON.stringify(b):undefined});return r.json()};
  const stores=[];for(const n of ['محل النور','محل الفجر','محل الأمل']){const r=await api('POST','/auth/register',{store_name:n,name:'مالك',password:'password-1',password_confirm:'password-1'});stores.push(r.store_id)}
- await B.activate(db,stores[0],{planId:B.getPlanByCode(db,'pro').id,period:'month'});db.prepare('UPDATE subscriptions SET period_end=?,grace_ends_at=? WHERE store_id=?').run(Date.now()+2*864e5,Date.now()+9*864e5,stores[0]);
+ await B.activate(db,stores[0],{planId:(await B.getPlanByCode(db,'pro')).id,period:'month'});db.prepare('UPDATE subscriptions SET period_end=?,grace_ends_at=? WHERE store_id=?').run(Date.now()+2*864e5,Date.now()+9*864e5,stores[0]);
  const errs=[],vc=new VirtualConsole();vc.on('jsdomError',e=>{if(!/Not implemented/.test(e.message))errs.push(e.message)});
  const boot=async(who)=>{const dom=await JSDOM.fromURL(url+'admin',{runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.confirm=()=>true;w.fetch=(u,o)=>fetch(new URL(u,url),o)}});await wait(300);return dom.window};
  const mk=(w)=>({ev:s=>w.eval(s),val:(id,v)=>w.eval(`document.querySelector('#${id}').value=${JSON.stringify(v)}`),txt:s=>w.eval(`document.querySelector('${s}').textContent`),w});
@@ -28,16 +28,16 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  val('xd','7');val('xr','');await ev(`doExtend('${stores[1]}')`);await wait(500);assert.ok(txt('#toast').includes('السبب'),'reason required');
  val('xr','تعويض عن عطل');await ev(`doExtend('${stores[1]}')`);await wait(1200);const te=db.prepare('SELECT trial_ends_at FROM subscriptions WHERE store_id=?').get(stores[1]).trial_ends_at;assert.ok(te>Date.now()+20*864e5&&te<Date.now()+21.1*864e5,'extended by 7 days');
  val('mg','بغداد');val('mt','vip، جديد');val('mn','يفضّل واتساب');await ev(`doMeta('${stores[1]}')`);await wait(600);assert.equal(JSON.parse(db.prepare('SELECT tags FROM store_meta WHERE store_id=?').get(stores[1]).tags).length,2);
- val('or','ترقية هدية');val('pp',B.getPlanByCode(db,'advanced').id);await ev(`doPlan('${stores[1]}')`);await wait(1200);assert.equal(db.prepare('SELECT plan_id FROM subscriptions WHERE store_id=?').get(stores[1]).plan_id,B.getPlanByCode(db,'advanced').id);
- val('or','مخالفة الشروط');await ev(`doSuspend('${stores[1]}',true)`);await wait(1200);assert.equal(B.entitlement(db,stores[1]).status,'suspended');ev("closeM()");
+ val('or','ترقية هدية');val('pp',(await B.getPlanByCode(db,'advanced')).id);await ev(`doPlan('${stores[1]}')`);await wait(1200);assert.equal(db.prepare('SELECT plan_id FROM subscriptions WHERE store_id=?').get(stores[1]).plan_id,(await B.getPlanByCode(db,'advanced')).id);
+ val('or','مخالفة الشروط');await ev(`doSuspend('${stores[1]}',true)`);await wait(1200);assert.equal((await B.entitlement(db,stores[1])).status,'suspended');ev("closeM()");
  // الباقات: إنشاء وتعديل بسعر جديد
  ev("go('plans')");await wait(800);assert.ok(txt('#main').includes('الأساسية')&&txt('#main').includes('25,000'));
  ev("planForm()");val('pc','gold9');val('pn','ذهبية');val('pb','2');val('pu','');val('p1','75000');val('p3','');val('p12','700000');ev("document.querySelector('#pf_workshop').checked=true");await ev("savePlan('')");await wait(1000);
- assert.ok(txt('#main').includes('ذهبية')&&txt('#main').includes('75,000'));const pid=B.getPlanByCode(db,'gold9').id;assert.equal(B.getPlan(db,pid).features.workshop,true);assert.equal(B.getPlan(db,pid).max_users,null);
- ev(`planForm('${pid}')`);val('p1','80000');await ev(`savePlan('${pid}')`);await wait(1000);assert.equal(B.getPrice(db,pid,'month').price_iqd,80000);
+ assert.ok(txt('#main').includes('ذهبية')&&txt('#main').includes('75,000'));const pid=(await B.getPlanByCode(db,'gold9')).id;assert.equal((await B.getPlan(db,pid)).features.workshop,true);assert.equal((await B.getPlan(db,pid)).max_users,null);
+ ev(`planForm('${pid}')`);val('p1','80000');await ev(`savePlan('${pid}')`);await wait(1000);assert.equal((await B.getPrice(db,pid,'month')).price_iqd,80000);
  ev("planForm()");val('pc','Bad Code');val('pn','x');await ev("savePlan('')");await wait(600);assert.ok(txt('#toast').includes('رمز الباقة'),'validation error shown');ev("closeM()");
  // الإعدادات
- ev("go('settings')");await wait(800);val('st_trial_days','21');val('st_notice','10, 5, 1');await ev("saveSettings()");await wait(900);assert.equal(B.getSettings(db).trial_days,21);assert.deepEqual(B.getSettings(db).expiry_notice_days,[10,5,1]);
+ ev("go('settings')");await wait(800);val('st_trial_days','21');val('st_notice','10, 5, 1');await ev("saveSettings()");await wait(900);assert.equal((await B.getSettings(db)).trial_days,21);assert.deepEqual((await B.getSettings(db)).expiry_notice_days,[10,5,1]);
  // المستندات القانونية: إنشاء مسودة ونشر
  ev("go('legal')");await wait(800);assert.ok(txt('#main').includes('سياسة الاسترداد')&&txt('#main').includes('منشور'));
  ev("legalForm('terms')");val('lt','شروط الاستخدام');val('lb','نص الشروط الكامل: يلتزم المشترك بما يلي، ومدة التجربة {trial_days} يوماً، وآخر تحديث {last_updated}.');await ev("legalCreate('terms')");await wait(900);

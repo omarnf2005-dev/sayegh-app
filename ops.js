@@ -287,7 +287,7 @@ async function applyOp(db, ctx, op) {
       if (!ID_RE.test(op.op_id || '')) throw bad('معرّف العملية غير صالح');
       if (!ROLE_OPS[ctx.user.role] || !ROLE_OPS[ctx.user.role].has(op.type)) throw new Reject('FORBIDDEN', 'لا تملك صلاحية هذه العملية');
       if (!H[op.type]) throw bad('نوع عملية غير معروف');
-      const gd = require('./billing').guardOp(db, ctx.store, op, t, now); // الاشتراك: قراءة فقط/ميزة/حد الفروع
+      const gd = await require('./billing').guardOp(db, ctx.store, op, t, now, tx); // الاشتراك: قراءة فقط/ميزة/حد الفروع
       if (gd) throw new Reject(gd.code, gd.message);
       res = await tx.tx(async (h) => H[op.type]({ ...c, tx: h }, op.payload || {}));
     } catch (e) {

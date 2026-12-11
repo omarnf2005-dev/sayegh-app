@@ -75,7 +75,7 @@ const mkAdmin = async (name, role) => {
   return { id: a.id, token: r.j.token };
 };
 const op = (type, payload) => ({ op_id: crypto.randomUUID(), type, payload, t: Date.now() });
-const pickPlan = (code) => B.getPlanByCode(db, code).id;
+const pickPlan = async (code) => (await B.getPlanByCode(db, code)).id;
 
 before(async () => {
   dirs = { upload: fs.mkdtempSync(path.join(os.tmpdir(), 'dh-m02-up-')), archive: fs.mkdtempSync(path.join(os.tmpdir(), 'dh-m02-ar-')) };
@@ -94,7 +94,7 @@ before(async () => {
   C.store2 = reg2.j.store_id;
   C.owner2 = (await call('POST', '/auth/login', null, { store_id: C.store2, name: 'مالك الواجهة', password: 'owner-pass-2' })).j.token;
   await call('POST', '/sync/push', C.owner2, { device: 'd', ops: [op('price.set', { prices: { 18: 81000, 21: 94500, 24: 108000 } })] });
-  C.planPro = pickPlan('pro');
+  C.planPro = await pickPlan('pro');
   // طريقة دفع وطلبان مُقدَّمان (للموافقة والرفض)، بالمسار نفسه الذي تستعمله اختبارات الدفع
   const m = await adm('POST', '/payment-methods', C.adm.owner.token, { kind: 'visa', label: 'بطاقة تجريبية', instructions: 'حوّل المبلغ ثم أرسل الإيصال', account_holder: 'المالك', account_ref: '4111 1111 1111 1234' });
   C.methodId = m.j.method.id;

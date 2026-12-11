@@ -157,7 +157,7 @@ function publicHandler(db) {
       const k = keyAuth(req);
       if (!k) { json(res, 401, { error: 'AUTH', message: 'مفتاح API غير صالح' }); return true; }
       if (k.limited) { json(res, 429, { error: 'RATE', message: 'تجاوزت 120 طلباً في الدقيقة' }); return true; }
-      { const en = require('./billing').entitlement(db, k.store_id);
+      { const en = await require('./billing').entitlement(db, k.store_id);
         if (!en.features.api) { json(res, 403, { error: 'FEATURE_LOCKED', message: 'واجهة API غير متاحة في باقة المتجر' }); return true; }
         if (req.method !== 'GET' && !en.can_write) { json(res, 402, { error: 'SUBSCRIPTION_READONLY', message: 'اشتراك المتجر في وضع القراءة فقط' }); return true; } }
       const scopes = k.scopes.split(',');
