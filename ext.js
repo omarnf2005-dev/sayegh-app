@@ -11,7 +11,7 @@ module.exports = (A) => {
   const digits = (s) => String(s || '').replace(/\D/g, '');
   const r3 = (x) => Math.round(x * 1000) / 1000, r2 = (x) => Math.round(x * 100) / 100;
   const phoneOk = (ph) => ph === '' || (ph.length >= 8 && ph.length <= 15);
-  const activeOrigin = (c, o) => o !== E.SCRAP && !!c.db.prepare('SELECT 1 FROM origins WHERE store_id=? AND name=? AND active=1').get(c.store, o);
+  const activeOrigin = async (c, o) => o !== E.SCRAP && !!(await c.tx.one('SELECT 1 FROM origins WHERE store_id=? AND name=? AND active=1', [c.store, o]));
 
   const OWNER_ONLY = ['branch.set', 'item.transfer', 'item.setpub', 'workshop.set', 'workorder.create', 'workorder.status', 'workorder.receive',
     'supplier.set', 'po.create', 'po.receive', 'supplier.pay', 'goaml.mark', 'rec.feedback', 'wa.mark'];
@@ -20,7 +20,7 @@ module.exports = (A) => {
 
   // ---------- الإعدادات (تحلّ محل النسخة الأولى) ----------
   H['settings.set'] = async (c, p) => {
-    const cur = c.db.prepare('SELECT stamp_fee,aml_usd,usd_rate,scrap_pct,mithqal_g,currency,dial_code,manager_wa,waste_max_pct,po_tol_pct,lead_days,conc_pct,pos_verify,tpl,aml_enforce FROM stores WHERE id=?').get(c.store);
+    const cur = await c.tx.one('SELECT stamp_fee,aml_usd,usd_rate,scrap_pct,mithqal_g,currency,dial_code,manager_wa,waste_max_pct,po_tol_pct,lead_days,conc_pct,pos_verify,tpl,aml_enforce FROM stores WHERE id=?', [c.store]);
     const next = { ...cur }, diff = [];
     const num = { stamp_fee: [0, 1e7, 1], aml_usd: [1, 1e7, 1], usd_rate: [100, 1e5, 1], scrap_pct: [50, 100, 1], lead_days: [1, 120, 1], conc_pct: [10, 100, 1],
       pos_verify: [0, 1, 1], aml_enforce: [0, 1, 1], mithqal_g: [1, 20, 0], waste_max_pct: [0.1, 50, 0], po_tol_pct: [0, 20, 0] };
@@ -33,8 +33,8 @@ module.exports = (A) => {
     if (p.dial_code !== undefined) { const v = digits(p.dial_code); if (!/^\d{1,4}$/.test(v)) throw bad('مفتاح الدولة غير صالح'); next.dial_code = v; if (v !== cur.dial_code) diff.push(`dial_code: ${cur.dial_code} ← ${v}`); }
     if (p.manager_wa !== undefined) { const v = digits(p.manager_wa); if (!phoneOk(v)) throw bad('رقم واتساب المدير غير صالح'); next.manager_wa = v; if (v !== cur.manager_wa) diff.push(`manager_wa: ${cur.manager_wa || '—'} ← ${v || '—'}`); }
     if (p.tpl !== undefined) { const v = String(p.tpl); if (v.length > 6000) throw bad('القوالب أطول من المسموح'); if (v && (typeof jparse(v) !== 'object' || jparse(v) === null)) throw bad('صيغة القوالب غير صالحة'); next.tpl = v; if (v !== cur.tpl) diff.push('قوالب الرسائل'); }
-    c.db.prepare('UPDATE stores SET stamp_fee=?,aml_usd=?,usd_rate=?,scrap_pct=?,mithqal_g=?,currency=?,dial_code=?,manager_wa=?,waste_max_pct=?,po_tol_pct=?,lead_days=?,conc_pct=?,pos_verify=?,tpl=?,aml_enforce=? WHERE id=?')
-      .run(next.stamp_fee, next.aml_usd, next.usd_rate, next.scrap_pct, next.mithqal_g, next.currency, next.dial_code, next.manager_wa, next.waste_max_pct, next.po_tol_pct, next.lead_days, next.conc_pct, next.pos_verify, next.tpl, next.aml_enforce, c.store);
+    await c.tx.run('UPDATE stores SET stamp_fee=?,aml_usd=?,usd_rate=?,scrap_pct=?,mithqal_g=?,currency=?,dial_code=?,manager_wa=?,waste_max_pct=?,po_tol_pct=?,lead_days=?,conc_pct=?,pos_verify=?,tpl=?,aml_enforce=? WHERE id=?',
+      [next.stamp_fee, next.aml_usd, next.usd_rate, next.scrap_pct, next.mithqal_g, next.currency, next.dial_code, next.manager_wa, next.waste_max_pct, next.po_tol_pct, next.lead_days, next.conc_pct, next.pos_verify, next.tpl, next.aml_enforce, c.store]);
     await chg(c.db, c.store, 'settings', next, c.tx);
     if (diff.length) await audit(c.db, c.store, c.user, 'تعديل إعدادات', diff.join(' · '), c.t, c.tx);
     return { status: 'applied' };
@@ -48,10 +48,10 @@ module.exports = (A) => {
     const idn = String(p.id_no || '').trim().slice(0, 40), notes = String(p.notes || '').slice(0, 300);
     const img = p.id_image ? String(p.id_image) : null;
     if (img && (!img.startsWith('data:image/') || img.length > 250000)) throw bad('صورة الهوية غير صالحة أو كبيرة');
-    const ex = c.db.prepare('SELECT * FROM customers WHERE id=?').get(p.id);
+    const ex = await c.tx.one('SELECT * FROM customers WHERE id=?', [p.id]);
     if (ex && ex.store_id !== c.store) throw bad('المعرّف مستخدم');
-    if (!ex) c.db.prepare('INSERT INTO customers(id,store_id,name,phone,id_no,notes,token,id_image,created_at,active) VALUES(?,?,?,?,?,?,?,?,?,1)').run(p.id, c.store, name, phone, idn, notes, tok(), img, c.t);
-    else c.db.prepare('UPDATE customers SET name=?,phone=?,id_no=?,notes=?,id_image=COALESCE(?,id_image),active=? WHERE id=?').run(name, phone, idn, notes, img, p.active === false ? 0 : 1, p.id);
+    if (!ex) await c.tx.run('INSERT INTO customers(id,store_id,name,phone,id_no,notes,token,id_image,created_at,active) VALUES(?,?,?,?,?,?,?,?,?,1)', [p.id, c.store, name, phone, idn, notes, tok(), img, c.t]);
+    else await c.tx.run('UPDATE customers SET name=?,phone=?,id_no=?,notes=?,id_image=COALESCE(?,id_image),active=? WHERE id=?', [name, phone, idn, notes, img, p.active === false ? 0 : 1, p.id]);
     await chg(c.db, c.store, 'customer', { id: p.id, name, phone }, c.tx);
     await audit(c.db, c.store, c.user, 'زبون', `${ex ? 'تعديل' : 'إضافة'} ${name}${phone ? ' · واتساب ' + phone : ''}`, c.t, c.tx);
     return { status: 'applied' };
@@ -63,18 +63,18 @@ module.exports = (A) => {
     const text = String(p.text || '').trim(); if (!text || text.length > 1500) throw bad('نص الرسالة مطلوب (حتى 1500 حرف)');
     if (!KINDS.includes(p.kind)) throw bad('نوع الرسالة غير صالح');
     const ref = String(p.ref || '').slice(0, 120);
-    if (c.db.prepare('SELECT 1 FROM wa_queue WHERE id=?').get(p.id)) return { status: 'applied', note: 'exists' };
-    if (ref && p.kind.startsWith('amanat_') && c.db.prepare("SELECT 1 FROM wa_queue WHERE store_id=? AND ref=? AND kind=? AND status!='dismissed'").get(c.store, ref, p.kind)) return { status: 'applied', note: 'exists' };
-    const cid = p.cust_id && c.db.prepare('SELECT 1 FROM customers WHERE id=? AND store_id=?').get(p.cust_id, c.store) ? p.cust_id : null;
-    c.db.prepare("INSERT INTO wa_queue(id,store_id,t,cust_id,phone,text,kind,ref,status,by,updated_t) VALUES(?,?,?,?,?,?,?,?,'pending',?,?)").run(p.id, c.store, c.t, cid, phone, text, p.kind, ref, c.user, c.t);
+    if (await c.tx.one('SELECT 1 FROM wa_queue WHERE id=?', [p.id])) return { status: 'applied', note: 'exists' };
+    if (ref && p.kind.startsWith('amanat_') && (await c.tx.one("SELECT 1 FROM wa_queue WHERE store_id=? AND ref=? AND kind=? AND status!='dismissed'", [c.store, ref, p.kind]))) return { status: 'applied', note: 'exists' };
+    const cid = p.cust_id && (await c.tx.one('SELECT 1 FROM customers WHERE id=? AND store_id=?', [p.cust_id, c.store])) ? p.cust_id : null;
+    await c.tx.run("INSERT INTO wa_queue(id,store_id,t,cust_id,phone,text,kind,ref,status,by,updated_t) VALUES(?,?,?,?,?,?,?,?,'pending',?,?)", [p.id, c.store, c.t, cid, phone, text, p.kind, ref, c.user, c.t]);
     await audit(c.db, c.store, c.user, 'رسالة واتساب', `جُهِّزت (${p.kind}) إلى ${phone}`, c.t, c.tx);
     return { status: 'applied' };
   };
   H['wa.mark'] = async (c, p) => {
     if (!['opened', 'sent', 'dismissed'].includes(p.status)) throw bad('حالة غير صالحة');
-    const r = c.db.prepare('SELECT * FROM wa_queue WHERE id=? AND store_id=?').get(String(p.id || ''), c.store);
+    const r = await c.tx.one('SELECT * FROM wa_queue WHERE id=? AND store_id=?', [String(p.id || ''), c.store]);
     if (!r) throw new Reject('NOT_FOUND', 'الرسالة غير موجودة');
-    c.db.prepare('UPDATE wa_queue SET status=?,updated_t=? WHERE id=?').run(p.status, c.t, r.id);
+    await c.tx.run('UPDATE wa_queue SET status=?,updated_t=? WHERE id=?', [p.status, c.t, r.id]);
     await audit(c.db, c.store, c.user, 'رسالة واتساب', `${{ opened: 'فُتح واتساب', sent: 'تم الإرسال', dismissed: 'أُهملت' }[p.status]} · ${r.phone}`, c.t, c.tx);
     return { status: 'applied' };
   };
@@ -86,7 +86,7 @@ module.exports = (A) => {
     const name = String(p.name || '').trim(); if (!name || name.length > 60) throw bad('اسم الفرع مطلوب');
     const active = p.active === false ? 0 : 1;
     if (id === 'main' && !active) throw bad('لا يمكن تعطيل الفرع الرئيسي');
-    c.db.prepare('INSERT INTO branches(id,store_id,name,active) VALUES(?,?,?,?) ON CONFLICT(store_id,id) DO UPDATE SET name=excluded.name,active=excluded.active').run(id, c.store, name, active);
+    await c.tx.run('INSERT INTO branches(id,store_id,name,active) VALUES(?,?,?,?) ON CONFLICT(store_id,id) DO UPDATE SET name=excluded.name,active=excluded.active', [id, c.store, name, active]);
     await chg(c.db, c.store, 'branch', { id, name, active: !!active }, c.tx);
     await audit(c.db, c.store, c.user, 'فرع', `${name} (${id}) ${active ? 'فعّال' : 'معطَّل'}`, c.t, c.tx);
     return { status: 'applied' };
@@ -95,8 +95,8 @@ module.exports = (A) => {
     const it = await getItem(c.db, c.store, p.item_id, c.tx); if (!it) throw new Reject('NOT_FOUND', 'القطعة غير موجودة');
     if (!['جديد', 'كسر'].includes(it.status)) throw new Reject('ITEM_UNAVAILABLE', 'تُنقل القطع الجديدة والكسر فقط');
     const to = String(p.to || ''); if (to === it.branch_id) throw bad('القطعة في هذا الفرع أصلاً');
-    if (!c.db.prepare('SELECT 1 FROM branches WHERE store_id=? AND id=? AND active=1').get(c.store, to)) throw bad('الفرع غير موجود أو معطَّل');
-    c.db.prepare('UPDATE items SET branch_id=?,ver=ver+1,updated_at=? WHERE id=?').run(to, c.t, it.id);
+    if (!(await c.tx.one('SELECT 1 FROM branches WHERE store_id=? AND id=? AND active=1', [c.store, to]))) throw bad('الفرع غير موجود أو معطَّل');
+    await c.tx.run('UPDATE items SET branch_id=?,ver=ver+1,updated_at=? WHERE id=?', [to, c.t, it.id]);
     await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, it.id, c.tx)), c.tx);
     await audit(c.db, c.store, c.user, 'نقل مخزون', `${it.name} ${it.w}غ: ${it.branch_id} ← ${to}`, c.t, c.tx);
     return { status: 'applied' };
@@ -104,7 +104,7 @@ module.exports = (A) => {
   H['item.setpub'] = async (c, p) => {
     const it = await getItem(c.db, c.store, p.item_id, c.tx); if (!it) throw new Reject('NOT_FOUND', 'القطعة غير موجودة');
     if (typeof p.pub !== 'boolean') throw bad('قيمة غير صالحة');
-    c.db.prepare('UPDATE items SET pub=?,ver=ver+1 WHERE id=?').run(p.pub ? 1 : 0, it.id);
+    await c.tx.run('UPDATE items SET pub=?,ver=ver+1 WHERE id=?', [p.pub ? 1 : 0, it.id]);
     await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, it.id, c.tx)), c.tx);
     await audit(c.db, c.store, c.user, 'عرض للزبائن', `${it.name}: ${p.pub ? 'معروضة' : 'مخفية'}`, c.t, c.tx);
     return { status: 'applied' };
@@ -115,18 +115,18 @@ module.exports = (A) => {
     if (!ID_RE.test(p.id || '')) throw bad('معرّف الورشة غير صالح');
     const name = String(p.name || '').trim(); if (!name || name.length > 80) throw bad('اسم الورشة مطلوب');
     const phone = digits(p.phone); if (!phoneOk(phone)) throw bad('رقم الهاتف غير صالح');
-    const ex = c.db.prepare('SELECT * FROM workshops WHERE id=?').get(p.id);
+    const ex = await c.tx.one('SELECT * FROM workshops WHERE id=?', [p.id]);
     if (ex && ex.store_id !== c.store) throw bad('المعرّف مستخدم');
-    if (!ex) c.db.prepare('INSERT INTO workshops(id,store_id,name,phone,token,active) VALUES(?,?,?,?,?,1)').run(p.id, c.store, name, phone, tok());
-    else c.db.prepare('UPDATE workshops SET name=?,phone=?,active=? WHERE id=?').run(name, phone, p.active === false ? 0 : 1, p.id);
+    if (!ex) await c.tx.run('INSERT INTO workshops(id,store_id,name,phone,token,active) VALUES(?,?,?,?,?,1)', [p.id, c.store, name, phone, tok()]);
+    else await c.tx.run('UPDATE workshops SET name=?,phone=?,active=? WHERE id=?', [name, phone, p.active === false ? 0 : 1, p.id]);
     await chg(c.db, c.store, 'workshop', { id: p.id, name }, c.tx);
     await audit(c.db, c.store, c.user, 'ورشة', `${ex ? 'تعديل' : 'إضافة'} ${name}`, c.t, c.tx);
     return { status: 'applied' };
   };
   H['workorder.create'] = async (c, p) => {
     if (!ID_RE.test(p.id || '')) throw bad('معرّف أمر الشغل غير صالح');
-    if (c.db.prepare('SELECT 1 FROM work_orders WHERE id=?').get(p.id)) return { status: 'applied', note: 'exists' };
-    const ws = c.db.prepare('SELECT * FROM workshops WHERE id=? AND store_id=? AND active=1').get(String(p.workshop_id || ''), c.store);
+    if (await c.tx.one('SELECT 1 FROM work_orders WHERE id=?', [p.id])) return { status: 'applied', note: 'exists' };
+    const ws = await c.tx.one('SELECT * FROM workshops WHERE id=? AND store_id=? AND active=1', [String(p.workshop_id || ''), c.store]);
     if (!ws) throw new Reject('NOT_FOUND', 'الورشة غير موجودة أو معطَّلة');
     if (!isDate(p.due)) throw bad('تاريخ التسليم المتوقع مطلوب');
     const ids = Array.isArray(p.item_ids) ? p.item_ids : [];
@@ -141,51 +141,51 @@ module.exports = (A) => {
     if (p.w_expected > w_in * 1.001) throw bad('الوزن المتوقع أكبر من الداخل');
     const gp = (await priceRow(c.db, c.store, k, c.t, c.tx)).price; if (!gp) throw new Reject('PRICE_NOT_SET', E.MSG.PRICE);
     const no = await nextNo(c.db, c.store, 'W', c.tx);
-    c.db.prepare('INSERT INTO work_orders(id,store_id,no,workshop_id,t_sent,due,w_in,k,descr,w_expected,item_ids,gp_in,by,branch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .run(p.id, c.store, no, ws.id, c.t, p.due, w_in, k, String(p.descr || '').slice(0, 200), p.w_expected, JSON.stringify(ids), gp, c.user, await pickBranch(c, p));
-    for (const i of items) { c.db.prepare("UPDATE items SET status='عند الورشة',note=?,ver=ver+1,updated_at=? WHERE id=?").run(no, c.t, i.id); await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, i.id, c.tx)), c.tx); }
+    await c.tx.run('INSERT INTO work_orders(id,store_id,no,workshop_id,t_sent,due,w_in,k,descr,w_expected,item_ids,gp_in,by,branch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [p.id, c.store, no, ws.id, c.t, p.due, w_in, k, String(p.descr || '').slice(0, 200), p.w_expected, JSON.stringify(ids), gp, c.user, await pickBranch(c, p)]);
+    for (const i of items) { await c.tx.run("UPDATE items SET status='عند الورشة',note=?,ver=ver+1,updated_at=? WHERE id=?", [no, c.t, i.id]); await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, i.id, c.tx)), c.tx); }
     await audit(c.db, c.store, c.user, 'أمر شغل', `${no} · ${ws.name} · ${w_in}غ عيار ${k} · تسليم ${p.due}`, c.t, c.tx);
     return { status: 'applied', order_no: no };
   };
   H['workorder.status'] = async (c, p) => {
     if (!['in_production', 'ready'].includes(p.status)) throw bad('حالة غير صالحة');
-    const o = c.db.prepare("SELECT * FROM work_orders WHERE id=? AND store_id=? AND status!='received'").get(String(p.id || ''), c.store);
+    const o = await c.tx.one("SELECT * FROM work_orders WHERE id=? AND store_id=? AND status!='received'", [String(p.id || ''), c.store]);
     if (!o) throw new Reject('NOT_FOUND', 'أمر الشغل غير موجود أو مُستلَم');
-    c.db.prepare('UPDATE work_orders SET status=? WHERE id=?').run(p.status, o.id);
+    await c.tx.run('UPDATE work_orders SET status=? WHERE id=?', [p.status, o.id]);
     await audit(c.db, c.store, c.user, 'أمر شغل', `${o.no}: ${p.status === 'ready' ? 'جاهز للاستلام' : 'قيد التصنيع'}`, c.t, c.tx);
     return { status: 'applied' };
   };
   H['workorder.receive'] = async (c, p) => {
-    const o = c.db.prepare('SELECT * FROM work_orders WHERE id=? AND store_id=?').get(String(p.id || ''), c.store);
+    const o = await c.tx.one('SELECT * FROM work_orders WHERE id=? AND store_id=?', [String(p.id || ''), c.store]);
     if (!o || o.status === 'received') throw new Reject('NOT_FOUND', 'أمر الشغل غير موجود أو مُستلَم سابقاً');
     const items = Array.isArray(p.items) ? p.items : [];
     if (!items.length || items.length > 200) throw bad('أدخل القطع المستلمة (1–200)');
     const seen = new Set();
     for (const it of items) {
-      if (!ID_RE.test(it.id || '') || seen.has(it.id) || c.db.prepare('SELECT 1 FROM items WHERE id=?').get(it.id)) throw bad('معرّف قطعة غير صالح أو مكرر');
+      if (!ID_RE.test(it.id || '') || seen.has(it.id) || await c.tx.one('SELECT 1 FROM items WHERE id=?', [it.id])) throw bad('معرّف قطعة غير صالح أو مكرر');
       seen.add(it.id);
       if (!String(it.name || '').trim()) throw bad('اسم القطعة مطلوب'); needPos(it.w, 'وزن القطعة', 1e5);
       if (it.k !== o.k) throw bad(`عيار القطع المستلمة يجب أن يطابق الأمر (${o.k})`);
-      if (!activeOrigin(c, it.origin)) throw bad('منشأ غير معرَّف أو معطَّل');
+      if (!(await activeOrigin(c, it.origin))) throw bad('منشأ غير معرَّف أو معطَّل');
     }
     const fee = p.fee === undefined ? 0 : p.fee; if (!Number.isInteger(fee) || fee < 0) throw bad('أجرة الورشة غير صالحة');
     const w_out = r3(items.reduce((a, i) => a + i.w, 0));
     if (w_out > o.w_in * 1.001) throw new Reject('OUTPUT_EXCEEDS_INPUT', 'الوزن الخارج أكبر من الداخل');
     const loss_g = r3(Math.max(0, o.w_in - w_out)), loss_pct = r2(loss_g / o.w_in * 100);
-    const st = c.db.prepare('SELECT stamp_fee,waste_max_pct,currency FROM stores WHERE id=?').get(c.store);
-    const ins = c.db.prepare("INSERT INTO items(id,store_id,name,w,k,origin,status,stamped,stamp_no,barcode,note,updated_at,cost,added_at,branch_id) VALUES(?,?,?,?,?,?,'جديد',?,?,?,?,?,?,?,?)");
+    const st = await c.tx.one('SELECT stamp_fee,waste_max_pct,currency FROM stores WHERE id=?', [c.store]);
+    const insSql = "INSERT INTO items(id,store_id,name,w,k,origin,status,stamped,stamp_no,barcode,note,updated_at,cost,added_at,branch_id) VALUES(?,?,?,?,?,?,'جديد',?,?,?,?,?,?,?,?)";
     let total_cost = Math.round(o.w_in * o.gp_in) + fee + st.stamp_fee * items.length;
     for (const it of items) {
       const share = it.w / w_out;
       const cost = { metal: Math.round(it.w * o.gp_in), loss: Math.round(loss_g * o.gp_in * share), workshop: Math.round(fee * share), stamp: st.stamp_fee, src: 'workshop', ref: o.no };
       cost.total = cost.metal + cost.loss + cost.workshop + cost.stamp;
-      ins.run(it.id, c.store, String(it.name).trim().slice(0, 80), it.w, it.k, it.origin, it.stamped ? 1 : 0, it.stamp_no || null, it.barcode || 'GD' + it.id.slice(0, 8), 'من ' + o.no, c.t, JSON.stringify(cost), c.t, o.branch_id);
+      await c.tx.run(insSql, [it.id, c.store, String(it.name).trim().slice(0, 80), it.w, it.k, it.origin, it.stamped ? 1 : 0, it.stamp_no || null, it.barcode || 'GD' + it.id.slice(0, 8), 'من ' + o.no, c.t, JSON.stringify(cost), c.t, o.branch_id]);
       await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, it.id, c.tx)), c.tx);
     }
-    for (const id of jparse(o.item_ids, [])) { c.db.prepare("UPDATE items SET status='مُسلَّمة',note=?,ver=ver+1,updated_at=? WHERE id=?").run('استُهلكت في ' + o.no, c.t, id); }
+    for (const id of jparse(o.item_ids, [])) { await c.tx.run("UPDATE items SET status='مُسلَّمة',note=?,ver=ver+1,updated_at=? WHERE id=?", ['استُهلكت في ' + o.no, c.t, id]); }
     const dueEnd = Date.parse(o.due + 'T23:59:59'), late = c.t > dueEnd ? Math.ceil((c.t - dueEnd) / 864e5) : 0;
-    c.db.prepare("UPDATE work_orders SET status='received',received_t=?,w_out=?,loss_g=?,loss_pct=?,fee=?,total_cost=?,late_days=?,note=? WHERE id=?")
-      .run(c.t, w_out, loss_g, loss_pct, fee, total_cost, late, String(p.note || '').slice(0, 200), o.id);
+    await c.tx.run("UPDATE work_orders SET status='received',received_t=?,w_out=?,loss_g=?,loss_pct=?,fee=?,total_cost=?,late_days=?,note=? WHERE id=?",
+      [c.t, w_out, loss_g, loss_pct, fee, total_cost, late, String(p.note || '').slice(0, 200), o.id]);
     await audit(c.db, c.store, c.user, 'استلام من الورشة', `${o.no} · داخل ${o.w_in}غ خارج ${w_out}غ · هدر ${loss_pct}%${late ? ' · تأخير ' + late + ' يوم' : ''}`, c.t, c.tx);
     const warning = loss_pct > st.waste_max_pct;
     if (warning) await audit(c.db, c.store, c.user, 'هدر مرتفع', `${o.no} · ${loss_pct}% (الحد ${st.waste_max_pct}%)`, c.t, c.tx);
@@ -197,78 +197,79 @@ module.exports = (A) => {
     if (!ID_RE.test(p.id || '')) throw bad('معرّف المورد غير صالح');
     const name = String(p.name || '').trim(); if (!name || name.length > 80) throw bad('اسم المورد مطلوب');
     const phone = digits(p.phone); if (!phoneOk(phone)) throw bad('رقم الهاتف غير صالح');
-    const ex = c.db.prepare('SELECT * FROM suppliers WHERE id=?').get(p.id);
+    const ex = await c.tx.one('SELECT * FROM suppliers WHERE id=?', [p.id]);
     if (ex && ex.store_id !== c.store) throw bad('المعرّف مستخدم');
-    if (!ex) c.db.prepare('INSERT INTO suppliers(id,store_id,name,phone,notes,active) VALUES(?,?,?,?,?,1)').run(p.id, c.store, name, phone, String(p.notes || '').slice(0, 300));
-    else c.db.prepare('UPDATE suppliers SET name=?,phone=?,notes=?,active=? WHERE id=?').run(name, phone, String(p.notes || '').slice(0, 300), p.active === false ? 0 : 1, p.id);
+    if (!ex) await c.tx.run('INSERT INTO suppliers(id,store_id,name,phone,notes,active) VALUES(?,?,?,?,?,1)', [p.id, c.store, name, phone, String(p.notes || '').slice(0, 300)]);
+    else await c.tx.run('UPDATE suppliers SET name=?,phone=?,notes=?,active=? WHERE id=?', [name, phone, String(p.notes || '').slice(0, 300), p.active === false ? 0 : 1, p.id]);
     await audit(c.db, c.store, c.user, 'مورد', `${ex ? 'تعديل' : 'إضافة'} ${name}`, c.t, c.tx);
     return { status: 'applied' };
   };
   const CUR = ['IQD', 'USD', 'AED', 'SAR', 'EUR'];
   H['po.create'] = async (c, p) => {
     if (!ID_RE.test(p.id || '')) throw bad('معرّف أمر الشراء غير صالح');
-    if (c.db.prepare('SELECT 1 FROM purchase_orders WHERE id=?').get(p.id)) return { status: 'applied', note: 'exists' };
-    const sp = c.db.prepare('SELECT * FROM suppliers WHERE id=? AND store_id=? AND active=1').get(String(p.supplier_id || ''), c.store);
+    if (await c.tx.one('SELECT 1 FROM purchase_orders WHERE id=?', [p.id])) return { status: 'applied', note: 'exists' };
+    const sp = await c.tx.one('SELECT * FROM suppliers WHERE id=? AND store_id=? AND active=1', [String(p.supplier_id || ''), c.store]);
     if (!sp) throw new Reject('NOT_FOUND', 'المورد غير موجود أو معطَّل');
     if (!CUR.includes(p.currency)) throw bad('عملة غير مدعومة');
     const fx = p.currency === 'IQD' ? 1 : needPos(p.fx_rate, 'سعر الصرف', 1e6);
     const lines = Array.isArray(p.lines) ? p.lines : [];
     if (!lines.length || lines.length > 30) throw bad('أدخل بنود الأمر (1–30)');
-    const L = lines.map((l) => { needPos(l.w, 'وزن البند', 1e6); needCarat(l.k); needPos(l.price, 'سعر الغرام'); if (!activeOrigin(c, l.origin)) throw bad('منشأ غير معرَّف أو معطَّل'); return { w: l.w, k: l.k, origin: l.origin, price: l.price }; });
+    const L = [];
+    for (const l of lines) { needPos(l.w, 'وزن البند', 1e6); needCarat(l.k); needPos(l.price, 'سعر الغرام'); if (!(await activeOrigin(c, l.origin))) throw bad('منشأ غير معرَّف أو معطَّل'); L.push({ w: l.w, k: l.k, origin: l.origin, price: l.price }); }
     const ship = p.shipping === undefined ? 0 : p.shipping, fees = p.fees === undefined ? 0 : p.fees;
     if (!Number.isInteger(ship) || ship < 0 || !Number.isInteger(fees) || fees < 0) throw bad('الشحن/الرسوم غير صالحة');
     if (!isDate(p.due)) throw bad('تاريخ التسليم مطلوب');
     const no = await nextNo(c.db, c.store, 'P', c.tx);
-    c.db.prepare('INSERT INTO purchase_orders(id,store_id,no,supplier_id,currency,fx_rate,lines,shipping,fees,due,created_t,by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
-      .run(p.id, c.store, no, sp.id, p.currency, fx, JSON.stringify(L), ship, fees, p.due, c.t, c.user);
+    await c.tx.run('INSERT INTO purchase_orders(id,store_id,no,supplier_id,currency,fx_rate,lines,shipping,fees,due,created_t,by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+      [p.id, c.store, no, sp.id, p.currency, fx, JSON.stringify(L), ship, fees, p.due, c.t, c.user]);
     await audit(c.db, c.store, c.user, 'أمر شراء', `${no} · ${sp.name} · ${r3(L.reduce((a, l) => a + l.w, 0))}غ · ${p.currency}`, c.t, c.tx);
     return { status: 'applied', po_no: no };
   };
   H['po.receive'] = async (c, p) => {
-    const po = c.db.prepare('SELECT * FROM purchase_orders WHERE id=? AND store_id=?').get(String(p.po_id || ''), c.store);
+    const po = await c.tx.one('SELECT * FROM purchase_orders WHERE id=? AND store_id=?', [String(p.po_id || ''), c.store]);
     if (!po || po.status === 'received') throw new Reject('NOT_FOUND', 'أمر الشراء غير موجود أو مُغلَق');
     const lines = jparse(po.lines, []), items = Array.isArray(p.items) ? p.items : [];
     if (!items.length || items.length > 300) throw bad('أدخل القطع المستلمة (1–300)');
     const seen = new Set(), got = {};
     for (const it of items) {
-      if (!ID_RE.test(it.id || '') || seen.has(it.id) || c.db.prepare('SELECT 1 FROM items WHERE id=?').get(it.id)) throw bad('معرّف قطعة غير صالح أو مكرر');
+      if (!ID_RE.test(it.id || '') || seen.has(it.id) || await c.tx.one('SELECT 1 FROM items WHERE id=?', [it.id])) throw bad('معرّف قطعة غير صالح أو مكرر');
       seen.add(it.id);
       const L = lines[it.line]; if (!L) throw bad('بند غير صالح');
       if (!String(it.name || '').trim()) throw bad('اسم القطعة مطلوب'); needPos(it.w, 'وزن القطعة', 1e5);
       if (it.k !== L.k || it.origin !== L.origin) throw bad('عيار/منشأ القطعة لا يطابق بند الأمر');
       got[it.line] = (got[it.line] || 0) + it.w;
     }
-    const prev = {}; for (const r of c.db.prepare('SELECT detail FROM po_receipts WHERE po_id=?').all(po.id)) for (const [i, w] of Object.entries(jparse(r.detail, {}).lines || {})) prev[i] = (prev[i] || 0) + w;
+    const prev = {}; for (const r of await c.tx.all('SELECT detail FROM po_receipts WHERE po_id=?', [po.id])) for (const [i, w] of Object.entries(jparse(r.detail, {}).lines || {})) prev[i] = (prev[i] || 0) + w;
     const cum = lines.map((_, i) => r3((prev[i] || 0) + (got[i] || 0)));
-    const closing = p.close === true, st = c.db.prepare('SELECT po_tol_pct FROM stores WHERE id=?').get(c.store);
+    const closing = p.close === true, st = await c.tx.one('SELECT po_tol_pct FROM stores WHERE id=?', [c.store]);
     const over = [];
     if (closing) lines.forEach((L, i) => { const diff = r3(cum[i] - L.w), pct = r2(Math.abs(diff) / L.w * 100); if (pct > st.po_tol_pct) over.push({ line: i, ordered: L.w, received: cum[i], diff, pct }); });
     if (over.length && !(p.confirm === true && String(p.note || '').trim()))
       throw new Reject('VARIANCE_UNCONFIRMED', `فرق وزن يتجاوز ${st.po_tol_pct}% في ${over.length} بند — يتطلب تأكيداً وملاحظة (${over.map((o) => `بند ${o.line + 1}: ${o.diff > 0 ? '+' : ''}${o.diff}غ`).join('، ')})`);
     const totalOrdered = lines.reduce((a, l) => a + l.w, 0), extra = po.shipping + po.fees;
-    const ins = c.db.prepare("INSERT INTO items(id,store_id,name,w,k,origin,status,stamped,stamp_no,barcode,note,updated_at,cost,added_at,branch_id) VALUES(?,?,?,?,?,?,'جديد',?,?,?,?,?,?,?,?)");
+    const insSql = "INSERT INTO items(id,store_id,name,w,k,origin,status,stamped,stamp_no,barcode,note,updated_at,cost,added_at,branch_id) VALUES(?,?,?,?,?,?,'جديد',?,?,?,?,?,?,?,?)";
     let value = 0, extraSum = 0, w_total = 0, unstamped = 0;
     const branch = await pickBranch(c, p);
     for (const it of items) {
       const L = lines[it.line], metal = Math.round(it.w * L.price * po.fx_rate), ex = Math.round(extra * it.w / totalOrdered);
       value += metal; extraSum += ex; w_total += it.w; if (!it.stamped) unstamped++;
-      ins.run(it.id, c.store, String(it.name).trim().slice(0, 80), it.w, it.k, it.origin, it.stamped ? 1 : 0, it.stamp_no || null, it.barcode || 'GD' + it.id.slice(0, 8), 'من ' + po.no, c.t, JSON.stringify({ metal, extra: ex, total: metal + ex, src: 'po', ref: po.no }), c.t, branch);
+      await c.tx.run(insSql, [it.id, c.store, String(it.name).trim().slice(0, 80), it.w, it.k, it.origin, it.stamped ? 1 : 0, it.stamp_no || null, it.barcode || 'GD' + it.id.slice(0, 8), 'من ' + po.no, c.t, JSON.stringify({ metal, extra: ex, total: metal + ex, src: 'po', ref: po.no }), c.t, branch]);
       await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, it.id, c.tx)), c.tx);
     }
-    c.db.prepare('INSERT INTO po_receipts(id,store_id,po_id,t,by,w_total,value_iqd,extra_iqd,unstamped,pieces,closing,detail,note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
-      .run('rc-' + c.op.op_id, c.store, po.id, c.t, c.user, r3(w_total), value, extraSum, unstamped, items.length, closing ? 1 : 0, JSON.stringify({ lines: got, over }), String(p.note || '').slice(0, 200));
-    c.db.prepare('UPDATE purchase_orders SET status=?,received_t=? WHERE id=?').run(closing ? 'received' : 'partial', closing ? c.t : null, po.id);
+    await c.tx.run('INSERT INTO po_receipts(id,store_id,po_id,t,by,w_total,value_iqd,extra_iqd,unstamped,pieces,closing,detail,note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      ['rc-' + c.op.op_id, c.store, po.id, c.t, c.user, r3(w_total), value, extraSum, unstamped, items.length, closing ? 1 : 0, JSON.stringify({ lines: got, over }), String(p.note || '').slice(0, 200)]);
+    await c.tx.run('UPDATE purchase_orders SET status=?,received_t=? WHERE id=?', [closing ? 'received' : 'partial', closing ? c.t : null, po.id]);
     await audit(c.db, c.store, c.user, 'استلام مشتريات', `${po.no} · ${r3(w_total)}غ · ${items.length} قطعة${closing ? ' · إغلاق' : ''}${unstamped ? ' · غير موسومة ' + unstamped : ''}`, c.t, c.tx);
     if (over.length) await audit(c.db, c.store, c.user, 'فرق وزن مورد', `${po.no} · ${over.map((o) => `بند ${o.line + 1}: ${o.diff}غ (${o.pct}%)`).join(' · ')}`, c.t, c.tx);
     return { status: 'applied', closed: closing, variance: over, value_iqd: value, extra_iqd: extraSum };
   };
   H['supplier.pay'] = async (c, p) => {
     if (!ID_RE.test(p.id || '')) throw bad('معرّف الدفعة غير صالح');
-    if (c.db.prepare('SELECT 1 FROM supplier_payments WHERE id=?').get(p.id)) return { status: 'applied', note: 'exists' };
-    const sp = c.db.prepare('SELECT * FROM suppliers WHERE id=? AND store_id=?').get(String(p.supplier_id || ''), c.store);
+    if (await c.tx.one('SELECT 1 FROM supplier_payments WHERE id=?', [p.id])) return { status: 'applied', note: 'exists' };
+    const sp = await c.tx.one('SELECT * FROM suppliers WHERE id=? AND store_id=?', [String(p.supplier_id || ''), c.store]);
     if (!sp) throw new Reject('NOT_FOUND', 'المورد غير موجود');
     if (!Number.isInteger(p.amount) || p.amount <= 0) throw bad('المبلغ غير صالح');
-    c.db.prepare('INSERT INTO supplier_payments(id,store_id,supplier_id,t,amount,note,by) VALUES(?,?,?,?,?,?,?)').run(p.id, c.store, sp.id, c.t, p.amount, String(p.note || '').slice(0, 200), c.user);
+    await c.tx.run('INSERT INTO supplier_payments(id,store_id,supplier_id,t,amount,note,by) VALUES(?,?,?,?,?,?,?)', [p.id, c.store, sp.id, c.t, p.amount, String(p.note || '').slice(0, 200), c.user]);
     await audit(c.db, c.store, c.user, 'دفعة مورد', `${sp.name} · ${p.amount}`, c.t, c.tx);
     return { status: 'applied' };
   };
@@ -276,15 +277,15 @@ module.exports = (A) => {
   // ---------- الامتثال: GoAML وتغذية راجعة للتوصيات ----------
   H['goaml.mark'] = async (c, p) => {
     if (!['exported', 'reported'].includes(p.status)) throw bad('حالة غير صالحة');
-    if (!c.db.prepare('SELECT 1 FROM invoices WHERE store_id=? AND no=?').get(c.store, String(p.invoice_no || ''))) throw new Reject('NOT_FOUND', 'الفاتورة غير موجودة');
-    c.db.prepare('INSERT INTO goaml(store_id,invoice_no,status,ref,t,by) VALUES(?,?,?,?,?,?) ON CONFLICT(store_id,invoice_no) DO UPDATE SET status=excluded.status,ref=excluded.ref,t=excluded.t,by=excluded.by')
-      .run(c.store, p.invoice_no, p.status, String(p.ref || '').slice(0, 60), c.t, c.user);
+    if (!(await c.tx.one('SELECT 1 FROM invoices WHERE store_id=? AND no=?', [c.store, String(p.invoice_no || '')]))) throw new Reject('NOT_FOUND', 'الفاتورة غير موجودة');
+    await c.tx.run('INSERT INTO goaml(store_id,invoice_no,status,ref,t,by) VALUES(?,?,?,?,?,?) ON CONFLICT(store_id,invoice_no) DO UPDATE SET status=excluded.status,ref=excluded.ref,t=excluded.t,by=excluded.by',
+      [c.store, p.invoice_no, p.status, String(p.ref || '').slice(0, 60), c.t, c.user]);
     await audit(c.db, c.store, c.user, 'GoAML', `${p.invoice_no} · ${p.status === 'reported' ? 'سُجِّل في المنصة' : 'صُدِّرت بياناته'}${p.ref ? ' · مرجع ' + p.ref : ''}`, c.t, c.tx);
     return { status: 'applied' };
   };
   H['rec.feedback'] = async (c, p) => {
     if (!/^[^|]{1,40}\|\d{1,2}$/.test(String(p.cat || '')) || typeof p.accepted !== 'boolean') throw bad('بيانات غير صالحة');
-    c.db.prepare('INSERT INTO rec_feedback(store_id,cat,accepted,t) VALUES(?,?,?,?)').run(c.store, p.cat, p.accepted ? 1 : 0, c.t);
+    await c.tx.run('INSERT INTO rec_feedback(store_id,cat,accepted,t) VALUES(?,?,?,?)', [c.store, p.cat, p.accepted ? 1 : 0, c.t]);
     return { status: 'applied' };
   };
 };
