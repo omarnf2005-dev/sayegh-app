@@ -319,3 +319,280 @@ test('قوائم الورش والموردين لا تتعطل ببيانات ت
   const ov2 = await call('GET', '/ops/overview', owner); assert.ok(ov2.workshops.some((w) => w.id === wid && w.active === true));
   assert.equal((await one(owner, 'workshop.set', { id: id(), name: 'x', phone: '12' })).code, 'INVALID', 'invalid phone is rejected with a clear reason');
 });
+
+// ===== توصيف عمليات ops (قبل M1.2.11-H1): تثبّت سلوك main الحالي حرفياً، بلا أي تغيير في الشيفرة الإنتاجية =====
+// أدوات مشتركة: قراءة مباشرة من قاعدة المتجر (سجل التدقيق وتغذية التغييرات والصفوف)، وكل المعرّفات فريدة.
+const cMax = () => db.prepare('SELECT COALESCE(MAX(cursor),0) c FROM changes WHERE store_id=?').get(store).c;
+const feedOf = (since, entity) => db.prepare('SELECT cursor,entity,data FROM changes WHERE store_id=? AND cursor>? ORDER BY cursor').all(store, since)
+  .map((r) => ({ cursor: r.cursor, entity: r.entity, data: JSON.parse(r.data) })).filter((r) => !entity || r.entity === entity);
+const aMax = () => db.prepare('SELECT COALESCE(MAX(seq),0) s FROM audit WHERE store_id=?').get(store).s;
+const aRows = (since) => db.prepare('SELECT seq,type,user,det FROM audit WHERE store_id=? AND seq>? ORDER BY seq').all(store, since);
+const itemRow = (iid) => db.prepare('SELECT * FROM items WHERE id=?').get(iid);
+// شكل لقطة القطعة في تغذية التغييرات (itemOut) كما يُبنى من صف القاعدة
+const snapOf = (r) => ({ id: r.id, name: r.name, w: r.w, k: r.k, origin: r.origin, status: r.status, stamped: !!r.stamped, stamp_no: r.stamp_no, barcode: r.barcode, note: r.note, ver: r.ver,
+  branch: r.branch_id || 'main', pub: !!r.pub, added_at: r.added_at || r.updated_at });
+const lastSnap = (since, iid) => feedOf(since, 'item').filter((c) => c.data.id === iid).pop();
+const chainIsSound = async () => { // السلسلة سليمة وعدّها يساوي عدد صفوف التدقيق في القاعدة
+  const v = await call('GET', '/audit/verify', owner);
+  assert.equal(v.ok, true); assert.equal(v.count, db.prepare('SELECT COUNT(*) n FROM audit WHERE store_id=?').get(store).n); return v.count;
+};
+const amanahOf = (extra = {}) => ({ customer: 'زبون توصيف', w: 2, k: 21, due: '2030-01-01', reason: 'فحص', ...extra });
+
+test('توصيف item.stamp: يقصّ الرقم ويرفع ver ويكتب التغيير والتدقيق، والأخطاء لا تغيّر الصف', async () => {
+  const it = await addItem({ stamped: false, name: 'خاتم للوسم', w: 4 });
+  const row0 = itemRow(it.id); assert.equal(row0.stamped, 0); assert.equal(row0.stamp_no, null);
+  const cur = cMax(), s0 = aMax(), t = Date.now() - 5000;
+  const r = await one(seller, 'item.stamp', { item_id: it.id, stamp_no: '  S-123 ' }, t);
+  assert.equal(r.status, 'applied');
+  const row = itemRow(it.id);
+  assert.equal(row.stamped, 1); assert.equal(row.stamp_no, 'S-123', 'trimmed'); assert.equal(row.ver, row0.ver + 1); assert.equal(row.updated_at, t);
+  const pull = await call('GET', '/sync/pull?since=' + cur, owner), ch = pull.changes.filter((c) => c.entity === 'item' && c.data.id === it.id);
+  assert.equal(ch.length, 1); assert.deepEqual(ch[0].data, snapOf(row)); assert.equal(ch[0].data.stamped, true); assert.equal(ch[0].data.stamp_no, 'S-123'); assert.equal(ch[0].data.ver, row0.ver + 1);
+  const au = aRows(s0); assert.equal(au.length, 1); assert.equal(au[0].type, 'وسم قطعة'); assert.equal(au[0].user, 'علي'); assert.ok(au[0].det.startsWith('خاتم للوسم · وسمة') && au[0].det.includes('S-123')); // نص التدقيق يضمّن اسم القطعة ورقم الوسمة (انظر البلاغ: يُكتب الرقم كما أُرسل بلا قصّ)
+  // الأخطاء: رقم ناقص أو فارغ، وقطعة مجهولة؛ لا تغيير في الصف ولا في تغذية القطعة
+  const u = await addItem({ stamped: false, name: 'قطعة بلا وسم' }), uRow = itemRow(u.id), cur2 = cMax();
+  for (const bad of [{}, { stamp_no: '' }, { stamp_no: '   ' }]) assert.equal((await one(seller, 'item.stamp', { item_id: u.id, ...bad })).code, 'INVALID');
+  assert.equal((await one(seller, 'item.stamp', { item_id: 'no-such-item-char', stamp_no: 'X-1' })).code, 'NOT_FOUND');
+  assert.deepEqual(itemRow(u.id), uRow); assert.equal(feedOf(cur2, 'item').filter((c) => c.data.id === u.id).length, 0);
+  await chainIsSound();
+});
+
+test('توصيف اختيار الفرع (pickBranch): المالك يوجّه لفرع فعّال، وغيره يسقط إلى فرعه، والبائع يُتجاهَل', async () => {
+  assert.equal((await one(owner, 'branch.set', { id: 'char-b1', name: 'فرع توصيف ١' })).status, 'applied');
+  assert.equal((await one(owner, 'branch.set', { id: 'char-b2', name: 'فرع توصيف ٢' })).status, 'applied');
+  assert.equal((await one(owner, 'branch.set', { id: 'char-b2', name: 'فرع توصيف ٢', active: false })).status, 'applied', 'now deactivated');
+  try {
+    const ownBranch = (await call('GET', '/state', owner)).branch; assert.equal(ownBranch, 'main');
+    // amanah.add
+    const a1 = (await one(owner, 'amanah.add', amanahOf({ branch: 'char-b1' }))); assert.equal(a1.status, 'applied'); assert.equal(itemRow(a1.item_id).branch_id, 'char-b1');
+    const a2 = (await one(owner, 'amanah.add', amanahOf({ branch: 'char-no-such' }))); assert.equal(itemRow(a2.item_id).branch_id, ownBranch, 'unknown branch');
+    const a3 = (await one(owner, 'amanah.add', amanahOf({ branch: 'char-b2' }))); assert.equal(itemRow(a3.item_id).branch_id, ownBranch, 'deactivated branch');
+    const a4 = (await one(seller, 'amanah.add', amanahOf({ branch: 'char-b1' }))); assert.equal(a4.status, 'applied'); assert.equal(itemRow(a4.item_id).branch_id, 'main', 'seller ignored');
+    const a5 = (await one(owner, 'amanah.add', amanahOf())); assert.equal(itemRow(a5.item_id).branch_id, ownBranch, 'no branch given');
+    // scrap.buy: القطعة والفاتورة
+    const inv = (n) => db.prepare('SELECT branch_id FROM invoices WHERE store_id=? AND no=?').get(store, n).branch_id;
+    const k1 = await one(owner, 'scrap.buy', { w: 1, k: 21, price: 80000, received: true, branch: 'char-b1' }); assert.equal(k1.status, 'applied');
+    assert.equal(itemRow(k1.item_id).branch_id, 'char-b1'); assert.equal(inv(k1.invoice_no), 'char-b1');
+    const k2 = await one(owner, 'scrap.buy', { w: 1, k: 21, price: 80000, received: true, branch: 'char-no-such' }); assert.equal(itemRow(k2.item_id).branch_id, ownBranch); assert.equal(inv(k2.invoice_no), ownBranch);
+    const k3 = await one(owner, 'scrap.buy', { w: 1, k: 21, price: 80000, received: true, branch: 'char-b2' }); assert.equal(itemRow(k3.item_id).branch_id, ownBranch); assert.equal(inv(k3.invoice_no), ownBranch);
+    const k4 = await one(seller, 'scrap.buy', { w: 1, k: 21, price: 80000, received: true, branch: 'char-b1' }); assert.equal(itemRow(k4.item_id).branch_id, 'main'); assert.equal(inv(k4.invoice_no), 'main');
+  } finally { await one(owner, 'branch.set', { id: 'char-b1', name: 'فرع توصيف ١', active: false }); }
+});
+
+test('توصيف ربط الزبون (cust_id): يُربط إن وُجد في المتجر نفسه، وإلا NULL (مجهول أو من متجر آخر)', async () => {
+  const cid = id(); assert.equal((await one(seller, 'customer.set', { id: cid, name: 'زبون الربط', phone: '07701112223' })).status, 'applied');
+  // زبون في متجر آخر
+  const s2 = (await call('POST', '/auth/register', null, { store_name: 'متجر التوصيف الآخر', name: 'مالك٢', password: 'owner2-pass-1' })).store_id;
+  const o2 = (await call('POST', '/auth/login', null, { store_id: s2, name: 'مالك٢', password: 'owner2-pass-1' })).token; assert.ok(o2);
+  const foreign = id(); assert.equal((await one(o2, 'customer.set', { id: foreign, name: 'زبون غريب', phone: '07702223334' })).status, 'applied');
+  const amC = (iid) => db.prepare('SELECT cust_id FROM amanat WHERE item_id=?').get(iid).cust_id;
+  const invC = (n) => db.prepare('SELECT cust_id FROM invoices WHERE store_id=? AND no=?').get(store, n).cust_id;
+  // amanah.add
+  assert.equal(amC((await one(seller, 'amanah.add', amanahOf({ cust_id: cid }))).item_id), cid);
+  assert.equal(amC((await one(seller, 'amanah.add', amanahOf({ cust_id: 'char-no-such-cust' }))).item_id), null);
+  assert.equal(amC((await one(seller, 'amanah.add', amanahOf({ cust_id: foreign }))).item_id), null, 'other store');
+  assert.equal(amC((await one(seller, 'amanah.add', amanahOf())).item_id), null);
+  // sale
+  const s = [await addItem(), await addItem(), await addItem(), await addItem()];
+  assert.equal(invC((await sell(seller, s[0].id, { cust_id: cid })).invoice_no), cid);
+  assert.equal(invC((await sell(seller, s[1].id, { cust_id: 'char-no-such-cust' })).invoice_no), null);
+  assert.equal(invC((await sell(seller, s[2].id, { cust_id: foreign })).invoice_no), null, 'other store');
+  assert.equal(invC((await sell(seller, s[3].id)).invoice_no), null);
+  // scrap.buy
+  const ks = (extra) => one(seller, 'scrap.buy', { w: 1, k: 21, price: 80000, received: true, ...extra });
+  assert.equal(invC((await ks({ cust_id: cid })).invoice_no), cid);
+  assert.equal(invC((await ks({ cust_id: 'char-no-such-cust' })).invoice_no), null);
+  assert.equal(invC((await ks({ cust_id: foreign })).invoice_no), null, 'other store');
+  assert.equal(invC((await ks({})).invoice_no), null);
+  // الزبون الغريب لم يُمَسّ
+  assert.equal(db.prepare('SELECT store_id FROM customers WHERE id=?').get(foreign).store_id, s2);
+});
+
+test('توصيف origin.set: الحارس NOT_FOUND قبل التحقق من القيمة، ثم INVALID، ثم التطبيق وتغذية التغييرات', async () => {
+  const name = 'منشأ توصيف ٤';
+  assert.equal((await one(owner, 'wage.set', { origin: name, k: 21, fee: 1000 })).status, 'applied'); // ينشئ المنشأ
+  const unknown = 'منشأ غير موجود ٤';
+  assert.equal((await one(owner, 'origin.set', { name: unknown, active: false })).code, 'NOT_FOUND');
+  assert.equal((await one(owner, 'origin.set', { name: unknown, active: 'yes' })).code, 'NOT_FOUND', 'guard runs before validation');
+  assert.equal((await one(owner, 'origin.set', { name: unknown })).code, 'NOT_FOUND');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM origins WHERE store_id=? AND name=?').get(store, unknown).n, 0, 'nothing created');
+  for (const bad of ['yes', 1, null, undefined]) assert.equal((await one(owner, 'origin.set', { name, active: bad })).code, 'INVALID');
+  assert.equal(db.prepare('SELECT active FROM origins WHERE store_id=? AND name=?').get(store, name).active, 1, 'unchanged');
+  const cur = cMax(), s0 = aMax();
+  assert.equal((await one(owner, 'origin.set', { name, active: false })).status, 'applied');
+  assert.equal(db.prepare('SELECT active FROM origins WHERE store_id=? AND name=?').get(store, name).active, 0);
+  assert.deepEqual(feedOf(cur, 'origin').map((c) => c.data), [{ name, active: false }]);
+  assert.deepEqual(aRows(s0).map((r) => [r.type, r.det]), [['تعديل منشأ', name + ': تعطيل']]);
+  assert.equal((await one(owner, 'origin.set', { name, active: true })).status, 'applied');
+  assert.equal(db.prepare('SELECT active FROM origins WHERE store_id=? AND name=?').get(store, name).active, 1);
+  assert.deepEqual(feedOf(cur, 'origin').map((c) => c.data), [{ name, active: false }, { name, active: true }]);
+  assert.equal((await one(seller, 'origin.set', { name, active: false })).code, 'FORBIDDEN');
+});
+
+test('توصيف wage.set: نص التدقيق يعرض الأجرة السابقة (— عند الإنشاء) ثم الجديدة، وصفوف wages وorigins وتغذية wage', async () => {
+  const origin = 'منشأ أجور ٥', cur = cMax(), s0 = aMax();
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM origins WHERE store_id=? AND name=?').get(store, origin).n, 0);
+  assert.equal((await one(owner, 'wage.set', { origin, k: 18, fee: 7000 })).status, 'applied');
+  assert.equal((await one(owner, 'wage.set', { origin, k: 18, fee: 9000 })).status, 'applied');
+  assert.equal((await one(owner, 'wage.set', { origin, k: 18, fee: 0 })).status, 'applied');
+  assert.deepEqual(aRows(s0).map((r) => [r.type, r.det]), [['تعديل أجور', origin + ' عيار 18: — ← 7000'], ['تعديل أجور', origin + ' عيار 18: 7000 ← 9000'], ['تعديل أجور', origin + ' عيار 18: 9000 ← 0']]);
+  assert.equal(db.prepare('SELECT fee FROM wages WHERE store_id=? AND origin=? AND k=18').get(store, origin).fee, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM wages WHERE store_id=? AND origin=?').get(store, origin).n, 1);
+  assert.equal(db.prepare('SELECT active FROM origins WHERE store_id=? AND name=?').get(store, origin).active, 1);
+  assert.deepEqual(feedOf(cur, 'wage').map((c) => c.data), [{ origin, k: 18, fee: 7000 }, { origin, k: 18, fee: 9000 }, { origin, k: 18, fee: 0 }]);
+  // عيار آخر لنفس المنشأ: ما زال «—» لأن الصف السابق لعيار مختلف
+  assert.equal((await one(owner, 'wage.set', { origin, k: 21, fee: 500 })).status, 'applied');
+  assert.equal(aRows(s0).pop().det, origin + ' عيار 21: — ← 500');
+  await chainIsSound();
+});
+
+test('توصيف scrap.buy: لقطة القطعة في الفاتورة هي نفسها في تغذية التغييرات وفي حالة المتجر، وتغيير الفاتورة كامل', async () => {
+  const cur = cMax(), t = Date.now() - 3000, o = op('scrap.buy', { w: 3.5, k: 21, price: 80000, received: true }, t);
+  const r = (await push(seller, [o])).results[0]; assert.equal(r.status, 'applied'); assert.equal(r.total, Math.round(3.5 * 80000)); assert.equal(r.item_id, 'ks-' + o.op_id);
+  const inv = db.prepare('SELECT * FROM invoices WHERE store_id=? AND no=?').get(store, r.invoice_no), lines = JSON.parse(inv.lines);
+  assert.equal(inv.id, 'inv-' + o.op_id); assert.equal(inv.type, 'scrap'); assert.equal(lines.length, 1);
+  const row = itemRow(r.item_id), snap = snapOf(row);
+  assert.deepEqual(lines[0].item, snap);
+  assert.equal(snap.id, 'ks-' + o.op_id); assert.equal(snap.name, 'كسر'); assert.equal(snap.w, 3.5); assert.equal(snap.k, 21); assert.equal(snap.origin, 'كسر'); assert.equal(snap.status, 'كسر'); assert.equal(snap.stamped, true);
+  assert.deepEqual({ ...lines[0], item: undefined }, { item: undefined, gp: 80000, metal: 280000, wage: 0, stamp: 0, total: 280000 });
+  const ch = feedOf(cur); assert.deepEqual(ch.map((c) => c.entity), ['item', 'invoice']);
+  assert.deepEqual(ch[0].data, lines[0].item);
+  assert.deepEqual(ch[1].data, { no: r.invoice_no, type: 'scrap', t, total: 280000, pay: 'cash', by: 'علي' });
+  const st = (await call('GET', '/state', owner)).items.find((i) => i.id === r.item_id); assert.ok(st);
+  const { cost, ...rest } = st; assert.deepEqual(rest, lines[0].item);
+});
+
+test('توصيف لقطات القطع في تغذية التغييرات: تعكس الحالة بعد الكتابة (status وver)، لا قبلها ولا كائناً فارغاً', async () => {
+  const expectSnap = (since, iid, status, ver) => {
+    const c = lastSnap(since, iid), row = itemRow(iid);
+    assert.ok(c, 'change exists for ' + iid); assert.ok(Object.keys(c.data).length > 5); assert.equal(c.data.id, iid); assert.equal(c.data.name, row.name);
+    assert.deepEqual(c.data, snapOf(row)); assert.equal(c.data.status, status); assert.equal(c.data.ver, ver); assert.equal(row.status, status); assert.equal(row.ver, ver);
+  };
+  // item.setstatus
+  const a = await addItem({ name: 'قطعة اللقطة ١' }), v0 = itemRow(a.id).ver, c1 = cMax();
+  assert.equal((await one(seller, 'item.setstatus', { item_id: a.id, status: 'محجوزة', note: 'للزبون' })).status, 'applied');
+  expectSnap(c1, a.id, 'محجوزة', v0 + 1); assert.equal(lastSnap(c1, a.id).data.note, 'للزبون');
+  // item.stamp
+  const b = await addItem({ name: 'قطعة اللقطة ٢', stamped: false }), vb = itemRow(b.id).ver, c2 = cMax();
+  assert.equal((await one(seller, 'item.stamp', { item_id: b.id, stamp_no: 'Z-9' })).status, 'applied');
+  expectSnap(c2, b.id, 'جديد', vb + 1); assert.equal(lastSnap(c2, b.id).data.stamp_no, 'Z-9');
+  // amanah.add ثم amanah.return
+  const c3 = cMax(), am = await one(seller, 'amanah.add', amanahOf({ name: 'أمانة اللقطة', customer: 'صاحب الأمانة' })); assert.equal(am.status, 'applied');
+  const amRow = itemRow(am.item_id); assert.equal(amRow.status, 'أمانة'); expectSnap(c3, am.item_id, 'أمانة', amRow.ver); assert.equal(lastSnap(c3, am.item_id).data.name, 'أمانة اللقطة');
+  const c4 = cMax(); assert.equal((await one(seller, 'amanah.return', { item_id: am.item_id })).status, 'applied');
+  expectSnap(c4, am.item_id, 'مُسلَّمة', amRow.ver + 1); assert.equal(lastSnap(c4, am.item_id).data.note, 'سُلِّمت للزبون صاحب الأمانة');
+  // sale بقطعتين: حلقة rows تعمل مرتين وكل لقطة بعد التحديث
+  const x = await addItem({ name: 'قطعة اللقطة ٣' }), y = await addItem({ name: 'قطعة اللقطة ٤' }), vx = itemRow(x.id).ver, vy = itemRow(y.id).ver, c5 = cMax();
+  assert.equal((await sell(seller, [x.id, y.id])).status, 'applied');
+  expectSnap(c5, x.id, 'مباع', vx + 1); expectSnap(c5, y.id, 'مباع', vy + 1);
+  assert.deepEqual(feedOf(c5).map((c) => c.entity + ':' + (c.data.id || '')), ['item:' + x.id, 'item:' + y.id, 'invoice:'], 'items in line order, then the invoice');
+});
+
+test('توصيف لقطات القطع في عمليات ext.js: النقل والعرض وأمر الشغل واستلام الورشة واستلام المشتريات تكتب اللقطة بعد التحديث', async () => {
+  const expectSnap = (since, iid, status, ver) => {
+    const c = lastSnap(since, iid), row = itemRow(iid);
+    assert.ok(c, 'change exists for ' + iid); assert.ok(Object.keys(c.data).length > 5); assert.equal(c.data.id, iid); assert.equal(c.data.name, row.name);
+    assert.deepEqual(c.data, snapOf(row)); assert.equal(c.data.status, status); assert.equal(c.data.ver, ver); assert.equal(row.ver, ver); return c.data;
+  };
+  assert.equal((await one(owner, 'branch.set', { id: 'char-b3', name: 'فرع توصيف ٣' })).status, 'applied');
+  try {
+    // item.transfer
+    const a = await addItem({ name: 'قطعة النقل' }), va = itemRow(a.id).ver, c1 = cMax();
+    assert.equal((await one(owner, 'item.transfer', { item_id: a.id, to: 'char-b3' })).status, 'applied');
+    assert.equal(expectSnap(c1, a.id, 'جديد', va + 1).branch, 'char-b3');
+    // item.setpub
+    const b = await addItem({ name: 'قطعة العرض' }), vb = itemRow(b.id).ver, c2 = cMax();
+    assert.equal((await one(owner, 'item.setpub', { item_id: b.id, pub: true })).status, 'applied');
+    assert.equal(expectSnap(c2, b.id, 'جديد', vb + 1).pub, true);
+    // workorder.create ثم workorder.receive (القطعة المرسلة تُحدَّث، والقطع المستلمة جديدة بلقطة كاملة)
+    assert.equal((await one(owner, 'workshop.set', { id: 'ws-char-7', name: 'ورشة التوصيف', phone: '07701230000' })).status, 'applied');
+    const sent = await addItem({ w: 10, k: 21, name: 'قطعة الورشة' }), vs = itemRow(sent.id).ver, c3 = cMax(), oid = id();
+    const wc = await one(owner, 'workorder.create', { id: oid, workshop_id: 'ws-char-7', due: '2030-01-01', w_expected: 9.5, item_ids: [sent.id] }); assert.equal(wc.status, 'applied');
+    assert.equal(expectSnap(c3, sent.id, 'عند الورشة', vs + 1).note, wc.order_no);
+    const got = { id: id(), name: 'قطعة مستلمة من الورشة', w: 9.6, k: 21, origin: 'عراقي محلي', stamped: true }, c4 = cMax();
+    const wr = await one(owner, 'workorder.receive', { id: oid, items: [got] }); assert.equal(wr.status, 'applied');
+    const gd = expectSnap(c4, got.id, 'جديد', 1); assert.equal(gd.note, 'من ' + wc.order_no);
+    // po.create ثم po.receive
+    assert.equal((await one(owner, 'supplier.set', { id: 'sp-char-7', name: 'مورد التوصيف', phone: '07701239999' })).status, 'applied');
+    const poid = id(), po = await one(owner, 'po.create', { id: poid, supplier_id: 'sp-char-7', currency: 'IQD', lines: [{ w: 20, k: 21, origin: 'عراقي محلي', price: 80000 }], due: '2030-01-01' }); assert.equal(po.status, 'applied');
+    const piece = { id: id(), name: 'قطعة مستلمة من المورد', w: 20, k: 21, origin: 'عراقي محلي', stamped: true, line: 0 }, c5 = cMax();
+    assert.equal((await one(owner, 'po.receive', { po_id: poid, items: [piece], close: true })).status, 'applied');
+    assert.equal(expectSnap(c5, piece.id, 'جديد', 1).note, 'من ' + po.po_no);
+  } finally { await one(owner, 'branch.set', { id: 'char-b3', name: 'فرع توصيف ٣', active: false }); }
+  await chainIsSound();
+});
+
+test('توصيف سلسلة التدقيق (١): تعديل يدوي للسعر على مصدر تلقائي يكتب صفّين بالترتيب (إيقاف الجلب ثم تحديث السعر) وتبقى السلسلة سليمة', async () => {
+  const st0 = db.prepare('SELECT price_source,iqw_pause_until,iqw_override_h FROM stores WHERE id=?').get(store);
+  db.prepare("UPDATE stores SET price_source='iqwealth' WHERE id=?").run(store);
+  try {
+    const n0 = await chainIsSound(), s0 = aMax(), t = Date.now() - 2000;
+    const r = await one(owner, 'price.set', { prices: { 18: 81000, 21: 94500, 24: 108000, 22: 99000 } }, t); assert.equal(r.status, 'applied');
+    const au = aRows(s0); assert.equal(au.length, 2);
+    assert.deepEqual(au.map((x) => x.type), ['مصدر الأسعار', 'تحديث سعر']);
+    assert.equal(au[0].det, `إيقاف الجلب التلقائي ${st0.iqw_override_h} ساعات بعد تعديل يدوي`);
+    assert.equal(au[1].det, '24: 108000 · 22: 99000 · 21: 94500 · 18: 81000');
+    assert.equal(db.prepare('SELECT iqw_pause_until FROM stores WHERE id=?').get(store).iqw_pause_until, t + st0.iqw_override_h * 3600e3);
+    assert.equal(await chainIsSound(), n0 + 2);
+    // على مصدر يدوي: صف واحد فقط (لا إيقاف)
+    db.prepare("UPDATE stores SET price_source='manual' WHERE id=?").run(store);
+    const s1 = aMax(); assert.equal((await one(owner, 'price.set', { prices: { 18: 81000, 21: 94500, 24: 108000, 22: 99000 } })).status, 'applied');
+    assert.deepEqual(aRows(s1).map((x) => x.type), ['تحديث سعر']);
+  } finally { db.prepare('UPDATE stores SET price_source=?,iqw_pause_until=? WHERE id=?').run(st0.price_source, st0.iqw_pause_until, store); }
+  await chainIsSound();
+});
+
+test('توصيف سلسلة التدقيق (٢): بيع قطعتين بمصنعية معدّلة يكتب صفَّي «تعديل مصنعية» بترتيب الأسطر ثم صف البيع', async () => {
+  const x = await addItem({ name: 'قطعة مصنعية ١' }), y = await addItem({ name: 'قطعة مصنعية ٢' }), n0 = await chainIsSound(), s0 = aMax();
+  const r = await sell(seller, [x.id, y.id], { wage_overrides: { [x.id]: 1000, [y.id]: 2500 } }); assert.equal(r.status, 'applied');
+  assert.deepEqual(r.lines.map((l) => [l.fee, l.wage_override]), [[1000, true], [2500, true]]);
+  const au = aRows(s0), tot = r.total;
+  assert.deepEqual(au.map((a) => [a.type, a.det]), [
+    ['تعديل مصنعية', `${r.invoice_no} · قطعة مصنعية ١: ← 1000`],
+    ['تعديل مصنعية', `${r.invoice_no} · قطعة مصنعية ٢: ← 2500`],
+    ['بيع نقدي', `${r.invoice_no} · ${tot} د.ع · قبض مؤكد`]]);
+  assert.equal(await chainIsSound(), n0 + 3);
+  // قيمة سالبة غير صالحة ترفض كل العملية بلا أثر على القطع
+  const z = await addItem({ name: 'قطعة مصنعية ٣' }), s1 = aMax(), bad = await sell(seller, z.id, { wage_overrides: { [z.id]: -1 } });
+  assert.equal(bad.code, 'INVALID'); assert.equal(itemRow(z.id).status, 'جديد');
+  assert.deepEqual(aRows(s1).map((a) => a.type), ['عملية مرفوضة']);
+});
+
+test('توصيف سلسلة التدقيق (٣): الرفض يكتب صفاً واحداً («عملية مرفوضة» أو «محاولة منع» للامتثال)، والتعارض يكتب صف conflicts وصف «تعارض مزامنة»', async () => {
+  const n0 = await chainIsSound(), sStart = aMax();
+  // رفض غير امتثالي
+  let s = aMax(); const o1 = op('item.stamp', { item_id: 'char-no-such-item', stamp_no: 'Q-1' });
+  const r1 = (await push(seller, [o1])).results[0]; assert.equal(r1.code, 'NOT_FOUND');
+  let au = aRows(s); assert.equal(au.length, 1); assert.deepEqual([au[0].type, au[0].user, au[0].det], ['عملية مرفوضة', 'علي', 'item.stamp · NOT_FOUND: القطعة غير موجودة']);
+  // رفض امتثالي
+  const it = await addItem({ name: 'قطعة الرفض' }); s = aMax(); const o2 = op('sale', { item_ids: [it.id], pay: 'later', received: true });
+  const r2 = (await push(seller, [o2])).results[0]; assert.equal(r2.code, 'RIBA_DEFERRED');
+  au = aRows(s); assert.equal(au.length, 1); assert.equal(au[0].type, 'محاولة منع'); assert.ok(au[0].det.startsWith('sale · RIBA_DEFERRED: ')); assert.equal(itemRow(it.id).status, 'جديد');
+  // تعارض: بيع قطعة مباعة
+  const sold = await addItem({ name: 'قطعة مباعة سلفاً' }); assert.equal((await sell(seller, sold.id)).status, 'applied');
+  s = aMax(); const o3 = op('sale', { item_ids: [sold.id], pay: 'cash', received: true }), cf0 = db.prepare('SELECT COUNT(*) n FROM conflicts WHERE store_id=?').get(store).n;
+  const r3 = (await push(seller, [o3])).results[0]; assert.equal(r3.status, 'conflict'); assert.equal(r3.reason, 'ITEM_ALREADY_SOLD');
+  const cf = db.prepare('SELECT * FROM conflicts WHERE store_id=? AND op_id=?').get(store, o3.op_id); assert.ok(cf); assert.equal(cf.reason, 'ITEM_ALREADY_SOLD'); assert.equal(cf.status, 'open');
+  assert.equal(JSON.parse(cf.op).type, 'sale'); assert.equal(db.prepare('SELECT COUNT(*) n FROM conflicts WHERE store_id=?').get(store).n, cf0 + 1);
+  au = aRows(s); assert.equal(au.length, 1); assert.deepEqual([au[0].type, au[0].det], ['تعارض مزامنة', 'sale · بيعت مسبقاً: قطعة مباعة سلفاً']);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM invoices WHERE id=?').get('inv-' + o3.op_id).n, 0);
+  // الحالات الثلاث سُجّلت في جدول ops أيضاً
+  for (const o of [o1, o2, o3]) assert.ok(db.prepare('SELECT 1 FROM ops WHERE store_id=? AND op_id=?').get(store, o.op_id));
+  assert.equal(await chainIsSound(), n0 + (aMax() - sStart), 'every audit row since the start is accounted for');
+});
+
+test('توصيف إعادة تشغيل العملية (replay): نفس op_id مرتين يُرجع duplicate:true بنفس النتيجة بلا صفوف تدقيق أو تغيير أو فاتورة جديدة', async () => {
+  const it = await addItem({ name: 'قطعة الإعادة' }), o = op('sale', { item_ids: [it.id], pay: 'cash', received: true });
+  const r1 = (await push(seller, [o])).results[0]; assert.equal(r1.status, 'applied'); assert.equal(r1.duplicate, undefined);
+  const s = aMax(), c = cMax(), inv = db.prepare('SELECT COUNT(*) n FROM invoices WHERE store_id=?').get(store).n, ops0 = db.prepare('SELECT COUNT(*) n FROM ops WHERE store_id=?').get(store).n, seq0 = db.prepare('SELECT seq FROM stores WHERE id=?').get(store).seq;
+  const r2 = (await push(seller, [o])).results[0]; assert.equal(r2.duplicate, true);
+  const { duplicate, ...same } = r2; assert.deepEqual(same, r1);
+  assert.equal(aMax(), s); assert.equal(cMax(), c); assert.equal(db.prepare('SELECT COUNT(*) n FROM invoices WHERE store_id=?').get(store).n, inv);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM invoices WHERE id=?').get('inv-' + o.op_id).n, 1); assert.equal(db.prepare('SELECT COUNT(*) n FROM ops WHERE store_id=?').get(store).n, ops0);
+  assert.equal(db.prepare('SELECT seq FROM stores WHERE id=?').get(store).seq, seq0, 'numbering counter not advanced');
+  assert.equal(itemRow(it.id).status, 'مباع');
+  // وفي دفعة واحدة: العملية نفسها مرتين
+  const it2 = await addItem({ name: 'قطعة الإعادة ٢' }), o2 = op('sale', { item_ids: [it2.id], pay: 'cash', received: true }), batch = (await push(seller, [o2, o2])).results;
+  assert.equal(batch[0].status, 'applied'); assert.equal(batch[1].duplicate, true); assert.equal(batch[1].invoice_no, batch[0].invoice_no);
+  await chainIsSound();
+});
