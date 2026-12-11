@@ -78,7 +78,7 @@ function createApp(db, opts = {}) {
   R('GET', '/legal/status', async (q, b, a) => ({ pending: await legal.pendingFor(db, a.store_id), signup_kinds: legal.SIGNUP_KINDS }));
   R('POST', '/legal/accept', async (q, body, a) => {
     const docs = []; for (const x of (Array.isArray(body.docs) ? body.docs : [])) { const d = await legal.current(db, String(x && x.kind)); need(d && d.version === Number(x.version), 'إصدار المستند غير حالي — حدّث الصفحة'); docs.push(d); }
-    need(docs.length, 'لا مستندات للموافقة'); await legal.record(db, a.store_id, a.id, docs); audit(db, a.store_id, a.name, 'قانوني', 'موافقة على ' + docs.map((d) => `${legal.KIND_LABEL[d.kind]} v${d.version}`).join('، ')); return { ok: true };
+    need(docs.length, 'لا مستندات للموافقة'); await legal.record(db, a.store_id, a.id, docs); await audit(db, a.store_id, a.name, 'قانوني', 'موافقة على ' + docs.map((d) => `${legal.KIND_LABEL[d.kind]} v${d.version}`).join('، ')); return { ok: true };
   }, ['owner']);
   const uploadDir = opts.uploadDir || process.env.UPLOAD_DIR || path.join(path.dirname(path.resolve(process.env.DB_FILE || './dhahab.db')), 'uploads');
   // ----- المدفوعات (مالك المحل فقط؛ تعمل حتى في وضع القراءة فقط) -----
@@ -88,7 +88,7 @@ function createApp(db, opts = {}) {
   R('GET', '/payments/orders', async (q, b, a) => ({ orders: await payments.ordersFor(db, a.store_id) }), ['owner']);
   R('GET', '/payments/order', async (q, b, a) => { const o = payments.getOrder(db, String(q.id || '')); if (!o || o.store_id !== a.store_id) throw new HttpErr(404, 'الطلب غير موجود', 'NOT_FOUND'); return { order: await payments.orderView(db, o) }; }, ['owner']);
   R('POST', '/payments/orders/cancel', async (q, body, a) => ({ order: await payments.orderView(db, await payments.cancelOrder(db, a.store_id, String(body.id || ''))) }), ['owner']);
-  R('POST', '/payments/orders/submit', async (q, body, a) => { const r = await payments.submitProof(db, a.store_id, a.id, body, { uploadDir }); audit(db, a.store_id, a.name, 'اشتراك', 'تأكيد دفع بانتظار المراجعة'); return { order: await payments.orderView(db, r.order) }; }, ['owner']);
+  R('POST', '/payments/orders/submit', async (q, body, a) => { const r = await payments.submitProof(db, a.store_id, a.id, body, { uploadDir }); await audit(db, a.store_id, a.name, 'اشتراك', 'تأكيد دفع بانتظار المراجعة'); return { order: await payments.orderView(db, r.order) }; }, ['owner']);
   R('GET', '/payments/receipt', async (q, b, a) => { const r = await payments.receiptFor(db, String(q.no || ''), a.store_id); if (!r) throw new HttpErr(404, 'الإيصال غير موجود', 'NOT_FOUND'); return { receipt: r }; }, ['owner']);
   R('POST', '/refunds', async (q, body, a) => { const r = await payments.createRefund(db, a.store_id, a.id, body); return { refund: { id: r.id, status: r.status, reason: r.reason, created_at: r.created_at } }; }, ['owner']);
   R('GET', '/refunds', async (q, b, a) => ({ refunds: db.prepare('SELECT id,order_id,reason,details,status,decision_reason,refund_amount,refunded_at,created_at FROM refund_requests WHERE store_id=? ORDER BY created_at DESC').all(a.store_id) }), ['owner']);
@@ -174,7 +174,7 @@ function createApp(db, opts = {}) {
   R('GET', '/conflicts', async (q, b, a) => ({ rows: db.prepare("SELECT id,op_id,reason,op,t,status FROM conflicts WHERE store_id=? AND status='open'").all(a.store_id).map((r) => ({ ...r, op: JSON.parse(r.op) })) }), ['owner']);
   R('POST', '/conflicts/resolve', async (q, body, a) => {
     const r = db.prepare("UPDATE conflicts SET status='resolved',resolved_by=?,note=? WHERE id=? AND store_id=? AND status='open'").run(a.name, String(body.note || ''), body.id, a.store_id);
-    need(r.changes, 'تعارض غير موجود'); audit(db, a.store_id, a.name, 'حل تعارض', `#${body.id} ${body.note || ''}`); return { ok: true };
+    need(r.changes, 'تعارض غير موجود'); await audit(db, a.store_id, a.name, 'حل تعارض', `#${body.id} ${body.note || ''}`); return { ok: true };
   }, ['owner']);
 
   R('GET', '/users', async (q, b, a) => ({ users: await users.listUsers(db, a.store_id) }), ['owner']);

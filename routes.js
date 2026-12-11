@@ -106,7 +106,7 @@ function register(R, { db, need, HttpErr, archiveDir }) {
     need(iv >= 20 && iv <= 720, 'الفترة بين 20 و720 دقيقة (حصة الخطة المجانية 100 طلب/يوم)'); need(oh >= 1 && oh <= 48, 'مدة إيقاف الجلب بين 1 و48 ساعة');
     if (body.source === 'iqwealth') { need(key, 'أدخل مفتاح API أولاً'); need(ack, 'يجب الإقرار بشروط الاستخدام أولاً'); }
     db.prepare('UPDATE stores SET price_source=?,iqw_key=?,iqw_license=?,iqw_interval=?,iqw_override_h=?,iqw_pause_until=0 WHERE id=?').run(body.source, key, ack, iv, oh, a.store_id);
-    require('./ops').audit(db, a.store_id, a.name, 'مصدر الأسعار', `المصدر: ${body.source === 'iqwealth' ? 'IQWealth تلقائي' : 'يدوي'} · كل ${iv} دقيقة${typeof body.api_key === 'string' && body.api_key.trim() ? ' · تم تحديث المفتاح' : ''}`);
+    await require('./ops').audit(db, a.store_id, a.name, 'مصدر الأسعار', `المصدر: ${body.source === 'iqwealth' ? 'IQWealth تلقائي' : 'يدوي'} · كل ${iv} دقيقة${typeof body.api_key === 'string' && body.api_key.trim() ? ' · تم تحديث المفتاح' : ''}`);
     return { ok: true };
   }, ['owner']);
   R('POST', '/prices/test', async (q, body, a) => P.testConnection(db, a.store_id, typeof body.api_key === 'string' && body.api_key.trim() ? body.api_key.trim() : null), ['owner']);
@@ -199,7 +199,7 @@ function publicHandler(db) {
         if (!['in_production', 'ready'].includes(b.status)) { json(res, 400, { error: 'INVALID' }); return true; }
         const o = db.prepare("SELECT * FROM work_orders WHERE id=? AND workshop_id=? AND status!='received'").get(String(b.id || ''), w.id); if (!o) { json(res, 404, { error: 'NOT_FOUND' }); return true; }
         db.prepare('UPDATE work_orders SET status=? WHERE id=?').run(b.status, o.id);
-        const { audit } = require('./ops'); audit(db, w.store_id, 'ورشة ' + w.name, 'أمر شغل', `${o.no}: ${b.status === 'ready' ? 'جاهز للاستلام' : 'قيد التصنيع'} (من بوابة الورشة)`);
+        const { audit } = require('./ops'); await audit(db, w.store_id, 'ورشة ' + w.name, 'أمر شغل', `${o.no}: ${b.status === 'ready' ? 'جاهز للاستلام' : 'قيد التصنيع'} (من بوابة الورشة)`);
         json(res, 200, { ok: true }); return true;
       }
       const st = db.prepare('SELECT name FROM stores WHERE id=?').get(w.store_id), os = db.prepare("SELECT * FROM work_orders WHERE store_id=? AND workshop_id=? AND status!='received' ORDER BY due").all(w.store_id, w.id), L = { open: 'جديد', in_production: 'قيد التصنيع', ready: 'جاهز' };

@@ -53,7 +53,7 @@ async function createStore(db, storeName, ownerName, pw, extra = {}) {
     await billing.startTrial(db, sid, { actor: ownerName, tx: t }); // 14 يوماً بميزات كاملة
     for (const o of ['عراقي محلي', 'إماراتي', 'تركي', 'إيطالي', 'هندي']) { await t.run('INSERT INTO origins(store_id,name,active) VALUES(?,?,1)', [sid, o]); for (const k of CARATS) await t.run('INSERT INTO wages(store_id,origin,k,fee) VALUES(?,?,?,0)', [sid, o, k]); }
     await t.run("INSERT INTO branches(id,store_id,name,active) VALUES('main',?,'الفرع الرئيسي',1)", [sid]);
-    audit(db, sid, ownerName, 'نظام', 'إنشاء المتجر');
+    await audit(db, sid, ownerName, 'نظام', 'إنشاء المتجر', undefined, t); // داخل معاملة createStore: عميلها t
   });
   return sid;
 }
@@ -109,7 +109,7 @@ async function googleRegister(db, g, rawStoreName, body) {
   need(store.length >= 2 && store.length <= 80, 'اسم المتجر من 2 إلى 80 حرفاً');
   if (await nameTaken(db, store)) throw new Reject('NAME_TAKEN', 'اسم المتجر مستخدم بالفعل — اختر اسماً مختلفاً، أو سجّل الدخول إن كان متجرك');
   const docs = await legalRequired(db, body), owner = (g.name || g.email.split('@')[0]).slice(0, 60), sid = await createStore(db, store, owner, null, { email: g.email, google_sub: g.sub }); await recordLegal(db, sid, docs);
-  audit(db, sid, owner, 'مستخدم', 'إنشاء الحساب عبر Google (' + g.email + ')');
+  await audit(db, sid, owner, 'مستخدم', 'إنشاء الحساب عبر Google (' + g.email + ')');
   return { user: db.prepare('SELECT * FROM users WHERE store_id=? AND google_sub=?').get(sid, g.sub), storeName: store };
 }
 // Google: دخول بحساب مرتبط. تُرجع { choose } أو { user, storeName }
@@ -124,7 +124,7 @@ async function googleLogin(db, sub, storeRef) {
 async function googleLink(db, a, g) {
   if (db.prepare('SELECT 1 FROM users WHERE store_id=? AND google_sub=? AND id!=?').get(a.store_id, g.sub, a.id)) throw new Reject('EXISTS', 'حساب Google هذا مرتبط بمستخدم آخر في المتجر');
   db.prepare('UPDATE users SET google_sub=?, email=COALESCE(email,?) WHERE id=?').run(g.sub, g.email, a.id);
-  audit(db, a.store_id, a.name, 'مستخدم', 'ربط حساب Google (' + g.email + ')'); return { ok: true, email: g.email };
+  await audit(db, a.store_id, a.name, 'مستخدم', 'ربط حساب Google (' + g.email + ')'); return { ok: true, email: g.email };
 }
 
 // ===== إدارة المستخدمين =====
@@ -139,20 +139,20 @@ async function validateNewUser(db, storeId, body) {
   return br;
 }
 async function insertUser(db, a, body, br) {
-  const u = mkUser(db, a.store_id, body.name, body.role, body.password); db.prepare('UPDATE users SET branch_id=? WHERE id=?').run(br, u.id); audit(db, a.store_id, a.name, 'مستخدم', `إنشاء ${body.name} (${body.role})`); return u;
+  const u = mkUser(db, a.store_id, body.name, body.role, body.password); db.prepare('UPDATE users SET branch_id=? WHERE id=?').run(br, u.id); await audit(db, a.store_id, a.name, 'مستخدم', `إنشاء ${body.name} (${body.role})`); return u;
 }
 async function updateUser(db, a, body) {
   const u = db.prepare('SELECT * FROM users WHERE id=? AND store_id=?').get(String(body.id || ''), a.store_id); need(u, 'مستخدم غير موجود');
   if (body.active !== undefined) {
     need(typeof body.active === 'boolean', 'قيمة غير صالحة'); need(body.active || u.id !== a.id, 'لا يمكنك تعطيل حسابك');
     if (body.active && !u.active) await billing.assertCanAddUser(db, a.store_id);
-    db.prepare('UPDATE users SET active=? WHERE id=?').run(body.active ? 1 : 0, u.id); audit(db, a.store_id, a.name, 'مستخدم', `${body.active ? 'تفعيل' : 'تعطيل'} ${u.name}`);
+    db.prepare('UPDATE users SET active=? WHERE id=?').run(body.active ? 1 : 0, u.id); await audit(db, a.store_id, a.name, 'مستخدم', `${body.active ? 'تفعيل' : 'تعطيل'} ${u.name}`);
   }
-  if (body.totp_reset === true) { db.prepare('UPDATE users SET totp_on=0,totp_secret=NULL WHERE id=?').run(u.id); audit(db, a.store_id, a.name, 'مستخدم', `إعادة ضبط التحقق الثنائي لـ ${u.name}`); }
+  if (body.totp_reset === true) { db.prepare('UPDATE users SET totp_on=0,totp_secret=NULL WHERE id=?').run(u.id); await audit(db, a.store_id, a.name, 'مستخدم', `إعادة ضبط التحقق الثنائي لـ ${u.name}`); }
   if (body.password !== undefined) {
     need(String(body.password).length >= 8, 'كلمة المرور 8 أحرف على الأقل');
     const salt = crypto.randomBytes(16).toString('hex'); db.prepare('UPDATE users SET salt=?,hash=? WHERE id=?').run(salt, hashPw(String(body.password), salt), u.id);
-    audit(db, a.store_id, a.name, 'مستخدم', `إعادة تعيين كلمة مرور ${u.name}`);
+    await audit(db, a.store_id, a.name, 'مستخدم', `إعادة تعيين كلمة مرور ${u.name}`);
   }
   return { ok: true };
 }
@@ -174,12 +174,12 @@ async function totpSetup(db, fails, a, body) {
 async function totpEnable(db, a, body) {
   const u = db.prepare('SELECT totp_secret FROM users WHERE id=?').get(a.id); need(u.totp_secret, 'ابدأ الإعداد أولاً');
   if (!verifyTotp(u.totp_secret, body.code)) throw new Reject('INVALID', 'الرمز غير صحيح — تأكد من وقت جهازك');
-  db.prepare('UPDATE users SET totp_on=1 WHERE id=?').run(a.id); audit(db, a.store_id, a.name, 'مستخدم', 'تفعيل التحقق الثنائي'); return { ok: true };
+  db.prepare('UPDATE users SET totp_on=1 WHERE id=?').run(a.id); await audit(db, a.store_id, a.name, 'مستخدم', 'تفعيل التحقق الثنائي'); return { ok: true };
 }
 async function totpDisable(db, a, body) {
   const u = db.prepare('SELECT * FROM users WHERE id=?').get(a.id);
   if (!passwordMatches(u, body.password)) throw new Reject('AUTH', 'كلمة المرور غير صحيحة');
-  db.prepare('UPDATE users SET totp_on=0,totp_secret=NULL WHERE id=?').run(a.id); audit(db, a.store_id, a.name, 'مستخدم', 'إيقاف التحقق الثنائي'); return { ok: true };
+  db.prepare('UPDATE users SET totp_on=0,totp_secret=NULL WHERE id=?').run(a.id); await audit(db, a.store_id, a.name, 'مستخدم', 'إيقاف التحقق الثنائي'); return { ok: true };
 }
 
 // ===== كلمة المرور للمستخدم الحالي =====
@@ -189,7 +189,7 @@ async function changePassword(db, fails, a, body) {
   if (u.has_pw && !passwordMatches(u, body.old)) { failLock(fails, k, f); throw new Reject('AUTH', 'كلمة المرور الحالية غير صحيحة'); }
   need(String(body.new || '').length >= 8, 'كلمة المرور الجديدة 8 أحرف على الأقل');
   const salt = crypto.randomBytes(16).toString('hex'); db.prepare('UPDATE users SET salt=?,hash=?,has_pw=1 WHERE id=?').run(salt, hashPw(String(body.new), salt), a.id);
-  audit(db, a.store_id, a.name, 'مستخدم', 'تغيير كلمة المرور'); return { ok: true };
+  await audit(db, a.store_id, a.name, 'مستخدم', 'تغيير كلمة المرور'); return { ok: true };
 }
 
 // ===== الجلسة والصلاحيات =====
