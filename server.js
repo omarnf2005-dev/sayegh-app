@@ -121,7 +121,7 @@ function createApp(db, opts = {}) {
     const customers = db.prepare('SELECT id,name,phone,id_no,notes,active,created_at,(id_image IS NOT NULL) AS has_img' + (a.role === 'owner' ? ',token' : '') + ' FROM customers WHERE store_id=? ORDER BY name').all(s).map((r) => ({ ...r, has_img: !!r.has_img }));
     const branches = db.prepare('SELECT id,name,active FROM branches WHERE store_id=? ORDER BY rowid').all(s).map((r) => ({ ...r, active: !!r.active }));
     const wa = a.role === 'owner' ? db.prepare("SELECT id,t,cust_id,phone,text,kind,ref,status,by FROM wa_queue WHERE store_id=? AND (status IN('pending','opened') OR updated_t>?) ORDER BY t DESC LIMIT 200").all(s, Date.now() - 30 * 864e5) : [];
-    const ent = billing.entitlement(db, s);
+    const ent = await billing.entitlement(db, s);
     return { entitlement: { ...ent, token: billing.signEntitlement(ent) }, store: st, me: { name: a.name, email: a.email || '', google: !!a.google_sub, has_pw: !!a.has_pw }, totp: !!a.totp_on, branch: a.branch_id, role: a.role, branches, origins, amanat, customers, wa, items, wages, prices, prices_at: pt, prices_t, cursor, server_time: Date.now() };
   });
 
@@ -132,7 +132,7 @@ function createApp(db, opts = {}) {
     for (const op of body.ops) results.push(await applyOp(db, { store: a.store_id, user: a }, { ...op, device: body.device }));
     return { results, cursor: db.prepare('SELECT COALESCE(MAX(cursor),0) c FROM changes WHERE store_id=?').get(a.store_id).c };
   });
-  R('GET', '/subscription/entitlement', async (q, b, a) => { const ent = billing.entitlement(db, a.store_id); return { ...ent, token: billing.signEntitlement(ent) }; });
+  R('GET', '/subscription/entitlement', async (q, b, a) => { const ent = await billing.entitlement(db, a.store_id); return { ...ent, token: billing.signEntitlement(ent) }; });
   R('GET', '/sync/pull', async (q, b, a) => {
     const rows = db.prepare('SELECT cursor,entity,data FROM changes WHERE store_id=? AND cursor>? ORDER BY cursor LIMIT 500').all(a.store_id, Number(q.since) || 0);
     return { changes: rows.map((r) => ({ cursor: r.cursor, entity: r.entity, data: JSON.parse(r.data) })), cursor: rows.length ? rows[rows.length - 1].cursor : Number(q.since) || 0 };

@@ -10,7 +10,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const meth=(await api('POST','/admin/api/payment-methods',{kind:'visa',label:'بطاقة فيزا',account_ref:'4111 1111 1111 4242',instructions:'حوّل ثم أرسل الإيصال'},ot)).method;
  const PNG=()=>Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),crypto.randomBytes(300)]);
  const mkStore=async(n)=>{const r=await api('POST','/auth/register',{store_name:n,name:'مالك',password:'password-1',password_confirm:'password-1'});const l=await api('POST','/auth/login',{store_id:r.store_id,name:'مالك',password:'password-1'});return {id:r.store_id,token:l.token}};
- const pay=async(st,plan,period,amount,reference)=>{const o=(await api('POST','/payments/orders',{plan_id:B.getPlanByCode(db,plan).id,period},st.token)).order;const s=await api('POST','/payments/orders/submit',{order_id:o.id,method_id:meth.id,reference_no:reference,paid_at:Date.now(),amount:amount??o.amount_iqd,proof:{name:'r',data:PNG().toString('base64')},ack_refund_policy:true},st.token);assert.equal(s.order.status,'submitted');return o};
+ const pay=async(st,plan,period,amount,reference)=>{const o=(await api('POST','/payments/orders',{plan_id:(await B.getPlanByCode(db,plan)).id,period},st.token)).order;const s=await api('POST','/payments/orders/submit',{order_id:o.id,method_id:meth.id,reference_no:reference,paid_at:Date.now(),amount:amount??o.amount_iqd,proof:{name:'r',data:PNG().toString('base64')},ack_refund_policy:true},st.token);assert.equal(s.order.status,'submitted');return o};
  const s1=await mkStore('محل الأول'),s2=await mkStore('محل الثاني'),s3=await mkStore('محل الثالث');
  const o1=await pay(s1,'pro','month',null,'REF-AAA1'),o2=await pay(s2,'basic','month',20000,'REF-BBB2');
  const errs=[],vc=new VirtualConsole();vc.on('jsdomError',e=>{if(!/Not implemented/.test(e.message))errs.push(e.message)});
@@ -26,13 +26,13 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  val('prej','لم يصل المبلغ المدّعى');await ev(`payDecide('${o2.id}','reject')`);await wait(1000);assert.equal(db.prepare('SELECT status FROM payment_orders WHERE id=?').get(o2.id).status,'rejected');
  // اعتماد: يفعّل الاشتراك ويصدر إيصالاً
  await ev(`payOpen('${o1.id}')`);await wait(900);val('pnote','مطابق لكشف الحساب');await ev(`payDecide('${o1.id}','approve')`);await wait(1200);
- const sub=B.getSubscription(db,s1.id);assert.equal(sub.kind,'paid');assert.equal(sub.plan_id,B.getPlanByCode(db,'pro').id);assert.match(db.prepare('SELECT receipt_no FROM payment_orders WHERE id=?').get(o1.id).receipt_no,/^SUB-\d{4}-0001$/);assert.ok(txt('#toast').includes('SUB-'));
+ const sub=await B.getSubscription(db,s1.id);assert.equal(sub.kind,'paid');assert.equal(sub.plan_id,(await B.getPlanByCode(db,'pro')).id);assert.match(db.prepare('SELECT receipt_no FROM payment_orders WHERE id=?').get(o1.id).receipt_no,/^SUB-\d{4}-0001$/);assert.ok(txt('#toast').includes('SUB-'));
  val('pst','approved');await ev("S.pay.status='approved';render()");await wait(800);assert.ok(txt('#ptab').includes('معتمد')&&txt('#ptab').includes('محل الأول'));
  // الاسترداد
  const rf=await api('POST','/refunds',{order_id:o1.id,reason:'duplicate',details:'دفعت مرتين بالخطأ لنفس الشهر'},s1.token);assert.equal(rf.refund.status,'new');
  ev("S.pay.tab='refunds';render()");await wait(900);assert.ok(txt('#ptab').includes('محل الأول')&&txt('#ptab').includes('تكرار الدفع'));await ev(`refundOpen('${rf.refund.id}')`);await wait(800);assert.ok(txt('#mo').includes('دفعت مرتين'));
  val('ra','99999999');val('rm','زين كاش');val('rr','RF-9');await ev(`refundDecide('${rf.refund.id}','approve')`);await wait(600);assert.ok(txt('#toast').includes('مبلغ'),'amount capped by the payment');
- val('ra','50000');await ev(`refundDecide('${rf.refund.id}','approve')`);await wait(1000);assert.equal(db.prepare('SELECT status,refund_amount FROM refund_requests WHERE id=?').get(rf.refund.id).refund_amount,50000);assert.equal(B.entitlement(db,s1.id).status,'cancelled_pending','stop_renewal applied');
+ val('ra','50000');await ev(`refundDecide('${rf.refund.id}','approve')`);await wait(1000);assert.equal(db.prepare('SELECT status,refund_amount FROM refund_requests WHERE id=?').get(rf.refund.id).refund_amount,50000);assert.equal((await B.entitlement(db,s1.id)).status,'cancelled_pending','stop_renewal applied');
  // طرق الاستلام: إضافة وتعديل مع الإخفاء والتحذير
  ev("S.pay.tab='methods';render()");await wait(900);assert.ok(txt('#ptab').includes('•••• 4242')&&!txt('#ptab').includes('4111')&&txt('#ptab').includes('CVV'),'masked hint and warning');
  ev("methodForm()");val('ml','زين كاش');val('mk','zaincash');val('ma','bad;ref');await ev("methodSave('')");await wait(600);assert.ok(txt('#toast').includes('رقم الحساب'),'validation');

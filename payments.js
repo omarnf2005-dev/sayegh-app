@@ -56,15 +56,15 @@ function expireOrders(db, now = Date.now()) { return db.prepare("UPDATE payment_
 
 // عرض سعر: نفس تحققات الإجراء الحقيقي ثم تراجع (حدود، أسعار، التجديد المبكر، احتساب الترقية)
 async function quote(db, store, { kind, plan_id, period }, now = Date.now(), tx) {
-  const sub = billing.ensureSubscription(db, store, now); need(!sub.suspended, 'SUSPENDED', 'الاشتراك موقوف — تواصل مع إدارة المنصة', 403);
+  const sub = await billing.ensureSubscription(db, store, now, tx); need(!sub.suspended, 'SUSPENDED', 'الاشتراك موقوف — تواصل مع إدارة المنصة', 403);
   need(sub.kind !== 'partner', 'PARTNER', 'اشتراكك مجاني كشريك تجريبي ولا يحتاج دفعاً', 400);
-  const plan = billing.getPlan(db, plan_id); need(plan && plan.active && !plan.internal, 'BAD_PLAN', 'الباقة غير متاحة');
+  const plan = await billing.getPlan(db, plan_id, tx); need(plan && plan.active && !plan.internal, 'BAD_PLAN', 'الباقة غير متاحة');
   if (kind === 'upgrade') {
-    const q = billing.quoteUpgrade(db, store, plan.id, now); await billing.preview(db, async (t) => billing.applyUpgrade(db, store, plan.id, { now, actor: 'preview', tx: t }), tx);
+    const q = await billing.quoteUpgrade(db, store, plan.id, now, tx); await billing.preview(db, async (t) => billing.applyUpgrade(db, store, plan.id, { now, actor: 'preview', tx: t }), tx);
     return { kind: 'upgrade', amount_iqd: q.amount_iqd, plan: { id: plan.id, code: plan.code, name: plan.name }, period: q.period, new_period_start: null, new_period_end: q.period_end, details: q };
   }
   need(PERIODS[period], 'BAD_PERIOD', 'مدة غير صالحة');
-  const real = sub.kind === 'paid' ? 'renew' : 'subscribe', price = billing.getPrice(db, plan.id, period); need(price, 'NO_PRICE', 'لا يوجد سعر لهذه المدة في الباقة');
+  const real = sub.kind === 'paid' ? 'renew' : 'subscribe', price = await billing.getPrice(db, plan.id, period, tx); need(price, 'NO_PRICE', 'لا يوجد سعر لهذه المدة في الباقة');
   const after = await billing.preview(db, async (t) => { const s = await billing.activate(db, store, { planId: plan.id, period, now, actor: 'preview', tx: t }); return { period_start: s.period_start, period_end: s.period_end }; }, tx);
   return { kind: real, amount_iqd: price.price_iqd, plan: { id: plan.id, code: plan.code, name: plan.name }, period, new_period_start: after.period_start, new_period_end: after.period_end, details: { price_version: price.version } };
 }
@@ -74,7 +74,7 @@ async function createOrder(db, store, userId, body, now = Date.now(), tx) {
     const idem = body.idempotency_key ? String(body.idempotency_key).slice(0, 64) : null;
     if (idem) { const ex = await t.one('SELECT id FROM payment_orders WHERE store_id=? AND idempotency_key=?', [store, idem]); if (ex) return getOrder(db, ex.id); }
     need(listMethods(db, { onlyActive: true }).length > 0, 'NO_METHOD', 'طرق الدفع لم تُهيَّأ بعد — تواصل مع إدارة المنصة', 503);
-    const q = await quote(db, store, body, now, t), S = billing.getSettings(db);
+    const q = await quote(db, store, body, now, t), S = await billing.getSettings(db, t);
     const same = await t.one("SELECT id FROM payment_orders WHERE store_id=? AND status='pending' AND kind=? AND plan_id=? AND period=? AND expires_at>?", [store, q.kind, q.plan.id, q.period, now]);
     if (same) return getOrder(db, same.id);
     const open = (await t.one("SELECT COUNT(*) c FROM payment_orders WHERE store_id=? AND status IN ('pending','submitted')", [store])).c;
@@ -82,7 +82,7 @@ async function createOrder(db, store, userId, body, now = Date.now(), tx) {
     const id = crypto.randomUUID();
     await t.run("INSERT INTO payment_orders(id,store_id,kind,plan_id,period,amount_iqd,price_snapshot,status,provider,idempotency_key,created_by,created_at,expires_at) VALUES(?,?,?,?,?,?,?,'pending','manual',?,?,?,?)",
       [id, store, q.kind, q.plan.id, q.period, q.amount_iqd, JSON.stringify({ plan_code: q.plan.code, plan_name: q.plan.name, new_period_start: q.new_period_start, new_period_end: q.new_period_end, details: q.details }), idem, userId || null, now, now + S.order_ttl_hours * HOUR]);
-    billing.logEvent(db, store, 'payment.order_created', 'owner', `${q.kind} ${q.plan.code}/${q.period} ${q.amount_iqd}`, null, null, now);
+    await billing.logEvent(db, store, 'payment.order_created', 'owner', `${q.kind} ${q.plan.code}/${q.period} ${q.amount_iqd}`, null, null, now, t);
     return getOrder(db, id);
   });
 }
@@ -123,7 +123,7 @@ async function submitProof(db, store, userId, body, { uploadDir, now = Date.now(
         [o.id, method.kind, ref, paidAt, claimed, path.relative(uploadDir, file), type[0], hash, policy ? policy.version : null, userId || null, now, JSON.stringify(flags)]); }
       catch (e) { if (/UNIQUE/i.test(e.message)) throw new PayError('DUPLICATE_REFERENCE', 'رقم العملية هذا مُستخدم من قبل — تأكد من الرقم أو تواصل مع الإدارة', 409); throw e; }
       await t.run("UPDATE payment_orders SET status='submitted',submitted_at=? WHERE id=? AND status='pending'", [now, o.id]);
-      billing.logEvent(db, store, 'payment.submitted', 'owner', `${method.kind} ${ref}`, null, null, now);
+      await billing.logEvent(db, store, 'payment.submitted', 'owner', `${method.kind} ${ref}`, null, null, now, t);
     });
   } catch (e) { try { fs.unlinkSync(file); } catch { /* */ } throw e; }
   return { order: getOrder(db, o.id), flags };
@@ -146,7 +146,7 @@ async function approveOrder(db, id, { actor = 'admin', via = 'manual', now = Dat
     const snap = { store_name: st.name, plan_name: o.price_snapshot.plan_name, plan_code: o.price_snapshot.plan_code, period: o.period, kind: o.kind, amount_iqd: o.amount_iqd, method: sb.method || via, reference_no: sb.reference_no || null, paid_at: sb.paid_at || null, period_start: sub.period_start, period_end: sub.period_end, approved_by: actor, via };
     await t.run('INSERT INTO receipts(no,store_id,order_id,issued_at,amount_iqd,snapshot) VALUES(?,?,?,?,?,?)', [no, store, o.id, now, o.amount_iqd, JSON.stringify(snap)]);
     await t.run('UPDATE payment_orders SET receipt_no=? WHERE id=?', [no, o.id]);
-    billing.logEvent(db, store, 'payment.approved', actor, `${no} ${o.amount_iqd} IQD`, null, { period_end: sub.period_end }, now);
+    await billing.logEvent(db, store, 'payment.approved', actor, `${no} ${o.amount_iqd} IQD`, null, { period_end: sub.period_end }, now, t);
     return { order: getOrder(db, o.id), receipt_no: no, subscription: sub };
   });
 }
@@ -155,7 +155,7 @@ async function rejectOrder(db, id, { actor = 'admin', reason, now = Date.now() }
   return clientOf(db).tx(async (t) => {
     const o = getOrder(db, id); need(o, 'NOT_FOUND', 'الطلب غير موجود', 404); need(o.status === 'submitted', 'ALREADY_DECIDED', 'الطلب ليس بانتظار القرار (حالته: ' + o.status + ')', 409);
     await t.run("UPDATE payment_orders SET status='rejected',decided_at=?,decided_by=?,decision_reason=? WHERE id=?", [now, actor, String(reason).trim().slice(0, 300), id]);
-    billing.logEvent(db, o.store_id, 'payment.rejected', actor, String(reason).slice(0, 120), null, null, now); return getOrder(db, id);
+    await billing.logEvent(db, o.store_id, 'payment.rejected', actor, String(reason).slice(0, 120), null, null, now, t); return getOrder(db, id);
   });
 }
 
@@ -182,7 +182,7 @@ async function createRefund(db, store, userId, b, now = Date.now()) {
   const sb = db.prepare('SELECT amount_claimed FROM payment_submissions WHERE order_id=?').get(o.id); if (sb && sb.amount_claimed !== o.amount_iqd) flags.push({ flag: 'claimed_differs', claimed: sb.amount_claimed, expected: o.amount_iqd });
   const id = crypto.randomUUID();
   db.prepare("INSERT INTO refund_requests(id,store_id,order_id,reason,details,status,flags,created_by,created_at,updated_at) VALUES(?,?,?,?,?,'new',?,?,?,?)").run(id, store, o.id, b.reason, details, JSON.stringify(flags), userId || null, now, now);
-  billing.logEvent(db, store, 'refund.requested', 'owner', b.reason, null, null, now); return refundView(db, id);
+  await billing.logEvent(db, store, 'refund.requested', 'owner', b.reason, null, null, now); return refundView(db, id);
 }
 function refundView(db, id) {
   const r = db.prepare('SELECT r.*, o.amount_iqd order_amount, o.receipt_no, s.name store_name FROM refund_requests r JOIN payment_orders o ON o.id=r.order_id JOIN stores s ON s.id=r.store_id WHERE r.id=?').get(id); return r && { ...r, flags: jp(r.flags, []) };
@@ -193,7 +193,7 @@ async function decideRefund(db, id, { actor = 'admin', decision, reason = '', am
     if (decision === 'reject') {
       need(String(reason).trim().length >= 3, 'REASON_REQUIRED', 'سبب الرفض إلزامي (3 أحرف على الأقل)');
       await t.run("UPDATE refund_requests SET status='rejected',decided_by=?,decision_reason=?,updated_at=? WHERE id=?", [actor, String(reason).trim().slice(0, 300), now, id]);
-      billing.logEvent(db, r.store_id, 'refund.rejected', actor, String(reason).slice(0, 120), null, null, now); return refundView(db, id);
+      await billing.logEvent(db, r.store_id, 'refund.rejected', actor, String(reason).slice(0, 120), null, null, now, t); return refundView(db, id);
     }
     need(decision === 'approve', 'BAD_DECISION', 'القرار: اعتماد أو رفض');
     const amt = Number(amount); need(Number.isInteger(amt) && amt >= 1 && amt <= r.order_amount, 'BAD_AMOUNT', `مبلغ الاسترداد عدد صحيح من 1 إلى ${r.order_amount}`);
@@ -201,7 +201,7 @@ async function decideRefund(db, id, { actor = 'admin', decision, reason = '', am
     if (action === 'cancel_now') await billing.cancelNow(db, r.store_id, { reason: 'استرداد ' + id.slice(0, 8), actor, now, tx: t });
     else if (action === 'stop_renewal') { try { await billing.requestCancel(db, r.store_id, { reason: 'استرداد', actor, now, tx: t }); } catch (e) { if (!(e instanceof billing.BillingError)) throw e; } }
     await t.run("UPDATE refund_requests SET status='approved',decided_by=?,decision_reason=?,refund_amount=?,refund_method=?,refund_ref=?,refunded_at=?,subscription_action=?,updated_at=? WHERE id=?", [actor, String(reason).slice(0, 300), amt, String(method).trim().slice(0, 40), String(ref).trim().slice(0, 80), now, action, now, id]);
-    billing.logEvent(db, r.store_id, 'refund.approved', actor, `${amt} IQD / ${action}`, null, null, now); return refundView(db, id);
+    await billing.logEvent(db, r.store_id, 'refund.approved', actor, `${amt} IQD / ${action}`, null, null, now, t); return refundView(db, id);
   });
 }
 

@@ -51,7 +51,7 @@ function seed(db, now = Date.now()) {
 
 // استبدال المتغيرات؛ المتغير المجهول يبقى كما هو ليظهر الخطأ بوضوح في المعاينة
 async function render(db, doc) {
-  const S = billing.getSettings(db), vars = { ...S, last_updated: iso(doc.published_at || doc.created_at) };
+  const S = await billing.getSettings(db), vars = { ...S, last_updated: iso(doc.published_at || doc.created_at) };
   return String(doc.body).replace(/\{([a-z_]+)\}/g, (m, k) => (k in vars && typeof vars[k] !== 'object' ? String(vars[k]) : m));
 }
 const view = async (db, d) => d && { id: d.id, kind: d.kind, version: d.version, title: d.title, status: d.status, requires_reacceptance: !!d.requires_reacceptance, published_at: d.published_at, text: await render(db, d) };

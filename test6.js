@@ -66,24 +66,24 @@ test('الباقات: إنشاء وتحقق وإصدارات الأسعار وا
   assert.equal(cr.s, 200); const id = cr.plan.id; assert.deepEqual(cr.plan.prices, { month: 80000, quarter: null, year: 800000 }); assert.equal(cr.plan.max_users, null); assert.equal(cr.plan.features.bogus, undefined); assert.equal(cr.plan.features.api, true);
   // اشتراك على الباقة ثم تغيير السعر: المشتركون القدامى يبقون على لقطتهم
   const st = await h.store(); await h.adm('POST', `/subscribers/${st.id}/plan`, o.token, { plan_id: id, reason: 'تجربة الباقة' }); await B.activate(h.db, st.id, { planId: id, period: 'month' });
-  assert.equal(B.getSubscription(h.db, st.id).price_snapshot.price_iqd, 80000);
+  assert.equal((await B.getSubscription(h.db, st.id)).price_snapshot.price_iqd, 80000);
   const up = await h.adm('POST', '/plans/' + id, o.token, { name: 'ذهبية+', prices: { month: 90000, quarter: 250000 } }); assert.equal(up.s, 200); assert.deepEqual(up.plan.prices, { month: 90000, quarter: 250000, year: 800000 });
-  assert.equal(h.db.prepare("SELECT COUNT(*) c FROM plan_prices WHERE plan_id=? AND period='month'").get(id).c, 2, 'new version row'); assert.equal(B.getSubscription(h.db, st.id).price_snapshot.price_iqd, 80000, 'existing subscriber keeps the old price');
-  assert.equal(up.plan.subscribers, 1); const nxt = await h.store(); await B.activate(h.db, nxt.id, { planId: id, period: 'month' }); assert.equal(B.getSubscription(h.db, nxt.id).price_snapshot.price_iqd, 90000, 'new subscribers get the new price');
+  assert.equal(h.db.prepare("SELECT COUNT(*) c FROM plan_prices WHERE plan_id=? AND period='month'").get(id).c, 2, 'new version row'); assert.equal((await B.getSubscription(h.db, st.id)).price_snapshot.price_iqd, 80000, 'existing subscriber keeps the old price');
+  assert.equal(up.plan.subscribers, 1); const nxt = await h.store(); await B.activate(h.db, nxt.id, { planId: id, period: 'month' }); assert.equal((await B.getSubscription(h.db, nxt.id)).price_snapshot.price_iqd, 90000, 'new subscribers get the new price');
   const rm = await h.adm('POST', '/plans/' + id, o.token, { prices: { year: null } }); assert.equal(rm.plan.prices.year, null); assert.equal((await h.adm('POST', '/plans/' + id, o.token, { code: 'other' })).error, 'CODE_LOCKED');
   assert.equal((await h.adm('POST', '/plans/' + id, o.token, { active: false })).plan.active, false); assert.equal(h.db.prepare('SELECT COUNT(*) c FROM plans WHERE id=?').get(id).c, 1, 'disabled, never deleted');
   const dis = await h.adm('POST', '/plans/' + id, o.token, { active: false }); assert.equal(dis.s, 200); assert.equal((await h.adm('POST', `/subscribers/${st.id}/plan`, o.token, { plan_id: id, reason: 'سبب كافٍ' })).error, 'BAD_PLAN');
-  const trial = B.getPlanByCode(h.db, 'trial'); assert.equal((await h.adm('POST', '/plans/' + trial.id, o.token, { active: false })).error, 'TRIAL_PLAN');
-  assert.equal((await B.activate(h.db, st.id, { planId: B.getPlanByCode(h.db, 'basic').id, period: 'month', now: Date.now() + 40 * DAY })).plan_id, B.getPlanByCode(h.db, 'basic').id);
+  const trial = await B.getPlanByCode(h.db, 'trial'); assert.equal((await h.adm('POST', '/plans/' + trial.id, o.token, { active: false })).error, 'TRIAL_PLAN');
+  assert.equal((await B.activate(h.db, st.id, { planId: (await B.getPlanByCode(h.db, 'basic')).id, period: 'month', now: Date.now() + 40 * DAY })).plan_id, (await B.getPlanByCode(h.db, 'basic')).id);
   assert.equal((await h.adm('POST', '/plans/ghost', o.token, { name: 'x' })).s, 404);
-  const lim = await h.adm('POST', '/plans/' + B.getPlanByCode(h.db, 'pro').id, o.token, { max_branches: 1 }); assert.equal(lim.plan.max_branches, 1);
+  const lim = await h.adm('POST', '/plans/' + (await B.getPlanByCode(h.db, 'pro')).id, o.token, { max_branches: 1 }); assert.equal(lim.plan.max_branches, 1);
   assert.ok((await h.adm('GET', '/audit?action=plan.', o.token)).rows.length >= 3, 'plan edits are audited'); h.close();
 });
 
 test('المشتركون: بحث وفلاتر وترقيم وتصدير، وخلوّ الاستجابة من البيانات المالية', async () => {
   const h = await harness(); const o = await h.mk('owner1'); const names = ['ألف', 'باء', 'جيم', 'دال', 'هاء']; const stores = []; for (const n of names) stores.push(await h.store('محل ' + n));
   const [s1, s2, s3, s4] = stores; const now = Date.now();
-  await B.activate(h.db, s1.id, { planId: B.getPlanByCode(h.db, 'pro').id, period: 'month' }); await B.activate(h.db, s2.id, { planId: B.getPlanByCode(h.db, 'basic').id, period: 'month' });
+  await B.activate(h.db, s1.id, { planId: (await B.getPlanByCode(h.db, 'pro')).id, period: 'month' }); await B.activate(h.db, s2.id, { planId: (await B.getPlanByCode(h.db, 'basic')).id, period: 'month' });
   h.db.prepare("UPDATE subscriptions SET period_end=?,grace_ends_at=? WHERE store_id=?").run(now + 2 * DAY, now + 9 * DAY, s2.id); // ينتهي قريباً
   h.db.prepare("UPDATE subscriptions SET trial_ends_at=? WHERE store_id=?").run(now - DAY, s3.id); // انتهت تجربته
   await B.setSuspended(h.db, s4.id, true, { reason: 'اختبار الإيقاف' });
@@ -105,16 +105,16 @@ test('المشتركون: بحث وفلاتر وترقيم وتصدير، وخل
 test('إجراءات المشترك: تمديد (حد الدعم)، تجربة، باقة، إيقاف، وسوم — وكلها مدقَّقة', async () => {
   const h = await harness(); const o = await h.mk('owner1'), sp = await h.mk('support1', 'support'); const st = await h.store(); const url = (a) => `/subscribers/${st.id}/${a}`;
   assert.equal((await h.adm('POST', url('extend'), o.token, { days: 5 })).error, 'REASON_REQUIRED');
-  const e1 = await h.adm('POST', url('extend'), o.token, { days: 5, reason: 'تعويض عطل' }); assert.equal(e1.s, 200); const trialEnd = B.getSubscription(h.db, st.id).trial_ends_at; assert.ok(trialEnd > Date.now() + 18 * DAY && trialEnd < Date.now() + 19.1 * DAY);
+  const e1 = await h.adm('POST', url('extend'), o.token, { days: 5, reason: 'تعويض عطل' }); assert.equal(e1.s, 200); const trialEnd = (await B.getSubscription(h.db, st.id)).trial_ends_at; assert.ok(trialEnd > Date.now() + 18 * DAY && trialEnd < Date.now() + 19.1 * DAY);
   assert.equal((await h.adm('POST', url('extend'), sp.token, { days: 31, reason: 'سبب كافٍ' })).error, 'SUPPORT_LIMIT'); assert.equal((await h.adm('POST', url('extend'), sp.token, { days: 30, reason: 'سبب كافٍ' })).s, 200);
   assert.equal((await h.adm('POST', url('extend'), sp.token, { until: Date.now() + 400 * DAY, reason: 'سبب كافٍ' })).error, 'SUPPORT_LIMIT');
-  assert.equal((await h.adm('POST', url('trial'), o.token, { days: 30, reason: 'عرض خاص' })).s, 200); const s = B.getSubscription(h.db, st.id); assert.equal(s.trial_ends_at, s.started_at + 30 * DAY);
+  assert.equal((await h.adm('POST', url('trial'), o.token, { days: 30, reason: 'عرض خاص' })).s, 200); const s = await B.getSubscription(h.db, st.id); assert.equal(s.trial_ends_at, s.started_at + 30 * DAY);
   assert.equal((await h.adm('POST', url('trial'), o.token, { days: -2, reason: 'عرض خاص' })).error, 'BAD_DAYS');
-  const pro = B.getPlanByCode(h.db, 'pro').id; assert.equal((await h.adm('POST', url('plan'), o.token, { plan_id: pro, reason: 'ترقية' })).subscription.plan_id, pro);
+  const pro = (await B.getPlanByCode(h.db, 'pro')).id; assert.equal((await h.adm('POST', url('plan'), o.token, { plan_id: pro, reason: 'ترقية' })).subscription.plan_id, pro);
   h.db.prepare("INSERT INTO branches(id,store_id,name,active) VALUES('b2',?,'2',1),('b3',?,'3',1),('b4',?,'4',1)").run(st.id, st.id, st.id);
-  const lim = await h.adm('POST', url('plan'), o.token, { plan_id: B.getPlanByCode(h.db, 'basic').id, reason: 'تخفيض' }); assert.equal(lim.error, 'LIMITS_EXCEEDED'); assert.equal(lim.s, 409); assert.equal(lim.details[0].what, 'branches');
-  assert.equal((await h.adm('POST', url('plan'), o.token, { plan_id: B.getPlanByCode(h.db, 'basic').id, reason: 'تخفيض', force: true })).s, 200);
-  assert.equal((await h.adm('POST', url('suspend'), o.token, { on: true, reason: 'مخالفة' })).subscription.suspended, true); assert.equal(B.entitlement(h.db, st.id).status, 'suspended');
+  const lim = await h.adm('POST', url('plan'), o.token, { plan_id: (await B.getPlanByCode(h.db, 'basic')).id, reason: 'تخفيض' }); assert.equal(lim.error, 'LIMITS_EXCEEDED'); assert.equal(lim.s, 409); assert.equal(lim.details[0].what, 'branches');
+  assert.equal((await h.adm('POST', url('plan'), o.token, { plan_id: (await B.getPlanByCode(h.db, 'basic')).id, reason: 'تخفيض', force: true })).s, 200);
+  assert.equal((await h.adm('POST', url('suspend'), o.token, { on: true, reason: 'مخالفة' })).subscription.suspended, true); assert.equal((await B.entitlement(h.db, st.id)).status, 'suspended');
   assert.equal((await h.raw('POST', '/users', st.token, { name: 'ب', role: 'seller', password: 'seller-pass-1' })).error, 'SUBSCRIPTION_READONLY'); assert.equal((await h.adm('POST', url('suspend'), o.token, { on: false, reason: 'سُوّيت' })).s, 200);
   const meta = await h.adm('POST', url('meta'), sp.token, { tags: ['vip', 'vip', ' جديد '], governorate: 'البصرة', notes: 'يفضل واتساب' }); assert.deepEqual(meta.tags, ['vip', 'جديد']);
   const au = await h.adm('GET', '/audit?size=100', o.token); const acts = au.rows.map((r) => r.action);
@@ -189,7 +189,7 @@ test('الإعدادات: التحقق والتطبيق على المتاجر ا
   const h = await harness(); const o = await h.mk('owner1');
   assert.equal((await h.adm('POST', '/settings', o.token, { settings: { trial_days: 30, grace_days: 3 } })).settings.trial_days, 30);
   assert.equal((await h.adm('POST', '/settings', o.token, { settings: { trial_days: 'abc' } })).error, 'BAD_SETTING'); assert.equal((await h.adm('POST', '/settings', o.token, { settings: { review_days_min: 9, review_days_max: 2 } })).error, 'BAD_SETTING');
-  const st = await h.store(); assert.equal(B.entitlement(h.db, st.id).days_left, 30, 'new stores get the new default trial'); assert.equal(B.getSettings(h.db).review_days_min, 3, 'a rejected patch applies nothing');
+  const st = await h.store(); assert.equal((await B.entitlement(h.db, st.id)).days_left, 30, 'new stores get the new default trial'); assert.equal((await B.getSettings(h.db)).review_days_min, 3, 'a rejected patch applies nothing');
   const g = await h.adm('GET', '/settings', o.token); assert.equal(g.settings.grace_days, 3); assert.ok(g.plans.some((p) => p.code === 'trial')); h.close();
 });
 
