@@ -246,3 +246,77 @@ test('HTTP: بوابات الميزات وحدود الفروع والمستخد
   h.db.prepare("UPDATE subscriptions SET plan_id=?,period_end=?,grace_ends_at=? WHERE store_id=?").run(planId(h.db, 'advanced'), Date.now() - 9 * DAY, Date.now() - 2 * DAY, st.id);
   assert.equal((await h.call('GET', '/state', st.token)).entitlement.status, 'readonly'); h.close();
 });
+
+// ---- توصيف (قبل M1.2.11-H3): مسارات النتيجة المستعملة في billing.js — اختبارات توصيف فقط، لا تغيير في شيفرة الإنتاج ----
+test('توصيف: أحداث الاشتراك تحمل لقطتي before/after كاملتين لكل انتقال في billing', async () => {
+  const db = open(':memory:'), st = mkStore(db);
+  const pro = await planId(db, 'pro'), adv = await planId(db, 'advanced'), basic = await planId(db, 'basic'), trialP = await planId(db, 'trial');
+  // نفس حقول brief() في billing.js، تُقرأ من الاشتراك الفعلي
+  const pick = (s) => s && { plan_id: s.plan_id, kind: s.kind, period: s.period, trial_ends_at: s.trial_ends_at, period_start: s.period_start, period_end: s.period_end, grace_ends_at: s.grace_ends_at, suspended: !!s.suspended, cancel_at_period_end: !!s.cancel_at_period_end, pending_plan_id: s.pending_plan_id, pending_period: s.pending_period };
+  // ينفّذ الانتقال ثم يقارن آخر حدث بالاشتراك الفعلي قبل الاستدعاء (before) وبعده (after)
+  const step = async (type, fn) => {
+    const before = pick(await B.getSubscription(db, st)); await fn(); const sub = await B.getSubscription(db, st);
+    const row = ev(db, st).at(-1), e = { before: row.before == null ? null : JSON.parse(row.before), after: JSON.parse(row.after) };
+    assert.equal(row.type, type); assert.deepEqual(e.before, before, type + ': before = الاشتراك قبل الاستدعاء'); assert.deepEqual(e.after, pick(sub), type + ': after = الاشتراك بعد الاستدعاء');
+    return { e, sub };
+  };
+  let r = await step('trial.started', () => B.startTrial(db, st, { now: T0 }));
+  assert.equal(r.e.before, null); assert.equal(r.e.after.plan_id, trialP); assert.equal(r.e.after.kind, 'trial'); assert.equal(r.e.after.trial_ends_at, T0 + S.trial_days * DAY);
+  const t1 = T0 + 3 * DAY;
+  r = await step('activated', () => B.activate(db, st, { planId: pro, period: 'month', now: t1 }));
+  assert.equal(r.e.before.kind, 'trial'); assert.equal(r.e.after.plan_id, pro); assert.equal(r.e.after.kind, 'paid'); assert.equal(r.e.after.period, 'month'); assert.equal(r.e.after.period_start, t1); assert.equal(r.e.after.period_end, B.addMonths(t1, 1));
+  r = await step('renewed.early', () => B.activate(db, st, { planId: pro, period: 'month', now: T0 + 10 * DAY }));
+  assert.equal(r.e.after.plan_id, pro); assert.equal(r.e.after.period, 'month'); assert.equal(r.e.after.period_start, r.e.before.period_end); assert.equal(r.e.after.period_end, B.addMonths(r.e.before.period_end, 1));
+  r = await step('admin.extended', () => B.extend(db, st, { days: 5, now: T0 + 11 * DAY, reason: 'تمديد توصيفي' }));
+  assert.equal(r.e.after.period_end, r.e.before.period_end + 5 * DAY); assert.equal(r.e.after.grace_ends_at, r.e.after.period_end + S.grace_days * DAY);
+  r = await step('admin.plan_changed', () => B.changePlan(db, st, adv, { now: T0 + 12 * DAY, reason: 'ترقية توصيفية' }));
+  assert.equal(r.e.before.plan_id, pro); assert.equal(r.e.after.plan_id, adv);
+  r = await step('admin.suspended', () => B.setSuspended(db, st, true, { now: T0 + 13 * DAY, reason: 'إيقاف توصيفي' }));
+  assert.equal(r.e.before.suspended, false); assert.equal(r.e.before.kind, 'paid'); assert.equal(r.e.after.suspended, true); assert.equal(r.e.after.plan_id, adv);
+  r = await step('admin.unsuspended', () => B.setSuspended(db, st, false, { now: T0 + 14 * DAY, reason: 'رفع الإيقاف' }));
+  assert.equal(r.e.before.suspended, true); assert.equal(r.e.after.suspended, false);
+  r = await step('change.scheduled', () => B.scheduleChange(db, st, { planId: basic, now: T0 + 15 * DAY }));
+  assert.equal(r.e.before.pending_plan_id, null); assert.equal(r.e.after.pending_plan_id, basic); assert.equal(r.e.after.pending_period, 'month'); assert.equal(r.e.after.plan_id, adv, 'الباقة الحالية لا تتغير قبل التجديد');
+  r = await step('change.unscheduled', () => B.cancelScheduled(db, st, { now: T0 + 16 * DAY }));
+  assert.equal(r.e.before.pending_plan_id, basic); assert.equal(r.e.before.pending_period, 'month'); assert.equal(r.e.after.pending_plan_id, null); assert.equal(r.e.after.pending_period, null);
+  r = await step('cancel.requested', () => B.requestCancel(db, st, { reason: 'سعر مرتفع', now: T0 + 17 * DAY }));
+  assert.equal(r.e.before.cancel_at_period_end, false); assert.equal(r.e.after.cancel_at_period_end, true); assert.equal(r.e.after.plan_id, adv);
+  r = await step('cancel.undone', () => B.undoCancel(db, st, { now: T0 + 18 * DAY }));
+  assert.equal(r.e.before.cancel_at_period_end, true); assert.equal(r.e.after.cancel_at_period_end, false);
+  const cnAt = T0 + 19 * DAY;
+  r = await step('cancel.now', () => B.cancelNow(db, st, { reason: 'قرار إداري', now: cnAt }));
+  assert.equal(r.e.before.cancel_at_period_end, false); assert.equal(r.e.after.cancel_at_period_end, true); assert.equal(r.e.after.period_end, cnAt); assert.ok(r.e.before.period_end > cnAt);
+  r = await step('renewed', () => B.activate(db, st, { planId: adv, period: 'month', now: cnAt + DAY }));
+  assert.equal(r.e.before.cancel_at_period_end, true); assert.equal(r.e.after.cancel_at_period_end, false); assert.equal(r.e.after.plan_id, adv); assert.equal(r.e.after.period_start, cnAt + DAY); assert.equal(r.e.after.period_end, B.addMonths(cnAt + DAY, 1));
+});
+
+test('توصيف: applyUpgrade يخزّن سعر الباقة الجديدة وإصدار سعرها في price_snapshot', async () => {
+  const db = open(':memory:'), st = mkStore(db); await B.startTrial(db, st, { now: T0 });
+  const pro = await planId(db, 'pro'), adv = await planId(db, 'advanced'), start = Date.UTC(2026, 5, 1, 0, 0, 0), at = Date.UTC(2026, 5, 11, 0, 0, 0);
+  await B.activate(db, st, { planId: pro, period: 'month', now: start });
+  // إصدار سعر ثانٍ للمتقدمة (النسخة 2) كي يختلف عن النسخة الأولى 100000
+  db.prepare("INSERT INTO plan_prices(plan_id,period,price_iqd,active,version,created_at) VALUES(?,'month',120000,1,2,?)").run(adv, T0);
+  const price = await B.getPrice(db, adv, 'month'); assert.deepEqual([price.price_iqd, price.version], [120000, 2]);
+  const r = await B.applyUpgrade(db, st, adv, { now: at, actor: 'system', via: 'payment#9' });
+  const sub = await B.getSubscription(db, st);
+  for (const snap of [r.subscription.price_snapshot, sub.price_snapshot]) {
+    assert.equal(snap.price_iqd, price.price_iqd, 'سعر الباقة الجديدة (لا undefined)'); assert.equal(snap.version, price.version); assert.equal(snap.plan_code, 'advanced'); assert.equal(snap.period, 'month');
+    assert.equal(snap.via, 'payment#9'); assert.equal(snap.upgraded_from, pro); assert.equal(snap.prorated_iqd, 46667, '(120000-50000)×20÷30 = 46666.67 → 46667');
+  }
+  assert.equal(sub.plan_id, adv); assert.equal(r.quote.amount_iqd, 46667);
+  const e = ev(db, st).at(-1); assert.equal(e.type, 'upgraded'); assert.equal(JSON.parse(e.before).plan_id, pro); assert.equal(JSON.parse(e.after).plan_id, adv);
+});
+
+test('توصيف: scheduleChange يرفض مدة بلا سعر فعّال بالرمز NO_PRICE ولا يحفظ تغييراً معلّقاً', async () => {
+  const db = open(':memory:'), st = mkStore(db); await B.startTrial(db, st, { now: T0 });
+  const pro = await planId(db, 'pro'), basic = await planId(db, 'basic'), start = Date.UTC(2026, 5, 1);
+  await B.activate(db, st, { planId: pro, period: 'month', now: start }); const nEv = ev(db, st).length;
+  db.prepare("UPDATE plan_prices SET active=0 WHERE plan_id=? AND period='quarter'").run(basic);
+  try {
+    await failsAsync(() => B.scheduleChange(db, st, { planId: basic, period: 'quarter', now: start + DAY }), 'NO_PRICE');
+    const s = await B.getSubscription(db, st);
+    assert.equal(s.pending_plan_id, null, 'لا باقة معلّقة'); assert.equal(s.pending_period, null); assert.equal(s.plan_id, pro); assert.equal(ev(db, st).length, nEv, 'لا حدث change.scheduled');
+  } finally { db.prepare("UPDATE plan_prices SET active=1 WHERE plan_id=? AND period='quarter'").run(basic); }
+  // شاهد: بعد إعادة تفعيل السعر ينجح الطلب نفسه، أي أن الرفض كان بسبب السعر وحده
+  const ok = await B.scheduleChange(db, st, { planId: basic, period: 'quarter', now: start + DAY }); assert.equal(ok.pending_plan_id, basic); assert.equal(ok.pending_period, 'quarter');
+});
