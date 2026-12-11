@@ -596,3 +596,101 @@ test('توصيف إعادة تشغيل العملية (replay): نفس op_id م�
   assert.equal(batch[0].status, 'applied'); assert.equal(batch[1].duplicate, true); assert.equal(batch[1].invoice_no, batch[0].invoice_no);
   await chainIsSound();
 });
+
+test('توصيف حارس المنشأ في workorder.receive: منشأ مجهول أو معطَّل يُرفض كاملاً ولا يستهلك أمر الشغل', async () => {
+  const org = 'منشأ توصيف ٥', MSG = 'منشأ غير معرَّف أو معطَّل';
+  assert.equal((await one(owner, 'wage.set', { origin: org, k: 21, fee: 1000 })).status, 'applied'); // ينشئ المنشأ
+  assert.equal((await one(owner, 'workshop.set', { id: 'ws-char-r1', name: 'ورشة التوصيف ١', phone: '07701112244' })).status, 'applied');
+  const src = await addItem({ w: 5, k: 21, name: 'قطعة أمر التوصيف' });
+  const oid = id(); assert.equal((await one(owner, 'workorder.create', { id: oid, workshop_id: 'ws-char-r1', due: '2030-01-01', w_expected: 4.5, item_ids: [src.id] })).status, 'applied');
+  const woRow = () => db.prepare('SELECT * FROM work_orders WHERE id=?').get(oid);
+  const woBefore = woRow(), srcBefore = itemRow(src.id);
+  const mk = (origin) => ({ id: id(), name: 'قطعة مستلمة', w: 4, k: 21, origin, stamped: true });
+  const rejected = async (origin) => {
+    const it = mk(origin), c0 = cMax(), a0 = aMax();
+    const r = await one(owner, 'workorder.receive', { id: oid, items: [it], fee: 1000 });
+    assert.equal(r.status, 'rejected'); assert.equal(r.code, 'INVALID'); assert.equal(r.message, MSG);
+    assert.deepEqual(woRow(), woBefore, 'order untouched'); assert.deepEqual(itemRow(src.id), srcBefore, 'sent item untouched');
+    assert.equal(itemRow(it.id), undefined, 'no new item'); assert.equal(cMax(), c0, 'no change-feed rows');
+    const rows = aRows(a0); assert.equal(rows.length, 1, 'only the rejection row'); assert.equal(rows[0].type, 'عملية مرفوضة'); assert.ok(rows[0].det.startsWith('workorder.receive · INVALID'));
+  };
+  await rejected('منشأ غير موجود ٥');
+  assert.equal((await one(owner, 'origin.set', { name: org, active: false })).status, 'applied');
+  try { await rejected(org); } finally { assert.equal((await one(owner, 'origin.set', { name: org, active: true })).status, 'applied'); }
+  // بعد إعادة التفعيل ينجح الاستلام: الرفض لم يستهلك الأمر
+  const ok = mk(org), r = await one(owner, 'workorder.receive', { id: oid, items: [ok], fee: 1000 });
+  assert.equal(r.status, 'applied'); assert.equal(woRow().status, 'received'); assert.equal(itemRow(ok.id).origin, org);
+  await chainIsSound();
+});
+
+test('توصيف حارس المنشأ في po.create: منشأ مجهول أو معطَّل في أي بند يُرفض الأمر كاملاً، والترقيم لا يتخطى رقماً', async () => {
+  const org = 'منشأ توصيف ٦', MSG = 'منشأ غير معرَّف أو معطَّل', sid = 'sp-char-p2';
+  assert.equal((await one(owner, 'wage.set', { origin: org, k: 21, fee: 1000 })).status, 'applied'); // ينشئ المنشأ
+  assert.equal((await one(owner, 'supplier.set', { id: sid, name: 'مورد توصيف الأمر', phone: '97150123457' })).status, 'applied');
+  const line = (origin) => ({ w: 20, k: 21, origin, price: 80000 });
+  const poCount = () => db.prepare('SELECT COUNT(*) n FROM purchase_orders WHERE store_id=?').get(store).n;
+  const num = (no) => Number(/(\d+)$/.exec(no)[1]);
+  const create = (poid, lines) => one(owner, 'po.create', { id: poid, supplier_id: sid, currency: 'IQD', lines, due: '2030-01-01' });
+  const first = await create(id(), [line('عراقي محلي')]); assert.equal(first.status, 'applied'); assert.match(first.po_no, /^P-/);
+  const rejected = async (lines) => {
+    const poid = id(), n0 = poCount(), c0 = cMax(), a0 = aMax();
+    const r = await create(poid, lines);
+    assert.equal(r.status, 'rejected'); assert.equal(r.code, 'INVALID'); assert.equal(r.message, MSG);
+    assert.equal(db.prepare('SELECT 1 x FROM purchase_orders WHERE id=?').get(poid), undefined, 'no row for the id'); assert.equal(poCount(), n0);
+    assert.equal(cMax(), c0); const rows = aRows(a0); assert.equal(rows.length, 1, 'only the rejection row'); assert.equal(rows[0].type, 'عملية مرفوضة'); assert.ok(rows[0].det.startsWith('po.create · INVALID'));
+  };
+  await rejected([line('منشأ غير موجود ٦')]); // (أ) بند واحد مجهول
+  await rejected([line('عراقي محلي'), line('منشأ غير موجود ٦')]); // (ب) الأول صالح والثاني مجهول: لا أثر جزئي
+  assert.equal((await one(owner, 'origin.set', { name: org, active: false })).status, 'applied');
+  try { await rejected([line(org)]); } finally { assert.equal((await one(owner, 'origin.set', { name: org, active: true })).status, 'applied'); } // (ج) معطَّل
+  // الترقيم: لا فجوة بعد ثلاثة رفضات (nextNo يُستدعى بعد الحراس، والرفض يتراجع على أي حال)
+  const next = await create(id(), [line('عراقي محلي'), line(org)]); assert.equal(next.status, 'applied');
+  assert.equal(num(next.po_no), num(first.po_no) + 1, 'consecutive numbering, no gap');
+  await chainIsSound();
+});
+
+test('توصيف حارس الفرع في item.transfer: فرع مجهول أو معطَّل يُرفض، وحارس «نفس الفرع» يسبق فحص وجود الفرع', async () => {
+  const MSG = 'الفرع غير موجود أو معطَّل', created = ['char-t-b1', 'char-t-b2', 'char-t-b3'];
+  const it = await addItem({ name: 'قطعة نقل التوصيف' });
+  const transfer = (to) => one(owner, 'item.transfer', { item_id: it.id, to });
+  const untouched = async (to, code, message) => {
+    const row = itemRow(it.id), c0 = cMax(), a0 = aMax();
+    const r = await transfer(to); assert.equal(r.status, 'rejected'); assert.equal(r.code, code); assert.equal(r.message, message);
+    assert.deepEqual(itemRow(it.id), row, 'branch_id, ver and updated_at unchanged'); assert.equal(cMax(), c0);
+    const rows = aRows(a0); assert.equal(rows.length, 1, 'only the rejection row'); assert.equal(rows[0].type, 'عملية مرفوضة');
+  };
+  try {
+    for (const b of created) assert.equal((await one(owner, 'branch.set', { id: b, name: 'فرع نقل ' + b })).status, 'applied');
+    assert.equal((await one(owner, 'branch.set', { id: 'char-t-b1', name: 'فرع نقل char-t-b1', active: false })).status, 'applied', 'b1 deactivated');
+    assert.equal(itemRow(it.id).branch_id, 'main');
+    await untouched('char-t-no-such', 'INVALID', MSG); // فرع غير موجود
+    await untouched('char-t-b1', 'INVALID', MSG); // فرع معطَّل
+    // ترتيب الحراس: القطعة في فرع ثم يُعطَّل الفرع؛ النقل إلى الفرع نفسه يعطي «في هذا الفرع أصلاً» لا «غير موجود أو معطَّل»
+    const v0 = itemRow(it.id).ver; assert.equal((await transfer('char-t-b2')).status, 'applied'); assert.equal(itemRow(it.id).branch_id, 'char-t-b2'); assert.equal(itemRow(it.id).ver, v0 + 1);
+    assert.equal((await one(owner, 'branch.set', { id: 'char-t-b2', name: 'فرع نقل char-t-b2', active: false })).status, 'applied', 'b2 deactivated');
+    await untouched('char-t-b2', 'INVALID', 'القطعة في هذا الفرع أصلاً');
+    // نقل صالح إلى فرع فعّال
+    const v1 = itemRow(it.id).ver, r = await transfer('char-t-b3'); assert.equal(r.status, 'applied');
+    assert.equal(itemRow(it.id).branch_id, 'char-t-b3'); assert.equal(itemRow(it.id).ver, v1 + 1);
+  } finally { for (const b of created) await one(owner, 'branch.set', { id: b, name: 'فرع نقل ' + b, active: false }); }
+  await chainIsSound();
+});
+
+test('توصيف ربط الزبون في wa.queue: يُخزَّن cust_id إن وُجد في المتجر نفسه، وإلا NULL (مجهول أو من متجر آخر) والعملية تُطبَّق', async () => {
+  const cid = id(); assert.equal((await one(seller, 'customer.set', { id: cid, name: 'زبون واتساب التوصيف', phone: '07701112255' })).status, 'applied');
+  const s2 = (await call('POST', '/auth/register', null, { store_name: 'متجر توصيف الواتساب الآخر', name: 'مالك٣', password: 'owner3-pass-1' })).store_id;
+  const o2 = (await call('POST', '/auth/login', null, { store_id: s2, name: 'مالك٣', password: 'owner3-pass-1' })).token; assert.ok(o2);
+  const foreign = id(); assert.equal((await one(o2, 'customer.set', { id: foreign, name: 'زبون غريب ٣', phone: '07702223335' })).status, 'applied');
+  const queue = async (extra) => {
+    const qid = id(), a0 = aMax(), r = await one(seller, 'wa.queue', { id: qid, phone: '9647701234567', text: 'رسالة توصيف الربط', kind: 'custom', ...extra });
+    assert.equal(r.status, 'applied'); assert.equal(aRows(a0).length, 1);
+    return db.prepare('SELECT * FROM wa_queue WHERE id=?').get(qid);
+  };
+  const known = await queue({ cust_id: cid }); assert.equal(known.cust_id, cid);
+  const unknown = await queue({ cust_id: 'char-no-such-cust-wa' });
+  assert.equal(unknown.cust_id, null, 'unknown customer id is stored as NULL');
+  assert.equal(unknown.store_id, store); assert.equal(unknown.phone, '9647701234567'); assert.equal(unknown.text, 'رسالة توصيف الربط'); assert.equal(unknown.kind, 'custom'); assert.equal(unknown.ref, ''); assert.equal(unknown.status, 'pending');
+  assert.equal((await queue({ cust_id: foreign })).cust_id, null, 'other store');
+  assert.equal((await queue({})).cust_id, null, 'no cust_id');
+  assert.equal(db.prepare('SELECT store_id FROM customers WHERE id=?').get(foreign).store_id, s2, 'foreign customer untouched');
+});
