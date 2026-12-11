@@ -99,6 +99,12 @@ git diff golden/fixtures/   # راجع كل فرق قبل الـ commit
 9. **الاستضافة:** Docker + Caddy على Node 22، ولا serverless. تعمل الـ spike داخل حاوية Docker أيضاً.
    - **الفترة الانتقالية (معتمد 2026-12-02):** خادم VPS أوروبي بـ Docker خلف Cloudflare (DNS وproxy وWAF، وCloudflare Tunnel اختياري). خيار Cloudflare Workers مؤجَّل إلى ما بعد الانتقال ومفتوح، ولا تُكتب شيفرة تمنعه. الدومين يُشترى بعد اكتمال التطبيق، ومزوّد VPS لم يُحسم بعد.
 
+### Performance and security rules (owner-approved 2026-12-11)
+المعرّفات تُفصَّل في `docs/migration-plan.md` القسم 4.12 (لم تبدأ، كل بند عند دفعته):
+- **PERF-2:** لا حساب مال أو تسعير في SQL. يبقى في `engine`، ويجوز لـ SQL تجميع أعمدة صحيحة مخزّنة فقط (`COUNT`/`SUM`/`MAX`).
+- **من M1.2b (PERF-1، SEC-2):** كل جدول جديد فيه `store_id` يحتاج فهرسه مبرَّراً بـ `EXPLAIN` وسياسة RLS الخاصة به.
+- **لا سر ولا مفتاح ولا بذرة TOTP ولا مرجع دفع** يُسجَّل في السجلات أو يُعاد إلى العميل أبداً (SEC-1، SEC-6، SEC-7).
+
 ## حالة المراحل
 ### المراحل (وثائق `docs/prompts/`)
 توجد في `docs/prompts/` ملفات المراحل `phase-0.md` و`phase-1.md` و`phase-2.md` فقط (مع `.body.md` لكل منها). الحالة التالية مطابقة لها ولشيفرة المشروع:
@@ -162,3 +168,5 @@ git diff golden/fixtures/   # راجع كل فرق قبل الـ commit
 - `test11.js`: تنظيف مجلد الاختبار المؤقت يفشل على Windows بخطأ EPERM لأن قاعدة البيانات ما زالت مفتوحة عند الحذف. يُصلح بإغلاق المقبض قبل `rmSync`. **لم يُعالج.**
 - `prices.js` `withStoreLock` (M1.2.11c): قفل مؤقت لكل متجر يحفظ ذرّية كتلة 2 في `syncStore` و`applyPending` بعد أن صار `applyOp` غير متزامن. يُستبدل في M1.2b بمعاملة `client.tx` واحدة مع نسخة من `applyOp` تقبل tx مفتوحة. قفل `applyPending` غير مغطّى باختبار طفرة.
 - `test9.js` «API live key: day with no invoices returns zero» يعتمد على المنطقة الزمنية للخادم: حدود اليوم تُحسب بتوقيت الخادم (أوروبا) لا بتوقيت المتجر (العراق). يحتاج منطقة زمنية لكل متجر. **لم يُعالج، ولا يُصلح في M1.2.1.**
+- **SEC-8** (CI hardening، `docs/migration-plan.md` القسم 4.12): `npm audit` وDependabot وفحص الأسرار وتثبيت الـ actions بـ SHA و`timeout-minutes` وتثبيت Node، في PR صغير قبل M1.2b. (لا بند بهذا الاسم كان مسجَّلاً قبل ذلك.)
+- بند `/auth/totp/disable` أعلاه يُدمج في **SEC-6**، وبند `scryptSync` الذي يحجب حلقة الأحداث (`docs/migration-plan.md` 4.3) يُدمج في **SEC-3**.
