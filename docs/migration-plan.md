@@ -722,7 +722,7 @@ tests/
 - **M0.1** إضافة هذه الوثيقة وتحديث CLAUDE.md (PR #2 الحالي).
 - **M0.2** اختبارات العقود (لقطات المسارات والصلاحيات) — مُنجَزة (PR #5).
 - **M0.3** اختبارات ذهبية لـ `engine`، `analytics`، `prices` — مُنجَزة (PR #8).
-- **M0.4** فصل منطق المستخدم عن HTTP داخل `server.js` مع بقاء الواجهات الخارجية كما هي.
+- **M0.4** فصل منطق المستخدم عن HTTP داخل `server.js` مع بقاء الواجهات الخارجية كما هي. — **مُنجَزة** (`users.js` و`test12.js`).
 
 **المرحلة M1: الخادم إلى TypeScript (بلا تغيير منطق)**
 - **M1.1** إعداد TypeScript بوضع `strict` وتشغيل مبدئي على ملف واحد. — **مُنجَز** (فرع `chore/m1-1-typescript-setup`).
@@ -736,6 +736,13 @@ tests/
 - **M1.4** بقية `lib/domain/*` (analytics، prices، ops، ext، billing، payments، legal، admin، archive). يضاف إليه **PERF-3** (القراءات المتتالية N+1، القسم 4.12).
 - **M1.5** `lib/auth/*` (token، password، totp، google). يضاف إليه **SEC-1** (الأسرار والمفاتيح، القسم 4.12).
 - **M1.6** `lib/api/routes/*` مقسّمة حسب المجال، ثم `lib/api/router.ts`. يضاف إليه **PERF-6** (حدود نقاط القوائم، القسم 4.12).
+
+**نقطة قرار قبل M2: «Next.js أم Vite»**
+- **القرار قابل للعكس حتى يبدأ M2.** لا شيء قبله يعتمد على الإطار.
+- **Next.js استثناء معتمد** (القاعدة 7 في CLAUDE.md)، و**لا تغيير على القرار الحالي**: الخطة أدناه تبقى كما هي ما لم يقرّر المالك غير ذلك.
+- **Vite + React SPA** أخف لنقطة بيع موثّقة تعمل دون اتصال (Service Worker وRTL)، مع بقاء خادم Node و`lib/api/router.ts` كما هما.
+- **Next.js** يمنح SSR للصفحات العامة.
+- يُحسم الاختيار في جلسة قصيرة قبل M2.1، ويُسجَّل هنا.
 
 **المرحلة M2: هيكل Next.js مع بقاء الواجهة القديمة تعمل**
 - **M2.1** `app/api/[...path]/route.ts` يستدعي الموجّه الجديد، و`app/page.tsx` يخدم القشرة القديمة عبر `assembleIndex()` بلا تغيير سلوكي.
@@ -772,6 +779,17 @@ tests/
 - **devDependencies:** `@types/node` و`@types/react` تنتقل إلى الجذر مع M1.1.
 - **المرجع:** مجلد `spike/nextjs-sqlite/` حُذف بعد التوثيق، والسجل في commit `ceafbc9` وPR #3.
 - **ملاحظة:** هذه النتيجة تخص SQLite الذي ألغاه البند 9. لا تُعدّ دليلاً على أي شيء يخص PostgreSQL.
+
+
+---
+
+### تذكيرات المهارات (Skills reminders)
+
+- **قبل M1.2b:** مهمة قراءة فقط لمهارة `supabase-postgres-best-practices`: تُقرأ `SKILL.md` ولا تُثبَّت.
+- **عند بدء مرحلة الواجهة:** تُقترح قائمة قصيرة. `design:*` و`frontend-design:frontend-design` مفعّلتان أصلاً. المرشّحة: `web-design-guidelines` و`extract-design-system` و`playwright-best-practices`. `ui-ux-pro-max` مثبّتة محلياً وتُقيَّم عندئذٍ.
+- **قبل بوابة P8a:** تُقرأ `finecomb` و`securitymaxxing` لمراجعة الأمان.
+- **مهارات Next.js** فقط إن اختير Next.js.
+- المهارات الخارجية تُثبَّت فقط عندما تحتاجها مرحلتها، وتُقرأ `SKILL.md` قبل أي تثبيت.
 
 ---
 
