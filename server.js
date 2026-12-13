@@ -235,16 +235,18 @@ function createApp(db, opts = {}) {
 }
 
 if (require.main === module) {
-  if (!process.env.JWT_SECRET && !process.env.DATA_KEY) process.env.JWT_SECRET = loadSecret(path.join(path.dirname(path.resolve(process.env.DB_FILE || './dhahab.db')), '.dhahab-secret'));
-  const db = open(process.env.DB_FILE || './dhahab.db'), port = process.env.PORT || 8787;
-  const bdir = process.env.BACKUP_DIR || './backups', bk = () => { try { backup(db, bdir); } catch (e) { console.error('[نسخ احتياطي] فشل:', e.message); } };
-  const mirror = process.env.BACKUP_MIRROR_DIR, adir = process.env.ARCHIVE_DIR || './archives';
-  const bk2 = () => { bk(); try { const f = backup(db, bdir); if (mirror) { fs.mkdirSync(mirror, { recursive: true }); fs.copyFileSync(f, path.join(mirror, path.basename(f))); } routes.archiveMonths(db, adir); } catch (e) { console.error('[أرشفة] فشل:', e.message); } };
-  bk2(); setInterval(bk2, 6 * 3600e3).unref();
-  const tk = () => billing.tick(db).then(() => { payments.expireOrders(db); }).catch((e) => console.error('[اشتراكات] tick:', e.message)); // تسجيل انتقالات حالة الاشتراك
-  tk(); setInterval(tk, 10 * 60e3).unref();
-  const ps = () => pricesMod.syncAll(db).catch((e) => console.error('[أسعار] فشل:', e.message)); // جلب أسعار IQWealth للمتاجر المفعَّلة (يحترم الفاصل والحد اليومي)
-  setTimeout(ps, 5000).unref(); setInterval(ps, 5 * 60e3).unref();
-  http.createServer(createApp(db)).listen(port, () => console.log('ذَهَب API → http://localhost:' + port));
+  (async () => {
+    if (!process.env.JWT_SECRET && !process.env.DATA_KEY) process.env.JWT_SECRET = loadSecret(path.join(path.dirname(path.resolve(process.env.DB_FILE || './dhahab.db')), '.dhahab-secret'));
+    const db = await open(process.env.DB_FILE || './dhahab.db'), port = process.env.PORT || 8787;
+    const bdir = process.env.BACKUP_DIR || './backups', bk = () => { try { backup(db, bdir); } catch (e) { console.error('[نسخ احتياطي] فشل:', e.message); } };
+    const mirror = process.env.BACKUP_MIRROR_DIR, adir = process.env.ARCHIVE_DIR || './archives';
+    const bk2 = () => { bk(); try { const f = backup(db, bdir); if (mirror) { fs.mkdirSync(mirror, { recursive: true }); fs.copyFileSync(f, path.join(mirror, path.basename(f))); } routes.archiveMonths(db, adir); } catch (e) { console.error('[أرشفة] فشل:', e.message); } };
+    bk2(); setInterval(bk2, 6 * 3600e3).unref();
+    const tk = () => billing.tick(db).then(() => { payments.expireOrders(db); }).catch((e) => console.error('[اشتراكات] tick:', e.message)); // تسجيل انتقالات حالة الاشتراك
+    tk(); setInterval(tk, 10 * 60e3).unref();
+    const ps = () => pricesMod.syncAll(db).catch((e) => console.error('[أسعار] فشل:', e.message)); // جلب أسعار IQWealth للمتاجر المفعَّلة (يحترم الفاصل والحد اليومي)
+    setTimeout(ps, 5000).unref(); setInterval(ps, 5 * 60e3).unref();
+    http.createServer(createApp(db)).listen(port, () => console.log('ذَهَب API → http://localhost:' + port));
+  })().catch((e) => { console.error(e); process.exit(1); });
 }
 module.exports = { createApp, backup, totp, verifyTotp, b32enc, loadSecret };

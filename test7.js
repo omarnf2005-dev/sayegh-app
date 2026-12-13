@@ -22,7 +22,7 @@ const proof = (buf) => ({ name: 'receipt', data: buf.toString('base64') });
 let refSeq = 0; const ref = () => 'TX' + Date.now().toString(36).toUpperCase() + (++refSeq);
 
 async function harness() {
-  const db = open(':memory:'), uploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-up-')), srv = http.createServer(createApp(db, { uploadDir })); await new Promise((r) => srv.listen(0, r)); const base = 'http://localhost:' + srv.address().port;
+  const db = await open(':memory:'), uploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-up-')), srv = http.createServer(createApp(db, { uploadDir })); await new Promise((r) => srv.listen(0, r)); const base = 'http://localhost:' + srv.address().port;
   const raw = async (method, p, token, body) => { const r = await fetch(base + p, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined }); const ct = r.headers.get('content-type') || ''; return { s: r.status, headers: r.headers, ...(ct.includes('json') ? await r.json() : { text: await r.text() }) }; };
   const adm = (m, p, t, b) => raw(m, '/admin/api' + p, t, b);
   const mkAdmin = async (name, role) => { const a = A.createAdmin(db, { name, password: 'admin-pass-123', role }); const r = await adm('POST', '/login', null, { name, password: 'admin-pass-123', code: totp(a.totp_secret) }); return { ...a, token: r.token }; };
@@ -135,7 +135,7 @@ test('الاعتماد: الاشتراك والتجديد والترقية، إ�
   assert.equal((await h.raw('GET', '/payments/order?id=' + orj.id, rj.token)).order.decision_reason, 'لم يصلنا المبلغ في الحساب'); assert.equal((await B.getSubscription(h.db, rj.id)).kind, 'trial');
   const pend = await h.order(rj, 'pro', 'month'); assert.equal((await act(pend.id)).error, 'ALREADY_DECIDED', 'a never-submitted order cannot be approved manually');
   // سنة جديدة = عدّاد جديد
-  const db2 = open(':memory:'), s2 = 'store-y'; db2.prepare('INSERT INTO stores(id,name,created_at) VALUES(?,?,?)').run(s2, 'سنة', 1); db2.prepare("INSERT INTO branches(id,store_id,name,active) VALUES('main',?,'م',1)").run(s2); await B.startTrial(db2, s2, { now: Date.UTC(2026, 11, 30) });
+  const db2 = await open(':memory:'), s2 = 'store-y'; db2.prepare('INSERT INTO stores(id,name,created_at) VALUES(?,?,?)').run(s2, 'سنة', 1); db2.prepare("INSERT INTO branches(id,store_id,name,active) VALUES('main',?,'م',1)").run(s2); await B.startTrial(db2, s2, { now: Date.UTC(2026, 11, 30) });
   const up = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-y-')); db2.prepare("INSERT INTO payment_methods(id,kind,label,instructions,account_holder,account_ref,active,sort,created_at) VALUES('m','visa','v','','','',1,0,1)").run();
   const T = (y, mo, d) => Date.UTC(y, mo, d, 10); const run = async (now) => { const od = await P.createOrder(db2, s2, null, { plan_id: (await B.getPlanByCode(db2, 'pro')).id, period: 'month' }, now); await P.submitProof(db2, s2, null, { order_id: od.id, method_id: 'm', reference_no: ref(), paid_at: now, amount: od.amount_iqd, proof: proof(PNG()), ack_refund_policy: true }, { uploadDir: up, now }); return (await P.approveOrder(db2, od.id, { actor: 'a', now: now + 1000 })).receipt_no; };
   assert.equal(await run(T(2026, 11, 30)), 'SUB-2026-0001'); assert.equal(await run(T(2027, 0, 5)), 'SUB-2027-0001'); assert.equal(await run(T(2027, 0, 6)), 'SUB-2027-0002'); fs.rmSync(up, { recursive: true, force: true }); h.close();

@@ -26,7 +26,7 @@ const call = async (method, p, token, b) => { const r = await fetch(base + p, { 
 
 before(async () => {
   jwks = [pubJwk(publicKey, 'k1')];
-  db = open(':memory:');
+  db = await open(':memory:');
   srv = http.createServer(createApp(db, { googleClientId: CLIENT, googleFetch: async () => { fetchCalls++; return { ok: true, headers: new Headers({ 'cache-control': 'max-age=3600' }), json: async () => ({ keys: jwks }) }; } }));
   await new Promise((r) => srv.listen(0, r)); base = 'http://localhost:' + srv.address().port;
 });
@@ -101,7 +101,7 @@ test('Google: رفض كل رمز غير صالح بسبب واضح', async () =>
 });
 
 test('Google: غير مُفعَّل بلا GOOGLE_CLIENT_ID، وربط الحساب بعد الدخول، وعدة متاجر لحساب واحد', async () => {
-  const db2 = open(':memory:'), s2 = http.createServer(createApp(db2, { googleClientId: '' })); await new Promise((r) => s2.listen(0, r));
+  const db2 = await open(':memory:'), s2 = http.createServer(createApp(db2, { googleClientId: '' })); await new Promise((r) => s2.listen(0, r));
   const r2 = await fetch(`http://localhost:${s2.address().port}/auth/google/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ credential: mkTok() }) });
   assert.equal(r2.status, 503); assert.equal((await r2.json()).error, 'GOOGLE_OFF');
   assert.equal((await (await fetch(`http://localhost:${s2.address().port}/auth/config`)).json()).google_client_id, null); s2.close();

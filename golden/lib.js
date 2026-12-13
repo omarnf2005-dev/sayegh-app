@@ -10,7 +10,7 @@ const path = require('node:path');
 
 /** @typedef {{ ok: true, value: unknown } | { ok: false, error: unknown }} Outcome */
 /** @typedef {{ id: string, input: unknown, exec: () => unknown, env?: Record<string, string | undefined> }} GoldenCase */
-/** @typedef {{ module: string, source: string, cases: GoldenCase[] }} GoldenSpec */
+/** @typedef {{ module: string, source: string, cases: GoldenCase[], prepare?: () => Promise<void> }} GoldenSpec */
 /** @typedef {{ id: string, inputHash: string, input: unknown, output: Outcome }} CollectedCase */
 /** @typedef {{ schema: number, module: string, source: string, tz: string, caseCount: number, cases: CollectedCase[] }} Collected */
 
@@ -71,6 +71,7 @@ async function withEnv(vars, fn) {
 // spec: {module, source, cases: [{id, input, exec}]}
 /** @param {GoldenSpec} spec @returns {Promise<Collected>} */
 async function collect(spec) {
+  if (spec.prepare) await spec.prepare(); // async setup (open() is async); case inputs are computed at load, exec bodies run after this
   /** @type {Set<string>} */
   const seen = new Set();
   /** @type {CollectedCase[]} */

@@ -69,7 +69,7 @@ const login = async (name, password) => (await call('POST', '/auth/login', null,
 
 before(async () => {
   dirs = { archive: fs.mkdtempSync(path.join(os.tmpdir(), 'dh-m02-a-')), upload: fs.mkdtempSync(path.join(os.tmpdir(), 'dh-m02-u-')) };
-  db = open(':memory:');
+  db = await open(':memory:');
   srv = http.createServer(createApp(db, { archiveDir: dirs.archive, uploadDir: dirs.upload, googleClientId: '' }));
   await new Promise((r) => srv.listen(0, r));
   base = 'http://localhost:' + srv.address().port;

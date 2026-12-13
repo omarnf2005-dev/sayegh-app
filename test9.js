@@ -79,7 +79,7 @@ const pickPlan = async (code) => (await B.getPlanByCode(db, code)).id;
 
 before(async () => {
   dirs = { upload: fs.mkdtempSync(path.join(os.tmpdir(), 'dh-m02-up-')), archive: fs.mkdtempSync(path.join(os.tmpdir(), 'dh-m02-ar-')) };
-  db = open(':memory:');
+  db = await open(':memory:');
   srv = http.createServer(createApp(db, { uploadDir: dirs.upload, archiveDir: dirs.archive, googleClientId: '' }));
   await new Promise((r) => srv.listen(0, r));
   base = 'http://localhost:' + srv.address().port;

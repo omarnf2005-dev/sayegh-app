@@ -192,7 +192,7 @@ CREATE TRIGGER IF NOT EXISTS inv_no_delete BEFORE DELETE ON invoices BEGIN SELEC
 `;
 
 // ترحيل قاعدة أُنشئت قبل دعم 9/14/22 و«مُسلَّمة»: إعادة بناء جدول القطع مع حفظ كل البيانات (الأعمدة المشتركة)
-function migrate(raw) {
+async function migrate(raw) {
   const r = raw.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='items'").get();
   if (!r || r.sql.includes('مُسلَّمة')) return;
   raw.exec('BEGIN');
@@ -205,19 +205,19 @@ function migrate(raw) {
   } catch (e) { raw.exec('ROLLBACK'); throw e; }
 }
 
-function addCols(raw) {
+async function addCols(raw) {
   for (const [t, list] of Object.entries(EXTRA)) {
     const have = new Set(raw.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name));
     for (const c of list) if (!have.has(c.split(' ')[0])) raw.exec(`ALTER TABLE ${t} ADD COLUMN ${c}`);
   }
 }
 
-function open(file = ':memory:') {
+async function open(file = ':memory:') {
   const raw = new DatabaseSync(file);
   raw.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
-  migrate(raw);
+  await migrate(raw);
   raw.exec(SCHEMA);
-  addCols(raw);
+  await addCols(raw);
   raw.exec('CREATE INDEX IF NOT EXISTS ix_users_gsub ON users(google_sub)');
   raw.exec('UPDATE items SET added_at=updated_at WHERE added_at IS NULL');
   raw.exec('INSERT OR IGNORE INTO origins(store_id,name,active) SELECT DISTINCT store_id, origin, 1 FROM wages');
@@ -239,8 +239,8 @@ function open(file = ':memory:') {
       } finally { depth--; }
     },
   };
-  require('./billing').bootstrap(db); // باقات افتراضية + اشتراك «شريك» لكل متجر قائم
-  require('./legal').seed(db); // نص سياسة الاسترداد كأول إصدار منشور
+  await require('./billing').bootstrap(db); // باقات افتراضية + اشتراك «شريك» لكل متجر قائم
+  await require('./legal').seed(db); // نص سياسة الاسترداد كأول إصدار منشور
   return db;
 }
 

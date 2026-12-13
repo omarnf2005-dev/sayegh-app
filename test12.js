@@ -15,7 +15,7 @@ const register = async (db, store = 'متجر الوحدة', pw = 'owner-pass-1'
 const ownerOf = (db, sid) => db.prepare("SELECT * FROM users WHERE store_id=? AND role='owner'").get(sid);
 
 test('register: اسم متجر مكرر (بغض النظر عن حالة الأحرف) يرمي NAME_TAKEN', async () => {
-  const db = open(':memory:');
+  const db = await open(':memory:');
   await register(db, 'Dhahab Shop');
   const e = await rejectOf(() => register(db, 'dhahab shop'));
   assert.ok(e instanceof U.Reject);
@@ -24,7 +24,7 @@ test('register: اسم متجر مكرر (بغض النظر عن حالة الأ
 });
 
 test('login: كلمة مرور خاطئة ترمي AUTH وتسجّل محاولة واحدة في الـ Map', async () => {
-  const db = open(':memory:'), fails = new Map(), sid = await register(db);
+  const db = await open(':memory:'), fails = new Map(), sid = await register(db);
   const body = { store_id: sid, name: 'المالك', password: 'wrong-password' };
   const e = await rejectOf(() => U.login(db, fails, body));
   assert.equal(e.code, 'AUTH');
@@ -32,7 +32,7 @@ test('login: كلمة مرور خاطئة ترمي AUTH وتسجّل محاول�
 });
 
 test('login: القفل يبدأ عند المحاولة الخامسة الفاشلة (4 محاولات لا تقفل، والسادسة تُرفض LOCKED)', async () => {
-  const db = open(':memory:'), fails = new Map(), sid = await register(db);
+  const db = await open(':memory:'), fails = new Map(), sid = await register(db);
   const bad = { store_id: sid, name: 'المالك', password: 'wrong-password' };
   for (let i = 0; i < 4; i++) assert.equal((await rejectOf(() => U.login(db, fails, bad))).code, 'AUTH');
   assert.equal((await rejectOf(() => U.login(db, fails, bad))).code, 'AUTH'); // الخامسة: ما زالت AUTH، ثم يُضبط القفل
@@ -41,7 +41,7 @@ test('login: القفل يبدأ عند المحاولة الخامسة الفا
 });
 
 test('login: نجاح يعيد المستخدم واسم المتجر ويمسح عدّاد المحاولات', async () => {
-  const db = open(':memory:'), fails = new Map(), sid = await register(db, 'متجر النجاح');
+  const db = await open(':memory:'), fails = new Map(), sid = await register(db, 'متجر النجاح');
   const key = sid + '|المالك';
   assert.equal((await rejectOf(() => U.login(db, fails, { store_id: sid, name: 'المالك', password: 'wrong-password' }))).code, 'AUTH');
   assert.equal(fails.get(key).n, 1);
@@ -53,7 +53,7 @@ test('login: نجاح يعيد المستخدم واسم المتجر ويمسح
 });
 
 test('login: تحقق ثنائي مفعّل بلا رمز يرمي TOTP_REQUIRED', async () => {
-  const db = open(':memory:'), fails = new Map(), sid = await register(db);
+  const db = await open(':memory:'), fails = new Map(), sid = await register(db);
   db.prepare('UPDATE users SET totp_on=1, totp_secret=? WHERE store_id=?').run('JBSWY3DPEHPK3PXP', sid);
   const e = await rejectOf(() => U.login(db, fails, { store_id: sid, name: 'المالك', password: 'owner-pass-1' }));
   assert.equal(e.code, 'TOTP_REQUIRED');
@@ -67,7 +67,7 @@ test('assertRole: الدور غير المسموح يرمي FORBIDDEN، والم
 });
 
 test('resolveSession: بلا رمز أو لمستخدم معطّل يرمي AUTH، والنشط يُعاد', async () => {
-  const db = open(':memory:'), sid = await register(db), owner = ownerOf(db, sid);
+  const db = await open(':memory:'), sid = await register(db), owner = ownerOf(db, sid);
   assert.equal((await rejectOf(() => U.resolveSession(db, null))).code, 'AUTH');
   assert.equal((await U.resolveSession(db, { sub: owner.id })).id, owner.id);
   db.prepare('UPDATE users SET active=0 WHERE id=?').run(owner.id);
@@ -75,7 +75,7 @@ test('resolveSession: بلا رمز أو لمستخدم معطّل يرمي AUTH
 });
 
 test('validateNewUser: كلمة المرور 7 أحرف مرفوضة و8 مقبولة، والدور غير المعروف مرفوض', async () => {
-  const db = open(':memory:'), sid = await register(db);
+  const db = await open(':memory:'), sid = await register(db);
   const ok = { name: 'سارة', role: 'seller', password: '12345678' };
   assert.equal(await U.validateNewUser(db, sid, ok), 'main');
   assert.equal((await rejectOf(() => U.validateNewUser(db, sid, { ...ok, password: '1234567' }))).code, 'INVALID');
@@ -83,12 +83,12 @@ test('validateNewUser: كلمة المرور 7 أحرف مرفوضة و8 مقب�
 });
 
 test('googleLogin: حساب Google غير مرتبط يرمي NO_ACCOUNT', async () => {
-  const db = open(':memory:');
+  const db = await open(':memory:');
   assert.equal((await rejectOf(() => U.googleLogin(db, 'g-unknown', ''))).code, 'NO_ACCOUNT');
 });
 
 test('totpSetup: إعادة الإعداد مع تفعيل التحقق بلا رمز ترمي TOTP_REQUIRED ولا تغيّر السر', async () => {
-  const db = open(':memory:'), fails = new Map(), sid = await register(db), owner = ownerOf(db, sid);
+  const db = await open(':memory:'), fails = new Map(), sid = await register(db), owner = ownerOf(db, sid);
   db.prepare('UPDATE users SET totp_on=1, totp_secret=? WHERE id=?').run('JBSWY3DPEHPK3PXP', owner.id);
   const a = { id: owner.id, store_id: sid, name: 'المالك' };
   assert.equal((await rejectOf(() => U.totpSetup(db, fails, a, {}))).code, 'TOTP_REQUIRED');
@@ -97,7 +97,7 @@ test('totpSetup: إعادة الإعداد مع تفعيل التحقق بلا �
 
 test('الدور غير المسموح يُرفض بـ 403 على مسار محمي بعد انتظار resolveSession (فحص الصلاحية لا ينكسر بصمت)', async () => {
   const http = require('node:http'), { createApp } = require('./server');
-  const db = open(':memory:'), srv = http.createServer(createApp(db));
+  const db = await open(':memory:'), srv = http.createServer(createApp(db));
   await new Promise((r) => srv.listen(0, r));
   const base = 'http://localhost:' + srv.address().port;
   const call = async (m, p, tok, b) => { const r = await fetch(base + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: b ? JSON.stringify(b) : undefined }); return { s: r.status, j: await r.json() }; };
@@ -117,7 +117,7 @@ test('الدور غير المسموح يُرفض بـ 403 على مسار مح�
 
 // ---- توصيف (M1.2.11 characterization): createStore حين يفشل بعد أن كُتبت معظم صفوفه
 test('توصيف createStore: فشل متأخر (إدراج الفرع الرئيسي) يتراجع عن كل شيء، وما بعده ينجح كاملاً', async () => {
-  const db = open(':memory:');
+  const db = await open(':memory:');
   const tables = () => db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => r.name);
   const counts = () => Object.fromEntries(tables().map((t) => [t, db.prepare(`SELECT COUNT(*) AS n FROM "${t}"`).get().n]));
   const head = () => db.prepare('SELECT seq,hash FROM audit ORDER BY seq DESC LIMIT 1').get() || null;
@@ -156,7 +156,7 @@ test('توصيف createStore: فشل متأخر (إدراج الفرع الرئ�
 // ---- توصيف (M1.2.11d): createStore حين يفشل billing.startTrial (من البيانات لا من الشيفرة)
 test('توصيف createStore: فشل startTrial (BAD_DAYS من إعداد trial_days) يرمي BillingError ويتراجع عن كل شيء، وبعد الاستعادة ينجح', async () => {
   const B = require('./billing');
-  const db = open(':memory:');
+  const db = await open(':memory:');
   const tables = () => db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((r) => r.name);
   const counts = () => Object.fromEntries(tables().map((t) => [t, db.prepare(`SELECT COUNT(*) AS n FROM "${t}"`).get().n]));
   const head = () => db.prepare('SELECT seq,hash FROM audit ORDER BY seq DESC LIMIT 1').get() || null;

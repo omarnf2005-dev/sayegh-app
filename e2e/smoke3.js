@@ -2,7 +2,7 @@ const http=require('http'),{JSDOM,VirtualConsole}=require('jsdom'),assert=requir
 const {open}=require('../db'),{createApp}=require('../server');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
- const db=open(':memory:'),srv=http.createServer(createApp(db));await new Promise(r=>srv.listen(0,r));
+ const db=await open(':memory:'),srv=http.createServer(createApp(db));await new Promise(r=>srv.listen(0,r));
  const url='http://localhost:'+srv.address().port+'/';
  const mk=async()=>{const errs=[],opened=[],vc=new VirtualConsole();vc.on('jsdomError',e=>{if(!/Not implemented/.test(e.message))errs.push(e.message)});
   const dom=await JSDOM.fromURL(url,{runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.fetch=(u,o)=>fetch(new URL(u,url),o);w.confirm=()=>true;w.print=()=>{};w.open=(u)=>{opened.push(u)};w.prompt=()=>'GA-77'}});

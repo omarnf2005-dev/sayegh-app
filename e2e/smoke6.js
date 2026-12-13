@@ -3,7 +3,7 @@ const http=require('http'),{JSDOM,VirtualConsole}=require('jsdom'),assert=requir
 const {open}=require('../db'),{createApp,totp}=require('../server'),B=require('../billing'),A=require('../admin');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
- const db=open(':memory:'),srv=http.createServer(createApp(db));await new Promise(r=>srv.listen(0,r));const url='http://localhost:'+srv.address().port+'/';
+ const db=await open(':memory:'),srv=http.createServer(createApp(db));await new Promise(r=>srv.listen(0,r));const url='http://localhost:'+srv.address().port+'/';
  const owner=A.createAdmin(db,{name:'owner1',password:'admin-pass-123',role:'owner'}),sup=A.createAdmin(db,{name:'support1',password:'admin-pass-123',role:'support'});
  const api=async(m,p,b,t)=>{const r=await fetch(url+p.replace(/^\//,''),{method:m,headers:{'content-type':'application/json',...(t?{authorization:'Bearer '+t}:{})},body:b?JSON.stringify(b):undefined});return r.json()};
  const stores=[];for(const n of ['محل النور','محل الفجر','محل الأمل']){const r=await api('POST','/auth/register',{store_name:n,name:'مالك',password:'password-1',password_confirm:'password-1'});stores.push(r.store_id)}

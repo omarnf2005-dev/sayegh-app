@@ -20,7 +20,7 @@ const op = (type, payload, t) => ({ op_id: id(), type, payload, t: t || Date.now
 const login = async (name, password) => (await call('POST', '/auth/login', null, { store_id: store, name, password })).token;
 
 before(async () => {
-  db = open(':memory:');
+  db = await open(':memory:');
   srv = http.createServer(createApp(db)); await new Promise((r) => srv.listen(0, r));
   base = 'http://localhost:' + srv.address().port;
   store = (await call('POST', '/auth/register', null, { store_name: 'متجر تجريبي', name: 'المالك', password: 'owner-pass-1' })).store_id;
@@ -292,7 +292,7 @@ test('العيارات: 24/21/18 إلزامية الأسعار، و22/14/9 اخ�
   assert.equal((await call('GET', '/state', owner)).prices[22], 99000);
 });
 
-test('ترحيل قاعدة قديمة (بلا 22/14/9) دون فقد بيانات', () => {
+test('ترحيل قاعدة قديمة (بلا 22/14/9) دون فقد بيانات', async () => {
   const { DatabaseSync } = require('node:sqlite'), os = require('node:os'), path = require('node:path'), { SCHEMA } = require('./db');
   const f = path.join(os.tmpdir(), 'dh-' + id() + '.db'), raw = new DatabaseSync(f);
   raw.exec(SCHEMA.replace('9,14,18,21,22,24', '18,21,24').replace(",'مُسلَّمة'", '').replace(', scrap_pct INTEGER NOT NULL DEFAULT 93', ''));
@@ -302,7 +302,7 @@ test('ترحيل قاعدة قديمة (بلا 22/14/9) دون فقد بيانا
   raw.exec(ins('i-old-1', 21));
   assert.throws(() => raw.exec(ins('i-old-2', 22)), /CHECK/);
   raw.close();
-  const d = open(f);
+  const d = await open(f);
   assert.equal(d.prepare('SELECT COUNT(*) c FROM items').get().c, 1);
   d.exec(ins('i-new-1', 22)); d.exec(ins('i-new-2', 14)); d.exec(ins('i-new-3', 9));
   assert.equal(d.prepare('SELECT COUNT(*) c FROM items').get().c, 4);

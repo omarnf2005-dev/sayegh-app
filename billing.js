@@ -75,20 +75,20 @@ async function listPlans(db, { visibleOnly = false, includeInternal = true } = {
   }
   return out;
 }
-function seedPlans(db, now) {
-  if (db.prepare('SELECT COUNT(*) c FROM plans').get().c) return;
+async function seedPlans(tx, now) {
+  if ((await tx.one('SELECT COUNT(*) c FROM plans')).c) return;
   const all = Object.fromEntries(FEATURES.map((f) => [f, true]));
-  const mk = (code, name, description, o) => {
+  const mk = async (code, name, description, o) => {
     const id = crypto.randomUUID();
-    db.prepare('INSERT INTO plans(id,code,name,description,active,visible,internal,sort,trial_eligible,max_branches,max_users,features,created_at) VALUES(?,?,?,?,1,?,?,?,?,?,?,?,?)')
-      .run(id, code, name, description, o.visible ? 1 : 0, o.internal ? 1 : 0, o.sort, o.trial ? 1 : 0, o.branches, o.users, JSON.stringify(o.features), now);
-    for (const [period, price] of Object.entries(o.prices || {})) db.prepare('INSERT INTO plan_prices(plan_id,period,price_iqd,active,version,created_at) VALUES(?,?,?,1,1,?)').run(id, period, price, now);
+    await tx.run('INSERT INTO plans(id,code,name,description,active,visible,internal,sort,trial_eligible,max_branches,max_users,features,created_at) VALUES(?,?,?,?,1,?,?,?,?,?,?,?,?)',
+      [id, code, name, description, o.visible ? 1 : 0, o.internal ? 1 : 0, o.sort, o.trial ? 1 : 0, o.branches, o.users, JSON.stringify(o.features), now]);
+    for (const [period, price] of Object.entries(o.prices || {})) await tx.run('INSERT INTO plan_prices(plan_id,period,price_iqd,active,version,created_at) VALUES(?,?,?,1,1,?)', [id, period, price, now]);
   };
-  mk('trial', 'تجربة مجانية', 'كل الميزات خلال فترة التجربة', { visible: false, internal: true, sort: 0, trial: true, branches: 10, users: 20, features: all });
-  mk('partner', 'شريك تجريبي', 'اشتراك مجاني بلا انتهاء للشركاء الأوائل', { visible: false, internal: true, sort: 1, trial: false, branches: null, users: null, features: all });
-  mk('basic', 'الأساسية', 'مخزون وبيع وامتثال شرعي وتقارير أساسية', { visible: true, sort: 10, trial: true, branches: 1, users: 3, features: { customers: true }, prices: { month: 25000, quarter: 70000, year: 250000 } });
-  mk('pro', 'الاحترافية', 'الأساسية + ورشة وموردون وتحليلات وأمانات', { visible: true, sort: 20, trial: true, branches: 3, users: 10, features: { customers: true, workshop: true, suppliers: true, analytics: true, amanat: true }, prices: { month: 50000, quarter: 140000, year: 500000 } });
-  mk('advanced', 'المتقدمة', 'الاحترافية + واجهة API وفروع أكثر', { visible: true, sort: 30, trial: true, branches: 10, users: 50, features: all, prices: { month: 100000, quarter: 280000, year: 1000000 } });
+  await mk('trial', 'تجربة مجانية', 'كل الميزات خلال فترة التجربة', { visible: false, internal: true, sort: 0, trial: true, branches: 10, users: 20, features: all });
+  await mk('partner', 'شريك تجريبي', 'اشتراك مجاني بلا انتهاء للشركاء الأوائل', { visible: false, internal: true, sort: 1, trial: false, branches: null, users: null, features: all });
+  await mk('basic', 'الأساسية', 'مخزون وبيع وامتثال شرعي وتقارير أساسية', { visible: true, sort: 10, trial: true, branches: 1, users: 3, features: { customers: true }, prices: { month: 25000, quarter: 70000, year: 250000 } });
+  await mk('pro', 'الاحترافية', 'الأساسية + ورشة وموردون وتحليلات وأمانات', { visible: true, sort: 20, trial: true, branches: 3, users: 10, features: { customers: true, workshop: true, suppliers: true, analytics: true, amanat: true }, prices: { month: 50000, quarter: 140000, year: 500000 } });
+  await mk('advanced', 'المتقدمة', 'الاحترافية + واجهة API وفروع أكثر', { visible: true, sort: 30, trial: true, branches: 10, users: 50, features: all, prices: { month: 100000, quarter: 280000, year: 1000000 } });
 }
 
 // ---------- الاشتراك ----------
@@ -111,15 +111,6 @@ async function ensureSubscription(db, store, now = Date.now(), tx) {
   await (tx || clientOf(db)).run("INSERT INTO subscriptions(store_id,plan_id,kind,started_at,last_status,updated_at) VALUES(?,?,'partner',?,'active',?)", [store, plan.id, now, now]);
   await logEvent(db, store, 'partner.assigned', 'system', 'متجر قائم قبل نظام الاشتراكات', null, null, now, tx);
   return await getSubscription(db, store, tx);
-}
-// مسار متزامن خاص بـ bootstrap وحده (داخل db.transaction المتزامنة في open()، القرار 14): نفس نصوص SQL ونفس الترتيب
-// مثل ensureSubscription أعلاه. delete at M1.2.11e (حين تصير التهيئة خطوة إقلاع غير متزامنة). لا يُصدَّر.
-function bootstrapEnsureSync(db, store, now) {
-  if (subRow(db.prepare('SELECT * FROM subscriptions WHERE store_id=?').get(store))) return;
-  const plan = planRow(db.prepare('SELECT * FROM plans WHERE code=?').get('partner')); need(plan, 'NO_PLAN', 'باقة الشريك غير موجودة', 500);
-  db.prepare("INSERT INTO subscriptions(store_id,plan_id,kind,started_at,last_status,updated_at) VALUES(?,?,'partner',?,'active',?)").run(store, plan.id, now, now);
-  db.prepare('INSERT INTO subscription_events(store_id,t,type,actor,reason,before,after) VALUES(?,?,?,?,?,?,?)')
-    .run(store, now, 'partner.assigned', 'system', 'متجر قائم قبل نظام الاشتراكات', null, null);
 }
 async function startTrial(db, store, { now = Date.now(), days, actor = 'system', tx } = {}) {
   return withTx(db, tx, async (t) => {
@@ -390,11 +381,11 @@ async function tick(db, now = Date.now()) {
 }
 
 // ---------- التهيئة ----------
-function bootstrap(db, now = Date.now()) {
-  db.transaction(() => {
-    seedPlans(db, now);
-    for (const { id } of db.prepare('SELECT id FROM stores WHERE id NOT IN (SELECT store_id FROM subscriptions)').all()) bootstrapEnsureSync(db, id, now);
-  })();
+async function bootstrap(db, now = Date.now()) {
+  await clientOf(db).tx(async (tx) => {
+    await seedPlans(tx, now);
+    for (const { id } of await tx.all('SELECT id FROM stores WHERE id NOT IN (SELECT store_id FROM subscriptions)')) await ensureSubscription(db, id, now, tx);
+  });
 }
 
 module.exports = {

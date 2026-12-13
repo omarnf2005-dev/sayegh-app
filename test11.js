@@ -29,7 +29,7 @@ const invCount = () => db.prepare('SELECT COUNT(*) AS n FROM invoices WHERE stor
 const amlAudit = () => db.prepare("SELECT type,det FROM audit WHERE store_id=? AND type IN ('تنبيه امتثال','محاولة منع') ORDER BY seq").all(store);
 
 before(async () => {
-  db = open(':memory:');
+  db = await open(':memory:');
   srv = http.createServer(createApp(db)); await new Promise((r) => srv.listen(0, r));
   base = 'http://localhost:' + srv.address().port;
   store = (await call('POST', '/auth/register', null, { store_name: 'متجر الحد', name: 'المالك', password: 'owner-pass-1' })).store_id;
@@ -59,7 +59,7 @@ test('الافتراضي: متجر جديد بقاعدة الهوية معطّل
   assert.equal((await call('GET', '/state', seller)).store.aml_enforce, 0);
 });
 
-test('ترحيل: متجر قائم قبل هذا الإصدار يصبح معطّلاً، وعمود الوسم يُضاف دون فقد بيانات', () => {
+test('ترحيل: متجر قائم قبل هذا الإصدار يصبح معطّلاً، وعمود الوسم يُضاف دون فقد بيانات', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dhahab-aml-'));
   try {
     const file = path.join(dir, 'legacy.db');
@@ -72,12 +72,12 @@ test('ترحيل: متجر قائم قبل هذا الإصدار يصبح معط
       received INTEGER NOT NULL CHECK(received=1), customer TEXT, ex_ref TEXT, device TEXT, UNIQUE(store_id,no));
       INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,received) VALUES('inv-1','old','S-1','sale',1,'u','[]',6000000,'cash',1);`);
     raw.close();
-    const migrated = open(file);
+    const migrated = await open(file);
     assert.equal(migrated.prepare("SELECT aml_enforce FROM stores WHERE id='old'").get().aml_enforce, 0, 'متجر قائم يبدأ معطّلاً');
     const inv = migrated.prepare("SELECT total,aml_flag FROM invoices WHERE id='inv-1'").get();
     assert.equal(inv.total, 6000000, 'الفاتورة القديمة لم تتغير');
     assert.equal(inv.aml_flag, null, 'الفواتير القديمة بلا وسم');
-    assert.equal(open(file).prepare("SELECT COUNT(*) AS n FROM invoices WHERE store_id='old'").get().n, 1, 'إعادة الفتح لا تكرر البيانات');
+    assert.equal((await open(file)).prepare("SELECT COUNT(*) AS n FROM invoices WHERE store_id='old'").get().n, 1, 'إعادة الفتح لا تكرر البيانات');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
