@@ -3,7 +3,7 @@ const http=require('http'),crypto=require('crypto'),{JSDOM,VirtualConsole}=requi
 const {open}=require('../db'),{createApp}=require('../server');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
- const db=open(':memory:'),srv=http.createServer(createApp(db));await new Promise(r=>srv.listen(0,r));const url='http://localhost:'+srv.address().port+'/';
+ const db=await open(':memory:'),srv=http.createServer(createApp(db));await new Promise(r=>srv.listen(0,r));const url='http://localhost:'+srv.address().port+'/';
  const doc=(kind,title,body)=>db.prepare("INSERT INTO legal_documents(id,kind,version,title,body,status,requires_reacceptance,published_at,created_by,created_at) VALUES(?,?,1,?,?,'published',0,?,?,?)").run(crypto.randomUUID(),kind,title,body,Date.now(),'t',Date.now());
  doc('terms','شروط الاستخدام','**البند 1:** يلتزم المشترك بالنظام.\n- نقطة أولى\n- نقطة ثانية\nمدة التجربة {trial_days} يوماً.');doc('privacy','سياسة الخصوصية','نحمي بياناتك ولا نشاركها مع أي طرف ثالث أبداً.');
  const errs=[],vc=new VirtualConsole();vc.on('jsdomError',e=>{if(!/Not implemented/.test(e.message))errs.push(e.message)});

@@ -105,8 +105,8 @@ function stubFetch(reply) {
 const goldFor = (prices) => ({ data: { gramByCarat: Object.entries(prices).map(([k, v]) => ({ karat: +k, iqd: v })) } });
 const PRICES_A = { 24: 120000, 22: 110000, 21: 105000, 18: 90000, 14: 72000, 9: 50000 };
 
-function scenario(s) {
-  const db = open(':memory:');
+async function scenario(s) {
+  const db = await open(':memory:');
   db.prepare('INSERT INTO stores(id,name,created_at,price_source,iqw_key,iqw_license,iqw_interval,iqw_status,iqw_pause_until) VALUES(?,?,?,?,?,?,?,?,?)')
     .run(STORE, 'محل الاختبار', NOW - 100 * 864e5, s.source ?? 'iqwealth', s.key === undefined ? FIXED_BLOB : s.key, s.license ?? 1, s.interval ?? 30, s.status ?? '', s.pauseUntil ?? 0);
   db.prepare('INSERT INTO branches(id,store_id,name,active) VALUES(?,?,?,1)').run('main', STORE, 'الفرع الرئيسي');
@@ -155,13 +155,13 @@ const syncCases = [
 for (const [name, s] of syncCases) {
   const input = { ...s, key: s.key === undefined ? 'FIXED_BLOB' : s.key };
   add(`syncStore/${name}`, input, async () => {
-    const sc = scenario(s);
+    const sc = await scenario(s);
     const r = await P.syncStore(sc.db, STORE, sc.opts);
     return after(sc.db, sc.calls, r);
   }, WITH_SECRET);
 }
 add('syncAll/manual-and-iqwealth-stores', { stores: ['manual', 'iqwealth'] }, async () => {
-  const db = open(':memory:');
+  const db = await open(':memory:');
   db.prepare('INSERT INTO stores(id,name,created_at,price_source) VALUES(?,?,?,?)').run('M1', 'يدوي', NOW, 'manual');
   db.prepare('INSERT INTO stores(id,name,created_at,price_source,iqw_key,iqw_license) VALUES(?,?,?,?,?,1)').run('G2', 'آلي', NOW, 'iqwealth', FIXED_BLOB);
   db.prepare('INSERT INTO branches(id,store_id,name,active) VALUES(?,?,?,1)').run('main', 'G2', 'الفرع الرئيسي');
@@ -171,21 +171,21 @@ add('syncAll/manual-and-iqwealth-stores', { stores: ['manual', 'iqwealth'] }, as
 }, WITH_SECRET);
 
 // ---- applyPending: owner approval of a held jump
-add('applyPending/no-pending', {}, () => {
-  const db = open(':memory:');
+add('applyPending/no-pending', {}, async () => {
+  const db = await open(':memory:');
   db.prepare('INSERT INTO stores(id,name,created_at,price_source,iqw_status) VALUES(?,?,?,?,?)').run(STORE, 'محل', NOW, 'iqwealth', '');
   return P.applyPending(db, STORE, 'المالك', NOW);
 });
-add('applyPending/unknown-store-throws', { pending: null }, () => P.applyPending(open(':memory:'), 'NOPE', 'المالك', NOW));
+add('applyPending/unknown-store-throws', { pending: null }, async () => P.applyPending(await open(':memory:'), 'NOPE', 'المالك', NOW));
 add('applyPending/pending-applied', { pending: PRICES_A }, async () => {
-  const db = open(':memory:');
+  const db = await open(':memory:');
   db.prepare('INSERT INTO stores(id,name,created_at,price_source,iqw_status) VALUES(?,?,?,?,?)').run(STORE, 'محل', NOW, 'iqwealth', JSON.stringify({ ok: false, pending: { prices: PRICES_A, ts: null } }));
   db.prepare('INSERT INTO branches(id,store_id,name,active) VALUES(?,?,?,1)').run('main', STORE, 'الفرع الرئيسي');
   const r = await P.applyPending(db, STORE, 'المالك', NOW);
   return { r, status: JSON.parse(db.prepare('SELECT iqw_status s FROM stores WHERE id=?').get(STORE).s), rows: db.prepare('SELECT k,price FROM price_history ORDER BY k').all().map((x) => [x.k, x.price]) };
 });
-add('applyPending/invalid-pending-rejected-by-ops', { pending: { 24: 0 } }, () => {
-  const db = open(':memory:');
+add('applyPending/invalid-pending-rejected-by-ops', { pending: { 24: 0 } }, async () => {
+  const db = await open(':memory:');
   db.prepare('INSERT INTO stores(id,name,created_at,price_source,iqw_status) VALUES(?,?,?,?,?)').run(STORE, 'محل', NOW, 'iqwealth', JSON.stringify({ ok: false, pending: { prices: { 24: 0 }, ts: null } }));
   db.prepare('INSERT INTO branches(id,store_id,name,active) VALUES(?,?,?,1)').run('main', STORE, 'الفرع الرئيسي');
   return P.applyPending(db, STORE, 'المالك', NOW);
@@ -193,7 +193,7 @@ add('applyPending/invalid-pending-rejected-by-ops', { pending: { 24: 0 } }, () =
 
 // ---- testConnection: diagnostic call that spends one unit of the quota
 const tc = (name, input, s, env = WITH_SECRET) => add(`testConnection/${name}`, input, async () => {
-  const sc = scenario(s.store ?? {});
+  const sc = await scenario(s.store ?? {});
   const r = await P.testConnection(sc.db, STORE, s.key, { now: NOW, fetchImpl: sc.fetchImpl });
   return { r, calls: sc.calls.map((c) => c.url), status: JSON.parse(sc.db.prepare('SELECT iqw_status s FROM stores WHERE id=?').get(STORE).s || '{}') };
 }, env);

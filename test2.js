@@ -28,7 +28,7 @@ const addItem = async (extra = {}, tok = seller) => { const it = { id: id(), nam
 const sell = (tok, ids, extra = {}) => one(tok, 'sale', { item_ids: [].concat(ids), pay: 'cash', received: true, ...extra });
 
 before(async () => {
-  db = open(':memory:'); adir = path.join(os.tmpdir(), 'dh-arch-' + id());
+  db = await open(':memory:'); adir = path.join(os.tmpdir(), 'dh-arch-' + id());
   srv = http.createServer(createApp(db, { archiveDir: adir })); await new Promise((r) => srv.listen(0, r));
   base = 'http://localhost:' + srv.address().port;
   store = (await call('POST', '/auth/register', null, { store_name: 'متجر المرحلة٢', name: 'المالك', password: 'owner-pass-1' })).store_id;
@@ -272,7 +272,7 @@ test('بوابتا الزبون والورشة بروابط سرية، والع�
   assert.equal((await call('POST', `/w/${'1'.repeat(32)}/status`, null, { id: oid, status: 'ready' })).s, 404);
 });
 
-test('ترحيل قاعدة قديمة جداً (بلا أي من أعمدة وجداول المراحل ٢-٤) دون فقد بيانات', () => {
+test('ترحيل قاعدة قديمة جداً (بلا أي من أعمدة وجداول المراحل ٢-٤) دون فقد بيانات', async () => {
   let old = SCHEMA.replace('9,14,18,21,22,24', '18,21,24').replace(",'مُسلَّمة'", '');
   for (const cols of Object.values(EXTRA)) for (const c of cols) old = old.replace(', ' + c, '');
   const f = path.join(os.tmpdir(), 'dh-old-' + id() + '.db'), { DatabaseSync } = require('node:sqlite'), raw = new DatabaseSync(f);
@@ -282,7 +282,7 @@ test('ترحيل قاعدة قديمة جداً (بلا أي من أعمدة و�
   raw.exec("INSERT INTO wages(store_id,origin,k,fee) VALUES('s1','عراقي محلي',21,0)");
   assert.throws(() => raw.exec('SELECT cost FROM items'), /no such column/);
   raw.close();
-  const d = open(f);
+  const d = await open(f);
   const it = d.prepare('SELECT * FROM items').get(); assert.equal(it.name, 'خاتم'); assert.equal(it.added_at, 1234); assert.equal(it.branch_id, 'main'); assert.equal(it.pub, 0);
   const s = d.prepare('SELECT * FROM stores').get(); assert.equal(s.mithqal_g, 5); assert.equal(s.dial_code, '964'); assert.equal(s.currency, 'د.ع'); assert.equal(s.scrap_pct, 93);
   assert.equal(d.prepare('SELECT name FROM branches').get().name, 'الفرع الرئيسي'); assert.equal(d.prepare('SELECT name FROM origins').get().name, 'عراقي محلي');

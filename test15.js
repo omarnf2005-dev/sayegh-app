@@ -8,7 +8,7 @@ const { createApp, totp } = require('./server');
 const A = require('./admin');
 
 async function harness() {
-  const db = open(':memory:'), srv = http.createServer(createApp(db)); await new Promise((r) => srv.listen(0, r)); const base = 'http://localhost:' + srv.address().port;
+  const db = await open(':memory:'), srv = http.createServer(createApp(db)); await new Promise((r) => srv.listen(0, r)); const base = 'http://localhost:' + srv.address().port;
   const login = async (body) => { const r = await fetch(base + '/admin/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { s: r.status, text: await r.text() }; };
   return { db, login, close: () => srv.close() };
 }

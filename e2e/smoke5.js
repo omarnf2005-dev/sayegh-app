@@ -8,7 +8,7 @@ const jwk={...publicKey.export({format:'jwk'}),kid:'k1',alg:'RS256',use:'sig'};
 const b64=o=>Buffer.from(JSON.stringify(o)).toString('base64url');
 const tok=(c={})=>{const n=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k1'}),p=b64({iss:'https://accounts.google.com',aud:CLIENT,sub:'g-e2e',email:'e2e@example.com',email_verified:true,name:'عمر',iat:n,exp:n+3600,...c});return h+'.'+p+'.'+crypto.sign('RSA-SHA256',Buffer.from(h+'.'+p),privateKey).toString('base64url')};
 (async()=>{
- const db=open(':memory:'),srv=http.createServer(createApp(db,{googleClientId:CLIENT,googleFetch:async()=>({ok:true,headers:new Headers(),json:async()=>({keys:[jwk]})})}));
+ const db=await open(':memory:'),srv=http.createServer(createApp(db,{googleClientId:CLIENT,googleFetch:async()=>({ok:true,headers:new Headers(),json:async()=>({keys:[jwk]})})}));
  await new Promise(r=>srv.listen(0,r));const url='http://localhost:'+srv.address().port+'/';
  let down=false;const errs=[],vc=new VirtualConsole();vc.on('jsdomError',e=>{if(!/Not implemented/.test(e.message))errs.push(e.message)});
  const dom=await JSDOM.fromURL(url,{runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.confirm=()=>true;w.fetch=async(u,o)=>{if(down)throw new TypeError('fetch failed');return fetch(new URL(u,url),o)}}});

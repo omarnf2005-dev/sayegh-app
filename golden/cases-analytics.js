@@ -21,18 +21,12 @@ function rng(seed) {
 const pad = (n, w = 5) => String(n).padStart(w, '0');
 const monthMult = [1, 1, 1.3, 1, 1, 1, 1.6, 1.8, 1, 1, 1, 1.2]; // wedding season (Jul/Aug) and pre-Eid peaks
 
-// Build one store database. Returns {db, digest}. Digest covers every inserted row so input drift is detected.
+// Build one store dataset. Returns {db: null, log, digest}. Digest covers every row so input drift is detected.
+// open() is async (M1.2.11e) but case inputs need the digest at module load, so build only records the rows;
+// materialize() (awaited by spec.prepare, before any case runs) opens the database and replays the rows in order.
 function build(name) {
-  const db = open(':memory:');
   const log = [];
-  const stmts = new Map();
-  const ins = (table, row) => {
-    const keys = Object.keys(row);
-    const sql = `INSERT INTO ${table}(${keys.join(',')}) VALUES(${keys.map(() => '?').join(',')})`;
-    if (!stmts.has(sql)) stmts.set(sql, db.prepare(sql));
-    stmts.get(sql).run(...keys.map((k) => (row[k] === undefined ? null : row[k])));
-    log.push([table, row]);
-  };
+  const ins = (table, row) => { log.push([table, row]); };
   const spec = SPECS[name];
   ins('stores', { id: STORE, name: 'محل الاختبار', created_at: NOW - 900 * DAY, conc_pct: spec.conc, waste_max_pct: 3, lead_days: 7, po_tol_pct: 0.5, currency: 'د.ع' });
   ins('branches', { id: 'main', store_id: STORE, name: 'الفرع الرئيسي', active: 1 });
@@ -55,15 +49,27 @@ function build(name) {
       ins('purchase_orders', { id: 'po1', store_id: STORE, no: 'PO-0001', supplier_id: 's1', currency: 'USD', fx_rate: 1310, lines: JSON.stringify([{ origin: 'الإماراتي', k: 21, w: 10, price: 105000 }]), shipping: 0, fees: 0, due: '2026-06-01', status: 'received', created_t: NOW - 20 * DAY, received_t: NOW - 18 * DAY, by: 'المالك' });
       ins('po_receipts', { id: 'rc1', store_id: STORE, po_id: 'po1', t: NOW - 18 * DAY, by: 'المالك', w_total: 10, value_iqd: 1050000, extra_iqd: 0, unstamped: 0, pieces: 2, closing: 1, detail: JSON.stringify({ lines: { 0: 10 } }), note: '' });
     }
-    return finish(db, log, name, { single: true });
+    return finish(log, name, { single: true });
   }
 
-  if (spec.days > 0) populate(db, ins, spec);
-  return finish(db, log, name, {});
+  if (spec.days > 0) populate(ins, spec);
+  return finish(log, name, {});
 }
 
-function finish(db, log, name, extra) {
-  return { db, digest: crypto.createHash('sha256').update(JSON.stringify(log)).digest('hex'), name, extra };
+async function materialize(entry) { // returns the handle; the caller assigns entry.db
+  const db = await open(':memory:');
+  const stmts = new Map();
+  for (const [table, row] of entry.log) {
+    const keys = Object.keys(row);
+    const sql = `INSERT INTO ${table}(${keys.join(',')}) VALUES(${keys.map(() => '?').join(',')})`;
+    if (!stmts.has(sql)) stmts.set(sql, db.prepare(sql));
+    stmts.get(sql).run(...keys.map((k) => (row[k] === undefined ? null : row[k])));
+  }
+  return db;
+}
+
+function finish(log, name, extra) {
+  return { db: null, log, digest: crypto.createHash('sha256').update(JSON.stringify(log)).digest('hex'), name, extra };
 }
 
 const SPECS = {
@@ -74,7 +80,7 @@ const SPECS = {
   single_supplier: { days: 0, single: true, singleSupplier: true, conc: 50 },
 };
 
-function populate(db, ins, spec) {
+function populate(ins, spec) {
   const r = rng(spec.seed);
   const pick = (arr) => arr[Math.floor(r() * arr.length)];
   const customers = ['أحمد', 'زينب', 'مروان', 'نور', 'حسن', 'ليلى'].map((n, i) => ({ id: 'c' + i, store_id: STORE, name: n, phone: '', id_no: '', token: 'tok-' + i, created_at: NOW - 800 * DAY, active: i === 5 ? 0 : 1 }));
@@ -243,4 +249,5 @@ module.exports = {
   module: 'analytics',
   source: 'analytics.js',
   cases,
+  prepare: async () => { for (const name of Object.keys(SPECS)) { const e = store(name); e.db = await materialize(e); } },
 };

@@ -176,7 +176,7 @@ test('الخطأ الأصلي يصل كما هو: UNIQUE تبقى رسالته �
 
 test('قاعدة db.js الحقيقية: المحوّل يعمل فوق المقبض الذي يُرجعه open() بلا تعديل', async () => {
   // db.js لا يملك close(): المقبض يبقى حتى نهاية العملية، وهذا مقصود في قاعدة الذاكرة.
-  const db = open(':memory:');
+  const db = await open(':memory:');
   const client = createSqliteClient(db);
   const tables = await client.all("SELECT name FROM sqlite_master WHERE type='table' AND name='users'");
   assert.equal(tables.length, 1);

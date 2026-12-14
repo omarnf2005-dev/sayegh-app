@@ -2,6 +2,7 @@
 // المستندات القانونية: شروط، خصوصية، استرداد — بإصدارات، ونشر غير قابل للتعديل، وتسجيل موافقة كل متجر
 const crypto = require('node:crypto');
 const billing = require('./billing');
+const { clientOf } = require('./lib/db/client-of.ts');
 
 const KINDS = ['terms', 'privacy', 'refund'];
 const SIGNUP_KINDS = ['terms', 'privacy']; // تُشترط الموافقة عليها عند التسجيل إن كانت منشورة
@@ -43,10 +44,11 @@ const REFUND_V1 = `**سياسة الاسترداد — نظام «ذَهَب»**
 
 تحتفظ إدارة منصة «ذَهَب» بحق تحديث هذه السياسة من وقت لآخر، ويُعمل بالنسخة المنشورة في المنصة للطلبات اللاحقة لتاريخ نشرها.`;
 
-function seed(db, now = Date.now()) {
-  if (db.prepare("SELECT 1 FROM legal_documents WHERE kind='refund'").get()) return;
-  db.prepare("INSERT INTO legal_documents(id,kind,version,title,body,status,requires_reacceptance,published_at,created_by,created_at) VALUES(?,?,1,?,?,'published',0,?,?,?)")
-    .run(crypto.randomUUID(), 'refund', KIND_LABEL.refund, REFUND_V1, now, 'system', now);
+async function seed(db, now = Date.now()) {
+  const c = clientOf(db);
+  if (await c.one("SELECT 1 FROM legal_documents WHERE kind='refund'")) return;
+  await c.run("INSERT INTO legal_documents(id,kind,version,title,body,status,requires_reacceptance,published_at,created_by,created_at) VALUES(?,?,1,?,?,'published',0,?,?,?)",
+    [crypto.randomUUID(), 'refund', KIND_LABEL.refund, REFUND_V1, now, 'system', now]);
 }
 
 // استبدال المتغيرات؛ المتغير المجهول يبقى كما هو ليظهر الخطأ بوضوح في المعاينة

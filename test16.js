@@ -22,8 +22,8 @@ function controlled() {
   const settle = (i, status = 200, body = goldBody) => waiting[i]({ status, ok: status >= 200 && status < 300, json: async () => body });
   return { fetchImpl, settle, waiting };
 }
-function mkStore(status = '') {
-  const db = open(':memory:');
+async function mkStore(status = '') {
+  const db = await open(':memory:');
   db.prepare('INSERT INTO stores(id,name,created_at,price_source,iqw_key,iqw_license,iqw_status) VALUES(?,?,?,?,?,1,?)')
     .run(STORE, 'محل', Date.now(), 'iqwealth', P.enc(crypto.randomBytes(9).toString('hex')), status);
   db.prepare('INSERT INTO branches(id,store_id,name,active) VALUES(?,?,?,1)').run('main', STORE, 'الفرع الرئيسي');
@@ -37,7 +37,7 @@ const manualSet = (db, prices) => applyOp(db, { store: STORE, user: { name: 'ا�
 const tick = () => new Promise((r) => setImmediate(r));
 
 test('تزامن: جلبان متوازيان بـ force يُحسب كلاهما، وصف واحد لكل عيار، وتدقيق واحد', async () => {
-  const db = mkStore(), c = controlled();
+  const db = await mkStore(), c = controlled();
   const a = P.syncStore(db, STORE, { force: true, fetchImpl: c.fetchImpl }), b = P.syncStore(db, STORE, { force: true, fetchImpl: c.fetchImpl });
   assert.equal(c.waiting.length, 2, 'both requests really went out');
   assert.equal(status(db).req.n, 2, 'quota reserved for both before any response');
@@ -51,7 +51,7 @@ test('تزامن: جلبان متوازيان بـ force يُحسب كلاهما
 });
 
 test('تزامن: تعديل يدوي أثناء الجلب يمنع السعر الآلي، ومع force يُطبَّق', async () => {
-  const db = mkStore(), c = controlled();
+  const db = await mkStore(), c = controlled();
   const a = P.syncStore(db, STORE, { fetchImpl: c.fetchImpl });
   assert.equal((await manualSet(db, { 18: 89000, 21: 104000, 24: 119000 })).status, 'applied');
   assert.ok(db.prepare('SELECT iqw_pause_until p FROM stores WHERE id=?').get(STORE).p > Date.now(), 'manual edit set the pause');
@@ -69,7 +69,7 @@ test('تزامن: تعديل يدوي أثناء الجلب يمنع السعر 
 });
 
 test('تزامن: اعتماد المعلّق أثناء جلب فاشل لا يُعيد المعلّق', async () => {
-  const db = mkStore(JSON.stringify({ ok: false, msg: 'x', pending: { prices: PA, ts: null } })), c = controlled();
+  const db = await mkStore(JSON.stringify({ ok: false, msg: 'x', pending: { prices: PA, ts: null } })), c = controlled();
   const a = P.syncStore(db, STORE, { force: true, fetchImpl: c.fetchImpl });
   assert.equal((await P.applyPending(db, STORE, 'المالك')).ok, true);
   assert.equal(status(db).pending, null);
@@ -81,7 +81,7 @@ test('تزامن: اعتماد المعلّق أثناء جلب فاشل لا ي
 });
 
 test('تزامن: testConnection مع syncStore يُحسب الطلبان', async () => {
-  const db = mkStore(), c = controlled();
+  const db = await mkStore(), c = controlled();
   const t = P.testConnection(db, STORE, null, { fetchImpl: c.fetchImpl });
   const a = P.syncStore(db, STORE, { force: true, fetchImpl: c.fetchImpl });
   assert.equal(c.waiting.length, 2);
@@ -94,7 +94,7 @@ test('تزامن: testConnection مع syncStore يُحسب الطلبان', asyn
 });
 
 test('تزامن: تحويل المصدر إلى يدوي أثناء الجلب لا يُطبّق الأسعار', async () => {
-  const db = mkStore(), c = controlled();
+  const db = await mkStore(), c = controlled();
   const a = P.syncStore(db, STORE, { force: true, fetchImpl: c.fetchImpl });
   db.prepare("UPDATE stores SET price_source='manual' WHERE id=?").run(STORE);
   c.settle(0);
@@ -103,7 +103,7 @@ test('تزامن: تحويل المصدر إلى يدوي أثناء الجلب 
 });
 
 test('تزامن: تغيير المفتاح أثناء الجلب لا يُطبّق نتيجة المفتاح القديم', async () => {
-  const db = mkStore(), c = controlled();
+  const db = await mkStore(), c = controlled();
   const a = P.syncStore(db, STORE, { force: true, fetchImpl: c.fetchImpl });
   db.prepare('UPDATE stores SET iqw_key=? WHERE id=?').run(P.enc(crypto.randomBytes(9).toString('hex')), STORE);
   c.settle(0);

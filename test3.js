@@ -30,7 +30,7 @@ before(async () => {
     res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(body || GOOD));
   });
   await new Promise((r) => mock.listen(0, r)); process.env.IQW_BASE = `http://localhost:${mock.address().port}/api/v1`;
-  db = open(':memory:'); srv = http.createServer(createApp(db)); await new Promise((r) => srv.listen(0, r)); base = 'http://localhost:' + srv.address().port;
+  db = await open(':memory:'); srv = http.createServer(createApp(db)); await new Promise((r) => srv.listen(0, r)); base = 'http://localhost:' + srv.address().port;
   store = (await call('POST', '/auth/register', null, { store_name: 'متجر الأسعار', name: 'المالك', password: 'owner-pass-1' })).store_id;
   owner = await login('المالك', 'owner-pass-1');
   await call('POST', '/users', owner, { name: 'علي', role: 'seller', password: 'seller-pass-1' }); seller = await login('علي', 'seller-pass-1');

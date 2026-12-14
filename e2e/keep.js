@@ -2,7 +2,7 @@ const http=require('http'),{JSDOM}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
- const db=open(':memory:'),srv=http.createServer(createApp(db));await new Promise(r=>srv.listen(0,r));
+ const db=await open(':memory:'),srv=http.createServer(createApp(db));await new Promise(r=>srv.listen(0,r));
  const url='http://localhost:'+srv.address().port+'/';
  const dom=await JSDOM.fromURL(url,{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,o)=>fetch(new URL(u,url),o)}});
  const w=dom.window,ev=s=>w.eval(s);await wait(200);
