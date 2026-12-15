@@ -1,0 +1,26 @@
+# Historical test fixtures (fake credentials in test files), approved by the owner on 2026-12-16.
+# Fingerprint format: commit:file:rule:line. Per-finding entries only; no path or regex allowlist.
+# The root commit entries (6f7c5f1...) hold byte-identical copies of the same fixture lines.
+6f7c5f1a6085d9cac32c32b665e1ce5196c3fb0f:dhahab-server/e2e/smoke3.js:generic-api-key:88
+6f7c5f1a6085d9cac32c32b665e1ce5196c3fb0f:dhahab-server/e2e/smoke3.js:generic-api-key:89
+6f7c5f1a6085d9cac32c32b665e1ce5196c3fb0f:dhahab-server/e2e/smoke3.js:generic-api-key:90
+6f7c5f1a6085d9cac32c32b665e1ce5196c3fb0f:dhahab-server/test3.js:generic-api-key:13
+6f7c5f1a6085d9cac32c32b665e1ce5196c3fb0f:dhahab-server/test6.js:generic-api-key:33
+401a32a1b0b69e930bb7df9cbe8875e0d6810dfb:e2e/smoke3.js:generic-api-key:88
+6f7c5f1a6085d9cac32c32b665e1ce5196c3fb0f:e2e/smoke3.js:generic-api-key:88
+90f11b2cbdd8c5e3f82bcefdc907bc7905fa2fde:e2e/smoke3.js:generic-api-key:88
+401a32a1b0b69e930bb7df9cbe8875e0d6810dfb:e2e/smoke3.js:generic-api-key:89
+6f7c5f1a6085d9cac32c32b665e1ce5196c3fb0f:e2e/smoke3.js:generic-api-key:89
+90f11b2cbdd8c5e3f82bcefdc907bc7905fa2fde:e2e/smoke3.js:generic-api-key:89
+401a32a1b0b69e930bb7df9cbe8875e0d6810dfb:e2e/smoke3.js:generic-api-key:90
+6f7c5f1a6085d9cac32c32b665e1ce5196c3fb0f:e2e/smoke3.js:generic-api-key:90
+90f11b2cbdd8c5e3f82bcefdc907bc7905fa2fde:e2e/smoke3.js:generic-api-key:90
+effc9ef69f62ce04e87f794bd26b04f8a291838d:test15.js:generic-api-key:22
+effc9ef69f62ce04e87f794bd26b04f8a291838d:test15.js:generic-api-key:35
+effc9ef69f62ce04e87f794bd26b04f8a291838d:test15.js:generic-api-key:43
+401a32a1b0b69e930bb7df9cbe8875e0d6810dfb:test3.js:generic-api-key:13
+6f7c5f1a6085d9cac32c32b665e1ce5196c3fb0f:test3.js:generic-api-key:13
+90f11b2cbdd8c5e3f82bcefdc907bc7905fa2fde:test3.js:generic-api-key:13
+401a32a1b0b69e930bb7df9cbe8875e0d6810dfb:test6.js:generic-api-key:33
+6f7c5f1a6085d9cac32c32b665e1ce5196c3fb0f:test6.js:generic-api-key:33
+90f11b2cbdd8c5e3f82bcefdc907bc7905fa2fde:test6.js:generic-api-key:33
