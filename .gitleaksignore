@@ -1,0 +1,15 @@
+# Historical test fixtures (fake credentials in test files), approved by the owner on 2026-12-16.
+# Fingerprint format: commit:file:rule:line. Per-finding entries only; no path or regex allowlist.
+401a32a1b0b69e930bb7df9cbe8875e0d6810dfb:e2e/smoke3.js:generic-api-key:88
+90f11b2cbdd8c5e3f82bcefdc907bc7905fa2fde:e2e/smoke3.js:generic-api-key:88
+401a32a1b0b69e930bb7df9cbe8875e0d6810dfb:e2e/smoke3.js:generic-api-key:89
+90f11b2cbdd8c5e3f82bcefdc907bc7905fa2fde:e2e/smoke3.js:generic-api-key:89
+401a32a1b0b69e930bb7df9cbe8875e0d6810dfb:e2e/smoke3.js:generic-api-key:90
+90f11b2cbdd8c5e3f82bcefdc907bc7905fa2fde:e2e/smoke3.js:generic-api-key:90
+effc9ef69f62ce04e87f794bd26b04f8a291838d:test15.js:generic-api-key:22
+effc9ef69f62ce04e87f794bd26b04f8a291838d:test15.js:generic-api-key:35
+effc9ef69f62ce04e87f794bd26b04f8a291838d:test15.js:generic-api-key:43
+401a32a1b0b69e930bb7df9cbe8875e0d6810dfb:test3.js:generic-api-key:13
+90f11b2cbdd8c5e3f82bcefdc907bc7905fa2fde:test3.js:generic-api-key:13
+401a32a1b0b69e930bb7df9cbe8875e0d6810dfb:test6.js:generic-api-key:33
+90f11b2cbdd8c5e3f82bcefdc907bc7905fa2fde:test6.js:generic-api-key:33
