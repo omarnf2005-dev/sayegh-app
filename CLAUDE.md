@@ -102,7 +102,7 @@ git diff golden/fixtures/   # راجع كل فرق قبل الـ commit
 8. كل قاعدة عمل لها اختبارات تشمل الحدود (boundaries).
 9. **الاستضافة:** Docker + Caddy على Node 22، ولا serverless. تعمل الـ spike داخل حاوية Docker أيضاً.
    - **الفترة الانتقالية (معتمد 2026-12-02):** خادم VPS أوروبي بـ Docker خلف Cloudflare (DNS وproxy وWAF، وCloudflare Tunnel اختياري). خيار Cloudflare Workers مؤجَّل إلى ما بعد الانتقال ومفتوح، ولا تُكتب شيفرة تمنعه. الدومين يُشترى بعد اكتمال التطبيق، ومزوّد VPS لم يُحسم بعد.
-   - **الإنتاج (القرار 34، معتمد 2026-12-16، يعدّل الفترة الانتقالية أعلاه):** الاستضافة على Cloudflare وقاعدة البيانات PostgreSQL مُدارة على Supabase. تفاصيل البنود المفتوحة في `docs/migration-plan.md`.
+   - **الإنتاج (القرار 34، معتمد 2026-12-16، يعدّل الفترة الانتقالية أعلاه):** الاستضافة على Cloudflare وقاعدة البيانات PostgreSQL مُدارة على Supabase. تفاصيل البنود المفتوحة في `docs/migration-plan.md`. بيئة التشغيل على Cloudflare لم تُحسم بعد، وإن اختير Workers فيلزم قرار صريح من المالك يعدّل قاعدة «لا serverless».
 
 ### Performance and security rules (owner-approved 2026-12-11)
 المعرّفات تُفصَّل في `docs/migration-plan.md` القسم 4.12 (لم تبدأ، كل بند عند دفعته):
