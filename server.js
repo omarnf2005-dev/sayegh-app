@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { open } = require('./db');
+const { dbErrorKind } = require('./lib/db/errors.ts');
 const { applyOp, audit, verifyAudit, itemOut, itemFull } = require('./ops');
 const { CARATS } = require('./engine');
 const routes = require('./routes');
@@ -181,7 +182,7 @@ function createApp(db, opts = {}) {
   R('POST', '/users', async (q, body, a) => {
     const br = await users.validateNewUser(db, a.store_id, body);
     try { return await users.insertUser(db, a, body, br); }
-    catch (e) { if (/UNIQUE/.test(e.message)) throw new HttpErr(409, 'الاسم مستخدم', 'EXISTS'); throw e; }
+    catch (e) { if (dbErrorKind(e) === 'unique') throw new HttpErr(409, 'الاسم مستخدم', 'EXISTS'); throw e; }
   }, ['owner']);
   R('POST', '/users/update', async (q, body, a) => users.updateUser(db, a, body), ['owner']);
   R('POST', '/auth/totp/setup', async (q, body, a) => users.totpSetup(db, fails, a, body));
