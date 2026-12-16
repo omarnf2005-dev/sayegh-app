@@ -20,7 +20,7 @@
 - `analytics.js`، `prices.js`، `google.js`، `legal.js` — التحليلات، الأسعار، التكامل مع Google، نصوص الشروط.
 - `billing.js`، `payments.js`، `admin.js` — الفوترة والاشتراكات والمدفوعات ولوحة الإدارة (طبقة الاشتراكات).
 - `public/` — `shell.html`، `core.js`، `mods1-4.js`، `boot.js`، `admin.html`، `sw.js`، `manifest.webmanifest`.
-- `test.js` … `test16.js` (ومنها `test14.js` و`test15.js` و`test16.js`) — اختبارات الخادم (التفصيل في قسم «ملفات الاختبار»).
+- `test.js` … `test17.js` (ومنها `test14.js` و`test15.js` و`test16.js` و`test17.js`) — اختبارات الخادم (التفصيل في قسم «ملفات الاختبار»).
 - `golden/` — اللقطات الذهبية لـ `engine` و`analytics` و`prices` (M0.3).
 - `e2e/` — اختبارات الواجهة (`smoke*.js`، `keep.js`، `run.sh`).
 - `deploy/` — `Dockerfile`، `docker-compose.yml`، `Caddyfile`.
@@ -57,6 +57,7 @@ npm run typecheck  # tsc -p tsconfig.json: يفحص فقط الملفات الم
 | `test14.js` | 5 | **`bin/admin-create.js`**: إنشاء مدير بدور owner من الطرفية، رفض كلمتين غير متطابقتين، رفض اسم مكرر، حدّ كلمة المرور (9 مرفوضة، 10 مقبولة)، والفشل بلا TTY دون لمس القاعدة |
 | `test15.js` | 4 | **دخول مدير المنصة**: اسم غير موجود وكلمة مرور خاطئة ورمز خاطئ بالحالة والرمز والجسم نفسها، وصف `admin.login_failed` واحد لكل محاولة فاشلة بالاسم فقط، بلا كلمة مرور ولا رمز ولا سر في الصف، والدخول الناجح لا يكتبه |
 | `test16.js` | 6 | **M1.2.4 — سباق التزامن في `prices.js`**: جلبان متوازيان، تعديل يدوي أثناء الجلب، اعتماد المعلّق، `testConnection` مع `syncStore`، تحويل المصدر، تغيير المفتاح |
+| `test17.js` | 2 | **M1.2.11e — توصيف التشغيل**: `node server.js` يُقلع بقاعدة مؤقتة ويقرأ عبر HTTP، و`open()` ترفض عند فشل `bootstrap` |
 
 ### الاختبارات الذهبية (`golden/`) — M0.3
 - تسجّل مخرجات `engine.js` و`analytics.js` و`prices.js` على مدخلات ثابتة (وحدود وقيم شاذة)، وتقارنها بـ `golden/fixtures/*.json`.
@@ -129,7 +130,7 @@ git diff golden/fixtures/   # راجع كل فرق قبل الـ commit
   - PR #10: فشل مغلق عند حد AML غير صالح أو سعر صرف غير صالح.
   - PR #11: مفتاح `aml_enforce` لكل متجر (افتراضياً معطّل).
 - **M0.4** فصل منطق المستخدم عن HTTP: **منجز** (`users.js` و`test12.js`).
-- **التالي:** **M1** (الخادم إلى TypeScript، من M1.1 إلى M1.6)؛ M1.2.11-H3 منجز (PR #59)، والمتبقي M1.2.11e ثم M1.2b.
+- **التالي:** **M1** (الخادم إلى TypeScript، من M1.1 إلى M1.6)؛ M1.2.11-H3 منجز (PR #59)، وM1.2.11e منجز (PR #62)؛ والمتبقي M1.2b.
 - **قاعدة البيانات:** PostgreSQL على Supabase (معتمد)، انظر القسم أدناه. التنفيذ في M1.2b.
 
 ## القواعد
@@ -169,5 +170,5 @@ git diff golden/fixtures/   # راجع كل فرق قبل الـ commit
 - `test11.js`: تنظيف مجلد الاختبار المؤقت يفشل على Windows بخطأ EPERM لأن قاعدة البيانات ما زالت مفتوحة عند الحذف. يُصلح بإغلاق المقبض قبل `rmSync`. **لم يُعالج.**
 - `prices.js` `withStoreLock` (M1.2.11c): قفل مؤقت لكل متجر يحفظ ذرّية كتلة 2 في `syncStore` و`applyPending` بعد أن صار `applyOp` غير متزامن. يُستبدل في M1.2b بمعاملة `client.tx` واحدة مع نسخة من `applyOp` تقبل tx مفتوحة. قفل `applyPending` غير مغطّى باختبار طفرة.
 - `test9.js` «API live key: day with no invoices returns zero» يعتمد على المنطقة الزمنية للخادم: حدود اليوم تُحسب بتوقيت الخادم (أوروبا) لا بتوقيت المتجر (العراق). يحتاج منطقة زمنية لكل متجر. **لم يُعالج، ولا يُصلح في M1.2.1.**
-- **SEC-8** (CI hardening، `docs/migration-plan.md` القسم 4.12): **جزئي (2026-12-15).** مدموج: PR #63 (permissions وتثبيت SHA و`timeout-minutes` و`concurrency` و`TZ=UTC` و`persist-credentials: false`)، PR #66 (lockfile و`npm ci` و`npm audit` و`dependabot.yml`)، PR #72 (تجاهل semver-major لـ `@types/node`)، PR #74 (خطوة typecheck)، وتحديثات Dependabot #67 و#68 و#73 و#71 (`typescript` 7.0.2، تحقّقنا منه بعد الدمج، القرار: إبقاء). PR #70 (`jsdom` 26→31) مؤجَّل إلى ما بعد M1.2b. **المتبقي (بانتظار قرار المالك):** فحص الأسرار وتثبيت Node عبر `.nvmrc`.
+- **SEC-8** (CI hardening، `docs/migration-plan.md` القسم 4.12): **شبه مكتمل (2026-12-16).** مدموج: PR #63 (permissions وتثبيت SHA و`timeout-minutes` و`concurrency` و`TZ=UTC` و`persist-credentials: false`)، PR #66 (lockfile و`npm ci` و`npm audit` و`dependabot.yml`)، PR #72 (تجاهل semver-major لـ `@types/node`)، PR #74 (خطوة typecheck)، وتحديثات Dependabot #67 و#68 و#73 و#71 (`typescript` 7.0.2، تحقّقنا منه بعد الدمج، القرار: إبقاء). PR #70 (`jsdom` 26→31) مؤجَّل إلى ما بعد M1.2b. ودُمج PR #76 (وظيفة `secrets` منفصلة بـ Gitleaks CLI v8.30.1 مثبّتاً ببصمة SHA-256، فحص كامل التاريخ، و`.gitleaksignore` بـ 23 بصمة اعتمدها المالك). **المتبقي الوحيد:** تثبيت Node عبر `.nvmrc`، مؤجَّل مع PR ترقية Node LTS.
 - بند `/auth/totp/disable` أعلاه يُدمج في **SEC-6**، وبند `scryptSync` الذي يحجب حلقة الأحداث (`docs/migration-plan.md` 4.3) يُدمج في **SEC-3**.

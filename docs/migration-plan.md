@@ -68,6 +68,18 @@
 27. **أنواع الزمن والمال (معتمد من المالك، 2026-12-15):** يبقى `BIGINT` لطوابع المللي ثانية للزمن، وعدد صحيح بالدينار (integer IQD) للمال. لا يُعتمد نصح مهارة supabase بـ `numeric`/`timestamptz`.
 28. **مرجع المهارة الخارجية (معتمد من المالك، 2026-12-15):** روجعت المهارة `supabase-postgres-best-practices` للقراءة فقط (لم تُثبَّت)، المصدر المستودع `supabase/agent-skills` عند الـ commit `c9be0e9` (تقول `SKILL.md` الإصدار 1.1.1، وسجل تغييرات المستودع يقول 1.6.0). **لم يُعتمد:** أمثلة `auth.uid()` وأدوار Supabase (القرار 9)، وتجميع الاتصالات بوضع transaction (القسم 4.6)، و`numeric`/`timestamptz` للمال والزمن (القرار 27)، و`SKIP LOCKED` لقفل المتجر (القرار 23). **اعتُمد إرشاداً لـ M1.2b:** فهارس مركّبة تبدأ بـ `store_id`، وفهرس على كل عمود مفتاح أجنبي (`invoice_lines`)، و`INSERT ... ON CONFLICT` لـ `ensureSubscription` و`op_id`، ومعاملات قصيرة مع إبقاء I/O الملفات وHTTP خارجها، و`idle_in_transaction_session_timeout` و`statement_timeout` محلي، وترقيم الصفحات بالمؤشر (keyset)، وسياسات RLS بصيغة `(select current_setting('app.store_id', true))` ليطابق غيابُ القيمة صفر صفوف.
 
+**قرارات 2026-12-16 (تتمة، معتمدة من المالك):** يستمر الترقيم من 29. أساسها خريطة مواضع الكتابة `docs/m1.2b-write-map.md` واختبار PostgreSQL 16.15 مؤقت (مستخدم غير superuser، لم يُلمس أي ملف في المستودع).
+
+29. **عمود `user` في سجل التدقيق (معتمد من المالك، 2026-12-16):** في `0001_baseline` يُعاد تسمية عمود `audit."user"` إلى `actor`. السبب: `user` كلمة محجوزة في PostgreSQL 16 (تحقّقنا على 16.15: `user` بلا اقتباس يعطي `syntax error at or near "user"`، ومع الاقتباس ينجح). تُحدَّث `verifyAudit` و`audit()` وكل قارئ لهذا العمود في الدفعة نفسها. العمود `by` لا يحتاج تغييراً (غير محجوز، تحقّقنا من `pg_get_keywords()`).
+30. **مفاتيح أساسية مركّبة (معتمد من المالك، 2026-12-16):** الجداول التي تستعمل اليوم مفتاحاً أساسياً نصياً عاماً (`items` و`customers` و`workshops` و`suppliers` و`work_orders` و`purchase_orders` و`supplier_payments` و`wa_queue`) تأخذ مفتاحاً أساسياً مركّباً `(store_id, id)`، وتتبعه المفاتيح الأجنبية المعتمدة عليها. السبب: تحت RLS لا يرى فحص وجود المعرّف صفوف المتاجر الأخرى، فيرمي إدراج المفتاح الأساسي `SQLSTATE 23505` بدل رفض «المعرّف مستخدم» الحالي (تحقّقنا على 16.15 بدور غير superuser: `SELECT` يعيد 0 و`INSERT` يرمي 23505). وإن لم يُضبط `app.store_id` يعيد `SELECT` صفر صفوف (بلا خطأ)، ويفشل `INSERT` بـ `SQLSTATE 42501` (`new row violates row-level security policy`)، فالطلب الذي ينسى ضبط المتجر يفشل مغلقاً. **يجب فحص بحث البوابات بالرمز (`customers.token` و`workshops.token`) في الدفعة التي تنفّذ هذا القرار.**
+31. **توسيع نطاق M1.2b (معتمد من المالك، 2026-12-16):** يُضاف إلى نطاق M1.2b: (أ) الكتابات الثلاث على المقبض الخام داخل أجسام المعاملات: `mkUser` داخل `createStore`، و`receiptNo` داخل `approveOrder`، و`expireOrders` داخل `createOrder`؛ (ب) شروط `WHERE` على تحديثات الحالة مع فحص عدد الصفوف المتأثرة ورفض تجاري عندما يكون 0؛ (ج) قفل المتجر (القرار 23) على **كل** مسار كتابة مرتبط بمتجر وليس `applyOp` وحده (إجراءات الدفع والاسترداد والاشتراك في لوحة الإدارة، وبوابة الورشة، وإشعار POS، و`tick`، و`syncStore` و`applyPending`، ودوال الحسابات في `users.js`)؛ (د) الكتابات على مسارات القراءة (`ensureSubscription`، و`expireOrders` من طلبات GET، و`api_keys.last_used`، ومعاملة `preview` المُتراجَع عنها في `GET /payments/quote`)؛ (هـ) ترتيب `changes.cursor` يغطيه القفل نفسه.
+32. **المسارات العابرة للمتاجر والمسارات التي تجد المتجر أولاً (معتمد من المالك، 2026-12-16):** المهام الخلفية والمسارات التي تبحث عن المتجر قبل معرفته (الدخول باسم المتجر، ومفتاح API بالبصمة، ورموز بوابتي الزبون والورشة، و`sub` الخاص بـ Google، وكتابات الإقلاع العابرة للمتاجر) تستعمل دوال `SECURITY DEFINER` ضيقة، **واحدة لكل مسار**، بـ `search_path` ثابت، ومالكها دور مختلف عن دور التطبيق. لا دور عام بـ `BYPASSRLS`. تُراجَع في SEC-9. المبدأ نفسه في القرار 26.
+
+**قرارات مفتوحة لـ M1.2b (لم يُتخذ فيها قرار؛ تنتظر المالك):**
+
+- **(i) سياسة ترقيم الإيصالات:** هل يلزم تسلسل سنوي بلا فجوات (قانونياً أو تجارياً)؟ هذا قرار للمالك **قبل** الدفعة التي تعالج `receiptNo` (`receipt_counters` عداد واحد لكل سنة لكل المتاجر؛ على PostgreSQL قد تظهر فجوة عند تراجع معاملة الاعتماد، أو تتكرر الأرقام إن بقيت الكتابة على مقبض خارج المعاملة).
+- **(ii) استضافة قاعدة الإنتاج:** القرار 12 يفترض PostgreSQL على VPS، وذكر المالك مشروع Supabase مُداراً. القراران 9 و12 **يبقيان قائمين** حتى يغيّرهما المالك. لا يُسجَّل هنا أي رابط مشروع ولا مفتاح.
+
 **قرارات مفتوحة حُسمت بتفويض المالك (2026-12-03):** تُحسم هنا القرارات 5 و6 و14 و16 و17 من الجدول في القسم 4.9، وتبقى أرقامها كما هي. لا يغيّر هذا القسم البنود 1 إلى 13.
 
 - **القرار 5 (تعريف «دون تغيير» للاختبارات): مُحسوم.** يجوز تعديل ملفات الاختبار بإضافة `await` فقط. يبقى عدد الاختبارات وأسماؤها وإكيداتها (assertions) كما هي. أي تعديل آخر يوقف العمل ويُرفع للمالك. لا تتغير لقطات `golden/fixtures/` أبداً.
@@ -222,7 +234,7 @@ tests/
 | **المجموع** | **356** | بالعد الحرفي لـ `.prepare(` |
 
 - استدعاءات `.get(` و`.all(` و`.run(` في الوحدات نفسها: نحو **371** (بالمسح؛ يشمل بعض `Map.get` غير المتعلقة بالقاعدة).
-- **المعاملات:** `db.transaction(` في **27** موضعاً: `server.js:89`، `billing.js:42,110,154,179,197,205,217,227,237,260,268,279,289,359,371`، `ops.js:262,274`، `payments.js:71,120,138,154,190`، `admin.js:167,178,209`.
+- **المعاملات (محدَّث 2026-12-16):** كانت `db.transaction(` في 27 موضعاً وقت كتابة هذا الجرد؛ على `main` الآن **0**، وصارت المعاملات `clientOf(db).tx(...)` (21 سطراً) و`withTx(db, tx, fn)` (8 أسطر) بعد M1.2.11. أرقام الأسطر القديمة حُذفت لأنها تنحرف؛ المرجع أسماء الدوال (انظر `docs/m1.2b-write-map.md`).
 - **المعاملات المتداخلة:** عداد عام `depth` يدير `SAVEPOINT` (`db.js:225`، والتنفيذ في `db.js:226-240`). هذا العداد مشترك بين كل الطلبات في العملية الواحدة، وهو صحيح فقط لأن الكود متزامن.
 - **التراجع بالاستثناء (DryRun):** `billing.js:297` (`preview`) يُرجع قيمة عبر رمي استثناء داخل معاملة ثم تراجع. يُستدعى من `payments.js:62` و`payments.js:67`.
 - **PRAGMAs:** `db.js:217` (`journal_mode = WAL`، `foreign_keys = ON`)، و`db.js:202` و`db.js:210` (`table_info`)، و`db.js:196` (`sqlite_master`).
@@ -268,12 +280,12 @@ tests/
 | الأعلام `INTEGER` بقيم 0/1 مع `CHECK` (مثل `active`، `totp_on`، `suspended`) | `INTEGER` | `INTEGER` بلا تغيير | الشيفرة تعامل 0/1 عبر `!!`، والمخرجات متطابقة |
 | تعبيرات منطقية في الـ SELECT: `(signature IS NOT NULL) AS has_sig` (`server.js:201`)، و`(id_image IS NOT NULL) AS has_img` (`server.js:202`، `routes.js:44`)، و`(r.seq IS NOT NULL) AS reviewed` (`server.js:227`) | 0/1 | `true`/`false` | الشيفرة تلفّها بـ `!!` (`server.js:201-202،227`، `routes.js:44`) فالنتيجة واحدة. تحقّق في الاختبارات |
 | `CHECK(received=1)` (`db.js:48`) | عدد | عدد | لا تغيير |
-| `INSERT OR IGNORE` | `routes.js:168`، `ops.js:111`، `ops.js:183`، `db.js:223-224` | `ON CONFLICT DO NOTHING` | `OR IGNORE` يتجاهل أيضاً انتهاكات `NOT NULL` و`CHECK`، أما `ON CONFLICT` فلا. المدخلات هنا مُتحقَّق منها، لكن يلزم اختبار |
-| `ON CONFLICT(...) DO UPDATE SET ... excluded.*` | `ops.js:112`، `ext.js:89,279`، `admin.js:161`، `billing.js:41` | نفس الصيغة | متوافق. `payments.js:134` (`last=last+1`) متوافق أيضاً |
+| `INSERT OR IGNORE` | `/pos/webhook` في `routes.js`، و`wage.set` و`review.mark` في `ops.js`، و`open()` في `db.js` | `ON CONFLICT DO NOTHING` | `OR IGNORE` يتجاهل أيضاً انتهاكات `NOT NULL` و`CHECK`، أما `ON CONFLICT` فلا. المدخلات هنا مُتحقَّق منها، لكن يلزم اختبار |
+| `ON CONFLICT(...) DO UPDATE SET ... excluded.*` | `wage.set` في `ops.js`، و`branch.set` و`goaml.mark` في `ext.js`، ومسار `subscribers/:id/meta` في `admin.js`، و`setSettings` في `billing.js` | نفس الصيغة | متوافق. `receiptNo` في `payments.js` (`last=last+1`) متوافق أيضاً |
 | `ORDER BY rowid` | `server.js:200`، `server.js:203`، `admin.js:134` | **غير موجود** في PostgreSQL | إضافة عمود تسلسل (`seq`) إلى `origins`، `branches`، `users` في الترحيل الأساسي، ثم `ORDER BY seq` |
 | `sqlite_master` و`PRAGMA table_info` و`PRAGMA journal_mode` | `db.js:196`، `202`، `210`، `217` | `information_schema`، أو جدول `schema_migrations` | تُستبدل بنظام الترحيل (4.7) |
 | `RAISE(ABORT, msg)` في triggers (12) | `db.js:140-191` | دالة PL/pgSQL تُرمي `RAISE EXCEPTION`، مع `BEFORE ... FOR EACH ROW EXECUTE FUNCTION` | `legal_immutable` بـ `BEFORE UPDATE OF ... WHEN (OLD.status <> 'draft')` مدعوم في PostgreSQL |
-| **فحص نص الخطأ** `/UNIQUE/` | `server.js:266`، `payments.js:123` (`/UNIQUE/i`) | **يفشل** | رسالة PostgreSQL الإنجليزية مختلفة. الحل: فحص رمز الخطأ `23505` بدل النص. **ثغرة مُكتشفة** لا تظهر في SQLite |
+| **فحص نص الخطأ** `/UNIQUE/` | مسار `POST /users` في `server.js` (التقاط `/UNIQUE/`)، و`submitProof` في `payments.js` (`/UNIQUE/i`) | **يفشل** | رسالة PostgreSQL الإنجليزية مختلفة. الحل: فحص رمز الخطأ `23505` بدل النص. **ثغرة مُكتشفة** لا تظهر في SQLite |
 | `LIKE` مع `?` | `admin.js:229` (`action LIKE ?`) | يحتاج `lower(action) LIKE lower(?)` | `LIKE` في SQLite لا يفرّق حالة الأحرف في ASCII، وفي PostgreSQL يفرّق |
 | `lower(name)=lower(?)` | `server.js:84`، `server.js:150` | نفس الصيغة | متوافق |
 | الوظائف المجمّعة `COUNT`، `MAX`، `SUM`، `AVG` | `server.js:197,213`، `analytics.js:180,189,190,232,234`، `legal.js:63`، `billing.js:73,135,136`، `payments.js:79`، `admin.js:50-52,103,108,123,139,141,193,219,244` | القيم قد تُعاد **نصاً** في node-pg (`int8`/`numeric`) | `AVG(accepted)` في `analytics.js:180` يُعاد `numeric`. يُحلّ بـ type parser في محوّل PostgreSQL وبتحويل صريح |
@@ -297,7 +309,7 @@ tests/
 
 **ما يصبح خطراً فقط عند تزامن الطلبات (اليوم لا يحدث لأن الكود متزامن):**
 
-1. **سلسلة هاش التدقيق** (`ops.js:17-22`): تقرأ آخر هاش (`SELECT hash ... ORDER BY seq DESC LIMIT 1`) ثم تُدرج صفاً. طلبان متوازيان لنفس المتجر يقرآن الهاش نفسه، فتتفرع السلسلة، و`verifyAudit` (`ops.js:23-31`) يفشل. **الحل:** قفل صف المتجر في بداية كل معاملة كتابة: `SELECT 1 FROM stores WHERE id=$1 FOR UPDATE`. وهذا يتسلسل أيضاً `nextNo` (`ops.js:46-49`) وهو يحدّث `stores.seq`.
+1. **سلسلة هاش التدقيق** (الدالة `audit()` في `ops.js`): تقرأ آخر هاش (`SELECT hash ... ORDER BY seq DESC LIMIT 1`) ثم تُدرج صفاً. طلبان متوازيان لنفس المتجر يقرآن الهاش نفسه، فتتفرع السلسلة، و`verifyAudit` (في `ops.js`) يفشل. **الحل:** قفل صف المتجر في بداية كل معاملة كتابة: `SELECT 1 FROM stores WHERE id=$1 FOR NO KEY UPDATE` (القرار 23؛ لا `FOR UPDATE` العادي). وهذا يتسلسل أيضاً `nextNo` (في `ops.js`) وهو يحدّث `stores.seq`.
 2. **idempotency** (`ops.js:262-264` ثم `ops.js:286`): طلبان بالمعرّف `op_id` نفسه يتجاوزان الفحص معاً، فيفشل أحدهما بانتهاك المفتاح الأساسي لجدول `ops`. **الحل:** القفل نفسه في (1)، أو `ON CONFLICT DO NOTHING` مع قراءة النتيجة.
 3. **مزامنة الأسعار** (`prices.js:67-68`، `85`، `129`): قراءة ثم كتابة لـ `iqw_status` (العداد اليومي للطلبات وحالة المزامنة). تحديثان متوازيان يفقدان العداد، وقد يُطبَّق السعر مرتين (`prices.js:98-104`). **الحل:** قفل الصف داخل المعاملة، أو تحديث شرطي.
 4. **المدفوعات** (`payments.js:103-104`): تحديث انتهاء الطلب خارج المعاملة. (`payments.js:117`): يُكتب إيصال الدفع على القرص قبل المعاملة، وفشل المعاملة يحذفه (`payments.js:127`) لكن الانقطاع الفجائي يترك ملفاً يتيماً.
@@ -427,7 +439,7 @@ tests/
 - **النطاق:**
   1. محوّل `postgres.ts` وتحويل `?` إلى `$n` (4.2).
   2. ملفات الترحيل `0001_baseline.sql` وسكربت `db:migrate` (4.7).
-  3. تحويل الـ triggers إلى PL/pgSQL، وتحويل فحص `UNIQUE` إلى رمز `23505` في `server.js:266` و`payments.js:123`.
+  3. تحويل الـ triggers إلى PL/pgSQL، وتحويل فحص `UNIQUE` إلى رمز `23505` في مسار إنشاء المستخدم في `server.js` (`createApp`) وفي `submitProof` في `payments.js`.
   4. الأعمدة `BIGINT` و`DOUBLE PRECISION`، و`seq` للجداول الثلاثة، و`lower(...) LIKE lower(...)` بدل `LIKE` في `admin.js:229`.
   5. قفل صف المتجر في كل معاملة كتابة (4.3، البنود 1 و2)، وإصلاح مزامنة الأسعار (4.3، البند 3).
   6. تحويل `VACUUM INTO` إلى `pg_dump`، وإعادة كتابة اختبار النسخ (`test.js:417`).
@@ -443,6 +455,7 @@ tests/
   7. **الـ triggers:** الاختبارات تفحص الرفض بالرمز وليس بالنص.
   8. **لا ترحيل بيانات، ولا فتح لـ`dhahab.db*`.**
   9. **قياس الزمن:** تُسجَّل مدة `npm test` قبل وبعد، في رسالة الـ commit.
+- **خريطة مواضع الكتابة (2026-12-16):** `docs/m1.2b-write-map.md`، لقطة للقراءة فقط من `origin/main` عند `7a9e0e1` (131 موضع كتابة؛ أرقام الأسطر تنحرف وأسماء الدوال هي المرجع). والقرارات 29 إلى 32 (الاسم `actor`، والمفاتيح المركّبة، وتوسيع النطاق، ودوال `SECURITY DEFINER`) تُنفَّذ ضمن M1.2b.
 - **خارج النطاق:** لا Supabase Auth، لا عميل Supabase في المتصفح، لا تغيير في الاستضافة، لا تغيير في الواجهة.
 - **بنود الأداء والأمان المعتمدة (2026-12-11، القسم 4.12، لم تبدأ):** **PERF-1** (مراجعة الفهارس بـ EXPLAIN قبل الترحيل `0001`/`0002`)، و**PERF-4** (قرار تخزين بنود الفاتورة JSONB أو `invoice_lines` في **بداية** M1.2b، بقرار من المالك)، و**PERF-5** (خط أساس القياس على SQLite قبل M1.2b وإعادته على PostgreSQL عند القبول)، و**SEC-2** (RLS لكل جدول فيه `store_id`، يُضاف إلى معايير القبول أعلاه عند بدء M1.2b). وتحل SEC-2 محل عبارة «لا RLS» السابقة (القرار 9 في «قرارات محسومة» والبند 8 في 4.9، تعديل معتمد 2026-12-11).
 
@@ -465,7 +478,7 @@ tests/
 |---|---|---|
 | `.prepare(` | **356** | `grep -o` (يطابق 4.1 و4.2) |
 | `.get(` / `.all(` / `.run(` | **371** | `grep -o` |
-| `db.transaction(` | **27** (users 1، ops 2، billing 16، payments 5، admin 3) | `grep -o` |
+| `db.transaction(` | **27** وقت الجرد الأول (على `main` الآن 0؛ انظر 4.1) | `grep -o` |
 | معالجات العمليات الديناميكية | **30** (`ops.js` 13 في الجدول `H` (62–258)، و`ext.js` 17) | تُستدعى من `applyOp` بـ `H[op.type]` (`ops.js:274`) |
 | دوال تحوي استدعاء قاعدة مباشرة | 208 | AST، يشمل معالجات المسارات المجهولة |
 | دوال تحتاج تغيير توقيع (sync → async) بالتصاعد الكامل | 283 | التصاعد يتوقف عند الدوال async القائمة (10 منها تحتاج `await` فقط) |
@@ -715,7 +728,9 @@ tests/
 
 **ملاحظات:** (1) **PERF-2** قاعدة لا دفعة؛ تُسجَّل أيضاً في CLAUDE.md كبند قصير. (2) لا يوجد اليوم في الوثيقة ولا في CLAUDE.md بند باسم «CI hardening»؛ لذلك أُضيف سطر جديد في قائمة «Post-migration backlog» في CLAUDE.md يحمل **SEC-8**. (3) بند `scryptSync` (4.3) يُدمج في **SEC-3**، وبند `/auth/totp/disable` (CLAUDE.md، والبند (أ) في 10.0) يُدمج في **SEC-6**. (4) السلوك الحالي لا يتغيّر بمجرد وجود هذا القسم: كل بند يحتاج دفعته وPR مستقلاً وقبوله الخاص.
 
-**حالة SEC-8 (محدَّثة 2026-12-15): جزئية.** المدموج: PR #63 (2026-12-14): `permissions: contents: read`، وتثبيت الـ actions بـ SHA، و`timeout-minutes`، و`concurrency` للـ PR فقط، و`TZ=UTC`، و`persist-credentials: false`. PR #66: `package-lock.json`، و`npm ci`، و`npm audit --omit=dev --audit-level=high`، و`.github/dependabot.yml` (github-actions وnpm أسبوعياً مع تجميع minor/patch). PR #72: تجاهل semver-major لـ `@types/node`. PR #74: خطوة `npm run typecheck` في CI. ودُمجت عبر Dependabot في 2026-12-15: `actions/checkout` 7.0.1 (#67)، و`actions/setup-node` 7.2.0 (#68)، و`@types/node` 22.20.8 (#73)، و`typescript` 7.0.2 (#71، دُمج دون مراجعة مسبقة ثم تحقّقنا منه لاحقاً على Node 22: اجتاز خط الأساس، وأثبت فحص طفرة أن typecheck يفشل عند خطأ متعمَّد؛ القرار: إبقاؤه). **مفتوح:** PR #70 من Dependabot (`jsdom` من 26 إلى 31): مؤجَّل إلى ما بعد M1.2b. **المتبقي (بانتظار قرار المالك):** فحص الأسرار، وتثبيت Node عبر `.nvmrc` (يُنظر فيه مع PR ترقية Node LTS).
+**ملاحظات backlog من خريطة M1.2b (2026-12-16، تُسجَّل ولا تُصلَح الآن):** (1) معالج `settings.set` في `ops.js` شيفرة ميتة تستبدلها نسخة `ext.js` عند التحميل؛ يُحذف في PR شيفرة لاحق. (2) أربع دوال بلا مستدعٍ في الإنتاج: `undoCancel` و`scheduleChange` و`cancelScheduled` و`settleFromProvider`؛ يراجعها المالك بعد M1.2b، لأن حذفها يغيّر عدد الاختبارات ويحتاج موافقة صريحة.
+
+**حالة SEC-8 (محدَّثة 2026-12-16): شبه مكتملة.** المدموج: PR #63 (2026-12-14): `permissions: contents: read`، وتثبيت الـ actions بـ SHA، و`timeout-minutes`، و`concurrency` للـ PR فقط، و`TZ=UTC`، و`persist-credentials: false`. PR #66: `package-lock.json`، و`npm ci`، و`npm audit --omit=dev --audit-level=high`، و`.github/dependabot.yml` (github-actions وnpm أسبوعياً مع تجميع minor/patch). PR #72: تجاهل semver-major لـ `@types/node`. PR #74: خطوة `npm run typecheck` في CI. ودُمجت عبر Dependabot في 2026-12-15: `actions/checkout` 7.0.1 (#67)، و`actions/setup-node` 7.2.0 (#68)، و`@types/node` 22.20.8 (#73)، و`typescript` 7.0.2 (#71، دُمج دون مراجعة مسبقة ثم تحقّقنا منه لاحقاً على Node 22: اجتاز خط الأساس، وأثبت فحص طفرة أن typecheck يفشل عند خطأ متعمَّد؛ القرار: إبقاؤه). **مفتوح:** PR #70 من Dependabot (`jsdom` من 26 إلى 31): مؤجَّل إلى ما بعد M1.2b. ودُمج PR #76: وظيفة `secrets` منفصلة تشغّل Gitleaks CLI v8.30.1 مثبّتاً ببصمة SHA-256، بفحص كامل التاريخ، مع `.gitleaksignore` بـ 23 بصمة اعتمدها المالك. **المتبقي الوحيد في SEC-8:** تثبيت Node عبر `.nvmrc`، مؤجَّل مع PR ترقية Node LTS.
 
 ---
 
