@@ -2,7 +2,9 @@
 -- Type policy (D27): millisecond timestamps are BIGINT (never timestamptz); money is whole dinar (BIGINT, never numeric);
 -- 0/1 flags stay INTEGER; REAL becomes DOUBLE PRECISION; JSON-in-TEXT columns stay TEXT (not jsonb).
 -- INTEGER is 32-bit in PostgreSQL, so every timestamp, money amount and unbounded counter/cursor is BIGINT.
--- D29: the audit author column is named actor. D30: eight tables use PRIMARY KEY (store_id, id) with composite foreign keys.
+-- D29: the audit author column is named actor. D30: ten tables use PRIMARY KEY (store_id, id) with composite foreign keys
+-- (the eight listed in D30, plus invoices and po_receipts, extended by the owner on 2026-12-16: their ids are
+-- derived from the client op_id, which is unique per store only, D25).
 -- This file adds no RLS, roles, grants or SECURITY DEFINER functions (later batches).
 
 -- ===== stores and users =====
@@ -93,10 +95,12 @@ CREATE TABLE wa_queue(
 CREATE INDEX ix_wa ON wa_queue(store_id,status);
 CREATE INDEX ix_wa_cust ON wa_queue(store_id,cust_id);
 
+-- D30 (extended 2026-12-16): the id is "rc-" + client op_id, so it is unique per store only.
 CREATE TABLE po_receipts(
-  id TEXT PRIMARY KEY, store_id TEXT NOT NULL, po_id TEXT NOT NULL, t BIGINT NOT NULL, by TEXT NOT NULL, w_total DOUBLE PRECISION NOT NULL,
+  id TEXT NOT NULL, store_id TEXT NOT NULL, po_id TEXT NOT NULL, t BIGINT NOT NULL, by TEXT NOT NULL, w_total DOUBLE PRECISION NOT NULL,
   value_iqd BIGINT NOT NULL, extra_iqd BIGINT NOT NULL, unstamped INTEGER NOT NULL DEFAULT 0, pieces INTEGER NOT NULL,
   closing INTEGER NOT NULL DEFAULT 0, detail TEXT NOT NULL DEFAULT '{}', note TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY(store_id,id),
   FOREIGN KEY(store_id,po_id) REFERENCES purchase_orders(store_id,id));
 CREATE INDEX ix_por_po ON po_receipts(store_id,po_id);
 
@@ -110,24 +114,27 @@ CREATE TABLE price_history(
   k INTEGER NOT NULL, price BIGINT NOT NULL CHECK(price>0), by TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'manual');
 CREATE INDEX ix_price ON price_history(store_id,k,t);
 
+-- D30 (extended 2026-12-16): the id is "inv-" + client op_id, so it is unique per store only.
 CREATE TABLE invoices(
-  id TEXT PRIMARY KEY, store_id TEXT NOT NULL, no TEXT NOT NULL, type TEXT NOT NULL CHECK(type IN('sale','scrap')),
+  id TEXT NOT NULL, store_id TEXT NOT NULL, no TEXT NOT NULL, type TEXT NOT NULL CHECK(type IN('sale','scrap')),
   t BIGINT NOT NULL, by TEXT NOT NULL, lines TEXT NOT NULL, total BIGINT NOT NULL,
   pay TEXT NOT NULL, card_no TEXT, received INTEGER NOT NULL CHECK(received=1),
   customer TEXT, ex_ref TEXT, device TEXT,
   cust_id TEXT, branch_id TEXT NOT NULL DEFAULT 'main', aml_flag TEXT,
-  UNIQUE(store_id,no),
+  PRIMARY KEY(store_id,id), UNIQUE(store_id,no),
   FOREIGN KEY(store_id,cust_id) REFERENCES customers(store_id,id));
 CREATE INDEX ix_inv ON invoices(store_id,t);
 CREATE INDEX ix_inv_cust ON invoices(store_id,cust_id);
 
 -- D19: schema only. invoices.lines stays the source until the batch that writes invoice_lines.
--- The FK to invoices is single-column because invoices keeps PRIMARY KEY (id) (a UNIQUE(store_id,id) would be a new constraint).
+-- The key and the FK to invoices are composite (store_id, invoice_id), so a line can only belong to an invoice of its own store.
+-- The primary key covers the (store_id, invoice_id) and (store_id) foreign keys.
 CREATE TABLE invoice_lines(
-  invoice_id TEXT NOT NULL REFERENCES invoices(id), line_no INTEGER NOT NULL, store_id TEXT NOT NULL REFERENCES stores(id),
+  invoice_id TEXT NOT NULL, line_no INTEGER NOT NULL, store_id TEXT NOT NULL REFERENCES stores(id),
   item_id TEXT, gp BIGINT, gp_t BIGINT, wage_override INTEGER, fee BIGINT, cost BIGINT,
   metal BIGINT NOT NULL, wage BIGINT NOT NULL, stamp BIGINT NOT NULL, total BIGINT NOT NULL, detail TEXT NOT NULL DEFAULT '{}',
-  PRIMARY KEY(invoice_id,line_no),
+  PRIMARY KEY(store_id,invoice_id,line_no),
+  FOREIGN KEY(store_id,invoice_id) REFERENCES invoices(store_id,id),
   FOREIGN KEY(store_id,item_id) REFERENCES items(store_id,id));
 CREATE INDEX ix_il_item ON invoice_lines(store_id,item_id);
 

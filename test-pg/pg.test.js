@@ -166,14 +166,15 @@ test('no column or table is named user; audit.actor exists; the SQL file has no 
   });
 });
 
-const COMPOSITE = ['items', 'customers', 'workshops', 'suppliers', 'work_orders', 'purchase_orders', 'supplier_payments', 'wa_queue'];
+const COMPOSITE = ['items', 'customers', 'workshops', 'suppliers', 'work_orders', 'purchase_orders', 'supplier_payments', 'wa_queue',
+  'invoices', 'po_receipts']; // D30 covers 8 tables; the owner extended it to invoices and po_receipts on 2026-12-16
 const pkOf = async (sql, table) => (await sql`
   SELECT a.attname FROM pg_constraint c
   JOIN LATERAL unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord) ON true
   JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.attnum
   WHERE c.contype='p' AND c.conrelid = ${'public.' + table}::regclass ORDER BY k.ord`).map((r) => r.attname);
 
-test('D30: the 8 tables have PRIMARY KEY (store_id, id); D25: ops is (store_id, op_id)', async () => {
+test('D30: the 10 tables have PRIMARY KEY (store_id, id); D25: ops is (store_id, op_id)', async () => {
   await withDb(async (sql) => {
     for (const t of COMPOSITE) assert.deepEqual(await pkOf(sql, t), ['store_id', 'id'], t);
     assert.deepEqual(await pkOf(sql, 'ops'), ['store_id', 'op_id']);
@@ -204,11 +205,11 @@ test('D19: invoice_lines exists with FKs to invoices and stores, and its own ind
       SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
       WHERE contype='f' AND conrelid='public.invoice_lines'::regclass`).map((r) => r.def).sort();
     assert.deepEqual(fks, [
-      'FOREIGN KEY (invoice_id) REFERENCES invoices(id)',
       'FOREIGN KEY (store_id) REFERENCES stores(id)',
+      'FOREIGN KEY (store_id, invoice_id) REFERENCES invoices(store_id, id)',
       'FOREIGN KEY (store_id, item_id) REFERENCES items(store_id, id)',
     ]);
-    assert.deepEqual(await pkOf(sql, 'invoice_lines'), ['invoice_id', 'line_no']);
+    assert.deepEqual(await pkOf(sql, 'invoice_lines'), ['store_id', 'invoice_id', 'line_no']);
     assert.equal((await sql`SELECT count(*)::int AS n FROM invoice_lines`)[0].n, 0);
   });
 });
@@ -461,14 +462,12 @@ test('tenant tables: every table with a store-like key is known; those without a
 
 // ---------------------------------------------------------------- follow-up: key ownership, per-store ids, deeper parity
 
-// Tables that have a store_id column and a PRIMARY KEY that does not start with store_id (D30 only covered 8 tables).
+// Tables that have a store_id column and a PRIMARY KEY that does not start with store_id (D30 covers 10 tables).
 // Reasons come from reading origin/main (ops.js, ext.js, payments.js, routes.js, users.js). A table must not be added here
-// just to make the test pass: it must be understood first. Entries marked COLLISION RISK wait for an owner decision.
+// just to make the test pass: it must be understood first. invoices, po_receipts and invoice_lines left this list when the owner
+// extended D30 to them (2026-12-16): their ids are derived from the client op_id, which is unique per store only.
 const NON_STORE_LEADING_PK = {
   users: 'server-generated id (crypto.randomUUID in users.js mkUser)',
-  invoices: 'COLLISION RISK, owner decision pending: id is "inv-" + client op_id (ops.js sale and scrap.buy); op_id is unique per store only (D25)',
-  po_receipts: 'COLLISION RISK, owner decision pending: id is "rc-" + client op_id (ext.js po.receive); op_id is unique per store only (D25)',
-  invoice_lines: 'child of invoices: PK (invoice_id, line_no) inherits the invoices.id COLLISION RISK; store_id is not tied to the invoice (backlog)',
   api_keys: 'server-generated id (crypto.randomUUID in routes.js POST /apikeys)',
   payment_orders: 'server-generated id (crypto.randomUUID in payments.js createOrder)',
   refund_requests: 'server-generated id (crypto.randomUUID in payments.js createRefund)',
@@ -544,11 +543,11 @@ const normDefault = (d) => {
 const PK_NULLABLE_IN_SQLITE = 'primary key column: SQLite lets a non-INTEGER PRIMARY KEY hold NULL, PostgreSQL never does';
 const NOTNULL_STRICTER_IN_PG = {
   'stores.id': PK_NULLABLE_IN_SQLITE, 'users.id': PK_NULLABLE_IN_SQLITE, 'items.id': 'part of PRIMARY KEY (store_id, id) (D30); ' + PK_NULLABLE_IN_SQLITE,
-  'invoices.id': PK_NULLABLE_IN_SQLITE, 'customers.id': 'part of PRIMARY KEY (store_id, id) (D30); ' + PK_NULLABLE_IN_SQLITE,
+  'invoices.id': 'part of PRIMARY KEY (store_id, id) (D30, extended 2026-12-16); ' + PK_NULLABLE_IN_SQLITE, 'customers.id': 'part of PRIMARY KEY (store_id, id) (D30); ' + PK_NULLABLE_IN_SQLITE,
   'workshops.id': 'part of PRIMARY KEY (store_id, id) (D30); ' + PK_NULLABLE_IN_SQLITE, 'work_orders.id': 'part of PRIMARY KEY (store_id, id) (D30); ' + PK_NULLABLE_IN_SQLITE,
   'suppliers.id': 'part of PRIMARY KEY (store_id, id) (D30); ' + PK_NULLABLE_IN_SQLITE, 'purchase_orders.id': 'part of PRIMARY KEY (store_id, id) (D30); ' + PK_NULLABLE_IN_SQLITE,
   'supplier_payments.id': 'part of PRIMARY KEY (store_id, id) (D30); ' + PK_NULLABLE_IN_SQLITE, 'wa_queue.id': 'part of PRIMARY KEY (store_id, id) (D30); ' + PK_NULLABLE_IN_SQLITE,
-  'po_receipts.id': PK_NULLABLE_IN_SQLITE, 'amanat.item_id': 'part of PRIMARY KEY (store_id, item_id); ' + PK_NULLABLE_IN_SQLITE,
+  'po_receipts.id': 'part of PRIMARY KEY (store_id, id) (D30, extended 2026-12-16); ' + PK_NULLABLE_IN_SQLITE, 'amanat.item_id': 'part of PRIMARY KEY (store_id, item_id); ' + PK_NULLABLE_IN_SQLITE,
   'api_keys.id': PK_NULLABLE_IN_SQLITE, 'plans.id': PK_NULLABLE_IN_SQLITE, 'platform_admins.id': PK_NULLABLE_IN_SQLITE, 'platform_settings.key': PK_NULLABLE_IN_SQLITE,
   'legal_documents.id': PK_NULLABLE_IN_SQLITE, 'payment_methods.id': PK_NULLABLE_IN_SQLITE, 'payment_orders.id': PK_NULLABLE_IN_SQLITE,
   'receipts.no': PK_NULLABLE_IN_SQLITE, 'refund_requests.id': PK_NULLABLE_IN_SQLITE, 'store_meta.store_id': PK_NULLABLE_IN_SQLITE, 'subscriptions.store_id': PK_NULLABLE_IN_SQLITE,
@@ -618,5 +617,37 @@ test('parity: number of CHECK constraints per table equals db.js', async () => {
     for (const t of ['invoice_lines', 'schema_migrations']) assert.equal(pg.get(t), 0, `${t} has no CHECK`);
     assert.ok(total >= 20, `expected many CHECKs, counted ${total}`);
     assert.deepEqual(diffs.sort(), Object.keys(CHECK_DIFFS).sort(), 'CHECK count differs from db.js outside the allow-list');
+  });
+});
+
+test('per-store ids (D30 extended): same invoice id, invoice line and po_receipts id in two stores; a line cannot point at another store\'s invoice', async () => {
+  await withDb(async (sql) => {
+    const ok = async (text, msg) => assert.equal(await attempt(sql, text), null, msg || text);
+    for (const s of ['s1', 's2']) await ok(`INSERT INTO stores(id,name,created_at) VALUES('${s}','store ${s}',1)`);
+    for (const s of ['s1', 's2']) await ok(`INSERT INTO items(id,store_id,name,w,k,origin,updated_at) VALUES('it1','${s}','x',1,21,'o',1)`);
+    const inv = (s, id, no) => `INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,received) VALUES('${id}','${s}','${no}','sale',1,'u','[]',10,'cash',1)`;
+    const line = (s, inv_id, n) => `INSERT INTO invoice_lines(invoice_id,line_no,store_id,item_id,metal,wage,stamp,total) VALUES('${inv_id}',${n},'${s}','it1',1,1,1,3)`;
+    // invoices
+    await ok(inv('s1', 'inv-same', 'N1'), 'invoice in s1');
+    await ok(inv('s2', 'inv-same', 'N1'), 'same invoice id (and number) in s2');
+    assert.equal((await attempt(sql, inv('s1', 'inv-same', 'N2'))).code, '23505', 'same invoice id in the same store');
+    // invoice_lines: same (invoice_id, line_no) in two stores, duplicate in one store rejected
+    await ok(line('s1', 'inv-same', 1), 'line in s1');
+    await ok(line('s2', 'inv-same', 1), 'same (invoice_id, line_no) in s2');
+    assert.equal((await attempt(sql, line('s1', 'inv-same', 1))).code, '23505', 'same line in the same store');
+    // a line whose store differs from its invoice's store is rejected
+    await ok(inv('s1', 'inv-only-s1', 'N3'));
+    assert.equal((await attempt(sql, line('s2', 'inv-only-s1', 1))).code, '23503', 'invoice_lines.store_id must equal the invoice store');
+    assert.equal((await attempt(sql, line('s1', 'inv-missing', 1))).code, '23503', 'invoice must exist');
+    // po_receipts
+    for (const s of ['s1', 's2']) {
+      await ok(`INSERT INTO suppliers(id,store_id,name) VALUES('sup1','${s}','n')`);
+      await ok(`INSERT INTO purchase_orders(id,store_id,no,supplier_id,currency,fx_rate,lines,due,created_t,by) VALUES('po1','${s}','PO1','sup1','USD',1,'[]','d',1,'u')`);
+    }
+    const rc = (s, id, po) => `INSERT INTO po_receipts(id,store_id,po_id,t,by,w_total,value_iqd,extra_iqd,pieces) VALUES('${id}','${s}','${po}',1,'u',1,1,1,1)`;
+    await ok(rc('s1', 'rc-same', 'po1'), 'receipt in s1');
+    await ok(rc('s2', 'rc-same', 'po1'), 'same po_receipts id in s2');
+    assert.equal((await attempt(sql, rc('s1', 'rc-same', 'po1'))).code, '23505', 'same receipt id in the same store');
+    assert.equal((await attempt(sql, rc('s1', 'rc-x', 'po-missing'))).code, '23503', 'purchase order must exist in the same store');
   });
 });
