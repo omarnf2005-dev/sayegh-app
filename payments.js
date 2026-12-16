@@ -7,6 +7,7 @@ const path = require('node:path');
 const billing = require('./billing');
 const legal = require('./legal');
 const { clientOf, withTx } = require('./lib/db/client-of.ts');
+const { dbErrorKind } = require('./lib/db/errors.ts');
 
 const { DAY, PERIODS } = billing;
 const HOUR = 36e5, MAX_PROOF = 2 * 1024 * 1024, MAX_OPEN = 3;
@@ -121,7 +122,7 @@ async function submitProof(db, store, userId, body, { uploadDir, now = Date.now(
     await clientOf(db).tx(async (t) => {
       try { await t.run('INSERT INTO payment_submissions(order_id,method,reference_no,paid_at,amount_claimed,proof_path,proof_mime,proof_hash,policy_version,submitted_by,submitted_at,flags) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
         [o.id, method.kind, ref, paidAt, claimed, path.relative(uploadDir, file), type[0], hash, policy ? policy.version : null, userId || null, now, JSON.stringify(flags)]); }
-      catch (e) { if (/UNIQUE/i.test(e.message)) throw new PayError('DUPLICATE_REFERENCE', 'رقم العملية هذا مُستخدم من قبل — تأكد من الرقم أو تواصل مع الإدارة', 409); throw e; }
+      catch (e) { if (dbErrorKind(e) === 'unique') throw new PayError('DUPLICATE_REFERENCE', 'رقم العملية هذا مُستخدم من قبل — تأكد من الرقم أو تواصل مع الإدارة', 409); throw e; }
       await t.run("UPDATE payment_orders SET status='submitted',submitted_at=? WHERE id=? AND status='pending'", [now, o.id]);
       await billing.logEvent(db, store, 'payment.submitted', 'owner', `${method.kind} ${ref}`, null, null, now, t);
     });
