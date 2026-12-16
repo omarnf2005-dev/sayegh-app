@@ -22,6 +22,8 @@
 - `public/` — `shell.html`، `core.js`، `mods1-4.js`، `boot.js`، `admin.html`، `sw.js`، `manifest.webmanifest`.
 - `test.js` … `test17.js` (ومنها `test14.js` و`test15.js` و`test16.js` و`test17.js`) — اختبارات الخادم (التفصيل في قسم «ملفات الاختبار»).
 - `golden/` — اللقطات الذهبية لـ `engine` و`analytics` و`prices` (M0.3).
+- `test-pg/` — اختبارات PostgreSQL (`pg.test.js`، 26 اختباراً): **منفصلة عن الـ 375 في `npm test`**، وتحتاج `DATABASE_URL` لقاعدة PostgreSQL 16، وتُشغَّل بـ `npm run test:pg`.
+- `lib/db/migrate.ts` و`lib/db/migrations/` — مشغّل الترحيلات (ملفات مرقّمة، `schema_migrations` بـ checksum، معاملة لكل ترحيل) و`0001_baseline.sql` (M1.2b الدفعة 1؛ بلا RLS ولا أدوار بعد). لا يستوردها الإنتاج بعد.
 - `e2e/` — اختبارات الواجهة (`smoke*.js`، `keep.js`، `run.sh`).
 - `deploy/` — `Dockerfile`، `docker-compose.yml`، `Caddyfile`.
 - `docs/prompts/` — وثائق المراحل (`_shared-context.md` وملفات `phase-N.md`).
@@ -33,6 +35,7 @@
 npm start        # تشغيل الخادم
 npm test         # الاختبارات كاملة: 375 اختباراً (يجب أن تنجح جميعها)
 npm run e2e      # اختبارات الواجهة (jsdom) عبر e2e/run.sh
+npm run test:pg   # اختبارات PostgreSQL في test-pg/ (تحتاج DATABASE_URL؛ منفصلة عن الـ 375 ولا تغيّر عددها)
 npm run typecheck  # tsc -p tsconfig.json: يفحص فقط الملفات المعلَّمة بـ // @ts-check (checkJs معطّل عموماً)
 ```
 - `npm test` = **375 اختباراً**. أي تغيير في هذا العدد يجب أن يُفسَّر في **رسالة الـ commit**: العدد قبل وبعد، والملف المتأثر، وسبب الإضافة أو الحذف. نقل ملف لا يحذف اختباراً، وحذف اختبار يحتاج قراراً صريحاً من المالك.
@@ -130,7 +133,7 @@ git diff golden/fixtures/   # راجع كل فرق قبل الـ commit
   - PR #10: فشل مغلق عند حد AML غير صالح أو سعر صرف غير صالح.
   - PR #11: مفتاح `aml_enforce` لكل متجر (افتراضياً معطّل).
 - **M0.4** فصل منطق المستخدم عن HTTP: **منجز** (`users.js` و`test12.js`).
-- **التالي:** **M1** (الخادم إلى TypeScript، من M1.1 إلى M1.6)؛ M1.2.11-H3 منجز (PR #59)، وM1.2.11e منجز (PR #62)؛ والمتبقي M1.2b.
+- **التالي:** **M1** (الخادم إلى TypeScript، من M1.1 إلى M1.6)؛ M1.2.11-H3 منجز (PR #59)، وM1.2.11e منجز (PR #62)؛ وM1.2b الدفعة 1 منجزة (PR #78: خط الأساس `0001_baseline.sql` + `lib/db/migrate.ts` + `npm run test:pg` + وظيفة CI باسم `test-pg` بخدمة PostgreSQL 16 مثبّتة ببصمة digest)، والمتبقي من M1.2b الدفعات 2–4 (انظر `docs/migration-plan.md` القسم 4.8). الاعتماد `postgres` بالإصدار `4.3.0` (مثبّت بالضبط) هو أول اعتماد وقت تشغيل، بقرار المالك (القاعدة 7).
 - **قاعدة البيانات:** PostgreSQL على Supabase (معتمد)، انظر القسم أدناه. التنفيذ في M1.2b.
 
 ## القواعد
