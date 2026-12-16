@@ -202,7 +202,7 @@ test('D19: invoice_lines exists with FKs to invoices and stores, and its own ind
     for (const c of ['invoice_id', 'line_no', 'store_id', 'item_id', 'total']) assert.ok(cols.includes(c), c);
     const fks = (await sql`
       SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
-      WHERE contype='f' AND conrelid='public.invoice_lines'::regclass ORDER BY 1`).map((r) => r.def);
+      WHERE contype='f' AND conrelid='public.invoice_lines'::regclass`).map((r) => r.def).sort();
     assert.deepEqual(fks, [
       'FOREIGN KEY (invoice_id) REFERENCES invoices(id)',
       'FOREIGN KEY (store_id) REFERENCES stores(id)',
@@ -257,11 +257,12 @@ test('all 12 converted triggers exist, are BEFORE row triggers, and match db.js 
       SELECT t.tgname AS name, c.relname AS tbl, (t.tgtype & 2) <> 0 AS is_before, (t.tgtype & 1) <> 0 AS is_row
       FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
       WHERE NOT t.tgisinternal AND c.relnamespace='public'::regnamespace ORDER BY t.tgname`;
-    assert.deepEqual(rows.map((r) => [r.name, r.tbl]), [...TRIGGERS].sort((a, b) => a[0].localeCompare(b[0])));
+    const byName = (a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0); // not the database collation
+    assert.deepEqual(rows.map((r) => [r.name, r.tbl]).sort(byName), [...TRIGGERS].sort(byName));
     for (const r of rows) { assert.equal(r.is_before, true, r.name); assert.equal(r.is_row, true, r.name); }
     const lite = await openSqlite(':memory:');
     const liteNames = lite.prepare("SELECT name, tbl_name FROM sqlite_master WHERE type='trigger' ORDER BY name").all().map((r) => [r.name, r.tbl_name]);
-    assert.deepEqual(liteNames, [...TRIGGERS].sort((a, b) => a[0].localeCompare(b[0])), 'trigger set matches db.js');
+    assert.deepEqual(liteNames.sort(byName), [...TRIGGERS].sort(byName), 'trigger set matches db.js');
   });
 });
 
@@ -450,8 +451,8 @@ test('tenant tables: every table with a store-like key is known; those without a
       SELECT table_name FROM information_schema.tables t
       WHERE table_schema='public' AND table_type='BASE TABLE'
         AND NOT EXISTS (SELECT 1 FROM information_schema.columns c WHERE c.table_schema='public' AND c.table_name=t.table_name AND c.column_name='store_id')
-      ORDER BY 1`;
-    assert.deepEqual(rows.map((r) => r.table_name), [
+      `;
+    assert.deepEqual(rows.map((r) => r.table_name).sort(), [
       'legal_documents', 'payment_methods', 'payment_submissions', 'plan_prices', 'plans', 'platform_admins',
       'platform_settings', 'receipt_counters', 'schema_migrations', 'stores',
     ]);
