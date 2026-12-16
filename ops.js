@@ -120,7 +120,7 @@ const H = {
     if (!origin || origin === E.SCRAP) throw bad('منشأ غير صالح');
     if (!(Number.isInteger(p.fee) && p.fee >= 0)) throw bad('أجرة غير صالحة');
     const old = await c.tx.one('SELECT fee FROM wages WHERE store_id=? AND origin=? AND k=?', [c.store, origin, p.k]);
-    await c.tx.run('INSERT OR IGNORE INTO origins(store_id,name,active) VALUES(?,?,1)', [c.store, origin]);
+    await c.tx.run('INSERT INTO origins(store_id,name,active) VALUES(?,?,1) ON CONFLICT DO NOTHING', [c.store, origin]);
     await c.tx.run('INSERT INTO wages(store_id,origin,k,fee) VALUES(?,?,?,?) ON CONFLICT(store_id,origin,k) DO UPDATE SET fee=excluded.fee', [c.store, origin, p.k, p.fee]);
     await chg(c.db, c.store, 'wage', { origin, k: p.k, fee: p.fee }, c.tx);
     await audit(c.db, c.store, c.user, 'تعديل أجور', `${origin} عيار ${p.k}: ${old ? old.fee : '—'} ← ${p.fee}`, c.t, c.tx);
@@ -192,7 +192,7 @@ const H = {
   },
   async 'review.mark'(c, p) {
     if (!(await c.tx.one('SELECT 1 FROM audit WHERE store_id=? AND seq=?', [c.store, p.seq]))) throw new Reject('NOT_FOUND', 'السجل غير موجود');
-    await c.tx.run('INSERT OR IGNORE INTO reviews(store_id,seq,by,t) VALUES(?,?,?,?)', [c.store, p.seq, c.user, c.t]);
+    await c.tx.run('INSERT INTO reviews(store_id,seq,by,t) VALUES(?,?,?,?) ON CONFLICT DO NOTHING', [c.store, p.seq, c.user, c.t]);
     await audit(c.db, c.store, c.user, 'مراجعة', `تمت مراجعة السجل #${p.seq}`, c.t, c.tx);
     return { status: 'applied' };
   },

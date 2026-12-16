@@ -234,7 +234,7 @@ R('POST', '/admins/:id', OWN, async (c) => {
 });
 R('GET', '/audit', ['owner', 'finance'], async (c) => {
   const q = c.query, where = [], args = [];
-  if (q.action) { where.push('action LIKE ?'); args.push(q.action + '%'); } if (q.admin) { where.push('admin_name=?'); args.push(q.admin); } if (q.store) { where.push('store_id=?'); args.push(q.store); }
+  if (q.action) { where.push('lower(action) LIKE lower(?)'); args.push(q.action + '%'); } if (q.admin) { where.push('admin_name=?'); args.push(q.admin); } if (q.store) { where.push('store_id=?'); args.push(q.store); }
   const rows = c.db.prepare(`SELECT id,t,admin_name,role,action,store_id,target,before,after,reason,ip FROM platform_audit ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT 2000`).all(...args).map((r) => ({ ...r, before: jp(r.before, null), after: jp(r.after, null) }));
   return paginate(rows, q);
 });

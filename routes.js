@@ -165,7 +165,7 @@ function publicHandler(db) {
         if (req.method !== 'POST' || !scopes.includes('pos') || k.sandbox) { json(res, 403, { error: 'FORBIDDEN', message: 'المفتاح لا يملك صلاحية pos' }); return true; }
         let b; try { b = await readBody(req); } catch { json(res, 400, { error: 'INVALID' }); return true; }
         if (!/^[\w-]{4,60}$/.test(String(b.tx_id || '')) || !Number.isInteger(b.amount) || b.amount <= 0) { json(res, 400, { error: 'INVALID', message: 'tx_id وamount (عدد صحيح) مطلوبان' }); return true; }
-        db.prepare('INSERT OR IGNORE INTO pos_tx(store_id,tx_id,amount,t) VALUES(?,?,?,?)').run(k.store_id, String(b.tx_id), b.amount, Date.now());
+        db.prepare('INSERT INTO pos_tx(store_id,tx_id,amount,t) VALUES(?,?,?,?) ON CONFLICT DO NOTHING').run(k.store_id, String(b.tx_id), b.amount, Date.now());
         const inv = db.prepare('SELECT no FROM invoices WHERE store_id=? AND card_no=? AND total=?').get(k.store_id, String(b.tx_id), b.amount);
         if (inv) db.prepare('UPDATE pos_tx SET used_by=? WHERE store_id=? AND tx_id=? AND used_by IS NULL').run(inv.no, k.store_id, String(b.tx_id));
         json(res, 200, { ok: true, matched_invoice: inv ? inv.no : null }); return true;
@@ -184,7 +184,7 @@ function publicHandler(db) {
     if (m && req.method === 'GET') {
       const c = db.prepare('SELECT * FROM customers WHERE token=? AND active=1').get(m[1]); if (!c) { html(res, 404, '<h1>الرابط غير صالح</h1>'); return true; }
       const st = db.prepare('SELECT * FROM stores WHERE id=?').get(c.store_id), am = db.prepare('SELECT a.reason,a.due,i.name,i.w,i.k FROM amanat a JOIN items i ON i.id=a.item_id WHERE a.store_id=? AND a.cust_id=? AND a.returned_at IS NULL ORDER BY a.due').all(c.store_id, c.id);
-      const pub = db.prepare("SELECT * FROM items WHERE store_id=? AND pub=1 AND status='جديد' ORDER BY added_at DESC LIMIT 40").all(c.store_id);
+      const pub = db.prepare("SELECT * FROM items WHERE store_id=? AND pub=1 AND status='جديد' ORDER BY added_at DESC NULLS LAST LIMIT 40").all(c.store_id);
       const gp = (k) => (db.prepare('SELECT price FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1').get(c.store_id, k) || {}).price || 0;
       const wa = (txt) => st.manager_wa ? `<a class="b" href="https://wa.me/${esc(st.manager_wa)}?text=${encodeURIComponent(txt)}">تواصل عبر واتساب</a>` : '';
       html(res, 200, `<h1>${esc(st.name)}</h1><div class="k">أهلاً ${esc(c.name)}</div><h2>أماناتكم لدينا</h2>${am.map((a) => `<div class="card"><b>${esc(a.name)}</b> ${a.w}غ · عيار ${a.k}<div class="k">${esc(a.reason)} · موعد الاستلام ${esc(a.due)}</div></div>`).join('') || '<div class="card k">لا أمانات مفتوحة.</div>'}<h2>قطع معروضة</h2>${pub.map((i) => { const est = Math.round(i.w * gp(i.k)); return `<div class="card"><b>${esc(i.name)}</b> <span class="t">عيار ${i.k}</span><div class="k">${i.w} غرام · ${esc(i.origin)}${est ? ' · يبدأ من ' + est.toLocaleString('en-US') + ' ' + esc(st.currency) : ''}</div>${wa(`السلام عليكم، أرغب بحجز: ${i.name} ${i.w}غ عيار ${i.k} (${i.barcode})`)}</div>`; }).join('') || '<div class="card k">لا قطع معروضة حالياً.</div>'}`);

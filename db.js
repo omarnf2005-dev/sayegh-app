@@ -220,8 +220,8 @@ async function open(file = ':memory:') {
   await addCols(raw);
   raw.exec('CREATE INDEX IF NOT EXISTS ix_users_gsub ON users(google_sub)');
   raw.exec('UPDATE items SET added_at=updated_at WHERE added_at IS NULL');
-  raw.exec('INSERT OR IGNORE INTO origins(store_id,name,active) SELECT DISTINCT store_id, origin, 1 FROM wages');
-  raw.exec("INSERT OR IGNORE INTO branches(id,store_id,name,active) SELECT 'main', id, 'الفرع الرئيسي', 1 FROM stores");
+  raw.exec('INSERT INTO origins(store_id,name,active) SELECT DISTINCT store_id, origin, 1 FROM wages WHERE true ON CONFLICT DO NOTHING');
+  raw.exec("INSERT INTO branches(id,store_id,name,active) SELECT 'main', id, 'الفرع الرئيسي', 1 FROM stores WHERE true ON CONFLICT DO NOTHING");
   let depth = 0; // معاملات متداخلة عبر SAVEPOINT (الرفض يتراجع عن كتابات العملية ويُبقي سجل التدقيق)
   const db = {
     prepare: (sql) => raw.prepare(sql),

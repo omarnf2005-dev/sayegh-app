@@ -133,7 +133,7 @@ async function submitProof(db, store, userId, body, { uploadDir, now = Date.now(
 // ---------- الاعتماد (مستقل عن المزوّد) ----------
 function receiptNo(db, now) {
   const y = new Date(now).getUTCFullYear();
-  db.prepare('INSERT INTO receipt_counters(year,last) VALUES(?,1) ON CONFLICT(year) DO UPDATE SET last=last+1').run(y);
+  db.prepare('INSERT INTO receipt_counters(year,last) VALUES(?,1) ON CONFLICT(year) DO UPDATE SET last=receipt_counters.last+1').run(y);
   return `SUB-${y}-${String(db.prepare('SELECT last FROM receipt_counters WHERE year=?').get(y).last).padStart(4, '0')}`;
 }
 async function approveOrder(db, id, { actor = 'admin', via = 'manual', now = Date.now(), reason = '', tx } = {}) {
