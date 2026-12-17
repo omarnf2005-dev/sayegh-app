@@ -255,18 +255,25 @@ test('CLI never prints a fake password or database name when the server answers 
 test('CLI status and apply work against a database and never print the URL', async () => {
   await withDb(async (_sql, name) => {
     const env = { DATABASE_URL: urlForDb(name) };
-    let r = runCli(['status'], env);
+    const outputs = [];
+    const run = (cmd) => { const x = runCli([cmd], env); outputs.push(x.stdout + x.stderr); return x; };
+    let r = run('status');
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /pending:\n  0001 baseline/);
-    r = runCli(['apply'], env);
+    r = run('apply');
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /applied:\n  0001_baseline\.sql/);
-    r = runCli(['apply'], env);
+    r = run('apply');
     assert.match(r.stdout, /nothing to apply/);
-    r = runCli(['status'], env);
+    r = run('status');
     assert.equal(r.status, 0);
-    assert.match(r.stdout, /applied:\n  0001 baseline\npending:\n  \(none\)\nproblems: none/);
-    for (const s of [name, new URL(URL_).pathname]) assert.ok(!(r.stdout + r.stderr).includes(`${s}x`));
+    assert.match(r.stdout, /applied:\n  0001 baseline\n/);
+    assert.match(r.stdout, /pending:\n  \(none\)\nproblems: none/);
+    assert.equal(outputs.length, 4);
+    for (const o of outputs) {
+      assert.ok(!o.includes(name), 'output must not contain the database name');
+      assert.ok(!o.includes(env.DATABASE_URL), 'output must not contain the URL');
+    }
   });
 });
 
