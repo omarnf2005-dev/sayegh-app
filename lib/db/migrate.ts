@@ -11,7 +11,19 @@ type Tx = postgres.TransactionSql;
 
 export interface MigrationFile { version: number; name: string; file: string; checksum: string; sql: string }
 export interface MigrateResult { applied: string[]; skipped: string[] }
-export interface MigrateOptions { dir?: string; now?: () => number }
+export interface MigrateOptions {
+  dir?: string;
+  now?: () => number;
+  /** How long to wait for the runner's advisory lock, in ms (default 60000). Enforced with lock_timeout, which PostgreSQL applies to advisory lock waits too. */
+  lockWaitMs?: number;
+  /** lock_timeout for the statements of one migration (SET LOCAL), in ms (default 10000): DDL waiting on a table lock fails fast and rolls back. */
+  lockTimeoutMs?: number;
+}
+export interface MigrationRef { version: number; name: string }
+export interface MigrationStatus { applied: MigrationRef[]; pending: MigrationRef[]; problems: string[] }
+
+export const DEFAULT_LOCK_WAIT_MS = 60_000;
+export const DEFAULT_LOCK_TIMEOUT_MS = 10_000;
 
 export const MIGRATIONS_DIR = join(import.meta.dirname, 'migrations');
 // Arbitrary constant key for the runner's advisory lock (used for migrations only).
@@ -37,30 +49,90 @@ export function loadMigrations(dir: string = MIGRATIONS_DIR): MigrationFile[] {
 
 interface AppliedRow { version: number; name: string; checksum: string }
 
-// One migration step in one transaction, under the advisory lock. Verifies every applied checksum first.
-async function step(tx: Tx, all: MigrationFile[], target: MigrationFile, now: number): Promise<'applied' | 'skipped'> {
-  await tx`SELECT pg_advisory_xact_lock(${LOCK_KEY})`;
-  await tx.unsafe(`CREATE TABLE IF NOT EXISTS schema_migrations(
-    version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, applied_at BIGINT NOT NULL)`);
-  const applied = await tx<AppliedRow[]>`SELECT version, name, checksum FROM schema_migrations ORDER BY version`;
+const LOCK_NOT_AVAILABLE = '55P03';
+const isLockTimeout = (e: unknown): boolean => (e as { code?: unknown } | null)?.code === LOCK_NOT_AVAILABLE;
+
+function positiveMs(value: number | undefined, fallback: number, label: string): number {
+  const v = value ?? fallback;
+  // 0 would mean "no timeout" in PostgreSQL, which is exactly what this option exists to prevent.
+  if (!Number.isInteger(v) || v < 1 || v > 2_147_483_647) throw new Error(`${label} must be an integer number of milliseconds between 1 and 2147483647`);
+  return v;
+}
+
+// Integrity problems of the applied rows against the files on disk. Pure, shared by migrate (which refuses) and status (which reports).
+function integrityProblems(all: MigrationFile[], applied: AppliedRow[]): { problems: string[]; outOfOrder: MigrationFile[] } {
+  const problems: string[] = [];
   for (const row of applied) {
     const f = all.find((x) => x.version === row.version);
-    if (!f) throw new Error(`migration ${row.version} (${row.name}) is applied but its file is missing`);
-    if (f.checksum !== row.checksum) throw new Error(`checksum mismatch for applied migration ${f.file}: the file changed after it was applied`);
+    if (!f) problems.push(`migration ${row.version} (${row.name}) is applied but its file is missing`);
+    else if (f.checksum !== row.checksum) problems.push(`checksum mismatch for applied migration ${f.file}: the file changed after it was applied`);
   }
-  if (applied.some((r) => r.version === target.version)) return 'skipped';
-  await tx.unsafe(target.sql);
-  await tx`INSERT INTO schema_migrations(version, name, checksum, applied_at) VALUES (${target.version}, ${target.name}, ${target.checksum}, ${now})`;
-  return 'applied';
+  const done = new Set(applied.map((r) => r.version));
+  const highest = applied.reduce((m, r) => Math.max(m, r.version), 0);
+  const outOfOrder = all.filter((f) => f.version < highest && !done.has(f.version));
+  if (outOfOrder.length) {
+    problems.push(`out-of-order migration${outOfOrder.length > 1 ? 's' : ''}: ${outOfOrder.map((f) => f.file).join(', ')} ${outOfOrder.length > 1 ? 'have' : 'has'} a version lower than the highest applied version ${highest} and ${outOfOrder.length > 1 ? 'are' : 'is'} not applied`);
+  }
+  return { problems, outOfOrder };
+}
+
+// One migration step in one transaction, under the advisory lock. Verifies every applied checksum first.
+async function step(tx: Tx, all: MigrationFile[], target: MigrationFile, now: number, lockWaitMs: number, lockTimeoutMs: number): Promise<'applied' | 'skipped'> {
+  // lock_timeout also bounds the advisory lock wait (verified against PostgreSQL 16), so the wait gets its own budget.
+  await tx.unsafe(`SET LOCAL lock_timeout = ${lockWaitMs}`);
+  try {
+    await tx`SELECT pg_advisory_xact_lock(${LOCK_KEY})`;
+  } catch (e) {
+    if (isLockTimeout(e)) {
+      throw Object.assign(new Error(`timed out after ${lockWaitMs} ms waiting for the migration advisory lock: another migration run may be in progress`), { code: LOCK_NOT_AVAILABLE, cause: e });
+    }
+    throw e;
+  }
+  // From here on every statement of this migration, DDL included, fails fast instead of queueing behind a table lock.
+  await tx.unsafe(`SET LOCAL lock_timeout = ${lockTimeoutMs}`);
+  try {
+    await tx.unsafe(`CREATE TABLE IF NOT EXISTS schema_migrations(
+      version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, applied_at BIGINT NOT NULL)`);
+    const applied = await tx<AppliedRow[]>`SELECT version, name, checksum FROM schema_migrations ORDER BY version`;
+    const { problems } = integrityProblems(all, applied);
+    if (problems.length) throw new Error(problems[0]);
+    if (applied.some((r) => r.version === target.version)) return 'skipped';
+    await tx.unsafe(target.sql);
+    await tx`INSERT INTO schema_migrations(version, name, checksum, applied_at) VALUES (${target.version}, ${target.name}, ${target.checksum}, ${now})`;
+    return 'applied';
+  } catch (e) {
+    if (isLockTimeout(e)) {
+      throw Object.assign(new Error(`migration ${target.file} rolled back: lock_timeout of ${lockTimeoutMs} ms expired waiting for a table lock`), { code: LOCK_NOT_AVAILABLE, cause: e });
+    }
+    throw e;
+  }
 }
 
 export async function migrate(sql: Sql, opts: MigrateOptions = {}): Promise<MigrateResult> {
+  const lockWaitMs = positiveMs(opts.lockWaitMs, DEFAULT_LOCK_WAIT_MS, 'lockWaitMs');
+  const lockTimeoutMs = positiveMs(opts.lockTimeoutMs, DEFAULT_LOCK_TIMEOUT_MS, 'lockTimeoutMs');
   const all = loadMigrations(opts.dir);
   const result: MigrateResult = { applied: [], skipped: [] };
   const clock = opts.now ?? Date.now;
   for (const m of all) {
-    const r = await sql.begin((tx) => step(tx, all, m, clock()));
+    const r = await sql.begin((tx) => step(tx, all, m, clock(), lockWaitMs, lockTimeoutMs));
     result[r].push(m.file);
   }
   return result;
+}
+
+// Read-only report. No advisory lock, no DDL, and schema_migrations is not created: a READ ONLY transaction enforces that.
+export async function status(sql: Sql, opts: { dir?: string } = {}): Promise<MigrationStatus> {
+  const all = loadMigrations(opts.dir);
+  const applied = await sql.begin('read only', async (tx) => {
+    const found = await tx<{ t: string | null }[]>`SELECT to_regclass('schema_migrations')::text AS t`;
+    if (found[0]?.t == null) return [] as AppliedRow[];
+    return await tx<AppliedRow[]>`SELECT version, name, checksum FROM schema_migrations ORDER BY version`;
+  });
+  const done = new Set(applied.map((r) => r.version));
+  return {
+    applied: applied.map((r) => ({ version: r.version, name: r.name })),
+    pending: all.filter((f) => !done.has(f.version)).map((f) => ({ version: f.version, name: f.name })),
+    problems: integrityProblems(all, applied).problems,
+  };
 }
