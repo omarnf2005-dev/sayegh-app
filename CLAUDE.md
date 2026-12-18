@@ -22,8 +22,9 @@
 - `public/` — `shell.html`، `core.js`، `mods1-4.js`، `boot.js`، `admin.html`، `sw.js`، `manifest.webmanifest`.
 - `test.js` … `test17.js` (ومنها `test14.js` و`test15.js` و`test16.js` و`test17.js`) — اختبارات الخادم (التفصيل في قسم «ملفات الاختبار»).
 - `golden/` — اللقطات الذهبية لـ `engine` و`analytics` و`prices` (M0.3).
-- `test-pg/` — اختبارات PostgreSQL (`pg.test.js` و`errors.test.js`، 32 اختباراً): **منفصلة عن الـ 375 في `npm test`**، وتحتاج `DATABASE_URL` لقاعدة PostgreSQL 16، وتُشغَّل بـ `npm run test:pg`.
+- `test-pg/` — اختبارات PostgreSQL (`pg.test.js` و`errors.test.js` و`migrate-hardening.test.js` و`pg-adapter-translate.test.js` و`pg-adapter-scan.test.js` و`pg-adapter.test.js`، مع المساعد `lib/sql-scan.js`؛ 135 اختباراً): **منفصلة عن الـ 375 في `npm test`**، وتحتاج `DATABASE_URL` لقاعدة PostgreSQL 16، وتُشغَّل بـ `npm run test:pg`.
 - `lib/db/migrate.ts` و`lib/db/migrations/` — مشغّل الترحيلات (ملفات مرقّمة، `schema_migrations` بـ checksum، معاملة لكل ترحيل) و`0001_baseline.sql` (M1.2b الدفعة 1؛ بلا RLS ولا أدوار بعد). لا يستوردها الإنتاج بعد.
+- `lib/db/adapters/postgres.ts` — محوّل PostgreSQL لواجهة `DbClient` (M1.2b الدفعة 2، PR D، القرار 36): ترجمة `?` و`rowid` و`user`→`actor` للتدقيق، ومحلّلات الأعداد بحارس 2^53. **غير موصول بالإنتاج**؛ تستورده اختبارات `test-pg/` فقط.
 - `e2e/` — اختبارات الواجهة (`smoke*.js`، `keep.js`، `run.sh`).
 - `deploy/` — `Dockerfile`، `docker-compose.yml`، `Caddyfile`.
 - `docs/prompts/` — وثائق المراحل (`_shared-context.md` وملفات `phase-N.md`).
@@ -134,7 +135,7 @@ git diff golden/fixtures/   # راجع كل فرق قبل الـ commit
   - PR #10: فشل مغلق عند حد AML غير صالح أو سعر صرف غير صالح.
   - PR #11: مفتاح `aml_enforce` لكل متجر (افتراضياً معطّل).
 - **M0.4** فصل منطق المستخدم عن HTTP: **منجز** (`users.js` و`test12.js`).
-- **التالي:** **M1** (الخادم إلى TypeScript، من M1.1 إلى M1.6)؛ M1.2.11-H3 منجز (PR #59)، وM1.2.11e منجز (PR #62)؛ وM1.2b الدفعة 1 منجزة (PR #78: خط الأساس `0001_baseline.sql` + `lib/db/migrate.ts` + `npm run test:pg` + وظيفة CI باسم `test-pg` بخدمة PostgreSQL 16 مثبّتة ببصمة digest)، والمتبقي من M1.2b: الدفعة 2 مقسّمة إلى سبعة PR (A إلى G) وفق `docs/migration-plan.md` (A وB منجزان، PR #81 وPR #82)، والدفعة 3 اتّسعت لتحويل نحو 203 موضع متزامن خام إلى `DbClient`، والدفعة 4 كما هي (انظر القسم 4.8). الاعتماد `postgres` بالإصدار `4.3.0` (مثبّت بالضبط) هو أول اعتماد وقت تشغيل، بقرار المالك (القاعدة 7).
+- **التالي:** **M1** (الخادم إلى TypeScript، من M1.1 إلى M1.6)؛ M1.2.11-H3 منجز (PR #59)، وM1.2.11e منجز (PR #62)؛ وM1.2b الدفعة 1 منجزة (PR #78: خط الأساس `0001_baseline.sql` + `lib/db/migrate.ts` + `npm run test:pg` + وظيفة CI باسم `test-pg` بخدمة PostgreSQL 16 مثبّتة ببصمة digest)، والمتبقي من M1.2b: الدفعة 2 مقسّمة إلى سبعة PR (A إلى G) وفق `docs/migration-plan.md` (A وB منجزان، PR #81 وPR #82، وPR تقوية مشغّل الترحيلات منجز، PR #84؛ وD قيد المراجعة، PR #85)، والدفعة 3 اتّسعت لتحويل نحو 203 موضع متزامن خام إلى `DbClient`، والدفعة 4 كما هي (انظر القسم 4.8). الاعتماد `postgres` بالإصدار `4.3.0` (مثبّت بالضبط) هو أول اعتماد وقت تشغيل، بقرار المالك (القاعدة 7).
 - **قاعدة البيانات:** PostgreSQL على Supabase (معتمد)، انظر القسم أدناه. التنفيذ في M1.2b.
 
 ## القواعد
