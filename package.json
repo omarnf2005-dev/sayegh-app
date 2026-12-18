@@ -9,6 +9,7 @@
     "e2e": "sh e2e/run.sh",
     "typecheck": "tsc -p tsconfig.json",
     "test:pg": "node --disable-warning=ExperimentalWarning --test test-pg/pg.test.js test-pg/errors.test.js test-pg/migrate-hardening.test.js test-pg/pg-adapter-translate.test.js test-pg/pg-adapter-scan.test.js test-pg/pg-adapter.test.js test-pg/bridge-rewrite.test.js",
+    "test:on-pg": "node --disable-warning=ExperimentalWarning test-pg/run-on-pg.mjs",
     "admin:create": "node --disable-warning=ExperimentalWarning bin/admin-create.js",
     "db:migrate:status": "node --disable-warning=ExperimentalWarning lib/db/migrate-cli.ts status",
     "db:migrate:apply": "node --disable-warning=ExperimentalWarning lib/db/migrate-cli.ts apply"
