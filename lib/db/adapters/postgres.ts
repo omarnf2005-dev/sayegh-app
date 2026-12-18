@@ -15,6 +15,10 @@
 //   محوّل SQLite بدل انتظار الطابور إلى الأبد. وعميل نطاق أب يُستعمل داخل معاملة متداخلة مفتوحة
 //   تُنفَّذ عباراته داخل تلك المتداخلة (كما في SQLite حيث الاتصال واحد) بدل انتظار طابور الأب.
 // - الأخطاء: خطأ PostgreSQL يصل كما هو (الكائن نفسه، بـ code = SQLSTATE)، فيعمل dbErrorKind عليه.
+// - المعاملة المُجهَضة: بعد عبارة فشلت بخطأ خادم يُجهض PostgreSQL المعاملة (أو نقطة الحفظ). إن ابتلع fn الخطأ
+//   وانتهى بنجاح يرفض tx() بـ abortedTxError (code = SQLSTATE الفشل الأول، cause = ذلك الخطأ) ويتراجع، فلا ينجح
+//   أبداً ما لم يُحفظ. العبارة التي يعالج fn فشلها تُنفَّذ داخل tx() متداخلة، فتتراجع نقطة حفظها وحدها.
+//   وإن رمى fn يصل خطؤه هو كما هو.
 //
 // ترجمة نص العبارة (translateSql، دالة نقية): `?` -> `$1..$n`، و`rowid` -> `seq`، و`user` -> `actor`
 // في العبارات التي تذكر الجدول audit فقط، وكلها خارج النصوص والمعرّفات المقتبسة والتعليقات.
@@ -346,6 +350,34 @@ interface Scope {
   /** مقبض Postgres.js لهذا النطاق (المعاملة أو نقطة الحفظ). */
   sql: TxSql;
   parent: Scope | null;
+  /**
+   * أول خطأ خادم (PostgresError بـ SQLSTATE) لعبارة نُفّذت على هذا النطاق نفسه. بعده يكون PostgreSQL قد أجهض
+   * المعاملة (أو نقطة الحفظ)، فلا يجوز أن ينجح tx() ولو ابتلع fn الخطأ. لا تضبطه أخطاء العميل (عدد المعاملات،
+   * الربط، تحليل الأعداد) لأنها لا تُجهض شيئاً، ولا فشل معاملة متداخلة (نقطة حفظها وحدها تتراجع).
+   */
+  failed: Error | null;
+}
+
+/** يحمل خطأ fn عبر sql.begin/savepoint كما هو: Postgres.js تستبدل خطأ 25P02 بأول فشل، وهذا يمنعها. */
+class FnThrew {
+  readonly error: unknown;
+  constructor(error: unknown) {
+    this.error = error;
+  }
+}
+
+/** الخطأ الذي يرفض به tx() نطاقاً فشلت فيه عبارة بخطأ خادم وابتلع fn الخطأ ثم انتهى بنجاح. */
+export function abortedTxError(first: Error): Error {
+  const sqlstate = (first as { code?: unknown }).code;
+  const code = typeof sqlstate === 'string' ? sqlstate : '25P02';
+  return Object.assign(
+    new Error(
+      `PostgreSQL aborted the transaction after a failed statement (${code}: ${first.message}); its writes were rolled back ` +
+        'although fn caught the error. Run a statement whose failure fn handles inside a nested tx(), so that only its savepoint is rolled back.',
+      { cause: first },
+    ),
+    { code },
+  );
 }
 
 export interface PostgresClientOptions extends postgres.Options<{}> {}
@@ -429,43 +461,71 @@ export function createPostgresClient(connection: string | Sql, options?: Postgre
 
   // يشغّل fn داخل النطاق، ثم ينتظر طابوره حتى يفرغ قبل أن يُغلق (فتصل إلى COMMIT عبارةٌ أُطلقت ولم تُنتظر).
   // async دائماً: Postgres.js تطبّق Promise.all على مصفوفة تُرجعها الدالة مباشرةً، أما Promise فتمرّ قيمته كما هي.
+  // إن رمى fn يُحمل خطؤه في FnThrew (يُفكّ خارج begin/savepoint). وإن انتهى بنجاح بعد عبارة فشلت بخطأ خادم
+  // على هذا النطاق يُرمى abortedTxError، فيمرّ Postgres.js في مسار التراجع ولا يُثبَّت شيء.
   const runScope = async <T>(scope: Scope, fn: (tx: TxClient) => Promise<T>): Promise<T> => {
+    let value: T;
     try {
-      const value = await als.run(scope, () => fn(scopedClient(scope)));
-      await scope.queue.idle();
-      return value;
+      value = await als.run(scope, () => fn(scopedClient(scope)));
     } catch (err) {
       await scope.queue.idle();
-      throw err;
+      scope.open = false;
+      throw new FnThrew(err);
+    }
+    try {
+      await scope.queue.idle();
     } finally {
       scope.open = false;
     }
+    if (scope.failed) throw abortedTxError(scope.failed);
+    return value;
   };
+
+  const unwrap = (err: unknown): never => {
+    throw err instanceof FnThrew ? err.error : err;
+  };
+
+  // خطأ خادم من عبارة على النطاق t يعلّم t وحده.
+  const isServerError = (e: unknown): e is Error =>
+    e instanceof sql.PostgresError && typeof (e as { code?: unknown }).code === 'string';
+  const statement = <T>(scope: Scope, job: (t: Scope) => Promise<T>): Promise<T> =>
+    onScope(scope, async (t) => {
+      try {
+        return await job(t);
+      } catch (e) {
+        if (isServerError(e) && !t.failed) t.failed = e;
+        throw e;
+      }
+    });
 
   const nestedTx = <T>(parent: Scope, fn: (tx: TxClient) => Promise<T>): Promise<T> =>
     onScope(parent, async (p) => {
-      return (await p.sql.savepoint((sp) => {
-        const child: Scope = { open: true, queue: new Queue(), sql: sp, parent: p };
-        return runScope(child, fn);
-      })) as T;
+      return (await p.sql
+        .savepoint((sp) => {
+          const child: Scope = { open: true, queue: new Queue(), sql: sp, parent: p, failed: null };
+          return runScope(child, fn);
+        })
+        .catch(unwrap)) as T;
     });
 
   const scopedClient = (scope: Scope): PgTxClient => ({
-    query: (text, params = []) => onScope(scope, (t) => queryOn(t.sql, text, params)),
-    one: (text, params = []) => onScope(scope, (t) => oneOn(t.sql, text, params)),
-    all: (text, params = []) => onScope(scope, (t) => allOn(t.sql, text, params)),
-    run: (text, params = []) => onScope(scope, (t) => runOn(t.sql, text, params)),
-    exec: (text) => onScope(scope, (t) => execOn(t.sql, text)),
+    query: (text, params = []) => statement(scope, (t) => queryOn(t.sql, text, params)),
+    one: (text, params = []) => statement(scope, (t) => oneOn(t.sql, text, params)),
+    all: (text, params = []) => statement(scope, (t) => allOn(t.sql, text, params)),
+    run: (text, params = []) => statement(scope, (t) => runOn(t.sql, text, params)),
+    exec: (text) => statement(scope, (t) => execOn(t.sql, text)),
     tx: (fn) => nestedTx(scope, fn),
   });
 
   const rootTx = async <T>(fn: (tx: TxClient) => Promise<T>): Promise<T> => {
     rejectInsideTx();
     return rootQueue.run(async () => {
-      return (await sql.begin((h) => {
-        const scope: Scope = { open: true, queue: new Queue(), sql: h, parent: null };
-        return runScope(scope, fn);
-      })) as T;
+      return (await sql
+        .begin((h) => {
+          const scope: Scope = { open: true, queue: new Queue(), sql: h, parent: null, failed: null };
+          return runScope(scope, fn);
+        })
+        .catch(unwrap)) as T;
     });
   };
 

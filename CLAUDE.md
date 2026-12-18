@@ -22,7 +22,7 @@
 - `public/` — `shell.html`، `core.js`، `mods1-4.js`، `boot.js`، `admin.html`، `sw.js`، `manifest.webmanifest`.
 - `test.js` … `test17.js` (ومنها `test14.js` و`test15.js` و`test16.js` و`test17.js`) — اختبارات الخادم (التفصيل في قسم «ملفات الاختبار»).
 - `golden/` — اللقطات الذهبية لـ `engine` و`analytics` و`prices` (M0.3).
-- `test-pg/` — اختبارات PostgreSQL (`pg.test.js` و`errors.test.js` و`migrate-hardening.test.js` و`pg-adapter-translate.test.js` و`pg-adapter-scan.test.js` و`pg-adapter.test.js`، مع المساعد `lib/sql-scan.js`؛ 123 اختباراً): **منفصلة عن الـ 375 في `npm test`**، وتحتاج `DATABASE_URL` لقاعدة PostgreSQL 16، وتُشغَّل بـ `npm run test:pg`.
+- `test-pg/` — اختبارات PostgreSQL (`pg.test.js` و`errors.test.js` و`migrate-hardening.test.js` و`pg-adapter-translate.test.js` و`pg-adapter-scan.test.js` و`pg-adapter.test.js`، مع المساعد `lib/sql-scan.js`؛ 135 اختباراً): **منفصلة عن الـ 375 في `npm test`**، وتحتاج `DATABASE_URL` لقاعدة PostgreSQL 16، وتُشغَّل بـ `npm run test:pg`.
 - `lib/db/migrate.ts` و`lib/db/migrations/` — مشغّل الترحيلات (ملفات مرقّمة، `schema_migrations` بـ checksum، معاملة لكل ترحيل) و`0001_baseline.sql` (M1.2b الدفعة 1؛ بلا RLS ولا أدوار بعد). لا يستوردها الإنتاج بعد.
 - `lib/db/adapters/postgres.ts` — محوّل PostgreSQL لواجهة `DbClient` (M1.2b الدفعة 2، PR D، القرار 36): ترجمة `?` و`rowid` و`user`→`actor` للتدقيق، ومحلّلات الأعداد بحارس 2^53. **غير موصول بالإنتاج**؛ تستورده اختبارات `test-pg/` فقط.
 - `e2e/` — اختبارات الواجهة (`smoke*.js`، `keep.js`، `run.sh`).

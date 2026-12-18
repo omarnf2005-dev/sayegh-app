@@ -228,6 +228,138 @@ for (const { label, prepare } of MODES) {
     }, { ddl: T_DDL });
   });
 
+  // ------------------------------------------------------------------ aborted transactions (a server error swallowed by fn)
+
+  const ABORTED = /^PostgreSQL aborted the transaction after a failed statement \(23505: duplicate key value violates unique constraint .*\); its writes were rolled back although fn caught the error\. Run a statement whose failure fn handles inside a nested tx\(\), so that only its savepoint is rolled back\.$/;
+  const DUP = 'INSERT INTO t (v) VALUES (?)';
+  const seedDup = (raw) => raw`INSERT INTO t (v) VALUES ('dup')`;
+
+  test(`[${label}] aborted: a root tx whose fn swallows a server error rejects with the aborted-transaction error; nothing persists; the client works after`, async () => {
+    await db(async (c, raw) => {
+      await seedDup(raw);
+      let first;
+      const e = await caught(c.tx(async (tx) => {
+        await tx.run(DUP, ['a1']);
+        try { await tx.run(DUP, ['dup']); } catch (err) { first = err; }
+        return 'looks fine';
+      }));
+      assert.equal(first.code, '23505');
+      assert.equal(e.constructor, Error, 'not a PostgresError');
+      assert.match(e.message, ABORTED);
+      assert.equal(e.code, '23505');
+      assert.equal(e.cause, first, 'cause is the original error object');
+      assert.equal(dbErrorKind(e), 'unique', 'classified by the SQLSTATE of the first failure');
+      assert.deepEqual(await values(raw), ['dup'], 'a1 was not committed');
+      await c.tx(async (tx) => tx.run(DUP, ['after']));
+      assert.deepEqual(await values(raw), ['dup', 'after']);
+    }, { ddl: T_DDL });
+  });
+
+  test(`[${label}] aborted: a nested tx whose fn swallows a server error rejects with the aborted error; the outer tx goes on and commits`, async () => {
+    await db(async (c, raw) => {
+      await seedDup(raw);
+      let first;
+      let innerErr;
+      await c.tx(async (tx) => {
+        await tx.run(DUP, ['o1']);
+        innerErr = await caught(tx.tx(async (sp) => {
+          await sp.run(DUP, ['i1']);
+          try { await sp.run(DUP, ['dup']); } catch (err) { first = err; }
+          return 'inner looks fine';
+        }));
+        await tx.run(DUP, ['o2']);
+      });
+      assert.match(innerErr.message, ABORTED);
+      assert.equal(innerErr.code, '23505');
+      assert.equal(innerErr.cause, first);
+      assert.deepEqual(await values(raw), ['dup', 'o1', 'o2'], 'outer writes committed, inner writes gone');
+    }, { ddl: T_DDL });
+  });
+
+  test(`[${label}] aborted: fn that keeps running (and swallowing) statements after the failure still ends in the rejection`, async () => {
+    await db(async (c, raw) => {
+      await seedDup(raw);
+      let first;
+      let later;
+      const e = await caught(c.tx(async (tx) => {
+        await tx.run(DUP, ['b1']);
+        try { await tx.run(DUP, ['dup']); } catch (err) { first = err; }
+        try { await tx.run(DUP, ['b2']); } catch (err) { later = err; }
+        await tx.one('SELECT 1 AS x').catch(() => {});
+        return 'ok';
+      }));
+      assert.equal(later.code, '25P02');
+      assert.match(e.message, ABORTED);
+      assert.equal(e.code, '23505', 'the first failure, not the later 25P02');
+      assert.equal(e.cause, first);
+      // A failing statement left un-awaited (its rejection handled) when fn returns is caught at the drain before COMMIT.
+      const e2 = await caught(c.tx(async (tx) => { tx.run(DUP, ['dup']).catch(() => {}); }));
+      assert.match(e2.message, ABORTED);
+      assert.deepEqual(await values(raw), ['dup']);
+    }, { ddl: T_DDL });
+  });
+
+  test(`[${label}] aborted: client-side errors swallowed by fn (count mismatch, bad param, int8 range) do not abort; the tx commits`, async () => {
+    await db(async (c, raw) => {
+      const seen = [];
+      await c.tx(async (tx) => {
+        await tx.run(DUP, ['c1']);
+        await tx.run(DUP, []).catch((e) => seen.push(e.constructor.name));
+        await tx.run(DUP, [undefined]).catch((e) => seen.push(e.constructor.name));
+        await tx.run(DUP, [2 ** 53]).catch((e) => seen.push(e.constructor.name));
+        await tx.one('SELECT 9007199254740992::bigint AS x').catch((e) => seen.push(e.constructor.name));
+        await tx.tx(async (sp) => {
+          await sp.one('SELECT 9007199254740992::bigint AS x').catch((e) => seen.push(e.constructor.name));
+          await sp.run(DUP, ['c2']);
+        });
+        await tx.run(DUP, ['c3']);
+      });
+      assert.deepEqual(seen, ['RangeError', 'TypeError', 'RangeError', 'RangeError', 'RangeError']);
+      assert.deepEqual(await values(raw), ['c1', 'c2', 'c3']);
+    }, { ddl: T_DDL });
+  });
+
+  test(`[${label}] aborted: a server error inside a nested tx that the PARENT's fn catches does not flag the parent`, async () => {
+    await db(async (c, raw) => {
+      await seedDup(raw);
+      let innerErr;
+      await c.tx(async (tx) => {
+        await tx.run(DUP, ['p1']);
+        innerErr = await caught(tx.tx(async (sp) => { await sp.run(DUP, ['gone']); await sp.run(DUP, ['dup']); }));
+        await tx.tx(async (sp) => {
+          await sp.run(DUP, ['p2']);
+          await caught(sp.tx(async (deep) => deep.run(DUP, ['dup'])));
+          await sp.run(DUP, ['p3']);
+        });
+        await tx.run(DUP, ['p4']);
+      });
+      assert.equal(innerErr.constructor.name, 'PostgresError', "the savepoint rejects with fn's own (unhandled) error");
+      assert.equal(innerErr.code, '23505');
+      assert.deepEqual(await values(raw), ['dup', 'p1', 'p2', 'p3', 'p4']);
+    }, { ddl: T_DDL });
+  });
+
+  test(`[${label}] aborted: fn that throws keeps its own error (also a rethrown 25P02), at the root and nested`, async () => {
+    await db(async (c, raw) => {
+      await seedDup(raw);
+      const mine = new Error('mine');
+      assert.equal(await caught(c.tx(async (tx) => { await tx.run(DUP, ['dup']).catch(() => {}); throw mine; })), mine);
+      let later;
+      const e = await caught(c.tx(async (tx) => {
+        await tx.run(DUP, ['dup']).catch(() => {});
+        try { await tx.run(DUP, ['x']); } catch (err) { later = err; throw err; }
+      }));
+      assert.equal(e, later, 'the 25P02 that fn rethrew, not replaced by the first failure');
+      assert.equal(e.code, '25P02');
+      await c.tx(async (tx) => {
+        const inner = new Error('inner mine');
+        assert.equal(await caught(tx.tx(async (sp) => { await sp.run(DUP, ['dup']).catch(() => {}); throw inner; })), inner);
+        await tx.run(DUP, ['kept']);
+      });
+      assert.deepEqual(await values(raw), ['dup', 'kept']);
+    }, { ddl: T_DDL });
+  });
+
   // ------------------------------------------------------------------ ordering
 
   test(`[${label}] ordering: un-awaited statements on one tx run in call order, a nested tx included`, async () => {
