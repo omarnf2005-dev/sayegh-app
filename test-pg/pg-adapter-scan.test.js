@@ -57,13 +57,22 @@ test('scan: after translation no production statement keeps a bare user or rowid
   assert.deepEqual(offenders, []);
 });
 
-test('scan: production statements that read SELECT * from tables that get a seq column (users, origins, branches)', (t) => {
-  // Recorded only (a later PR decides whether `seq` is stripped from these rows); this test pins the list so a new one is noticed.
+// SELECT * or alias.* over a table that has `seq` only on PostgreSQL.
+const STAR_SEQ = /SELECT\s+(?:[a-z]\.)?\*[\s\S]*?\bFROM\s+(users|origins|branches)\b|SELECT[\s\S]*?,\s*[a-z]\.\*[\s\S]*?\bFROM\s+(users|origins|branches)\b/i;
+
+test('scan: no production statement reads SELECT * from a table that gets a seq column (users, origins, branches)', (t) => {
+  // PR F (M1.2b batch 2) replaced the six SELECT * on users in users.js with explicit column lists: on PostgreSQL these
+  // tables have a `seq` column (the rowid replacement) that SQLite rows do not have. test-pg/parity.test.js checks the
+  // result columns of every statement on both databases; this static check keeps a new SELECT * from coming back.
   const star = statements
-    .filter((s) => /SELECT\s+(?:[a-z]\.)?\*[\s\S]*?\bFROM\s+(users|origins|branches)\b/i.test(s.sql))
-    .map((s) => `${s.file}:${s.sql.replace(/\s+/g, ' ').slice(0, 70)}`);
+    .filter((s) => STAR_SEQ.test(s.sql))
+    .map((s) => `${s.file}:${s.line}: ${s.sql.replace(/\s+/g, ' ').slice(0, 70)}`);
   for (const line of star) t.diagnostic(line);
-  assert.deepEqual(star.map((s) => s.split(':')[0]), ['users.js', 'users.js', 'users.js', 'users.js', 'users.js', 'users.js']);
+  assert.deepEqual(star, []);
+  // Not vacuous: the pattern matches the old forms.
+  for (const sql of ['SELECT * FROM users WHERE id=?', 'SELECT u.*, s.name AS sname FROM users u JOIN stores s ON 1=1', 'SELECT x, o.* FROM origins o']) {
+    assert.ok(STAR_SEQ.test(sql), sql);
+  }
 });
 
 test('scan: the extractor handles regex literals, nested templates, comments and array fragments', () => {

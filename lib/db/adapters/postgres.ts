@@ -168,17 +168,22 @@ const hasWord = (text: string, word: string): boolean => {
   return found;
 };
 
+/** هل المقطع (غير الشيفرة) هو المعرّف "audit" بين علامتي اقتباس مزدوجتين (أي حالة أحرف، كما يطابقه SQLite). */
+const isQuotedAudit = (text: string): boolean => text.length === 7 && text.toLowerCase() === '"audit"';
+
 /**
  * ترجمة نص عبارة SQLite إلى PostgreSQL (دالة نقية):
  * - `?` -> `$1..$n` بالترتيب. العلامة `$n` المكتوبة في الاستدعاء مرفوضة (الواجهة تستعمل `?` وحدها).
  * - المعرّف `rowid` (كلمة كاملة، أي حالة أحرف) -> `seq`: جداول PostgreSQL فيها `seq` بدل rowid.
  * - المعرّف `user` -> `actor` في العبارات التي تذكر المعرّف `audit` فقط (القرار 36 البند 2؛ `user` كلمة
  *   محجوزة في PostgreSQL و`SELECT user` يُرجع اسم الدور بصمت). يُحذف هذا البند حين يُحذف SQLite.
+ *   والجدول المذكور بين علامتي اقتباس `"audit"` يُعدّ ذكراً له (PR F)؛ أما `"user"` المقتبس فيبقى كما هو
+ *   (معرّف صريح، فيفشل في PostgreSQL بخطأ عمود غير موجود بدل أن يُرجع اسم الدور).
  * كل ذلك خارج النصوص '...' و"..." و$$...$$ والتعليقات. ملاحظة: `?` عامل في jsonb؛ لا jsonb في المخطط.
  */
 export function translateSql(sql: string): Translated {
   const segments = splitSql(sql);
-  const audit = segments.some((s) => s.code && hasWord(s.text, 'audit'));
+  const audit = segments.some((s) => (s.code ? hasWord(s.text, 'audit') : isQuotedAudit(s.text)));
   let placeholders = 0;
   let text = '';
   for (const s of segments) {

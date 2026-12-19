@@ -67,13 +67,32 @@ test('translate: user -> actor only in statements that reference the audit table
   assert.equal(tr('SELECT a.seq,a.user FROM audit a WHERE a.user=? GROUP BY USER'), 'SELECT a.seq,a.actor FROM audit a WHERE a.actor=$1 GROUP BY actor');
   assert.equal(tr("SELECT t,user,det FROM audit WHERE type='user' AND det='a user'"), "SELECT t,actor,det FROM audit WHERE type='user' AND det='a user'");
   // Not an audit statement: nothing changes (and `audit` inside a string, a comment or a longer word does not count).
-  for (const sql of ['SELECT user FROM t', "SELECT user FROM t WHERE x='audit'", 'SELECT user FROM platform_audit', 'SELECT user FROM t -- audit', 'SELECT user FROM "audit"']) {
+  for (const sql of ['SELECT user FROM t', "SELECT user FROM t WHERE x='audit'", 'SELECT user FROM platform_audit', 'SELECT user FROM t -- audit', 'SELECT user FROM "audit_x"', 'SELECT user FROM t WHERE x="audit "']) {
     const r = translateSql(sql);
     assert.equal(r.text, sql, sql);
     assert.equal(r.audit, false, sql);
   }
   assert.equal(tr('SELECT users.name, username, user_id, superuser FROM users JOIN audit ON 1=1'), 'SELECT users.name, username, user_id, superuser FROM users JOIN audit ON 1=1');
   assert.equal(translateSql('SELECT 1 FROM AUDIT').audit, true, 'the table name is matched in any case');
+});
+
+test('translate: a quoted "audit" table name is an audit statement too (user -> actor); quoted "user" stays as written', () => {
+  // PR F: SQLite reads "audit" as the table name, so the statement must be translated like the unquoted form.
+  const r = translateSql('SELECT t,user,det FROM "audit" WHERE user=?');
+  assert.deepEqual(r, { text: 'SELECT t,actor,det FROM "audit" WHERE actor=$1', placeholders: 1, audit: true });
+  assert.equal(tr('INSERT INTO "audit"(store_id,t,type,user,det,prev,hash) VALUES(?,?,?,?,?,?,?)'),
+    'INSERT INTO "audit"(store_id,t,type,actor,det,prev,hash) VALUES($1,$2,$3,$4,$5,$6,$7)');
+  assert.equal(translateSql('SELECT a.user FROM "AUDIT" a').audit, true, 'matched in any case, as SQLite does');
+  assert.equal(translateSql('SELECT a.user FROM main."audit" a').text, 'SELECT a.actor FROM main."audit" a');
+  // A quoted "user" is an explicit identifier: left alone (PostgreSQL then fails loudly with an unknown column instead
+  // of returning the role name), and the rows of a quoted-audit statement get the actor -> user key rename like any other.
+  assert.equal(tr('SELECT "user" FROM "audit"'), 'SELECT "user" FROM "audit"');
+  // Not the audit table: a longer quoted name, a quoted name with spaces, a string literal or a comment.
+  for (const sql of ['SELECT user FROM "audit_log"', 'SELECT user FROM " audit"', "SELECT user FROM t WHERE x='\"audit\"'", 'SELECT user FROM t /* "audit" */']) {
+    const x = translateSql(sql);
+    assert.equal(x.audit, false, sql);
+    assert.equal(x.text, sql, sql);
+  }
 });
 
 test('splitSql: code and non-code segments reassemble to the input, and only code segments are code', () => {

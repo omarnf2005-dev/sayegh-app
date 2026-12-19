@@ -55,7 +55,7 @@ test('splitStatements: ; inside strings, quoted names and comments does not spli
   assert.match(parts[2], /^ CREATE TRIGGER tr .* END$/);
 });
 
-test('the 7 fault-injection triggers of the tests (and test17 block_legal) are all translated', () => {
+test('the 8 trigger definitions of the tests (7 fault-injection triggers in test5, test6 and test12, plus test17 block_legal) are all translated', () => {
   const found = triggersInTests();
   assert.deepEqual(found.map((t) => t.file), ['test5.js', 'test6.js', 'test6.js', 'test6.js', 'test6.js', 'test6.js', 'test12.js', 'test17.js']);
   for (const t of found) {
