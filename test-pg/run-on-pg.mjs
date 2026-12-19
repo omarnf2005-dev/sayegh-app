@@ -2,8 +2,8 @@
 // on PostgreSQL through the synchronous bridge (test-pg/preload.cjs + test-pg/bridge/). `npm test` itself is unchanged.
 // Needs DATABASE_URL (a role that may CREATE DATABASE), like test:pg.
 //
-// 1. Drops databases left by earlier runs (prefix dhonpg_), creates the template <run>_tpl (TEMPLATE template0,
-//    LC_COLLATE/LC_CTYPE 'C'), runs the migrations on it and adds the test-only sqlite_master view.
+// 1. Drops databases left by earlier runs (prefix dhonpg_), creates the template <run>_tpl (TEMPLATE template0, the cluster's
+//    default collation, not C: PR F2), runs the migrations on it and adds the test-only sqlite_master view.
 // 2. Runs `node --test` on the files of scripts.test in package.json with NODE_OPTIONS=--require test-pg/preload.cjs,
 //    DHAHAB_TEST_ON_PG=1 and an explicit --test-concurrency so that processes x (cap + 1 admin connection) stays under
 //    60 connections. Children spawned by the tests (test14, test17) inherit NODE_OPTIONS.

@@ -28,11 +28,16 @@ const ident = (name) => {
 export const adminConnection = (url, app = 'dhahab-test-on-pg') =>
   postgres(url, { max: 1, onnotice: noop, connection: { application_name: app } });
 
-/** Creates the template: collation C (the baseline's decision), the migrations, and the test-only sqlite_master view. */
+/**
+ * Creates the template: the migrations and the test-only sqlite_master view.
+ * No LC_COLLATE / LC_CTYPE here on purpose (PR F2): the database takes the cluster default, like a real Supabase database
+ * (en_US.UTF-8). The tests must not rely on a C-locale database; the byte-wise order comes from the column-level
+ * COLLATE "C" of 0001_baseline.sql (decision 36(5)), and that is what this run exercises.
+ */
 export async function createTemplate(url, name) {
   const admin = adminConnection(url);
   try {
-    await admin.unsafe(`CREATE DATABASE ${ident(name)} TEMPLATE template0 ENCODING 'UTF8' LC_COLLATE 'C' LC_CTYPE 'C'`);
+    await admin.unsafe(`CREATE DATABASE ${ident(name)} TEMPLATE template0 ENCODING 'UTF8'`);
   } finally {
     await admin.end({ timeout: 5 });
   }
