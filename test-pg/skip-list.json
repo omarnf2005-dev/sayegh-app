@@ -1,0 +1,143 @@
+{
+  "description": "Tests of `npm test` that npm run test:on-pg reports as SKIPPED on PostgreSQL (M1.2b batch 2, PR E). Exact full names; each must match exactly one test of its file, or the run fails.",
+  "tests": [
+    {
+      "file": "test.js",
+      "name": "ترحيل قاعدة قديمة (بلا 22/14/9) دون فقد بيانات",
+      "group": "legacy-sqlite",
+      "reason": "The test writes an old SQLite schema (CHECK k IN (18,21,24)) into a raw file and expects db.js to rebuild the items table. On PostgreSQL the schema comes from lib/db/migrations; there is no SQLite migration to run."
+    },
+    {
+      "file": "test.js",
+      "name": "النسخ الاحتياطي: ملف متسق قابل للفتح ويحتفظ بآخر N نسخة، وأصول PWA تُقدَّم",
+      "group": "legacy-sqlite",
+      "reason": "backup() runs SQLite VACUUM INTO and reopens the copy as a SQLite file. PostgreSQL is backed up with pg_dump; the bridge refuses VACUUM INTO."
+    },
+    {
+      "file": "test11.js",
+      "name": "ترحيل: متجر قائم قبل هذا الإصدار يصبح معطّلاً، وعمود الوسم يُضاف دون فقد بيانات",
+      "group": "legacy-sqlite",
+      "reason": "The test writes a pre-release SQLite schema without aml_enforce/aml_flag and expects db.js addCols to add them. On PostgreSQL the schema comes from lib/db/migrations."
+    },
+    {
+      "file": "test2.js",
+      "name": "ترحيل قاعدة قديمة جداً (بلا أي من أعمدة وجداول المراحل ٢-٤) دون فقد بيانات",
+      "group": "legacy-sqlite",
+      "reason": "The test writes a very old SQLite schema (no columns or tables of phases 2-4) and expects db.js ALTER TABLE/rebuild to upgrade it. On PostgreSQL the schema comes from lib/db/migrations."
+    },
+    {
+      "file": "test.js",
+      "name": "مكافحة غسل الأموال: بيع بقيمة غير صالحة يُرفض برسالة TOTAL_INVALID ولا يُسجَّل",
+      "group": "typed-columns",
+      "reason": "The fixture writes text (for example 'abc') into an INTEGER/BIGINT column of stores, which SQLite accepts and PostgreSQL rejects with 22P02, so the corrupt setting cannot exist on PostgreSQL. checkAml's fail-closed guards stay covered by the pure engine tests."
+    },
+    {
+      "file": "test.js",
+      "name": "مكافحة غسل الأموال: بيع مع حد قانوني تالف يُرفض بـ THRESHOLD_INVALID (لا 500) ولا يُسجَّل",
+      "group": "typed-columns",
+      "reason": "The fixture writes text (for example 'abc') into an INTEGER/BIGINT column of stores, which SQLite accepts and PostgreSQL rejects with 22P02, so the corrupt setting cannot exist on PostgreSQL. checkAml's fail-closed guards stay covered by the pure engine tests."
+    },
+    {
+      "file": "test.js",
+      "name": "مكافحة غسل الأموال: شراء كسر مع سعر صرف تالف يُرفض بـ THRESHOLD_INVALID ولا يُنشأ الكسر",
+      "group": "typed-columns",
+      "reason": "The fixture writes text (for example 'abc') into an INTEGER/BIGINT column of stores, which SQLite accepts and PostgreSQL rejects with 22P02, so the corrupt setting cannot exist on PostgreSQL. checkAml's fail-closed guards stay covered by the pure engine tests."
+    },
+    {
+      "file": "test11.js",
+      "name": "OFF: إجمالي غير رقمي (إعداد تالف) يكتمل ويُوسَم بـ TOTAL_INVALID بدل الرفض",
+      "group": "typed-columns",
+      "reason": "The fixture writes text (for example 'abc') into an INTEGER/BIGINT column of stores, which SQLite accepts and PostgreSQL rejects with 22P02, so the corrupt setting cannot exist on PostgreSQL. checkAml's fail-closed guards stay covered by the pure engine tests."
+    },
+    {
+      "file": "test11.js",
+      "name": "OFF: حد قانوني تالف يكتمل ويُوسَم بـ THRESHOLD_INVALID بدل الرفض",
+      "group": "typed-columns",
+      "reason": "The fixture writes text (for example 'abc') into an INTEGER/BIGINT column of stores, which SQLite accepts and PostgreSQL rejects with 22P02, so the corrupt setting cannot exist on PostgreSQL. checkAml's fail-closed guards stay covered by the pure engine tests."
+    },
+    {
+      "file": "test11.js",
+      "name": "OFF: شراء كسر فوق الحد يكتمل ويُوسَم، وسعر صرف تالف لا يمنعه",
+      "group": "typed-columns",
+      "reason": "The fixture writes text (for example 'abc') into an INTEGER/BIGINT column of stores, which SQLite accepts and PostgreSQL rejects with 22P02, so the corrupt setting cannot exist on PostgreSQL. checkAml's fail-closed guards stay covered by the pure engine tests."
+    },
+    {
+      "file": "test13.js",
+      "name": "الأشكال: query و run و one و all تُرجع الشكل المعلن (صفوف، changes، lastInsertRowid)",
+      "group": "sqlite-adapter",
+      "reason": "Tests the SQLite adapter itself (lib/db/adapters/sqlite.ts over a raw DatabaseSync: changes()/last_insert_rowid(), BLOB and INTEGER PRIMARY KEY tables, SQLite error objects). The PostgreSQL adapter has its own tests in test-pg/pg-adapter.test.js."
+    },
+    {
+      "file": "test13.js",
+      "name": "الحدود: القيم null و bigint و Uint8Array تمرّ كما هي وتُقرأ كما كُتبت",
+      "group": "sqlite-adapter",
+      "reason": "Tests the SQLite adapter itself (lib/db/adapters/sqlite.ts over a raw DatabaseSync: changes()/last_insert_rowid(), BLOB and INTEGER PRIMARY KEY tables, SQLite error objects). The PostgreSQL adapter has its own tests in test-pg/pg-adapter.test.js."
+    },
+    {
+      "file": "test13.js",
+      "name": "commit: tx ينجح فتُعاد قيمة fn وتُرى الكتابات بعد الانتهاء",
+      "group": "sqlite-adapter",
+      "reason": "Tests the SQLite adapter itself (lib/db/adapters/sqlite.ts over a raw DatabaseSync: changes()/last_insert_rowid(), BLOB and INTEGER PRIMARY KEY tables, SQLite error objects). The PostgreSQL adapter has its own tests in test-pg/pg-adapter.test.js."
+    },
+    {
+      "file": "test13.js",
+      "name": "rollback: الرمي داخل tx يتراجع عن كل الكتابات ويُعاد الخطأ نفسه (بلا تغليف)",
+      "group": "sqlite-adapter",
+      "reason": "Tests the SQLite adapter itself (lib/db/adapters/sqlite.ts over a raw DatabaseSync: changes()/last_insert_rowid(), BLOB and INTEGER PRIMARY KEY tables, SQLite error objects). The PostgreSQL adapter has its own tests in test-pg/pg-adapter.test.js."
+    },
+    {
+      "file": "test13.js",
+      "name": "المتداخلة: خطأ في tx داخلية يتراجع عن نقطتها فقط، والخارجية تُكمل وتُثبَّت",
+      "group": "sqlite-adapter",
+      "reason": "Tests the SQLite adapter itself (lib/db/adapters/sqlite.ts over a raw DatabaseSync: changes()/last_insert_rowid(), BLOB and INTEGER PRIMARY KEY tables, SQLite error objects). The PostgreSQL adapter has its own tests in test-pg/pg-adapter.test.js."
+    },
+    {
+      "file": "test13.js",
+      "name": "المتداخلة: تراجع الخارجية يلغي كتابات الداخلية التي نجحت",
+      "group": "sqlite-adapter",
+      "reason": "Tests the SQLite adapter itself (lib/db/adapters/sqlite.ts over a raw DatabaseSync: changes()/last_insert_rowid(), BLOB and INTEGER PRIMARY KEY tables, SQLite error objects). The PostgreSQL adapter has its own tests in test-pg/pg-adapter.test.js."
+    },
+    {
+      "file": "test13.js",
+      "name": "التزامن: معاملتان متزامنتان لا تتداخلان، والثانية لا تبدأ قبل انتهاء الأولى",
+      "group": "sqlite-adapter",
+      "reason": "Tests the SQLite adapter itself (lib/db/adapters/sqlite.ts over a raw DatabaseSync: changes()/last_insert_rowid(), BLOB and INTEGER PRIMARY KEY tables, SQLite error objects). The PostgreSQL adapter has its own tests in test-pg/pg-adapter.test.js."
+    },
+    {
+      "file": "test13.js",
+      "name": "الجذري داخل tx() يُرفض فوراً بدل انتظار الطابور (لا deadlock)",
+      "group": "sqlite-adapter",
+      "reason": "Tests the SQLite adapter itself (lib/db/adapters/sqlite.ts over a raw DatabaseSync: changes()/last_insert_rowid(), BLOB and INTEGER PRIMARY KEY tables, SQLite error objects). The PostgreSQL adapter has its own tests in test-pg/pg-adapter.test.js."
+    },
+    {
+      "file": "test13.js",
+      "name": "العميل المُمرَّر يُرفض بعد انتهاء المعاملة (لا استعمال خارج نطاقه)",
+      "group": "sqlite-adapter",
+      "reason": "Tests the SQLite adapter itself (lib/db/adapters/sqlite.ts over a raw DatabaseSync: changes()/last_insert_rowid(), BLOB and INTEGER PRIMARY KEY tables, SQLite error objects). The PostgreSQL adapter has its own tests in test-pg/pg-adapter.test.js."
+    },
+    {
+      "file": "test13.js",
+      "name": "الخطأ الأصلي يصل كما هو: UNIQUE تبقى رسالته وكائنه نفسه",
+      "group": "sqlite-adapter",
+      "reason": "Tests the SQLite adapter itself (lib/db/adapters/sqlite.ts over a raw DatabaseSync: changes()/last_insert_rowid(), BLOB and INTEGER PRIMARY KEY tables, SQLite error objects). The PostgreSQL adapter has its own tests in test-pg/pg-adapter.test.js."
+    },
+    {
+      "file": "test13.js",
+      "name": "قاعدة db.js الحقيقية: المحوّل يعمل فوق المقبض الذي يُرجعه open() بلا تعديل",
+      "group": "sqlite-adapter",
+      "reason": "Tests the SQLite adapter itself (lib/db/adapters/sqlite.ts over a raw DatabaseSync: changes()/last_insert_rowid(), BLOB and INTEGER PRIMARY KEY tables, SQLite error objects). The PostgreSQL adapter has its own tests in test-pg/pg-adapter.test.js."
+    },
+    {
+      "file": "test13.js",
+      "name": "ملف على القرص: الكتابة عبر المحوّل تبقى بعد إغلاق الاتصال وإعادة فتحه",
+      "group": "sqlite-adapter",
+      "reason": "Tests the SQLite adapter itself (lib/db/adapters/sqlite.ts over a raw DatabaseSync: changes()/last_insert_rowid(), BLOB and INTEGER PRIMARY KEY tables, SQLite error objects). The PostgreSQL adapter has its own tests in test-pg/pg-adapter.test.js."
+    },
+    {
+      "file": "test13.js",
+      "name": "clientOf: عميل واحد لكل مقبض، ومقبض آخر عميل آخر، ومعاملة تعمل عبره",
+      "group": "sqlite-adapter",
+      "reason": "Tests the SQLite adapter itself (lib/db/adapters/sqlite.ts over a raw DatabaseSync: changes()/last_insert_rowid(), BLOB and INTEGER PRIMARY KEY tables, SQLite error objects). The PostgreSQL adapter has its own tests in test-pg/pg-adapter.test.js."
+    }
+  ]
+}
