@@ -117,10 +117,16 @@ test('تعارض المزامنة: بيع نفس القطعة من جهازين 
 
 test('الأسعار بوقت العملية: بيع أوفلاين يُسعَّر بسعر لحظة البيع لا بسعر اليوم', async () => {
   const it = await addItem({ k: 18, w: 10, origin: 'إماراتي' });
-  const t0 = Date.now() - 1000;
-  await push(owner, [op('price.set', { prices: { 18: 70000, 21: 94500, 24: 108000 } }, t0 - 500)]);
-  await push(owner, [op('price.set', { prices: { 18: 90000, 21: 94500, 24: 108000 } }, Date.now())]);
-  const r = (await push(seller, [op('sale', { item_id: it.id, pay: 'cash', received: true }, t0)])).results[0];
+  // The `before` hook dated its price (81000) at hook time, which is at or before `base`. All three times below are fixed gaps
+  // from this ONE base, so the order hook price < 70000 < sale < today's price holds however long ago the hook ran (offsets
+  // from separate Date.now() calls made the hook price win whenever the hook was 1.0 to 1.5 s old). The server clamps an op's
+  // time to its own clock, so every time must be in the past: wait until the last one is.
+  const base = Date.now();
+  const tPrice = base + 1, tSale = base + 10, tToday = base + 20;
+  while (Date.now() <= tToday) await new Promise((r) => setTimeout(r, 5));
+  await push(owner, [op('price.set', { prices: { 18: 70000, 21: 94500, 24: 108000 } }, tPrice)]);
+  await push(owner, [op('price.set', { prices: { 18: 90000, 21: 94500, 24: 108000 } }, tToday)]);
+  const r = (await push(seller, [op('sale', { item_id: it.id, pay: 'cash', received: true }, tSale)])).results[0];
   assert.equal(r.lines[0].gp, 70000);
 });
 
