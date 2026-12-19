@@ -83,11 +83,13 @@ jobs:
       - run: npm run test:pg
 
   # M1.2b batch 2, PR E: the 375 tests of `npm test`, unedited, on PostgreSQL through the
-  # test-only synchronous bridge (test-pg/preload.cjs). Report only until PR G makes it required.
+  # test-only synchronous bridge (test-pg/preload.cjs). Since PR G this job is a gate: it fails when the
+  # run fails (a failed or cancelled test, a skip-list mismatch, no bridge handle, a non-zero exit; the
+  # rules are in test-pg/bridge/verdict.cjs). The job name `test-on-pg` is the check name to require in
+  # branch protection.
   test-on-pg:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    continue-on-error: true
     permissions:
       contents: read
     env:

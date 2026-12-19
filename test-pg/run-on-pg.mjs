@@ -8,8 +8,9 @@
 //    DHAHAB_TEST_ON_PG=1 and an explicit --test-concurrency so that processes x (cap + 1 admin connection) stays under
 //    60 connections. Children spawned by the tests (test14, test17) inherit NODE_OPTIONS.
 //    --test-force-exit: a test that fails before closing its server must not keep the run alive until the job timeout.
-// 3. Prints the totals and the peak number of bridge connections (polled from pg_stat_activity), checks that the bridge
-//    served handles and that every skip-list entry matched exactly one test, and drops every database of the run.
+// 3. Prints the totals and the peak number of bridge connections (polled from pg_stat_activity), asks test-pg/bridge/verdict.cjs
+//    whether the run is good (no failed or cancelled test, pass + skipped = tests, every skip-list entry matched exactly one
+//    test, the bridge served handles, `node --test` exited 0), and drops every database of the run. Exit code 1 if not.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
@@ -21,6 +22,8 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { loadSkipList } = require('./bridge/skip.cjs');
+// The verdict (TAP parsing, skip-list matching, the list of problems) is pure and unit-tested: test-pg/run-on-pg-verdict.test.js.
+const { parseTapSummary, aggregateReports, buildProblems } = require('./bridge/verdict.cjs');
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PRELOAD = path.join(ROOT, 'test-pg', 'preload.cjs');
@@ -48,19 +51,11 @@ function testCommand() {
   return { files, flags };
 }
 
-function summaryOf(tap) {
-  const num = (k) => {
-    const m = new RegExp(`^# ${k} (\\S+)$`, 'm').exec(tap);
-    return m ? Number(m[1]) : NaN;
-  };
-  return { tests: num('tests'), pass: num('pass'), fail: num('fail'), skipped: num('skipped'), cancelled: num('cancelled'), durationMs: num('duration_ms') };
-}
-
 const run = `${BASE_PREFIX}${randomBytes(4).toString('hex')}`;
 const template = `${run}_tpl`;
 const reportDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dhonpg-'));
 const tapFile = path.join(reportDir, 'run.tap');
-const problems = [];
+let problems = [];
 let exitCode = 1;
 
 const stale = await dropDatabases(url, BASE_PREFIX);
@@ -115,22 +110,11 @@ try {
   });
   const wallMs = Date.now() - started;
 
-  const totals = summaryOf(fs.existsSync(tapFile) ? fs.readFileSync(tapFile, 'utf8') : '');
+  const totals = parseTapSummary(fs.existsSync(tapFile) ? fs.readFileSync(tapFile, 'utf8') : '');
   const reports = fs.readdirSync(reportDir).filter((f) => /^p\d+\.json$/.test(f)).map((f) => JSON.parse(fs.readFileSync(path.join(reportDir, f), 'utf8')));
-  const handles = reports.reduce((a, r) => a + r.handles, 0);
-  const calls = reports.reduce((a, r) => a + r.calls, 0);
-  const peakPerProcess = reports.reduce((a, r) => Math.max(a, r.peak), 0);
-  const evictions = reports.reduce((a, r) => a + r.evictions, 0);
-  const overCap = reports.reduce((a, r) => a + r.overCap, 0);
-
+  const { handles, calls, peakPerProcess, evictions, overCap } = aggregateReports(reports);
   const list = loadSkipList(process.env.DHAHAB_PG_SKIP_LIST || undefined);
-  for (const e of list) {
-    const n = reports.reduce((a, r) => a + (r.file === e.file ? r.skipped[e.name] || 0 : 0), 0);
-    if (n !== 1) problems.push(`skip list entry ${e.file}: "${e.name}" matched ${n} tests (expected exactly 1)`);
-  }
-  if (totals.skipped !== list.length) problems.push(`${totals.skipped} tests were skipped, the skip list has ${list.length}`);
-  if (handles === 0) problems.push('the bridge served no database handle: the preload was not active');
-  if (code !== 0) problems.push(`node --test exited with code ${code}`);
+  problems = buildProblems({ totals, reports, skipList: list, exitCode: code });
 
   const lines = [
     `tests ${totals.tests} | pass ${totals.pass} | skipped ${totals.skipped} | fail ${totals.fail} | cancelled ${totals.cancelled} | duration ${(totals.durationMs / 1000).toFixed(1)} s (wall ${(wallMs / 1000).toFixed(1)} s)`,
@@ -140,7 +124,7 @@ try {
   for (const l of lines) console.log(`[test:on-pg] ${l}`);
   for (const p of problems) console.error(`[test:on-pg] FAIL: ${p}`);
   if (process.env.GITHUB_STEP_SUMMARY) {
-    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### test:on-pg (report only)\n\n${lines.map((l) => `- ${l}`).join('\n')}\n${problems.map((p) => `- FAIL: ${p}`).join('\n')}\n`);
+    fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### test:on-pg (required)\n\n${lines.map((l) => `- ${l}`).join('\n')}\n${problems.map((p) => `- FAIL: ${p}`).join('\n')}\n`);
   }
   exitCode = problems.length ? 1 : 0;
 } finally {
