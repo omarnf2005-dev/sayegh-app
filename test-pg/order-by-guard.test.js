@@ -1,0 +1,218 @@
+'use strict';
+// M1.2b-H2: deterministic ORDER BY on every multi-row production SELECT.
+// SQLite returns rows in implicit rowid order; PostgreSQL gives no order at all (heap order changes after an UPDATE), so a list
+// statement without ORDER BY can reorder on PostgreSQL. This guard reuses the statement enumeration of parity.test.js
+// (test-pg/lib/sql-scan.js) and fails when a production SELECT that returns many rows has no top-level ORDER BY and is not in
+// the written allowlist below. Separate from `npm test`; needs DATABASE_URL (nullability comes from the migrated schema).
+// Statements assembled by `+` concatenation are read as one expression (the later string pieces are joined to the first).
+if (!process.env.DATABASE_URL) {
+  console.error('test:pg needs DATABASE_URL, e.g. DATABASE_URL=postgres://postgres@localhost:5432/postgres npm run test:pg');
+  process.exit(1);
+}
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const postgres = require('postgres').default;
+const { migrate } = require('../lib/db/migrate.ts');
+const { createPostgresClient, translateSql } = require('../lib/db/adapters/postgres.ts');
+const dbjs = require('../db.js');
+const { productionFiles, literals, ROOT } = require('./lib/sql-scan.js');
+
+const URL_ = process.env.DATABASE_URL;
+const NAME = `t_orderguard_${process.pid}`;
+let admin;
+let raw;
+let client;
+let lite;
+
+before(async () => {
+  admin = postgres(URL_, { max: 1, onnotice: () => {} });
+  await admin.unsafe(`DROP DATABASE IF EXISTS ${NAME} WITH (FORCE)`);
+  await admin.unsafe(`CREATE DATABASE ${NAME}`);
+  raw = postgres(URL_, { database: NAME, max: 1, onnotice: () => {} });
+  await migrate(raw);
+  client = createPostgresClient(URL_, { database: NAME, max: 1, onnotice: () => {} });
+  lite = await dbjs.open(':memory:');
+});
+after(async () => {
+  if (client) await client.end({ timeout: 5 });
+  if (raw) await raw.end({ timeout: 5 });
+  if (admin) {
+    await admin.unsafe(`DROP DATABASE IF EXISTS ${NAME} WITH (FORCE)`);
+    await admin.end({ timeout: 5 });
+  }
+});
+
+const flat = (sql) => sql.replace(/\s+/g, ' ').trim();
+const DML_START = /^\s*(SELECT|INSERT|UPDATE|DELETE|WITH|REPLACE)\b/i;
+const SELECT_START = /^\s*(SELECT|WITH)\b/i;
+
+/** True when the SQL text has an ORDER BY outside every parenthesis and string. */
+function hasTopLevelOrderBy(sql) {
+  let depth = 0;
+  let quote = null;
+  for (let i = 0; i < sql.length; i++) {
+    const c = sql[i];
+    if (quote) { if (c === quote) quote = null; continue; }
+    if (c === "'" || c === '"') quote = c;
+    else if (c === '(') depth++;
+    else if (c === ')') depth--;
+    else if (depth === 0 && /^ORDER\s+BY\b/i.test(sql.slice(i)) && (i === 0 || /\W/.test(sql[i - 1]))) return true;
+  }
+  return false;
+}
+
+/**
+ * Every SELECT/WITH string of one source file with: kind (how its rows are read: 'all' many rows, 'one' a single row or a write,
+ * 'unknown' no call found next to it, i.e. a constant used elsewhere) and the SQL text assembled across `+` concatenation
+ * (the later string pieces up to the call, never another statement).
+ */
+function selectsOf(file, src = fs.readFileSync(file, 'utf8')) {
+  const out = [];
+  const lits = literals(src);
+  for (const lit of lits) {
+    if (!SELECT_START.test(lit.text)) continue;
+    const before = src.slice(Math.max(0, lit.start - 60), lit.start);
+    const clientCall = /\.(all|one|get|run)\(\s*$/.exec(before);
+    let end = src.length;
+    const semi = src.indexOf(';', lit.start);
+    if (semi !== -1) end = Math.min(end, semi);
+    const tail = src.slice(lit.start, end);
+    const chain = /\)\s*\.(all|get|run|iterate)\(/.exec(tail);
+    let kind = 'unknown';
+    // analytics.js loads through a local `q(sql, ...args)` wrapper over `.all` and ops.js `priceRow` through one over `.one`
+    const wrapper = /\bq\(\s*$/.test(before) ? (path.basename(file) === 'analytics.js' ? 'all' : 'one') : null;
+    if (wrapper) kind = wrapper;
+    else if (clientCall) kind = clientCall[1] === 'all' ? 'all' : 'one';
+    else if (chain) kind = chain[1] === 'all' || chain[1] === 'iterate' ? 'all' : 'one';
+    const head = chain ? tail.slice(0, chain.index) : tail;
+    const pieces = [];
+    for (const l of literals(head)) {
+      if (pieces.length && DML_START.test(l.text)) break;
+      pieces.push(l.text);
+    }
+    out.push({ file: path.relative(ROOT, file), line: lit.line, kind, sql: pieces.join(' '), pieces });
+  }
+  return out;
+}
+const x_piece = (s) => s.pieces.find((p) => hasTopLevelOrderBy(p)) || s.sql;
+const allSelects = () => productionFiles().filter((f) => !path.relative(ROOT, f).startsWith('lib' + path.sep)).flatMap((f) => selectsOf(f));
+
+// Multi-row SELECTs that need no ORDER BY, or that the scanner cannot classify. Every entry needs a written reason.
+const ALLOW = [
+  ['admin.js', 'SELECT store_id k, COUNT(*) c FROM branches', 'one row per store, read only into a Map keyed by store_id (lookup, order unused)'],
+  ['admin.js', 'SELECT store_id k, COUNT(*) c FROM users', 'one row per store, read only into a Map keyed by store_id (lookup, order unused)'],
+  ['admin.js', 'SELECT store_id k, COUNT(*) c FROM invoices', 'one row per store, read only into a Map keyed by store_id (lookup, order unused)'],
+  ['admin.js', 'SELECT store_id k, MAX(t) c FROM audit', 'one row per store, read only into a Map keyed by store_id (lookup, order unused)'],
+  ['admin.js', 'SELECT * FROM store_meta', 'read only into a Map keyed by store_id (lookup, order unused)'],
+  ['admin.js', 'SELECT status, COUNT(*) c FROM payment_orders GROUP BY status', 'folded into an object keyed by status (lookup, order unused)'],
+  ['admin.js', 'SELECT o.*, s.name store_name, p.code plan_code', 'constant PAY_SQL: every use appends either WHERE o.id=? (one row) or an ORDER BY at the call'],
+  ['analytics.js', 'SELECT * FROM items WHERE store_id=? AND status IN(\'جديد\',\'كسر\')', 'analytics.js:50 load(): the rows are summed as floats (a.g += it.w, scrapStock) and rounded to 0.1 g, so the row order moves stock_g by 0.1 g (88.1 to 88.2, 24.9 to 24.8) in 4 golden/fixtures/analytics.json cases (compute/half, compute/full, compute/full/branch=main, answer/full/كم تغطية المخزون؟); ordering needs a golden update with owner approval (docs/migration-plan.md M1.2b-H2)'],
+  ['analytics.js', 'SELECT cat,AVG(accepted) a,COUNT(*) n FROM rec_feedback', 'folded into an object keyed by cat (lookup, order unused)'],
+  ['billing.js', 'SELECT key,value FROM platform_settings', 'folded into an object keyed by key (lookup, order unused)'],
+  ['billing.js', 'SELECT * FROM subscriptions', 'billing.js:375 tick(): each subscription is computed and updated independently (computeStatus, UPDATE by store_id); only the returned list and subscription_events ids follow the row order, and test5.js:170 (fails mid-way, expects the store before the failing one committed) relies on creation order while subscriptions has no seq and its PK store_id is random; docs/migration-plan.md M1.2b-H2'],
+  ['routes.js', 'SELECT t FROM invoices WHERE store_id=?', 'only the distinct months are used (a Set)'],
+  ['routes.js', 'SELECT invoice_no,status,ref FROM goaml', 'folded into an object keyed by invoice_no (lookup, order unused)'],
+  ['routes.js', 'SELECT total,lines FROM invoices WHERE store_id=?', 'daily API report: only sums and per-carat totals (order unused)'],
+];
+
+const allowed = (s) => ALLOW.find(([file, prefix]) => s.file === file && flat(s.sql).startsWith(flat(prefix)));
+
+test('order-by guard: every multi-row production SELECT has a top-level ORDER BY or a written allowlist entry', () => {
+  const sels = allSelects();
+  const many = sels.filter((s) => s.kind === 'all');
+  const missing = [];
+  for (const s of sels.filter((x) => x.kind !== 'one')) {
+    if (s.kind === 'all' && hasTopLevelOrderBy(s.sql)) continue;
+    if (allowed(s)) continue;
+    missing.push(`${s.file}:${s.line} (${s.kind}): ${flat(s.sql).slice(0, 100)}`);
+  }
+  assert.deepEqual(missing, [], 'add an ORDER BY ending in a unique key, or an allowlist entry with a reason');
+  assert.ok(many.length > 60 && many.filter((s) => hasTopLevelOrderBy(s.sql)).length > 40, `not vacuous (${many.length} multi-row SELECTs)`);
+});
+
+test('order-by guard: every allowlist entry is alive (matches a statement that would otherwise fail) and carries a written reason', () => {
+  const sels = allSelects();
+  const needing = sels.filter((s) => s.kind === 'unknown' || (s.kind === 'all' && !hasTopLevelOrderBy(s.sql)));
+  const stale = ALLOW.filter(([file, prefix, reason]) => !needing.some((s) => s.file === file && flat(s.sql).startsWith(flat(prefix))) || typeof reason !== 'string' || reason.trim().length < 20);
+  assert.deepEqual(stale.map((e) => e[1]), []);
+  assert.equal(new Set(ALLOW.map((e) => e[0] + e[1])).size, ALLOW.length, 'no duplicate entries');
+});
+
+test('order-by guard: the classifier itself (many-row call without ORDER BY is caught; ORDER BY, a single-row call and a subquery ORDER BY are read correctly)', () => {
+  const k = (code) => selectsOf('x.js', code)[0];
+  assert.equal(k("const r = db.prepare('SELECT a FROM t WHERE s=?').all(s);").kind, 'all');
+  assert.equal(hasTopLevelOrderBy(k("db.prepare('SELECT a FROM t').all();").sql), false);
+  assert.equal(hasTopLevelOrderBy(k("db.prepare('SELECT a FROM t ORDER BY a, id').all();").sql), true);
+  assert.equal(hasTopLevelOrderBy(k("db.prepare('SELECT a FROM t WHERE a=(SELECT b FROM u ORDER BY c LIMIT 1)').all();").sql), false, 'a subquery ORDER BY is not the outer order');
+  assert.equal(k("db.prepare('SELECT a FROM t WHERE id=?').get(1);").kind, 'one');
+  assert.equal(k("for (const r of await c.tx.all('SELECT a FROM t', [1])) f(r);").kind, 'all');
+  const cat = k("db.prepare('SELECT a FROM t' + (x ? ' WHERE b=?' : '') + ' ORDER BY a, id').all();");
+  assert.equal(cat.kind, 'all'); assert.equal(hasTopLevelOrderBy(cat.sql), true, 'ORDER BY in a later concatenated string counts');
+  assert.equal(k('const Q = `SELECT a FROM t`;').kind, 'unknown');
+});
+
+const NULLABLE_SQL = `SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND is_nullable = 'YES'`;
+const KEYWORDS = new Set(['where', 'on', 'join', 'left', 'inner', 'order', 'group', 'limit', 'and', 'using', 'set', 'values']);
+
+test('order-by guard: every ORDER BY term on a nullable column (also in concatenated statements parity.test.js reads in pieces) says NULLS FIRST (ASC) or NULLS LAST (DESC)', async (t) => {
+  const nullable = new Set((await raw.unsafe(NULLABLE_SQL)).map((r) => `${r.table_name}.${r.column_name}`));
+  const offenders = [];
+  const odd = [];
+  let checked = 0;
+  for (const s of allSelects().filter((x) => x.kind !== 'one' && hasTopLevelOrderBy(x.sql))) {
+    const text = flat(s.sql);
+    const at = text.search(/\bORDER BY\b/i);
+    // the clause is written inside one string piece; later pieces are optional WHERE parts or placeholders
+    const piece = flat(x_piece(s));
+    const clause = piece.slice(piece.search(/\bORDER BY\b/i) + 8).split(/\b(?:LIMIT|OFFSET)\b/i)[0];
+    const aliases = new Map();
+    const tables = [];
+    for (const m of text.slice(0, at).matchAll(/\b(?:FROM|JOIN)\s+([a-z_]+)(?:\s+(?:AS\s+)?([a-z_]+))?/gi)) {
+      tables.push(m[1].toLowerCase());
+      if (m[2] && !KEYWORDS.has(m[2].toLowerCase())) aliases.set(m[2].toLowerCase(), m[1].toLowerCase());
+    }
+    for (const term of clause.split(',')) {
+      const m = /^\s*(?:([a-z_]+)\.)?([a-z_]+)(?:\s+(ASC|DESC))?(?:\s+NULLS\s+(FIRST|LAST))?\s*$/i.exec(term);
+      if (!m) { odd.push(`${s.file}:${s.line}: ${term.trim()}`); continue; }
+      const col = m[2].toLowerCase();
+      const tbs = m[1] ? [aliases.get(m[1].toLowerCase()) || m[1].toLowerCase()] : tables;
+      checked++;
+      if (!tbs.some((tb) => nullable.has(`${tb}.${col}`))) continue;
+      const dir = (m[3] || 'ASC').toUpperCase();
+      if ((m[4] || '').toUpperCase() !== (dir === 'ASC' ? 'FIRST' : 'LAST')) offenders.push(`${s.file}:${s.line}: ${col} ${dir} ${m[4] ? 'NULLS ' + m[4] : '(no NULLS)'}`);
+    }
+  }
+  t.diagnostic(`${checked} ORDER BY terms checked`);
+  assert.deepEqual(odd.filter((o) => !/\(/.test(o)), [], 'an ORDER BY term that is not a plain column must be checked by hand');
+  assert.deepEqual(offenders, []);
+  assert.ok(checked > 60, 'not vacuous');
+});
+
+test('order-by guard: the new list orders agree on SQLite and PostgreSQL with NULL and tied keys (items by added_at NULLS FIRST, id; users by rowid; suppliers by name, id)', async () => {
+  const find = (file, re) => allSelects().find((s) => s.file === file && re.test(flat(s.sql))).sql;
+  const sqlItems = find('server.js', /^SELECT \* FROM items WHERE store_id=\? AND stamped=0/), sqlUsers = find('users.js', /^SELECT id,name,role,active,branch_id,totp_on FROM users/);
+  const sqlSup = find('routes.js', /^SELECT id,name,phone,notes,active FROM suppliers/);
+  for (const sid of ['s_h2']) {
+    await client.run("INSERT INTO stores(id,name,created_at) VALUES(?,?,1)", [sid, 'h2']);
+    lite.prepare("INSERT INTO stores(id,name,created_at) VALUES(?,?,1)").run(sid, 'h2');
+  }
+  const added = [null, 5, 3, null, 5, 1], ids = ['it-e', 'it-b', 'it-z', 'it-a', 'it-c', 'it-d'];
+  const insItem = "INSERT INTO items(id,store_id,name,w,k,origin,status,stamped,updated_at,added_at) VALUES(?,?,?,?,?,?,'جديد',0,1,?)";
+  for (const [i, a] of added.entries()) { const row = [ids[i], 's_h2', 'n', 1, 21, 'تركي', a]; await client.run(insItem, row); lite.prepare(insItem).run(...row); }
+  // users inserted out of id order, so the order below can only come from seq/rowid; suppliers with equal names break the tie by id
+  const insUser = "INSERT INTO users(id,store_id,name,role,salt,hash) VALUES(?,?,?,?,'s','h')";
+  for (const [i, u] of ['u-9', 'u-3', 'u-5'].entries()) { const row = [u, 's_h2', 'name' + i, 'seller']; await client.run(insUser, row); lite.prepare(insUser).run(...row); }
+  const insSup = "INSERT INTO suppliers(id,store_id,name,phone) VALUES(?,?,?,'')";
+  for (const [i, sId] of ['sp-2', 'sp-1', 'sp-3'].entries()) { const row = [sId, 's_h2', i === 2 ? 'ب' : 'أ']; await client.run(insSup, row); lite.prepare(insSup).run(...row); }
+  const both = async (sql, col) => ({ sqlite: lite.prepare(sql).all('s_h2').map((r) => r[col]), pg: (await client.all(sql, ['s_h2'])).map((r) => r[col]) });
+  const items = await both(sqlItems, 'id'), users = await both(sqlUsers, 'id'), sup = await both(sqlSup, 'id');
+  assert.deepEqual(items.sqlite, ['it-a', 'it-e', 'it-d', 'it-z', 'it-b', 'it-c'], 'NULL first, then added_at, ties by id');
+  assert.deepEqual(items.pg, items.sqlite);
+  assert.deepEqual(users.sqlite, ['u-9', 'u-3', 'u-5'], 'creation order');
+  assert.deepEqual(users.pg, users.sqlite);
+  assert.deepEqual(sup.sqlite, ['sp-1', 'sp-2', 'sp-3']);
+  assert.deepEqual(sup.pg, sup.sqlite);
+  assert.ok(translateSql(sqlUsers).text.includes('seq'), 'rowid is translated to seq on PostgreSQL');
+});

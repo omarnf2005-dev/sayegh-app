@@ -14,14 +14,14 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 // ===== الأرشفة الشهرية: ملف JSON لكل شهر مغلق مع بصمة SHA-256 للكشف عن أي تعديل =====
 function archiveMonths(db, dir, now = Date.now()) {
   const cur = new Date(now).toISOString().slice(0, 7), made = [];
-  for (const { id } of db.prepare('SELECT id FROM stores').all()) {
+  for (const { id } of db.prepare('SELECT id FROM stores ORDER BY created_at, id').all()) {
     const months = new Set(db.prepare('SELECT t FROM invoices WHERE store_id=?').all(id).map((r) => new Date(r.t).toISOString().slice(0, 7)));
     for (const m of months) {
       if (m >= cur) continue;
       const f = path.join(dir, id, m + '.json'); if (fs.existsSync(f)) continue;
       const from = Date.parse(m + '-01T00:00:00Z'), to = Date.UTC(+m.slice(0, 4), +m.slice(5), 1);
-      const body = JSON.stringify({ store: id, month: m, invoices: db.prepare('SELECT * FROM invoices WHERE store_id=? AND t>=? AND t<?').all(id, from, to),
-        audit: db.prepare('SELECT * FROM audit WHERE store_id=? AND t>=? AND t<?').all(id, from, to), prices: db.prepare('SELECT * FROM price_history WHERE store_id=? AND t>=? AND t<?').all(id, from, to) });
+      const body = JSON.stringify({ store: id, month: m, invoices: db.prepare('SELECT * FROM invoices WHERE store_id=? AND t>=? AND t<? ORDER BY t, no').all(id, from, to),
+        audit: db.prepare('SELECT * FROM audit WHERE store_id=? AND t>=? AND t<? ORDER BY seq').all(id, from, to), prices: db.prepare('SELECT * FROM price_history WHERE store_id=? AND t>=? AND t<? ORDER BY t, id').all(id, from, to) });
       fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, body); fs.writeFileSync(f + '.sha256', sha(body)); made.push(f);
     }
   }
@@ -44,14 +44,14 @@ function register(R, { db, need, HttpErr, archiveDir }) {
   R('GET', '/customers/profile', async (q, b, a) => {
     const c = db.prepare('SELECT id,name,phone,id_no,notes,created_at,(id_image IS NOT NULL) AS has_img FROM customers WHERE id=? AND store_id=?').get(String(q.id || ''), a.store_id); need(c, 'زبون غير موجود');
     const inv = db.prepare("SELECT no,type,t,total,pay,lines FROM invoices WHERE store_id=? AND cust_id=? ORDER BY t DESC LIMIT 30").all(a.store_id, c.id).map((r) => ({ ...r, lines: jp(r.lines, []).map((l) => ({ item: l.item, total: l.total })) }));
-    const am = db.prepare('SELECT item_id,reason,due FROM amanat WHERE store_id=? AND cust_id=? AND returned_at IS NULL').all(a.store_id, c.id);
+    const am = db.prepare('SELECT item_id,reason,due FROM amanat WHERE store_id=? AND cust_id=? AND returned_at IS NULL ORDER BY due, item_id').all(a.store_id, c.id);
     return { customer: { ...c, has_img: !!c.has_img }, stats: (await A.customerStats(db, a.store_id))[c.id] || null, invoices: inv, amanat: am };
   });
   R('GET', '/customers/image', async (q, b, a) => { const r = db.prepare('SELECT id_image FROM customers WHERE id=? AND store_id=?').get(String(q.id || ''), a.store_id); need(r && r.id_image, 'لا توجد صورة'); return { image: r.id_image }; }, ['owner']);
   R('GET', '/customers/match', async (q, b, a) => {
     const it = db.prepare('SELECT * FROM items WHERE id=? AND store_id=?').get(String(q.item_id || ''), a.store_id); need(it, 'قطعة غير موجودة');
     const stats = await A.customerStats(db, a.store_id), ids = Object.entries(stats).filter(([, s]) => s.pref_origin === it.origin && s.pref_k === it.k).map(([id]) => id);
-    const rows = ids.length ? db.prepare(`SELECT id,name,phone FROM customers WHERE store_id=? AND active=1 AND id IN(${ids.map(() => '?').join(',')})`).all(a.store_id, ...ids) : [];
+    const rows = ids.length ? db.prepare(`SELECT id,name,phone FROM customers WHERE store_id=? AND active=1 AND id IN(${ids.map(() => '?').join(',')}) ORDER BY name, id`).all(a.store_id, ...ids) : [];
     return { count: rows.length, customers: rows };
   });
 
@@ -59,9 +59,9 @@ function register(R, { db, need, HttpErr, archiveDir }) {
   R('GET', '/ops/overview', async (q, b, a) => {
     const s = a.store_id; let ev = { suppliers: [], workshops: [] }, evalError = null;
     try { ev = await A.evaluations(db, s); } catch (e) { evalError = e.message; console.error('[ops/overview] evaluation failed:', e.message); } // التقييم لا يمنع عرض القوائم
-    const workshops = db.prepare('SELECT id,name,phone,active' + (a.role === 'owner' ? ',token' : '') + ' FROM workshops WHERE store_id=?').all(s).map((w) => ({ ...w, active: !!w.active }));
+    const workshops = db.prepare('SELECT id,name,phone,active' + (a.role === 'owner' ? ',token' : '') + ' FROM workshops WHERE store_id=? ORDER BY name, id').all(s).map((w) => ({ ...w, active: !!w.active }));
     const orders = db.prepare('SELECT * FROM work_orders WHERE store_id=? ORDER BY t_sent DESC LIMIT 300').all(s).map((o) => ({ ...o, item_ids: jp(o.item_ids, []) }));
-    const suppliers = db.prepare('SELECT id,name,phone,notes,active FROM suppliers WHERE store_id=?').all(s).map((x) => ({ ...x, active: !!x.active }));
+    const suppliers = db.prepare('SELECT id,name,phone,notes,active FROM suppliers WHERE store_id=? ORDER BY name, id').all(s).map((x) => ({ ...x, active: !!x.active }));
     const pos = db.prepare('SELECT * FROM purchase_orders WHERE store_id=? ORDER BY created_t DESC LIMIT 300').all(s).map((p) => ({ ...p, lines: jp(p.lines, []) }));
     const receipts = db.prepare('SELECT id,po_id,t,by,w_total,value_iqd,extra_iqd,unstamped,pieces,closing,detail,note FROM po_receipts WHERE store_id=? ORDER BY t DESC LIMIT 500').all(s).map((r) => ({ ...r, detail: jp(r.detail, {}) }));
     const payments = db.prepare('SELECT * FROM supplier_payments WHERE store_id=? ORDER BY t DESC LIMIT 300').all(s);
@@ -176,7 +176,7 @@ function publicHandler(db) {
       const q = Object.fromEntries(url.searchParams), s = k.store_id;
       if (k.sandbox) { const m = { '/api/v1/prices': { prices: SANDBOX.prices }, '/api/v1/inventory': { items: SANDBOX.inventory }, '/api/v1/sales': { sales: SANDBOX.sales }, '/api/v1/reports/daily': { date: '2023-11-14', invoices: 1, total: 489500, grams: 5 } }[p]; if (!m) { json(res, 404, { error: 'NOT_FOUND' }); return true; } json(res, 200, { sandbox: true, ...m }); return true; }
       if (p === '/api/v1/prices') { const prices = {}; for (const kk of [9, 14, 18, 21, 22, 24]) { const r = db.prepare('SELECT price,t FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1').get(s, kk); if (r) prices[kk] = { price: r.price, updated: r.t }; } json(res, 200, { currency: db.prepare('SELECT currency FROM stores WHERE id=?').get(s).currency, prices }); return true; }
-      if (p === '/api/v1/inventory') { const rows = db.prepare(`SELECT * FROM items WHERE store_id=? AND status ${q.status ? '=?' : "NOT IN('مباع','مُسلَّمة')"} LIMIT 2000`).all(...[s, ...(q.status ? [q.status] : [])]); json(res, 200, { items: rows.map(itemOut) }); return true; }
+      if (p === '/api/v1/inventory') { const rows = db.prepare(`SELECT * FROM items WHERE store_id=? AND status ${q.status ? '=?' : "NOT IN('مباع','مُسلَّمة')"} ORDER BY id LIMIT 2000`).all(...[s, ...(q.status ? [q.status] : [])]); json(res, 200, { items: rows.map(itemOut) }); return true; }
       if (p === '/api/v1/sales') { const fi = optInt(q.from), ti = optInt(q.to); if (Number.isNaN(fi) || Number.isNaN(ti)) { json(res, 400, { error: 'INVALID', message: 'from/to عدد صحيح' }); return true; } const to = ti || Date.now() + 1, from = fi || to - 30 * 864e5; json(res, 200, { sales: db.prepare("SELECT no,type,t,by,total,pay,lines FROM invoices WHERE store_id=? AND t>=? AND t<? ORDER BY t DESC LIMIT 500").all(s, from, to).map((r) => ({ ...r, lines: jp(r.lines, []).map(({ cost, ...l }) => l) })) }); return true; }
       if (p === '/api/v1/reports/daily') { const d = new Date(q.date ? q.date + 'T00:00:00' : Date.now()); d.setHours(0, 0, 0, 0); if (Number.isNaN(d.getTime())) { json(res, 400, { error: 'INVALID', message: 'تاريخ غير صالح' }); return true; } const rows = db.prepare("SELECT total,lines FROM invoices WHERE store_id=? AND type='sale' AND t>=? AND t<?").all(s, d.getTime(), d.getTime() + 864e5); json(res, 200, { date: d.toISOString().slice(0, 10), invoices: rows.length, total: rows.reduce((a, r) => a + r.total, 0), grams: Math.round(rows.reduce((a, r) => a + jp(r.lines, []).reduce((b, l) => b + l.item.w, 0), 0) * 100) / 100 }); return true; }
       json(res, 404, { error: 'NOT_FOUND' }); return true;

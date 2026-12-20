@@ -49,12 +49,12 @@ async function load(db, store, now, branch) {
   const invoices = (await q(`SELECT no,type,t,by,lines,total,pay,cust_id,branch_id,ex_ref FROM invoices WHERE store_id=? AND t>=?${branch ? ' AND branch_id=?' : ''} ORDER BY t`, ...[store, now - 800 * DAY, ...(branch ? [branch] : [])])).map((r) => ({ ...r, lines: jp(r.lines, []).filter((l) => l && l.item) }));
   const items = await q(`SELECT * FROM items WHERE store_id=? AND status IN('جديد','كسر')${branch ? ' AND branch_id=?' : ''}`, ...[store, ...(branch ? [branch] : [])]);
   const prices = {}; for (const k of [9, 14, 18, 21, 22, 24]) { const r = db.prepare('SELECT price FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1').get(store, k); if (r) prices[k] = r.price; }
-  const pos = (await q('SELECT * FROM purchase_orders WHERE store_id=?', store)).map((r) => ({ ...r, lines: jp(r.lines, []) }));
-  const receipts = (await q('SELECT * FROM po_receipts WHERE store_id=?', store)).map((r) => ({ ...r, detail: jp(r.detail, {}) }));
-  const orders = await q('SELECT * FROM work_orders WHERE store_id=?', store);
-  const suppliers = await q('SELECT * FROM suppliers WHERE store_id=?', store), workshops = await q('SELECT * FROM workshops WHERE store_id=?', store);
-  const customers = await q('SELECT id,name FROM customers WHERE store_id=? AND active=1', store);
-  const pays = await q('SELECT * FROM supplier_payments WHERE store_id=?', store);
+  const pos = (await q('SELECT * FROM purchase_orders WHERE store_id=? ORDER BY created_t, id', store)).map((r) => ({ ...r, lines: jp(r.lines, []) }));
+  const receipts = (await q('SELECT * FROM po_receipts WHERE store_id=? ORDER BY t, id', store)).map((r) => ({ ...r, detail: jp(r.detail, {}) }));
+  const orders = await q('SELECT * FROM work_orders WHERE store_id=? ORDER BY t_sent, id', store);
+  const suppliers = await q('SELECT * FROM suppliers WHERE store_id=? ORDER BY name, id', store), workshops = await q('SELECT * FROM workshops WHERE store_id=? ORDER BY name, id', store);
+  const customers = await q('SELECT id,name FROM customers WHERE store_id=? AND active=1 ORDER BY name, id', store);
+  const pays = await q('SELECT * FROM supplier_payments WHERE store_id=? ORDER BY t, id', store);
   return { st, invoices, items, prices, pos, receipts, orders, suppliers, workshops, customers, pays, now };
 }
 
@@ -84,9 +84,9 @@ async function evaluate(D, db, store) {
 }
 async function loadOps(db, store) {
   const q = async (sql) => db.prepare(sql).all(store);
-  return { st: db.prepare('SELECT * FROM stores WHERE id=?').get(store), pos: (await q('SELECT * FROM purchase_orders WHERE store_id=?')).map((r) => ({ ...r, lines: jp(r.lines, []) })),
-    receipts: (await q('SELECT * FROM po_receipts WHERE store_id=?')).map((r) => ({ ...r, detail: jp(r.detail, {}) })), orders: await q('SELECT * FROM work_orders WHERE store_id=?'),
-    suppliers: await q('SELECT * FROM suppliers WHERE store_id=?'), workshops: await q('SELECT * FROM workshops WHERE store_id=?'), pays: await q('SELECT * FROM supplier_payments WHERE store_id=?') };
+  return { st: db.prepare('SELECT * FROM stores WHERE id=?').get(store), pos: (await q('SELECT * FROM purchase_orders WHERE store_id=? ORDER BY created_t, id')).map((r) => ({ ...r, lines: jp(r.lines, []) })),
+    receipts: (await q('SELECT * FROM po_receipts WHERE store_id=? ORDER BY t, id')).map((r) => ({ ...r, detail: jp(r.detail, {}) })), orders: await q('SELECT * FROM work_orders WHERE store_id=? ORDER BY t_sent, id'),
+    suppliers: await q('SELECT * FROM suppliers WHERE store_id=? ORDER BY name, id'), workshops: await q('SELECT * FROM workshops WHERE store_id=? ORDER BY name, id'), pays: await q('SELECT * FROM supplier_payments WHERE store_id=? ORDER BY t, id') };
 }
 async function evaluations(db, store) { const { supEval, wsEval } = await evaluate(await loadOps(db, store), db, store); return { suppliers: supEval, workshops: wsEval }; }
 
@@ -188,8 +188,8 @@ async function compute(db, store, opts = {}) {
   const dv = Object.values(daily); if (dv.length >= 14) { const m = mean(dv), s = std(dv); for (const [d, v] of Object.entries(daily)) { const z = s ? (v - m) / s : 0; if (z > 2.5) anomalies.push({ type: 'opportunity', title: 'يوم مبيعات مرتفع جداً', detail: `${d}: ${Math.round(v).toLocaleString('en-US')} (المتوسط ${Math.round(m).toLocaleString('en-US')})`, t: Date.parse(d) }); else if (z < -2.5) anomalies.push({ type: 'error', title: 'يوم مبيعات منخفض بشكل غير معتاد', detail: `${d}: ${Math.round(v).toLocaleString('en-US')} — تحقق من تعطل النظام أو غياب الفواتير`, t: Date.parse(d) }); } }
   const bySeller = {}; for (const i of sales.filter((x) => x.t >= now - 30 * DAY)) { const s = (bySeller[i.by] ||= { n: 0, ov: 0, odd: 0 }); s.n++; if (i.lines.some((l) => l.wage_override)) s.ov++; const h = new Date(i.t).getHours(); if (h < 6 || h >= 23) s.odd++; for (const l of i.lines) if (l.wage_override && l.fee < 0.5 * (db.prepare('SELECT fee FROM wages WHERE store_id=? AND origin=? AND k=?').get(store, l.item.origin, l.item.k)?.fee || 0)) anomalies.push({ type: 'fraud', title: 'أجرة مصنعية معدّلة بشكل كبير', detail: `${i.no} · ${i.by} · ${l.item.name}: الأجرة ${l.fee} (أقل من نصف الجدول)`, t: i.t }); }
   for (const [u, s] of Object.entries(bySeller)) { if (s.n >= 5 && s.ov / s.n > 0.3) anomalies.push({ type: 'fraud', title: 'كثرة تعديل الأجرة عند بائع', detail: `${u}: ${s.ov} من ${s.n} فاتورة معدّلة الأجرة`, t: now }); if (s.odd >= 3) anomalies.push({ type: 'fraud', title: 'بيع في ساعات غير معتادة', detail: `${u}: ${s.odd} فواتير بين 11م و6ص`, t: now }); }
-  const att = db.prepare("SELECT user,COUNT(*) n FROM audit WHERE store_id=? AND type='محاولة منع' AND t>=? GROUP BY user").all(store, now - 30 * DAY); for (const a of att) if (a.n >= 5) anomalies.push({ type: 'fraud', title: 'محاولات منع متكررة', detail: `${a.user}: ${a.n} محاولة ممنوعة آخر 30 يوماً`, t: now });
-  const mv = db.prepare("SELECT user,COUNT(*) n FROM audit WHERE store_id=? AND type IN('تغيير حالة','نقل مخزون') AND t>=? GROUP BY user").all(store, now - 7 * DAY); for (const a of mv) if (a.n >= 10) anomalies.push({ type: 'error', title: 'حركات مخزون كثيرة', detail: `${a.user}: ${a.n} تغيير حالة/نقل خلال 7 أيام`, t: now });
+  const att = db.prepare("SELECT user,COUNT(*) n FROM audit WHERE store_id=? AND type='محاولة منع' AND t>=? GROUP BY user ORDER BY user").all(store, now - 30 * DAY); for (const a of att) if (a.n >= 5) anomalies.push({ type: 'fraud', title: 'محاولات منع متكررة', detail: `${a.user}: ${a.n} محاولة ممنوعة آخر 30 يوماً`, t: now });
+  const mv = db.prepare("SELECT user,COUNT(*) n FROM audit WHERE store_id=? AND type IN('تغيير حالة','نقل مخزون') AND t>=? GROUP BY user ORDER BY user").all(store, now - 7 * DAY); for (const a of mv) if (a.n >= 10) anomalies.push({ type: 'error', title: 'حركات مخزون كثيرة', detail: `${a.user}: ${a.n} تغيير حالة/نقل خلال 7 أيام`, t: now });
   anomalies.sort((a, b) => b.t - a.t);
 
   // ---- خط الأساس لسيناريوهات «ماذا لو»
@@ -223,11 +223,11 @@ function period(q, now) {
 }
 async function answer(db, store, question, now = Date.now()) {
   const q = norm(question), P = period(q, now), f = (n) => Math.round(n).toLocaleString('en-US');
-  const origins = db.prepare('SELECT name FROM origins WHERE store_id=?').all(store).map((o) => o.name), org = origins.find((o) => q.includes(norm(o).split(' ')[0]) && norm(o).split(' ')[0].length > 2);
+  const origins = db.prepare('SELECT name FROM origins WHERE store_id=? ORDER BY rowid').all(store).map((o) => o.name), org = origins.find((o) => q.includes(norm(o).split(' ')[0]) && norm(o).split(' ')[0].length > 2);
   const km = q.match(/عيار\s*(\d+)/) || q.match(/\b(9|14|18|21|22|24)\b/), k = km ? +km[1] : null;
   const filt = (item) => (!org || item.origin === org) && (!k || item.k === k), tag = `${org ? ' ' + org : ''}${k ? ' عيار ' + k : ''}`;
   const st = db.prepare('SELECT currency FROM stores WHERE id=?').get(store).currency;
-  const inv = async (type) => db.prepare('SELECT * FROM invoices WHERE store_id=? AND type=? AND t>=? AND t<?').all(store, type, P.from, P.to).map((r) => ({ ...r, lines: jp(r.lines, []) }));
+  const inv = async (type) => db.prepare('SELECT * FROM invoices WHERE store_id=? AND type=? AND t>=? AND t<? ORDER BY t, no').all(store, type, P.from, P.to).map((r) => ({ ...r, lines: jp(r.lines, []) }));
   {
     if (/تغطيه|يكفي|ينفد|نفاد/.test(q)) { const a = (await compute(db, store, { now })).turnover.filter((t) => (!org || t.origin === org) && (!k || t.k === k)); return { text: a.length ? a.slice(0, 6).map((t) => `${t.origin} عيار ${t.k}: ${t.cover_days === null ? 'بلا مبيعات حديثة' : 'يكفي ' + t.cover_days + ' يوماً'} (${t.stock_g} غ)`).join('\n') : 'لا توجد أصناف مطابقة.' }; }
     if (/ربح|هامش/.test(q)) { const a = (await compute(db, store, { now })).margins.filter((m) => !org || m.origin === org); return { text: a.length ? a.map((m) => `${m.origin}: صافي ${f(m.net_g)} ${st}/غرام (هامش ${m.margin_pct}%)${m.est ? ' — تقديري' : ''}`).join('\n') : 'لا مبيعات كافية لحساب الهامش.' }; }
@@ -236,7 +236,7 @@ async function answer(db, store, question, now = Date.now()) {
     if (/زبائن|عملاء|زبون/.test(q)) { const n = db.prepare('SELECT COUNT(*) c FROM customers WHERE store_id=? AND active=1').get(store).c; return { text: `لديك ${n} زبوناً مسجَّلاً.` }; }
     if (/فواتير|فاتوره/.test(q)) { const s = await inv('sale'); return { text: `${P.label}: ${s.length} فاتورة بيع بإجمالي ${f(sum(s, (x) => x.total))} ${st}.` }; }
     if (/اشتريت|شراء|كسر/.test(q) && !/مخزون/.test(q)) { const s = await inv('scrap'); const g = sum(s, (x) => sum(x.lines.filter((l) => filt(l.item) || true), (l) => l.item.w)); return { text: `${P.label}: اشتريت كسراً ${r1(g)} غرام في ${s.length} عملية بمبلغ ${f(sum(s, (x) => x.total))} ${st}.` }; }
-    if (/مخزون|عندي|لدي|متوفر|متبقي/.test(q)) { const items = db.prepare("SELECT * FROM items WHERE store_id=? AND status IN('جديد','كسر','محجوزة','عند الورشه')").all(store).filter(filt); return { text: `المخزون${tag}: ${items.length} قطعة بوزن ${r1(sum(items, (i) => i.w))} غرام.` }; }
+    if (/مخزون|عندي|لدي|متوفر|متبقي/.test(q)) { const items = db.prepare("SELECT * FROM items WHERE store_id=? AND status IN('جديد','كسر','محجوزة','عند الورشه') ORDER BY added_at NULLS FIRST, id").all(store).filter(filt); return { text: `المخزون${tag}: ${items.length} قطعة بوزن ${r1(sum(items, (i) => i.w))} غرام.` }; }
     if (/بعت|مبيعات|بيع|بعنا|مبيع/.test(q) || org || k) { const ls = (await inv('sale')).flatMap((i) => i.lines).filter((l) => filt(l.item)); return { text: `${P.label}${tag ? ' —' + tag : ''}: بعت ${r1(sum(ls, (l) => l.item.w))} غرام (${ls.length} قطعة) بقيمة ${f(sum(ls, (l) => l.total))} ${st}.` }; }
   }
   return { text: 'لم أفهم السؤال. جرّب مثلاً: «كم بعت من الإماراتي هذا الشهر؟» أو «كم يكفي مخزون عيار 21؟» أو «كم أمانة مفتوحة؟» أو «ما هامش الربح؟».' };
@@ -245,7 +245,7 @@ async function answer(db, store, question, now = Date.now()) {
 // إحصاءات الزبائن (تفضيل المنشأ والعيار وإجمالي الإنفاق) من كل الفواتير
 async function customerStats(db, store) {
   const prefs = {};
-  for (const r of db.prepare("SELECT t,total,lines,cust_id FROM invoices WHERE store_id=? AND type='sale' AND cust_id IS NOT NULL").all(store)) {
+  for (const r of db.prepare("SELECT t,total,lines,cust_id FROM invoices WHERE store_id=? AND type='sale' AND cust_id IS NOT NULL ORDER BY t, no").all(store)) {
     const p = (prefs[r.cust_id] ||= { n: 0, spent: 0, o: {}, k: {}, w: 0, last: 0 }); p.n++; p.spent += r.total; p.last = Math.max(p.last, r.t);
     for (const l of jp(r.lines, [])) { p.o[l.item.origin] = (p.o[l.item.origin] || 0) + l.item.w; p.k[l.item.k] = (p.k[l.item.k] || 0) + l.item.w; p.w += l.item.w; }
   }

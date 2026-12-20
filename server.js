@@ -110,9 +110,9 @@ function createApp(db, opts = {}) {
 
   R('GET', '/state', async (q, b, a) => {
     const s = a.store_id, priv = a.role !== 'seller';
-    const rowsI = db.prepare("SELECT * FROM items WHERE store_id=? AND status NOT IN('مباع','مُسلَّمة')" + (priv ? '' : ' AND branch_id=?')).all(...(priv ? [s] : [s, a.branch_id]));
+    const rowsI = db.prepare(`SELECT * FROM items WHERE store_id=? AND status NOT IN('مباع','مُسلَّمة')${priv ? '' : ' AND branch_id=?'} ORDER BY added_at NULLS FIRST, id`).all(...(priv ? [s] : [s, a.branch_id]));
     const items = rowsI.map(priv ? itemFull : itemOut);
-    const wages = {}; db.prepare('SELECT origin,k,fee FROM wages WHERE store_id=?').all(s).forEach((r) => ((wages[r.origin] ||= {})[r.k] = r.fee));
+    const wages = {}; db.prepare('SELECT origin,k,fee FROM wages WHERE store_id=? ORDER BY origin, k').all(s).forEach((r) => ((wages[r.origin] ||= {})[r.k] = r.fee));
     const prices = {}, prices_t = {}; let pt = 0;
     for (const k of CARATS) { const r = db.prepare('SELECT price,t FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1').get(s, k); if (r) { prices[k] = r.price; prices_t[k] = r.t; pt = Math.max(pt, r.t); } }
     const cursor = db.prepare('SELECT COALESCE(MAX(cursor),0) c FROM changes WHERE store_id=?').get(s).c;
@@ -163,7 +163,7 @@ function createApp(db, opts = {}) {
     const sc = inv.filter((i) => i.type === 'scrap');
     return { date: new Date(from).toISOString().slice(0, 10), invoices: sales.length, total: sales.reduce((s, i) => s + i.total, 0), grams: Object.values(by.k).reduce((s, x) => s + x.grams, 0), by_carat: by.k, by_origin: by.origin, by_payment: by.pay, scrap: { count: sc.length, paid: sc.reduce((s, i) => s + i.total, 0) } };
   }, ['owner', 'accountant']);
-  R('GET', '/reports/unstamped', async (q, b, a) => ({ items: db.prepare("SELECT * FROM items WHERE store_id=? AND stamped=0 AND status NOT IN('مباع','مُسلَّمة')").all(a.store_id).map(itemOut) }), ['owner', 'accountant']);
+  R('GET', '/reports/unstamped', async (q, b, a) => ({ items: db.prepare("SELECT * FROM items WHERE store_id=? AND stamped=0 AND status NOT IN('مباع','مُسلَّمة') ORDER BY added_at NULLS FIRST, id").all(a.store_id).map(itemOut) }), ['owner', 'accountant']);
   R('GET', '/reports/attempts', async (q, b, a) => ({ rows: db.prepare("SELECT t,user,det FROM audit WHERE store_id=? AND type='محاولة منع' ORDER BY seq DESC LIMIT 200").all(a.store_id) }), ['owner', 'accountant']);
 
   R('GET', '/invoices', async (q, b, a) => {
@@ -180,7 +180,7 @@ function createApp(db, opts = {}) {
     }
     return { rows: [...m.values()] };
   });
-  R('GET', '/conflicts', async (q, b, a) => ({ rows: db.prepare("SELECT id,op_id,reason,op,t,status FROM conflicts WHERE store_id=? AND status='open'").all(a.store_id).map((r) => ({ ...r, op: JSON.parse(r.op) })) }), ['owner']);
+  R('GET', '/conflicts', async (q, b, a) => ({ rows: db.prepare("SELECT id,op_id,reason,op,t,status FROM conflicts WHERE store_id=? AND status='open' ORDER BY id").all(a.store_id).map((r) => ({ ...r, op: JSON.parse(r.op) })) }), ['owner']);
   R('POST', '/conflicts/resolve', async (q, body, a) => {
     need(typeof body.id === 'number' && Number.isSafeInteger(body.id), 'معرّف التعارض غير صالح'); // H1: الكسر يصل إلى عمود BIGINT فيعطي 22P02
     const r = db.prepare("UPDATE conflicts SET status='resolved',resolved_by=?,note=? WHERE id=? AND store_id=? AND status='open'").run(a.name, String(body.note || ''), body.id, a.store_id);

@@ -145,7 +145,7 @@ async function syncStore(db, id, opts = {}) {
     }
   });
 }
-async function syncAll(db, opts = {}) { const out = []; for (const { id } of db.prepare("SELECT id FROM stores WHERE price_source='iqwealth'").all()) out.push([id, await syncStore(db, id, opts)]); return out; }
+async function syncAll(db, opts = {}) { const out = []; for (const { id } of db.prepare("SELECT id FROM stores WHERE price_source='iqwealth' ORDER BY created_at, id").all()) out.push([id, await syncStore(db, id, opts)]); return out; }
 
 // اعتماد أسعار معلّقة بعد قفزة مفاجئة (يدوياً من المالك)
 async function applyPending(db, id, user, now = Date.now()) {

@@ -56,7 +56,7 @@ async function subscriberRows(db, now) {
   const last = new Map(db.prepare('SELECT store_id k, MAX(t) c FROM audit GROUP BY store_id').all().map((r) => [r.k, r.c]));
   const meta = new Map(db.prepare('SELECT * FROM store_meta').all().map((r) => [r.store_id, r]));
   return db.prepare(`SELECT s.id store_id, s.name, s.created_at, sub.plan_id, sub.kind, sub.period, sub.trial_ends_at, sub.period_end, sub.grace_ends_at, sub.suspended, sub.suspended_at, sub.cancel_at_period_end, sub.pending_plan_id,
-      p.code plan_code, p.name plan_name FROM stores s LEFT JOIN subscriptions sub ON sub.store_id=s.id LEFT JOIN plans p ON p.id=sub.plan_id`).all().map((r) => {
+      p.code plan_code, p.name plan_name FROM stores s LEFT JOIN subscriptions sub ON sub.store_id=s.id LEFT JOIN plans p ON p.id=sub.plan_id ORDER BY s.created_at, s.id`).all().map((r) => {
     const st = billing.computeStatus({ ...r, suspended: !!r.suspended, cancel_at_period_end: !!r.cancel_at_period_end }, S, now), m = meta.get(r.store_id) || {};
     return { store_id: r.store_id, name: r.name, created_at: r.created_at, plan_code: r.plan_code, plan_name: r.plan_name, kind: r.kind, status: st.status, can_write: st.can_write, days_left: st.days_left, access_ends_at: st.access_ends_at,
       branches: branches.get(r.store_id) || 0, users: users.get(r.store_id) || 0, invoices_30d: inv30.get(r.store_id) || 0, last_activity: last.get(r.store_id) || null,
@@ -146,7 +146,7 @@ R('GET', '/subscribers/:id', ALL, async (c) => {
     // عدّادات استخدام فقط: لا قيم مالية ولا أسماء زبائن ولا مخزون (مبدأ الخصوصية)
     usage: { branches: row.branches, users: row.users, invoices_30d: row.invoices_30d, last_activity: row.last_activity, items: c.db.prepare("SELECT COUNT(*) c FROM items WHERE store_id=? AND status NOT IN('مباع','مُسلَّمة')").get(id).c },
     events: c.db.prepare('SELECT t,type,actor,reason,before,after FROM subscription_events WHERE store_id=? ORDER BY id DESC LIMIT 200').all(id).map((e) => ({ ...e, before: jp(e.before, null), after: jp(e.after, null) })),
-    legal: c.db.prepare('SELECT kind, MAX(version) version, MAX(accepted_at) accepted_at FROM legal_acceptances WHERE store_id=? GROUP BY kind').all(id),
+    legal: c.db.prepare('SELECT kind, MAX(version) version, MAX(accepted_at) accepted_at FROM legal_acceptances WHERE store_id=? GROUP BY kind ORDER BY kind').all(id),
   };
 });
 R('POST', '/subscribers/:id/extend', ['owner', 'support'], async (c) => {
@@ -257,7 +257,7 @@ R('GET', '/payments/:id', PAY, async (c) => {
   const r = c.db.prepare(PAY_SQL + ' WHERE o.id=?').get(c.params.id); if (!r) throw new AdminError(404, 'NOT_FOUND', 'الطلب غير موجود');
   const ent = await billing.entitlement(c.db, r.store_id, c.now), sb = c.db.prepare('SELECT proof_mime,proof_hash,policy_version,submitted_at FROM payment_submissions WHERE order_id=?').get(r.id);
   return { order: payRow(r), submission: sb || null, expected: { amount_iqd: r.amount_iqd, new_period_end: jp(r.price_snapshot, {}).new_period_end }, store: { id: r.store_id, name: r.store_name, status: ent.status, plan: ent.plan, period_end: ent.period_end, trial_ends_at: ent.trial_ends_at, usage: await billing.usage(c.db, r.store_id) },
-    other_orders: c.db.prepare('SELECT id,kind,status,amount_iqd,created_at,receipt_no FROM payment_orders WHERE store_id=? AND id!=? ORDER BY created_at DESC LIMIT 5').all(r.store_id, r.id), refunds: c.db.prepare('SELECT id,reason,status,created_at FROM refund_requests WHERE order_id=?').all(r.id) };
+    other_orders: c.db.prepare('SELECT id,kind,status,amount_iqd,created_at,receipt_no FROM payment_orders WHERE store_id=? AND id!=? ORDER BY created_at DESC LIMIT 5').all(r.store_id, r.id), refunds: c.db.prepare('SELECT id,reason,status,created_at FROM refund_requests WHERE order_id=? ORDER BY created_at, id').all(r.id) };
 });
 R('GET', '/payments/:id/proof', PAY, async (c) => {
   const sb = c.db.prepare('SELECT proof_path,proof_mime FROM payment_submissions WHERE order_id=?').get(c.params.id); if (!sb) throw new AdminError(404, 'NOT_FOUND', 'لا يوجد إيصال مرفق');

@@ -389,7 +389,7 @@ async function tick(db, now = Date.now()) {
 async function bootstrap(db, now = Date.now()) {
   await clientOf(db).tx(async (tx) => {
     await seedPlans(tx, now);
-    for (const { id } of await tx.all('SELECT id FROM stores WHERE id NOT IN (SELECT store_id FROM subscriptions)')) await ensureSubscription(db, id, now, tx);
+    for (const { id } of await tx.all('SELECT id FROM stores WHERE id NOT IN (SELECT store_id FROM subscriptions) ORDER BY id')) await ensureSubscription(db, id, now, tx);
   });
 }
 
