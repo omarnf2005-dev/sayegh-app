@@ -5,6 +5,7 @@ const path = require('node:path');
 const A = require('./analytics');
 const P = require('./prices');
 const { itemOut } = require('./ops');
+const { optInt, strictNum } = require('./validate');
 
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const jp = (s, d) => { try { return JSON.parse(s); } catch { return d; } };
@@ -102,8 +103,8 @@ function register(R, { db, need, HttpErr, archiveDir }) {
     }
     if (body.clear_key === true) key = '';
     const ack = body.license === true ? 1 : body.license === false ? 0 : st.iqw_license;
-    const iv = Math.round(Number(body.interval ?? st.iqw_interval)), oh = Math.round(Number(body.override_h ?? st.iqw_override_h));
-    need(iv >= 20 && iv <= 720, 'الفترة بين 20 و720 دقيقة (حصة الخطة المجانية 100 طلب/يوم)'); need(oh >= 1 && oh <= 48, 'مدة إيقاف الجلب بين 1 و48 ساعة');
+    const iv = strictNum(body.interval ?? st.iqw_interval), oh = strictNum(body.override_h ?? st.iqw_override_h); // H1 (القرار 36): لا تقريب؛ الكسر والمنطقي والمصفوفة مرفوض
+    need(Number.isInteger(iv) && iv >= 20 && iv <= 720, 'الفترة بين 20 و720 دقيقة (حصة الخطة المجانية 100 طلب/يوم)'); need(Number.isInteger(oh) && oh >= 1 && oh <= 48, 'مدة إيقاف الجلب بين 1 و48 ساعة');
     if (body.source === 'iqwealth') { need(key, 'أدخل مفتاح API أولاً'); need(ack, 'يجب الإقرار بشروط الاستخدام أولاً'); }
     db.prepare('UPDATE stores SET price_source=?,iqw_key=?,iqw_license=?,iqw_interval=?,iqw_override_h=?,iqw_pause_until=0 WHERE id=?').run(body.source, key, ack, iv, oh, a.store_id);
     await require('./ops').audit(db, a.store_id, a.name, 'مصدر الأسعار', `المصدر: ${body.source === 'iqwealth' ? 'IQWealth تلقائي' : 'يدوي'} · كل ${iv} دقيقة${typeof body.api_key === 'string' && body.api_key.trim() ? ' · تم تحديث المفتاح' : ''}`);
@@ -164,7 +165,7 @@ function publicHandler(db) {
       if (p === '/pos/webhook') {
         if (req.method !== 'POST' || !scopes.includes('pos') || k.sandbox) { json(res, 403, { error: 'FORBIDDEN', message: 'المفتاح لا يملك صلاحية pos' }); return true; }
         let b; try { b = await readBody(req); } catch { json(res, 400, { error: 'INVALID' }); return true; }
-        if (!/^[\w-]{4,60}$/.test(String(b.tx_id || '')) || !Number.isInteger(b.amount) || b.amount <= 0) { json(res, 400, { error: 'INVALID', message: 'tx_id وamount (عدد صحيح) مطلوبان' }); return true; }
+        if (!/^[\w-]{4,60}$/.test(String(b.tx_id || '')) || !Number.isSafeInteger(b.amount) || b.amount <= 0) { json(res, 400, { error: 'INVALID', message: 'tx_id وamount (عدد صحيح) مطلوبان' }); return true; }
         db.prepare('INSERT INTO pos_tx(store_id,tx_id,amount,t) VALUES(?,?,?,?) ON CONFLICT DO NOTHING').run(k.store_id, String(b.tx_id), b.amount, Date.now());
         const inv = db.prepare('SELECT no FROM invoices WHERE store_id=? AND card_no=? AND total=?').get(k.store_id, String(b.tx_id), b.amount);
         if (inv) db.prepare('UPDATE pos_tx SET used_by=? WHERE store_id=? AND tx_id=? AND used_by IS NULL').run(inv.no, k.store_id, String(b.tx_id));
@@ -175,8 +176,8 @@ function publicHandler(db) {
       if (k.sandbox) { const m = { '/api/v1/prices': { prices: SANDBOX.prices }, '/api/v1/inventory': { items: SANDBOX.inventory }, '/api/v1/sales': { sales: SANDBOX.sales }, '/api/v1/reports/daily': { date: '2023-11-14', invoices: 1, total: 489500, grams: 5 } }[p]; if (!m) { json(res, 404, { error: 'NOT_FOUND' }); return true; } json(res, 200, { sandbox: true, ...m }); return true; }
       if (p === '/api/v1/prices') { const prices = {}; for (const kk of [9, 14, 18, 21, 22, 24]) { const r = db.prepare('SELECT price,t FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1').get(s, kk); if (r) prices[kk] = { price: r.price, updated: r.t }; } json(res, 200, { currency: db.prepare('SELECT currency FROM stores WHERE id=?').get(s).currency, prices }); return true; }
       if (p === '/api/v1/inventory') { const rows = db.prepare(`SELECT * FROM items WHERE store_id=? AND status ${q.status ? '=?' : "NOT IN('مباع','مُسلَّمة')"} LIMIT 2000`).all(...[s, ...(q.status ? [q.status] : [])]); json(res, 200, { items: rows.map(itemOut) }); return true; }
-      if (p === '/api/v1/sales') { const to = Number(q.to) || Date.now() + 1, from = Number(q.from) || to - 30 * 864e5; json(res, 200, { sales: db.prepare("SELECT no,type,t,by,total,pay,lines FROM invoices WHERE store_id=? AND t>=? AND t<? ORDER BY t DESC LIMIT 500").all(s, from, to).map((r) => ({ ...r, lines: jp(r.lines, []).map(({ cost, ...l }) => l) })) }); return true; }
-      if (p === '/api/v1/reports/daily') { const d = new Date(q.date ? q.date + 'T00:00:00' : Date.now()); d.setHours(0, 0, 0, 0); const rows = db.prepare("SELECT total,lines FROM invoices WHERE store_id=? AND type='sale' AND t>=? AND t<?").all(s, d.getTime(), d.getTime() + 864e5); json(res, 200, { date: d.toISOString().slice(0, 10), invoices: rows.length, total: rows.reduce((a, r) => a + r.total, 0), grams: Math.round(rows.reduce((a, r) => a + jp(r.lines, []).reduce((b, l) => b + l.item.w, 0), 0) * 100) / 100 }); return true; }
+      if (p === '/api/v1/sales') { const fi = optInt(q.from), ti = optInt(q.to); if (Number.isNaN(fi) || Number.isNaN(ti)) { json(res, 400, { error: 'INVALID', message: 'from/to عدد صحيح' }); return true; } const to = ti || Date.now() + 1, from = fi || to - 30 * 864e5; json(res, 200, { sales: db.prepare("SELECT no,type,t,by,total,pay,lines FROM invoices WHERE store_id=? AND t>=? AND t<? ORDER BY t DESC LIMIT 500").all(s, from, to).map((r) => ({ ...r, lines: jp(r.lines, []).map(({ cost, ...l }) => l) })) }); return true; }
+      if (p === '/api/v1/reports/daily') { const d = new Date(q.date ? q.date + 'T00:00:00' : Date.now()); d.setHours(0, 0, 0, 0); if (Number.isNaN(d.getTime())) { json(res, 400, { error: 'INVALID', message: 'تاريخ غير صالح' }); return true; } const rows = db.prepare("SELECT total,lines FROM invoices WHERE store_id=? AND type='sale' AND t>=? AND t<?").all(s, d.getTime(), d.getTime() + 864e5); json(res, 200, { date: d.toISOString().slice(0, 10), invoices: rows.length, total: rows.reduce((a, r) => a + r.total, 0), grams: Math.round(rows.reduce((a, r) => a + jp(r.lines, []).reduce((b, l) => b + l.item.w, 0), 0) * 100) / 100 }); return true; }
       json(res, 404, { error: 'NOT_FOUND' }); return true;
     }
     // بوابة الزبون: أماناته المفتوحة والقطع المعروضة، وطلب حجز عبر واتساب المتجر

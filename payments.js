@@ -8,6 +8,7 @@ const billing = require('./billing');
 const legal = require('./legal');
 const { clientOf, withTx } = require('./lib/db/client-of.ts');
 const { dbErrorKind } = require('./lib/db/errors.ts');
+const { strictNum } = require('./validate');
 
 const { DAY, PERIODS } = billing;
 const HOUR = 36e5, MAX_PROOF = 2 * 1024 * 1024, MAX_OPEN = 3;
@@ -44,7 +45,12 @@ async function saveMethod(db, b, id, now = Date.now()) {
   let ref = cur ? cur.account_ref : '';
   if (b.account_ref !== undefined && b.account_ref !== '') { const r = String(b.account_ref).trim(); need(/^[0-9A-Za-z \-_.@]{4,40}$/.test(r), 'BAD_ACCOUNT', 'رقم الحساب/البطاقة: 4 إلى 40 خانة (أرقام وحروف ومسافات و - فقط)'); ref = seal(r); }
   if (b.clear_account === true) ref = '';
-  const active = 'active' in b ? !!b.active : cur ? !!cur.active : true, sort = 'sort' in b ? parseInt(b.sort) || 0 : cur ? cur.sort : 0;
+  const active = 'active' in b ? !!b.active : cur ? !!cur.active : true;
+  let sort = cur ? cur.sort : 0;
+  if ('sort' in b) { // H1 (القرار 36): لا parseInt؛ غير الصحيح مرفوض، والفارغ/null يبقى 0 كما كان، والنطاق INT32 (عمود INTEGER)
+    if (b.sort === null || b.sort === '') sort = 0;
+    else { sort = strictNum(b.sort); need(Number.isInteger(sort) && sort >= -2147483648 && sort <= 2147483647, 'BAD_SORT', 'ترتيب غير صالح'); sort = sort || 0; }
+  }
   if (cur) db.prepare('UPDATE payment_methods SET kind=?,label=?,instructions=?,account_holder=?,account_ref=?,active=?,sort=? WHERE id=?').run(kind, label, instr, holder, ref, active ? 1 : 0, sort, id);
   else { id = crypto.randomUUID(); db.prepare('INSERT INTO payment_methods(id,kind,label,instructions,account_holder,account_ref,active,sort,created_at) VALUES(?,?,?,?,?,?,?,?,?)').run(id, kind, label, instr, holder, ref, active ? 1 : 0, sort, now); }
   return listMethods(db).find((m) => m.id === id);
@@ -108,7 +114,7 @@ async function submitProof(db, store, userId, body, { uploadDir, now = Date.now(
   need(body.ack_refund_policy === true, 'ACK_REQUIRED', 'يجب الاطلاع على سياسة الاسترداد والموافقة عليها قبل الإرسال');
   const method = db.prepare('SELECT * FROM payment_methods WHERE id=? AND active=1').get(String(body.method_id || '')); need(method, 'BAD_METHOD', 'اختر طريقة الدفع التي استخدمتها');
   const ref = String(body.reference_no || '').trim().toUpperCase(); need(/^[A-Z0-9][A-Z0-9\-_\/]{3,39}$/.test(ref), 'BAD_REFERENCE', 'رقم العملية: 4 إلى 40 خانة (أرقام وحروف إنجليزية و - _ /)');
-  const paidAt = body.paid_at; need(typeof paidAt === 'number' && Number.isFinite(paidAt) && paidAt >= o.created_at - DAY && paidAt <= now + 5 * 6e4, 'BAD_DATE', 'تاريخ الدفع غير منطقي (يجب أن يكون بعد إنشاء الطلب وليس في المستقبل)');
+  const paidAt = body.paid_at; need(typeof paidAt === 'number' && Number.isSafeInteger(paidAt) && paidAt >= o.created_at - DAY && paidAt <= now + 5 * 6e4, 'BAD_DATE', 'تاريخ الدفع غير منطقي (يجب أن يكون بعد إنشاء الطلب وليس في المستقبل)');
   const claimed = body.amount; need(Number.isInteger(claimed) && claimed >= 0 && claimed <= 1e10, 'BAD_AMOUNT', 'المبلغ المدفوع عدد صحيح بالدينار');
   const pr = body.proof; need(pr && typeof pr.data === 'string' && pr.data.length > 0, 'PROOF_REQUIRED', 'أرفق صورة الإيصال أو ملف PDF');
   const buf = Buffer.from(pr.data.replace(/^data:[^,]*,/, ''), 'base64'); need(buf.length > 0, 'BAD_PROOF', 'ملف الإيصال تالف'); need(buf.length <= MAX_PROOF, 'PROOF_TOO_LARGE', 'حجم الإيصال أكبر من 2 ميغابايت');
