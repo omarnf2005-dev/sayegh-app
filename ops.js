@@ -3,6 +3,7 @@ const crypto = require('node:crypto');
 const E = require('./engine');
 const { Reject } = E;
 const { clientOf } = require('./lib/db/client-of.ts');
+const { dbErrorKind } = require('./lib/db/errors.ts');
 const { optInt } = require('./validate');
 
 const ROLE_OPS = {
@@ -14,6 +15,15 @@ const COMPLIANCE = new Set(['RIBA_DEFERRED', 'NOT_RECEIVED', 'CARD_REF', 'ITEM_U
 const ID_RE = /^[\w-]{6,80}$/;
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const bad = (m) => new Reject('INVALID', m);
+// M1.2b-H3: the existence checks of the handlers are scoped by store_id, and the SQLite schema still has a global PRIMARY KEY(id).
+// An id that another store already uses therefore passes the check and reaches the INSERT; a UNIQUE violation there is a clean
+// rejection (stored in ops, HTTP 200) instead of an error that makes /sync/push answer 500 and the outbox retry forever.
+// SQLite-only behaviour: on PostgreSQL the key is (store_id, id), the INSERT succeeds, and this can go when SQLite is removed.
+// The error is classified by dbErrorKind and rethrown at once (a failed statement aborts a PostgreSQL transaction); anything
+// that is not a UNIQUE violation is rethrown unchanged.
+async function insertScoped(tx, sql, params, message = 'المعرّف مستخدم') {
+  try { return await tx.run(sql, params); } catch (e) { throw dbErrorKind(e) === 'unique' ? bad(message) : e; }
+}
 
 // ---- سجل التدقيق: سلسلة هاش للإضافة فقط (كشف أي عبث حتى لو تجاوز مشغّلات القاعدة)
 // M1.2.11-H1: الدوال المشتركة غير متزامنة وتقبل tx اختيارياً في آخرها (عميل المعاملة المفتوحة)؛ بدونه تُستعمل clientOf(db).
@@ -86,7 +96,7 @@ const H = {
     if (!E.HOLD_STATUSES.includes(status)) throw bad('حالة غير صالحة عند الإضافة');
     const ex = await c.tx.one('SELECT store_id FROM items WHERE id=? AND store_id=?', [it.id, c.store]);
     if (ex) { if (ex.store_id !== c.store) throw bad('المعرّف مستخدم'); return { status: 'applied', note: 'exists' }; }
-    await c.tx.run('INSERT INTO items(id,store_id,name,w,k,origin,status,stamped,stamp_no,barcode,note,updated_at,added_at,branch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    await insertScoped(c.tx, 'INSERT INTO items(id,store_id,name,w,k,origin,status,stamped,stamp_no,barcode,note,updated_at,added_at,branch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       [it.id, c.store, name, it.w, it.k, it.origin, status, it.stamped ? 1 : 0, it.stamp_no || null, it.barcode || 'GD' + it.id.slice(0, 8), String(it.note || '').slice(0, 120), c.t, c.t, await pickBranch(c, p)]);
     await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, it.id, c.tx)), c.tx);
     await audit(c.db, c.store, c.user, 'إضافة مخزون', `${name} ${it.w}غ عيار ${it.k} ${it.origin}${it.stamped ? '' : ' (غير موسوم)'}${status === 'جديد' ? '' : ' · ' + status}`, c.t, c.tx);
@@ -154,7 +164,7 @@ const H = {
     if (sig && (!sig.startsWith('data:image/') || sig.length > 150000)) throw bad('التوقيع غير صالح');
     const id = ID_RE.test(p.item_id || '') ? p.item_id : 'am-' + c.op.op_id;
     if (await c.tx.one('SELECT 1 FROM items WHERE id=? AND store_id=?', [id, c.store])) return { status: 'applied', note: 'exists' };
-    await c.tx.run("INSERT INTO items(id,store_id,name,w,k,origin,status,stamped,barcode,note,updated_at,added_at,branch_id) VALUES(?,?,?,?,?,?,'أمانة',1,?,?,?,?,?)",
+    await insertScoped(c.tx, "INSERT INTO items(id,store_id,name,w,k,origin,status,stamped,barcode,note,updated_at,added_at,branch_id) VALUES(?,?,?,?,?,?,'أمانة',1,?,?,?,?,?)",
       [id, c.store, String(p.name || 'أمانة').trim().slice(0, 80), p.w, p.k, 'غير محدد', 'AM' + id.slice(-6), 'أمانة لدى الزبون ' + customer, c.t, c.t, await pickBranch(c, p)]);
     const cid = p.cust_id && (await c.tx.one('SELECT 1 FROM customers WHERE id=? AND store_id=?', [p.cust_id, c.store])) ? p.cust_id : null;
     await c.tx.run('INSERT INTO amanat(item_id,store_id,customer,phone,reason,due,signature,t,cust_id) VALUES(?,?,?,?,?,?,?,?,?)',
@@ -314,6 +324,6 @@ async function applyOp(db, ctx, op) {
   });
 }
 
-const api = { applyOp, audit, verifyAudit, chg, itemOut, itemFull, priceAt, priceRow, wageFee, ROLE_OPS, H, getItem, nextNo, bad, needPos, needCarat, ID_RE, jparse, pickBranch, COMPLIANCE };
+const api = { applyOp, insertScoped, audit, verifyAudit, chg, itemOut, itemFull, priceAt, priceRow, wageFee, ROLE_OPS, H, getItem, nextNo, bad, needPos, needCarat, ID_RE, jparse, pickBranch, COMPLIANCE };
 module.exports = api;
 require('./ext')(api);
