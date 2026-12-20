@@ -7,6 +7,7 @@ const billing = require('./billing');
 const legal = require('./legal');
 const payments = require('./payments');
 const { clientOf } = require('./lib/db/client-of.ts');
+const { strictNum } = require('./validate');
 
 const { DAY, PERIODS, FEATURES } = billing;
 const SESSION_MS = 8 * 3600e3, MAX_BODY = 1e6;
@@ -82,7 +83,7 @@ async function validatePlan(db, b, existing) {
   const name = String(b.name ?? (existing && existing.name) ?? '').trim(); need(name.length >= 2 && name.length <= 60, 'اسم الباقة من 2 إلى 60 حرفاً', 'BAD_NAME'); out.name = name;
   out.description = String(b.description ?? (existing ? existing.description : '')).slice(0, 300);
   for (const k of ['active', 'visible', 'trial_eligible']) out[k] = (k in b ? !!b[k] : existing ? existing[k] : k !== 'trial_eligible' || true) ? 1 : 0;
-  out.sort = 'sort' in b ? parseInt(b.sort) : existing ? existing.sort : 100; need(Number.isInteger(out.sort) && out.sort >= 0 && out.sort <= 100000, 'ترتيب غير صالح', 'BAD_SORT');
+  out.sort = 'sort' in b ? strictNum(b.sort) : existing ? existing.sort : 100; need(Number.isInteger(out.sort) && out.sort >= 0 && out.sort <= 100000, 'ترتيب غير صالح', 'BAD_SORT');
   for (const k of ['max_branches', 'max_users']) {
     const v = k in b ? b[k] : existing ? existing[k] : null;
     if (v === null || v === '' || v === undefined) out[k] = null; else { const n = Number(v); need(Number.isInteger(n) && n >= 1 && n <= 100000, `${k === 'max_branches' ? 'حد الفروع' : 'حد المستخدمين'}: عدد صحيح من 1 (أو فارغ = بلا حد)`, 'BAD_LIMIT'); out[k] = n; }

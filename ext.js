@@ -168,7 +168,7 @@ module.exports = (A) => {
       if (it.k !== o.k) throw bad(`عيار القطع المستلمة يجب أن يطابق الأمر (${o.k})`);
       if (!(await activeOrigin(c, it.origin))) throw bad('منشأ غير معرَّف أو معطَّل');
     }
-    const fee = p.fee === undefined ? 0 : p.fee; if (!Number.isInteger(fee) || fee < 0) throw bad('أجرة الورشة غير صالحة');
+    const fee = p.fee === undefined ? 0 : p.fee; if (!Number.isSafeInteger(fee) || fee < 0) throw bad('أجرة الورشة غير صالحة');
     const w_out = r3(items.reduce((a, i) => a + i.w, 0));
     if (w_out > o.w_in * 1.001) throw new Reject('OUTPUT_EXCEEDS_INPUT', 'الوزن الخارج أكبر من الداخل');
     const loss_g = r3(Math.max(0, o.w_in - w_out)), loss_pct = r2(loss_g / o.w_in * 100);
@@ -217,7 +217,7 @@ module.exports = (A) => {
     const L = [];
     for (const l of lines) { needPos(l.w, 'وزن البند', 1e6); needCarat(l.k); needPos(l.price, 'سعر الغرام'); if (!(await activeOrigin(c, l.origin))) throw bad('منشأ غير معرَّف أو معطَّل'); L.push({ w: l.w, k: l.k, origin: l.origin, price: l.price }); }
     const ship = p.shipping === undefined ? 0 : p.shipping, fees = p.fees === undefined ? 0 : p.fees;
-    if (!Number.isInteger(ship) || ship < 0 || !Number.isInteger(fees) || fees < 0) throw bad('الشحن/الرسوم غير صالحة');
+    if (!Number.isSafeInteger(ship) || ship < 0 || !Number.isSafeInteger(fees) || fees < 0) throw bad('الشحن/الرسوم غير صالحة');
     if (!isDate(p.due)) throw bad('تاريخ التسليم مطلوب');
     const no = await nextNo(c.db, c.store, 'P', c.tx);
     await c.tx.run('INSERT INTO purchase_orders(id,store_id,no,supplier_id,currency,fx_rate,lines,shipping,fees,due,created_t,by) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
@@ -252,7 +252,9 @@ module.exports = (A) => {
     const branch = await pickBranch(c, p);
     for (const it of items) {
       const L = lines[it.line], metal = Math.round(it.w * L.price * po.fx_rate), ex = Math.round(extra * it.w / totalOrdered);
-      value += metal; extraSum += ex; w_total += it.w; if (!it.stamped) unstamped++;
+      value += metal; extraSum += ex; w_total += it.w;
+      if (!Number.isSafeInteger(metal) || !Number.isSafeInteger(ex) || !Number.isSafeInteger(value) || !Number.isSafeInteger(extraSum)) throw bad('قيمة الاستلام تتجاوز الحد المسموح'); // H1: سقف تقني (حدود needPos وحدها تسمح بـ 1e20)
+      if (!it.stamped) unstamped++;
       await c.tx.run(insSql, [it.id, c.store, String(it.name).trim().slice(0, 80), it.w, it.k, it.origin, it.stamped ? 1 : 0, it.stamp_no || null, it.barcode || 'GD' + it.id.slice(0, 8), 'من ' + po.no, c.t, JSON.stringify({ metal, extra: ex, total: metal + ex, src: 'po', ref: po.no }), c.t, branch]);
       await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, it.id, c.tx)), c.tx);
     }
@@ -268,7 +270,7 @@ module.exports = (A) => {
     if (await c.tx.one('SELECT 1 FROM supplier_payments WHERE id=?', [p.id])) return { status: 'applied', note: 'exists' };
     const sp = await c.tx.one('SELECT * FROM suppliers WHERE id=? AND store_id=?', [String(p.supplier_id || ''), c.store]);
     if (!sp) throw new Reject('NOT_FOUND', 'المورد غير موجود');
-    if (!Number.isInteger(p.amount) || p.amount <= 0) throw bad('المبلغ غير صالح');
+    if (!Number.isSafeInteger(p.amount) || p.amount <= 0) throw bad('المبلغ غير صالح');
     await c.tx.run('INSERT INTO supplier_payments(id,store_id,supplier_id,t,amount,note,by) VALUES(?,?,?,?,?,?,?)', [p.id, c.store, sp.id, c.t, p.amount, String(p.note || '').slice(0, 200), c.user]);
     await audit(c.db, c.store, c.user, 'دفعة مورد', `${sp.name} · ${p.amount}`, c.t, c.tx);
     return { status: 'applied' };

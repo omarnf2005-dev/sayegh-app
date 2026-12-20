@@ -7,7 +7,7 @@
 ## التقنيات وهيكل المشروع
 - **الخادم:** Node 22.23.5 (مثبّت في `.nvmrc` وفي `engines` بالمدى `>=22.23.5 <23`) مع `node:sqlite`. لا اعتماديات وقت تشغيل جديدة، باستثناء تحويل Next.js/React/Tailwind المحدد في `docs/migration-plan.md`، و`postgres` (Postgres.js) المعتمد بقرار المالك (انظر القاعدة 7 أدناه).
 - **الواجهة:** JavaScript عادي (بدون إطار عمل) حتى يكتمل التحويل، عربية RTL، تُجمَّع في صفحة واحدة، وتعمل Offline-first عبر outbox محلي. تُعاد كتابتها تدريجياً صفحة بصفحة وفق `docs/migration-plan.md`.
-- **الاختبارات:** `node --test` لملفات `test*.js` في الجذر (13 ملفاً)، و`golden/` للقطات الذهبية، و jsdom لاختبارات الواجهة في `e2e/`.
+- **الاختبارات:** `node --test` لملفات `test*.js` في الجذر (18 ملفاً)، و`golden/` للقطات الذهبية، و jsdom لاختبارات الواجهة في `e2e/`.
 - **التبعيات للتطوير (devDependencies):** الموجود الآن `jsdom` و`typescript@6.0.3` و`@types/node@22.20.7` (إصدارات مثبّتة بالضبط). `@types/react` غير مُضاف بعد (مؤجّل إلى M2.3/M3). المسموح إضافته: أدوات Next.js المحددة في `docs/migration-plan.md` بعد بدء التحويل. لا تُضف أي devDependency خارج هذه القائمة.
 - **ملفات `.ts`:** في `lib/` فقط: `lib/db/client.ts` (واجهة DbClient) و`lib/db/adapters/sqlite.ts` (محوّل SQLite، M1.2.1). `lib/package.json` يضبط `"type": "module"`. لا يستورد الإنتاج هذه الملفات بعد؛ تستوردها `test13.js` فقط. تُشغَّل بالتجريد الأصلي للأنواع في Node، وتُستورد بامتداد `.ts` صراحةً؛ التفاصيل في البند 13 من `docs/migration-plan.md`.
 
@@ -20,10 +20,10 @@
 - `analytics.js`، `prices.js`، `google.js`، `legal.js` — التحليلات، الأسعار، التكامل مع Google، نصوص الشروط.
 - `billing.js`، `payments.js`، `admin.js` — الفوترة والاشتراكات والمدفوعات ولوحة الإدارة (طبقة الاشتراكات).
 - `public/` — `shell.html`، `core.js`، `mods1-4.js`، `boot.js`، `admin.html`، `sw.js`، `manifest.webmanifest`.
-- `test.js` … `test17.js` (ومنها `test14.js` و`test15.js` و`test16.js` و`test17.js`) — اختبارات الخادم (التفصيل في قسم «ملفات الاختبار»).
+- `test.js` … `test18.js` (ومنها `test14.js` و`test15.js` و`test16.js` و`test17.js` و`test18.js`) — اختبارات الخادم (التفصيل في قسم «ملفات الاختبار»).
 - `golden/` — اللقطات الذهبية لـ `engine` و`analytics` و`prices` (M0.3).
-- `test-pg/` — اختبارات PostgreSQL (`pg.test.js` و`errors.test.js` و`migrate-hardening.test.js` و`pg-adapter-translate.test.js` و`pg-adapter-scan.test.js` و`pg-adapter.test.js` و`bridge-rewrite.test.js` و`bridge-scan.test.js` و`bridge-preload.test.js` و`bridge.test.js` و`parity.test.js` و`collation.test.js` و`run-on-pg-verdict.test.js`، مع المساعد `lib/sql-scan.js`؛ 201 اختباراً): **منفصلة عن الـ 375 في `npm test`**، وتحتاج `DATABASE_URL` لقاعدة PostgreSQL 16، وتُشغَّل بـ `npm run test:pg`.
-- `test-pg/bridge/` و`test-pg/preload.cjs` و`test-pg/run-on-pg.mjs` و`test-pg/skip-list.json` — **الجسر المتزامن للاختبارات فقط** (M1.2b الدفعة 2، PR E، القرار 36): يشغّل الـ 375 **بلا تعديل** على PostgreSQL عبر `npm run test:on-pg`؛ خطّاف `--require` يستبدل `node:sqlite` (خيط عامل + `Atomics.wait` فوق محوّل PostgreSQL، اتصال لكل مقبض بحد 12 لكل عملية، و`lock_timeout`/`statement_timeout`) ويعلّم 23 اختباراً في `skip-list.json` كمتخطّاة. النتيجة المتوقعة: 375 = 352 ناجح + 23 متخطّى + 0 فاشل. الحكم على التشغيل (ملخّص TAP، وقائمة التخطّي، والمقابض، ورمز الخروج) في `test-pg/bridge/verdict.cjs` النقي، ومختبَر بـ `test-pg/run-on-pg-verdict.test.js` (PR G). لا يعمل إلا مع `DHAHAB_TEST_ON_PG=1`، ولا يستورده الإنتاج أبداً.
+- `test-pg/` — اختبارات PostgreSQL (`pg.test.js` و`errors.test.js` و`migrate-hardening.test.js` و`pg-adapter-translate.test.js` و`pg-adapter-scan.test.js` و`pg-adapter.test.js` و`bridge-rewrite.test.js` و`bridge-scan.test.js` و`bridge-preload.test.js` و`bridge.test.js` و`parity.test.js` و`collation.test.js` و`run-on-pg-verdict.test.js`، مع المساعد `lib/sql-scan.js`؛ 201 اختباراً): **منفصلة عن الـ 402 في `npm test`**، وتحتاج `DATABASE_URL` لقاعدة PostgreSQL 16، وتُشغَّل بـ `npm run test:pg`.
+- `test-pg/bridge/` و`test-pg/preload.cjs` و`test-pg/run-on-pg.mjs` و`test-pg/skip-list.json` — **الجسر المتزامن للاختبارات فقط** (M1.2b الدفعة 2، PR E، القرار 36): يشغّل الـ 402 **بلا تعديل** على PostgreSQL عبر `npm run test:on-pg`؛ خطّاف `--require` يستبدل `node:sqlite` (خيط عامل + `Atomics.wait` فوق محوّل PostgreSQL، اتصال لكل مقبض بحد 12 لكل عملية، و`lock_timeout`/`statement_timeout`) ويعلّم 23 اختباراً في `skip-list.json` كمتخطّاة. النتيجة المتوقعة: 402 = 379 ناجح + 23 متخطّى + 0 فاشل. الحكم على التشغيل (ملخّص TAP، وقائمة التخطّي، والمقابض، ورمز الخروج) في `test-pg/bridge/verdict.cjs` النقي، ومختبَر بـ `test-pg/run-on-pg-verdict.test.js` (PR G). لا يعمل إلا مع `DHAHAB_TEST_ON_PG=1`، ولا يستورده الإنتاج أبداً.
 - `test-pg/parity.test.js` — **تكافؤ SQLite/PostgreSQL** (M1.2b الدفعة 2، PR F): أعمدة نتيجة كل عبارة إنتاج على القاعدتين (لا `seq` زائد؛ الفرق المقبول الوحيد `SELECT 1` بلا اسم)، وحارس `NULLS FIRST/LAST` لكل `ORDER BY` على عمود قابل لـ NULL، وتثبيت رفض الكسر في عمود BIGINT بـ 22P02 (بلا تقريب، القرار 36(8)). جداول التدقيق في `docs/migration-plan.md` («تدقيق PR F»).
 - `lib/db/migrate.ts` و`lib/db/migrations/` — مشغّل الترحيلات (ملفات مرقّمة، `schema_migrations` بـ checksum، معاملة لكل ترحيل) و`0001_baseline.sql` (M1.2b الدفعة 1؛ بلا RLS ولا أدوار بعد). لا يستوردها الإنتاج بعد.
 - `lib/db/adapters/postgres.ts` — محوّل PostgreSQL لواجهة `DbClient` (M1.2b الدفعة 2، PR D، القرار 36): ترجمة `?` و`rowid` و`user`→`actor` للتدقيق، ومحلّلات الأعداد بحارس 2^53. **غير موصول بالإنتاج**؛ تستورده اختبارات `test-pg/` فقط.
@@ -36,13 +36,13 @@
 ## أوامر التشغيل والاختبار
 ```bash
 npm start        # تشغيل الخادم
-npm test         # الاختبارات كاملة: 375 اختباراً (يجب أن تنجح جميعها)
+npm test         # الاختبارات كاملة: 402 اختباراً (يجب أن تنجح جميعها)
 npm run e2e      # اختبارات الواجهة (jsdom) عبر e2e/run.sh
-npm run test:pg   # اختبارات PostgreSQL في test-pg/ (تحتاج DATABASE_URL؛ منفصلة عن الـ 375 ولا تغيّر عددها)
-npm run test:on-pg  # الـ 375 بلا تعديل على PostgreSQL عبر الجسر (تحتاج DATABASE_URL؛ 352 ناجح + 23 متخطّى؛ وظيفة CI test-on-pg بوابة تفشل عند فشل التشغيل، PR G)
+npm run test:pg   # اختبارات PostgreSQL في test-pg/ (تحتاج DATABASE_URL؛ منفصلة عن الـ 402 ولا تغيّر عددها)
+npm run test:on-pg  # الـ 402 بلا تعديل على PostgreSQL عبر الجسر (تحتاج DATABASE_URL؛ 379 ناجح + 23 متخطّى؛ وظيفة CI test-on-pg بوابة تفشل عند فشل التشغيل، PR G)
 npm run typecheck  # tsc -p tsconfig.json: يفحص فقط الملفات المعلَّمة بـ // @ts-check (checkJs معطّل عموماً)
 ```
-- `npm test` = **375 اختباراً**. أي تغيير في هذا العدد يجب أن يُفسَّر في **رسالة الـ commit**: العدد قبل وبعد، والملف المتأثر، وسبب الإضافة أو الحذف. نقل ملف لا يحذف اختباراً، وحذف اختبار يحتاج قراراً صريحاً من المالك.
+- `npm test` = **402 اختباراً** (375 + 27 في `test18.js`). أي تغيير في هذا العدد يجب أن يُفسَّر في **رسالة الـ commit**: العدد قبل وبعد، والملف المتأثر، وسبب الإضافة أو الحذف. نقل ملف لا يحذف اختباراً، وحذف اختبار يحتاج قراراً صريحاً من المالك.
 - قاعدة من الوثيقة المرجعية: يجب تشغيل الاختبارات **كاملةً** (الخادم والواجهة) قبل إعلان الاكتمال.
 
 ### ملفات الاختبار
@@ -65,6 +65,7 @@ npm run typecheck  # tsc -p tsconfig.json: يفحص فقط الملفات الم
 | `test15.js` | 4 | **دخول مدير المنصة**: اسم غير موجود وكلمة مرور خاطئة ورمز خاطئ بالحالة والرمز والجسم نفسها، وصف `admin.login_failed` واحد لكل محاولة فاشلة بالاسم فقط، بلا كلمة مرور ولا رمز ولا سر في الصف، والدخول الناجح لا يكتبه |
 | `test16.js` | 6 | **M1.2.4 — سباق التزامن في `prices.js`**: جلبان متوازيان، تعديل يدوي أثناء الجلب، اعتماد المعلّق، `testConnection` مع `syncStore`، تحويل المصدر، تغيير المفتاح |
 | `test17.js` | 2 | **M1.2.11e — توصيف التشغيل**: `node server.js` يُقلع بقاعدة مؤقتة ويقرأ عبر HTTP، و`open()` ترفض عند فشل `bootstrap` |
+| `test18.js` | 27 | **M1.2b الدفعة 3a، PR H1 — التحقق من المدخلات**: لكل صف من N1 إلى N27 (عدا N4 وN7 المعلّقين) اختبار رفض بالحالة والرسالة الحرفية واختبار أن القيمة العادية ما زالت تعمل: `since` و`from`/`to`/`limit` في `/audit` و`days` و`date` وعملية `op.t` (رفض كنتيجة عادية بلا عملية سامّة وبوقت خادم في سجل الرفض) و`seq` و`wage_overrides` والأرقام المالية غير الآمنة (2^53) و`po.receive` الضخم و`sort` و`until` و`paid_at` و`interval`/`override_h`. زيادة معتمدة من المالك (حتى 40): 375 ← 402 |
 
 ### الاختبارات الذهبية (`golden/`) — M0.3
 - تسجّل مخرجات `engine.js` و`analytics.js` و`prices.js` على مدخلات ثابتة (وحدود وقيم شاذة)، وتقارنها بـ `golden/fixtures/*.json`.
@@ -87,14 +88,14 @@ git diff golden/fixtures/   # راجع كل فرق قبل الـ commit
 - **فشل مغلق:** حد أو سعر صرف غير صالح، أو مجموع بيع غير منتهٍ (NaN/Infinity)، يُرفض عند التفعيل. وعند التعطيل لا يُرفض شيء ويبقى الوسم.
 
 ## القرارات المعمارية (من `docs/prompts/_shared-context.md`)
-1. **لا إعادة كتابة**: توسيع النظام القائم فقط. **استثناء واحد:** تحويل المشروع إلى Next.js (App Router) + React + TypeScript (strict) + Tailwind وفق `docs/migration-plan.md`، بشرط بقاء الاختبارات كاملةً (375 حالياً) ناجحة وشاهدة على ثبات السلوك.
+1. **لا إعادة كتابة**: توسيع النظام القائم فقط. **استثناء واحد:** تحويل المشروع إلى Next.js (App Router) + React + TypeScript (strict) + Tailwind وفق `docs/migration-plan.md`، بشرط بقاء الاختبارات كاملةً (402 حالياً) ناجحة وشاهدة على ثبات السلوك.
 2. **الأسعار وحدود الفروع والمستخدمين والميزات** تُدار من لوحة إدارة داخل التطبيق يملكها مالك المنصة، ولا تُكتب في الشيفرة. تغيير السعر يسري على الاشتراكات الجديدة فقط.
 3. **التجربة المجانية:** 14 يوماً بكامل الميزات (قابلة للضبط عالمياً ولكل محل).
 4. **فترة السماح:** 7 أيام بعد انتهاء فترة مدفوعة، ثم وضع **القراءة فقط**. البيانات لا تُحذف أبداً، والتصدير متاح دائماً.
 5. **الدفع:** حتى إثبات المنتج، تُستلم المدفوعات على بطاقة المالك الشخصية (Mastercard/Visa) مع تأكيد يدوي. يجب أن يبقى ممكناً إضافة بوابة دفع لاحقاً دون إعادة تصميم (adapter).
 6. **الشروط والخصوصية** نصوص قابلة للتعديل لاحقاً من لوحة الإدارة، مع إصدارات وقبول لكل محل. نص سياسة الاسترداد محدّد في وثيقة المشروع، وقيمه الرقمية إعدادات.
 7. **قيود صارمة:**
-   - لا اعتماديات وقت تشغيل جديدة. **استثناء:** Next.js وReact وTailwind فقط لتحويل المشروع وفق `docs/migration-plan.md`، بشرط أن تبقى الاختبارات كاملةً (375 حالياً) ناجحة. **استثناء ثانٍ (قرار المالك، 2026-12-02):** `postgres` (Postgres.js) فقط، ولا يشمل `pg` ولا `@types/pg`. أي اعتماد آخر يحتاج قراراً صريحاً من المالك.
+   - لا اعتماديات وقت تشغيل جديدة. **استثناء:** Next.js وReact وTailwind فقط لتحويل المشروع وفق `docs/migration-plan.md`، بشرط أن تبقى الاختبارات كاملةً (402 حالياً) ناجحة. **استثناء ثانٍ (قرار المالك، 2026-12-02):** `postgres` (Postgres.js) فقط، ولا يشمل `pg` ولا `@types/pg`. أي اعتماد آخر يحتاج قراراً صريحاً من المالك.
    - ترحيلات قاعدة بيانات متوافقة مع الخلف فقط، تحافظ على البيانات.
    - سجلات التدقيق append-only عبر triggers.
    - لا تُخزَّن أرقام البطاقات أو CVV للعملاء أبداً. الأسرار مشفّرة في الراحة ولا تُرسل إلى المتصفح أبداً.
@@ -138,7 +139,7 @@ git diff golden/fixtures/   # راجع كل فرق قبل الـ commit
   - PR #10: فشل مغلق عند حد AML غير صالح أو سعر صرف غير صالح.
   - PR #11: مفتاح `aml_enforce` لكل متجر (افتراضياً معطّل).
 - **M0.4** فصل منطق المستخدم عن HTTP: **منجز** (`users.js` و`test12.js`).
-- **التالي:** **M1** (الخادم إلى TypeScript، من M1.1 إلى M1.6)؛ M1.2.11-H3 منجز (PR #59)، وM1.2.11e منجز (PR #62)؛ وM1.2b الدفعة 1 منجزة (PR #78: خط الأساس `0001_baseline.sql` + `lib/db/migrate.ts` + `npm run test:pg` + وظيفة CI باسم `test-pg` بخدمة PostgreSQL 16 مثبّتة ببصمة digest)، والمتبقي من M1.2b: الدفعة 2 مقسّمة إلى سبعة PR (A إلى G) واكتملت بتنفيذ G (قيد المراجعة) وفق `docs/migration-plan.md` (A وB منجزان، PR #81 وPR #82، وPR تقوية مشغّل الترحيلات منجز، PR #84؛ وD منجز، PR #85؛ وE منجز، PR #86، commit الدمج `c711bce`؛ وF منجز، PR #87، commit الدمج `0b600ce`؛ وF2 منجز، PR #88، commit الدمج `e147218`: `COLLATE "C"` على كل عمود نصي في `0001_baseline.sql` وفق القرار 36(5)، مع `test-pg/collation.test.js`؛ وG قيد المراجعة، PR #89: وظيفة `test-on-pg` صارت بوابة بلا `continue-on-error`، ومنطق الحكم في `test-pg/bridge/verdict.cjs` مع `test-pg/run-on-pg-verdict.test.js`)، والدفعة 3 هي التالية، والدفعة 3 اتّسعت لتحويل نحو 203 موضع متزامن خام إلى `DbClient`، والدفعة 4 كما هي (انظر القسم 4.8). الاعتماد `postgres` بالإصدار `4.3.0` (مثبّت بالضبط) هو أول اعتماد وقت تشغيل، بقرار المالك (القاعدة 7).
+- **التالي:** **M1** (الخادم إلى TypeScript، من M1.1 إلى M1.6)؛ M1.2.11-H3 منجز (PR #59)، وM1.2.11e منجز (PR #62)؛ وM1.2b الدفعة 1 منجزة (PR #78: خط الأساس `0001_baseline.sql` + `lib/db/migrate.ts` + `npm run test:pg` + وظيفة CI باسم `test-pg` بخدمة PostgreSQL 16 مثبّتة ببصمة digest)، والمتبقي من M1.2b: الدفعة 2 مقسّمة إلى سبعة PR (A إلى G) واكتملت بتنفيذ G وفق `docs/migration-plan.md` (A وB منجزان، PR #81 وPR #82، وPR تقوية مشغّل الترحيلات منجز، PR #84؛ وD منجز، PR #85؛ وE منجز، PR #86، commit الدمج `c711bce`؛ وF منجز، PR #87، commit الدمج `0b600ce`؛ وF2 منجز، PR #88، commit الدمج `e147218`: `COLLATE "C"` على كل عمود نصي في `0001_baseline.sql` وفق القرار 36(5)، مع `test-pg/collation.test.js`؛ وG منجز، PR #89، commit الدمج `5164dd6`: وظيفة `test-on-pg` صارت بوابة بلا `continue-on-error`، ومنطق الحكم في `test-pg/bridge/verdict.cjs` مع `test-pg/run-on-pg-verdict.test.js`)، والدفعة 3 هي التالية وقد قُسّمت إلى **H1** (التحقق من المدخلات، مسوّدة PR، `test18.js`) ثم **H2** (`ORDER BY` على 25 عبارة) ثم **H3** (شروط `store_id` على كل استعلام بالمعرّف وحده، بجرد شامل) ثم **3a** (تحويل نحو 203 موضع متزامن خام إلى `DbClient` ملفاً بعد ملف) ثم **3b**، والدفعة 4 كما هي (انظر القسم 4.8). وفي 2026-12-19 أنشأ المالك قاعدة الحماية `protect-main` (مفعَّلة، بلا قائمة تجاوز، تتطلب `test` و`test-pg` و`test-on-pg` و`secrets`، وتمنع الحذف والدفع بالقوة)، وتحقّقنا منها عبر rules API. الاعتماد `postgres` بالإصدار `4.3.0` (مثبّت بالضبط) هو أول اعتماد وقت تشغيل، بقرار المالك (القاعدة 7).
 - **قاعدة البيانات:** PostgreSQL على Supabase (معتمد)، انظر القسم أدناه. التنفيذ في M1.2b.
 
 ## القواعد
@@ -182,3 +183,4 @@ git diff golden/fixtures/   # راجع كل فرق قبل الـ commit
 - **SEC-8** (CI hardening، `docs/migration-plan.md` القسم 4.12): **شبه مكتمل (2026-12-16).** مدموج: PR #63 (permissions وتثبيت SHA و`timeout-minutes` و`concurrency` و`TZ=UTC` و`persist-credentials: false`)، PR #66 (lockfile و`npm ci` و`npm audit` و`dependabot.yml`)، PR #72 (تجاهل semver-major لـ `@types/node`)، PR #74 (خطوة typecheck)، وتحديثات Dependabot #67 و#68 و#73 و#71 (`typescript` 7.0.2، تحقّقنا منه بعد الدمج، القرار: إبقاء). PR #70 (`jsdom` 26→31) مؤجَّل إلى ما بعد M1.2b. ودُمج PR #76 (وظيفة `secrets` منفصلة بـ Gitleaks CLI v8.30.1 مثبّتاً ببصمة SHA-256، فحص كامل التاريخ، و`.gitleaksignore` بـ 23 بصمة اعتمدها المالك). **المتبقي الوحيد:** تثبيت Node عبر `.nvmrc`، مؤجَّل مع PR ترقية Node LTS.
 - **اختبارات تعتمد على الزمن الحقيقي** (فحص للقراءة فقط في PR #89 بعد إصلاح اختبار `test.js` الوحيد المعتمد، ولم تُعدَّل): `test2.js:315` (`Date.now() - t0 < 1500`: حد زمن طلب قد يفشل على مشغّل بطيء أو عبر الجسر)، و`test7.js:162` (`|period_start - Date.now()| < 5000`، خطر منخفض)، و`test17.js:31` (`sleep(500)` ثابت قبل فحص غياب الأخطاء: خطره نجاح كاذب لا فشل)، وانتظارات `wait(ms)` الثابتة (200 إلى 2500 مللي ثانية) في `e2e/smoke*.js` و`e2e/keep.js` (تتأثر بحمل المشغّل). والباقي (فروق بالأيام، أو من طابع واحد كـ `test5.js:220`، أو في الماضي مع مساواة تامة كـ `test2.js:344` و`:450` و`:529`) غير معتمد على الزمن المنقضي. للمعالجة بعد التحويل.
 - بند `/auth/totp/disable` أعلاه يُدمج في **SEC-6**، وبند `scryptSync` الذي يحجب حلقة الأحداث (`docs/migration-plan.md` 4.3) يُدمج في **SEC-3**.
+- **PR H1 (التحقق من المدخلات) — بنود تنتظر قرار المالك:** (1) **N4 و N7**: `from`/`to` في `/invoices` و`/reports/large` لم تُنفَّذ لأن الواجهة المشحونة (`lgLoad` في `public/mods4.js`) ترسل `from=NaN&to=NaN` عند مسح حقل التاريخ، والقاعدة R ستحوّلها من افتراضي صامت إلى 400؛ إصلاح الواجهة أولاً أو قرار آخر. (2) تقريبات `engine.js` من `E1` إلى `E7`، ومنها بقية `E3`/`E4` (الفرق بين مجموع القطع المقرَّبة والأجرة أو الشحن الدقيقين). (3) سعر الغرام الكسري في `scrap.buy` (N22) وفي `parseGold` بـ `prices.js` (N28). (4) سقوف الأعمال للمبالغ (الأرقام المالية الآن بسقف تقني `Number.isSafeInteger` فقط). (5) `/prices/history`: `days` غير الموجب يُعامل كالافتراضي 30 (كان `0` فقط يفعل ذلك).

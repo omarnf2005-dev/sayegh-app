@@ -3,6 +3,7 @@ const crypto = require('node:crypto');
 const E = require('./engine');
 const { Reject } = E;
 const { clientOf } = require('./lib/db/client-of.ts');
+const { optInt } = require('./validate');
 
 const ROLE_OPS = {
   owner: new Set(['item.add', 'item.stamp', 'price.set', 'wage.set', 'sale', 'scrap.buy', 'attempt.log', 'item.setstatus', 'amanah.add', 'amanah.return', 'settings.set', 'origin.set', 'review.mark']),
@@ -98,7 +99,7 @@ const H = {
     return { status: 'applied' };
   },
   async 'price.set'(c, p) {
-    const pr = p.prices || {}, ok = (v) => Number.isInteger(v) && v > 0;
+    const pr = p.prices || {}, ok = (v) => Number.isSafeInteger(v) && v > 0; // سقف تقني (H1): عدد صحيح آمن لعمود BIGINT
     for (const k of E.REQUIRED_CARATS) if (!ok(pr[k])) throw bad(`سعر عيار ${k} إلزامي`);
     const given = E.CARATS.filter((k) => pr[k] !== undefined && pr[k] !== null);
     for (const k of given) if (!ok(pr[k])) throw bad(`سعر عيار ${k} غير صالح`);
@@ -118,7 +119,7 @@ const H = {
     needCarat(p.k);
     const origin = String(p.origin || '').trim();
     if (!origin || origin === E.SCRAP) throw bad('منشأ غير صالح');
-    if (!(Number.isInteger(p.fee) && p.fee >= 0)) throw bad('أجرة غير صالحة');
+    if (!(Number.isSafeInteger(p.fee) && p.fee >= 0)) throw bad('أجرة غير صالحة');
     const old = await c.tx.one('SELECT fee FROM wages WHERE store_id=? AND origin=? AND k=?', [c.store, origin, p.k]);
     await c.tx.run('INSERT INTO origins(store_id,name,active) VALUES(?,?,1) ON CONFLICT DO NOTHING', [c.store, origin]);
     await c.tx.run('INSERT INTO wages(store_id,origin,k,fee) VALUES(?,?,?,?) ON CONFLICT(store_id,origin,k) DO UPDATE SET fee=excluded.fee', [c.store, origin, p.k, p.fee]);
@@ -191,7 +192,7 @@ const H = {
     return { status: 'applied' };
   },
   async 'review.mark'(c, p) {
-    if (!(await c.tx.one('SELECT 1 FROM audit WHERE store_id=? AND seq=?', [c.store, p.seq]))) throw new Reject('NOT_FOUND', 'السجل غير موجود');
+    if (!Number.isSafeInteger(p.seq) || !(await c.tx.one('SELECT 1 FROM audit WHERE store_id=? AND seq=?', [c.store, p.seq]))) throw new Reject('NOT_FOUND', 'السجل غير موجود'); // H1: كسر seq يصل إلى BIGINT فيعطي 22P02
     await c.tx.run('INSERT INTO reviews(store_id,seq,by,t) VALUES(?,?,?,?) ON CONFLICT DO NOTHING', [c.store, p.seq, c.user, c.t]);
     await audit(c.db, c.store, c.user, 'مراجعة', `تمت مراجعة السجل #${p.seq}`, c.t, c.tx);
     return { status: 'applied' };
@@ -222,7 +223,7 @@ const H = {
     for (const r of rows) {
       const pr = await priceRow(c.db, c.store, r.k, c.t, c.tx), gp = pr.price;
       const o = ov[r.id] !== undefined;
-      if (o && !(Number.isInteger(ov[r.id]) && ov[r.id] >= 0)) throw bad('أجرة معدّلة غير صالحة');
+      if (o && !(Number.isSafeInteger(ov[r.id]) && ov[r.id] >= 0)) throw bad('أجرة معدّلة غير صالحة');
       const fee = o ? ov[r.id] : await wageFee(c.db, c.store, r.origin, r.k, c.tx), cost = jparse(r.cost);
       lines.push({ item: itemOut(r), gp, gp_t: pr.t, wage_override: o, fee, cost: cost ? cost.total : null, ...E.priceItem(r, gp, fee, st.stamp_fee, st.mithqal_g) });
     }
@@ -280,11 +281,14 @@ async function applyOp(db, ctx, op) {
   return clientOf(db).tx(async (tx) => {
     const done = await tx.one('SELECT result FROM ops WHERE store_id=? AND op_id=?', [ctx.store, op.op_id]);
     if (done) return { ...JSON.parse(done.result), duplicate: true };
-    const now = Date.now(), t = Math.min(Number(op.t) || now, now);
+    // H1 (القاعدة R): op.t الغائب يبقى `|| now`؛ الحاضر وغير الصحيح (كسر/NaN/نص/ضخم) يُرفض كنتيجة عملية عادية بدل أن يصل إلى BIGINT
+    // فيفشل الطلب بـ 500 وتعيد الـ outbox العملية نفسها إلى الأبد. سجل الرفض يستعمل وقت الخادم لا op.t غير الصالح.
+    const now = Date.now(), tIn = optInt(op.t), badT = Number.isNaN(tIn), t = badT ? now : Math.min(tIn || now, now);
     const c = { db, store: ctx.store, user: ctx.user.name, role: ctx.user.role, branch: ctx.user.branch_id || 'main', t, op };
     let res;
     try {
       if (!ID_RE.test(op.op_id || '')) throw bad('معرّف العملية غير صالح');
+      if (badT) throw bad('وقت العملية غير صالح');
       if (!ROLE_OPS[ctx.user.role] || !ROLE_OPS[ctx.user.role].has(op.type)) throw new Reject('FORBIDDEN', 'لا تملك صلاحية هذه العملية');
       if (!H[op.type]) throw bad('نوع عملية غير معروف');
       const gd = await require('./billing').guardOp(db, ctx.store, op, t, now, tx); // الاشتراك: قراءة فقط/ميزة/حد الفروع

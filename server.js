@@ -13,6 +13,7 @@ const legal = require('./legal');
 const payments = require('./payments');
 const pricesMod = require('./prices');
 const users = require('./users');
+const { optInt } = require('./validate');
 const { b32enc, totp, verifyTotp } = users; // تُعاد تصديرها أدناه (تستوردها الاختبارات و admin.js من ./server)
 
 const RANDOM_SECRET = crypto.randomBytes(32).toString('hex');
@@ -58,7 +59,7 @@ class HttpErr extends Error { constructor(s, m, code) { super(m); this.s = s; th
 const need = (c, m) => { if (!c) throw new HttpErr(400, m, 'INVALID'); };
 // الحالة HTTP لكل رمز Reject من users.js (هذا الجدول هو الوحيد الذي يعرف الحالات لتلك الرموز)
 const REJECT_STATUS = { INVALID: 400, LEGAL_REQUIRED: 400, AUTH: 401, TOTP_REQUIRED: 401, FORBIDDEN: 403, NO_ACCOUNT: 404, NAME_TAKEN: 409, EXISTS: 409, LOCKED: 429 };
-const dayRange = (d) => { const a = new Date(d || Date.now()); a.setHours(0, 0, 0, 0); return [a.getTime(), a.getTime() + 864e5]; };
+const dayRange = (d) => { const a = new Date(d || Date.now()); a.setHours(0, 0, 0, 0); return [a.getTime(), a.getTime() + 864e5]; }; // تاريخ غير صالح → [NaN, NaN]، والمستدعي يرفضه
 
 function createApp(db, opts = {}) {
   const archiveDir = opts.archiveDir || process.env.ARCHIVE_DIR || './archives';
@@ -135,23 +136,28 @@ function createApp(db, opts = {}) {
   });
   R('GET', '/subscription/entitlement', async (q, b, a) => { const ent = await billing.entitlement(db, a.store_id); return { ...ent, token: billing.signEntitlement(ent) }; });
   R('GET', '/sync/pull', async (q, b, a) => {
-    const rows = db.prepare('SELECT cursor,entity,data FROM changes WHERE store_id=? AND cursor>? ORDER BY cursor LIMIT 500').all(a.store_id, Number(q.since) || 0);
-    return { changes: rows.map((r) => ({ cursor: r.cursor, entity: r.entity, data: JSON.parse(r.data) })), cursor: rows.length ? rows[rows.length - 1].cursor : Number(q.since) || 0 };
+    const sinceIn = optInt(q.since); need(!Number.isNaN(sinceIn), 'since يجب أن يكون عدداً صحيحاً'); // القاعدة R (H1): الغائب 0، والكسر/النص مرفوض
+    const since = sinceIn || 0;
+    const rows = db.prepare('SELECT cursor,entity,data FROM changes WHERE store_id=? AND cursor>? ORDER BY cursor LIMIT 500').all(a.store_id, since);
+    return { changes: rows.map((r) => ({ cursor: r.cursor, entity: r.entity, data: JSON.parse(r.data) })), cursor: rows.length ? rows[rows.length - 1].cursor : since };
   });
 
   R('GET', '/audit', async (q, b, a) => {
     const w = ['a.store_id=?'], p = [a.store_id];
     if (q.type) { w.push('a.type=?'); p.push(q.type); }
     if (q.user) { w.push('a.user=?'); p.push(q.user); }
-    if (q.from) { w.push('a.t>=?'); p.push(Number(q.from)); }
-    if (q.to) { w.push('a.t<?'); p.push(Number(q.to)); }
-    const rows = db.prepare(`SELECT a.seq,a.t,a.type,a.user,a.det,(r.seq IS NOT NULL) AS reviewed FROM audit a LEFT JOIN reviews r ON r.store_id=a.store_id AND r.seq=a.seq WHERE ${w.join(' AND ')} ORDER BY a.seq DESC LIMIT ?`).all(...p, Math.min(Number(q.limit) || 100, 500));
+    const from = optInt(q.from), to = optInt(q.to); need(!Number.isNaN(from) && !Number.isNaN(to), 'from/to عدد صحيح'); // القاعدة R (H1)
+    if (from !== undefined) { w.push('a.t>=?'); p.push(from); }
+    if (to !== undefined) { w.push('a.t<?'); p.push(to); }
+    const lim = optInt(q.limit); need(lim === undefined || lim >= 1, 'limit عدد صحيح من 1 إلى 500'); // NaN >= 1 خطأ فيُرفض؛ وLIMIT السالب كان يتجاوز السقف في SQLite
+    const rows = db.prepare(`SELECT a.seq,a.t,a.type,a.user,a.det,(r.seq IS NOT NULL) AS reviewed FROM audit a LEFT JOIN reviews r ON r.store_id=a.store_id AND r.seq=a.seq WHERE ${w.join(' AND ')} ORDER BY a.seq DESC LIMIT ?`).all(...p, Math.min(lim ?? 100, 500));
     return { rows: rows.map((r) => ({ ...r, reviewed: !!r.reviewed })) };
   }, ['owner', 'accountant']);
   R('GET', '/audit/verify', async (q, b, a) => verifyAudit(db, a.store_id), ['owner', 'accountant']);
 
   R('GET', '/reports/daily', async (q, b, a) => {
-    const [from, to] = dayRange(q.date), inv = db.prepare('SELECT * FROM invoices WHERE store_id=? AND t>=? AND t<? ORDER BY t').all(a.store_id, from, to);
+    const [from, to] = dayRange(q.date); need(Number.isFinite(from), 'تاريخ غير صالح');
+    const inv = db.prepare('SELECT * FROM invoices WHERE store_id=? AND t>=? AND t<? ORDER BY t').all(a.store_id, from, to);
     const sales = inv.filter((i) => i.type === 'sale'), by = { k: {}, origin: {}, pay: { cash: 0, card: 0 } };
     for (const i of sales) { by.pay[i.pay] += i.total; for (const l of JSON.parse(i.lines)) for (const [key, v] of [['k', l.item.k], ['origin', l.item.origin]]) { const x = (by[key][v] ||= { grams: 0, total: 0 }); x.grams += l.item.w; x.total += l.total; } }
     const sc = inv.filter((i) => i.type === 'scrap');
@@ -166,7 +172,8 @@ function createApp(db, opts = {}) {
     return { rows: rows.map((r) => ({ ...r, lines: JSON.parse(r.lines).map((l) => (own ? (({ cost, ...x }) => x)(l) : l)), customer: r.customer ? JSON.parse(r.customer) : null })) };
   });
   R('GET', '/prices/history', async (q, b, a) => {
-    const since = Date.now() - Math.min(Number(q.days) || 30, 365) * 864e5, m = new Map();
+    const days = Number(q.days ?? ''); need(Number.isFinite(days), 'days يجب أن يكون رقماً'); // القاعدة R (H1): الكسر مسموح (0.5 قانوني)، لكن غير الرقم مرفوض
+    const since = Math.floor(Date.now() - Math.min(Math.max(days, 0) || 30, 365) * 864e5), m = new Map(); // الحد صحيح دائماً (BIGINT)
     for (const r of db.prepare('SELECT t,k,price,by,source FROM price_history WHERE store_id=? AND t>=? ORDER BY t DESC,id DESC LIMIT 3000').all(a.store_id, since)) {
       const key = r.t + '|' + r.by; if (!m.has(key)) m.set(key, { t: r.t, by: r.by, source: r.source, prices: {} }); m.get(key).prices[r.k] = r.price;
     }
@@ -174,6 +181,7 @@ function createApp(db, opts = {}) {
   });
   R('GET', '/conflicts', async (q, b, a) => ({ rows: db.prepare("SELECT id,op_id,reason,op,t,status FROM conflicts WHERE store_id=? AND status='open'").all(a.store_id).map((r) => ({ ...r, op: JSON.parse(r.op) })) }), ['owner']);
   R('POST', '/conflicts/resolve', async (q, body, a) => {
+    need(typeof body.id === 'number' && Number.isSafeInteger(body.id), 'معرّف التعارض غير صالح'); // H1: الكسر يصل إلى عمود BIGINT فيعطي 22P02
     const r = db.prepare("UPDATE conflicts SET status='resolved',resolved_by=?,note=? WHERE id=? AND store_id=? AND status='open'").run(a.name, String(body.note || ''), body.id, a.store_id);
     need(r.changes, 'تعارض غير موجود'); await audit(db, a.store_id, a.name, 'حل تعارض', `#${body.id} ${body.note || ''}`); return { ok: true };
   }, ['owner']);

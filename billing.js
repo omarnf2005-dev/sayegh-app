@@ -186,7 +186,7 @@ async function extend(db, store, { days, until, now = Date.now(), actor = 'admin
     const S = await getSettings(db, tx), sub = await ensureSubscription(db, store, now, tx); need(sub.kind !== 'partner', 'NOT_EXTENDABLE', 'اشتراك الشريك بلا انتهاء ولا يحتاج تمديداً');
     need((days != null) !== (until != null), 'BAD_ARGS', 'حدّد إما عدد الأيام أو تاريخاً محدداً');
     if (days != null) need(Number.isInteger(days) && days >= 1 && days <= 3650, 'BAD_DAYS', 'عدد الأيام من 1 إلى 3650');
-    if (until != null) need(Number.isFinite(until) && until > now, 'BAD_DATE', 'التاريخ يجب أن يكون في المستقبل');
+    if (until != null) need(Number.isSafeInteger(until) && until > now, 'BAD_DATE', 'التاريخ يجب أن يكون في المستقبل');
     const before = brief(sub);
     if (sub.kind === 'trial') {
       const t = until != null ? until : Math.max(sub.trial_ends_at, now) + days * DAY;
