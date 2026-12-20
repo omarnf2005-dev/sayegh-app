@@ -1,7 +1,9 @@
 /* ===== الجزء ٤: الامتثال القانوني (سجلات رقابية، العمليات الكبيرة، GoAML، الأرشيف) ومفاتيح API ===== */
 let LG_={tab:'sales',from:nowYmd(),to:nowYmd(),rows:null,large:null,busy:0};
 const rangeMs=()=>({from:dayStart(LG_.from),to:dayStart(LG_.to)+864e5});
-async function lgLoad(){const{from,to}=rangeMs();LG_.busy=1;render();try{if(LG_.tab==='sales'||LG_.tab==='purch')LG_.rows=(await api('GET',`/invoices?from=${from}&to=${to}`)).rows;if(LG_.tab==='large')LG_.large=await api('GET',`/reports/large?from=${from}&to=${to}`);if(LG_.tab==='archive'){LG_.arch=(await api('GET','/archive/list')).rows}if(LG_.tab==='goaml'){LG_.large=await api('GET',`/reports/large?from=${from}&to=${to}`)}}catch(e){toast(e.net?'يتطلب اتصالاً بالإنترنت':e.message,'bad');LG_.rows=null}LG_.busy=0;render()}
+// M1.2b-H1b (القاعدة R): تاريخ فارغ أو غير صالح يعطي NaN؛ تُحذف وسيطته من الطلب فيسري افتراضي الخادم (بدل from=NaN الذي يُرفض 400)
+const lgUrl=(p,r)=>{const q=['from','to'].filter(k=>Number.isSafeInteger(r[k])).map(k=>k+'='+r[k]).join('&');return q?p+'?'+q:p};
+async function lgLoad(){const R=rangeMs();LG_.busy=1;render();try{if(LG_.tab==='sales'||LG_.tab==='purch')LG_.rows=(await api('GET',lgUrl('/invoices',R))).rows;if(LG_.tab==='large')LG_.large=await api('GET',lgUrl('/reports/large',R));if(LG_.tab==='archive'){LG_.arch=(await api('GET','/archive/list')).rows}if(LG_.tab==='goaml'){LG_.large=await api('GET',lgUrl('/reports/large',R))}}catch(e){toast(e.net?'يتطلب اتصالاً بالإنترنت':e.message,'bad');LG_.rows=null}LG_.busy=0;render()}
 function lgTab(t){LG_.tab=t;LG_.rows=null;LG_.large=null;lgLoad()}
 const lhead=(title)=>`<div class="lh"><div style="font:800 18px Tajawal">${E(D.st.name)}</div><div>${title} — الفترة ${LG_.from} إلى ${LG_.to}</div><div>طُبع: ${dt(Date.now())} ${tm(Date.now())} · بواسطة ${E(me())}</div></div>`;
 const sigs=()=>`<div class="sigs" style="display:none"><span>توقيع المدير: ____________</span><span>توقيع المحاسب: ____________</span><span>الختم</span></div><style>@media print{.sigs{display:flex!important}}</style>`;

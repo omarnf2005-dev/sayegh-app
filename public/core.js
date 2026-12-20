@@ -266,7 +266,7 @@ const ivl=()=>{IV_=allInv().filter(x=>(!IVF.t||x.type===IVF.t)&&(!IVF.d||ymd(x.t
 /* ---------- التقارير ---------- */
 let RP_={d:ymd(Date.now()),rows:null,busy:0};
 const inWin=d=>Date.now()-dayStart(d)<6.5*864e5,dayInv=()=>inWin(RP_.d)?allInv().filter(x=>ymd(x.t)===RP_.d):(RP_.rows||[]);
-async function rpDate(v){if(!v)return;RP_.d=v;RP_.rows=null;RP_.busy=!inWin(v);render();if(!inWin(v)){try{RP_.rows=(await api('GET','/invoices?from='+dayStart(v)+'&to='+(dayStart(v)+864e5))).rows}catch(e){toast(e.net?'عرض تاريخ أقدم من 7 أيام يتطلب اتصالاً بالإنترنت':e.message,'bad')}RP_.busy=0;render()}}
+async function rpDate(v){if(!v||!Number.isSafeInteger(dayStart(v)))return;RP_.d=v;RP_.rows=null;RP_.busy=!inWin(v);render();if(!inWin(v)){try{RP_.rows=(await api('GET','/invoices?from='+dayStart(v)+'&to='+(dayStart(v)+864e5))).rows}catch(e){toast(e.net?'عرض تاريخ أقدم من 7 أيام يتطلب اتصالاً بالإنترنت':e.message,'bad')}RP_.busy=0;render()}}
 function csv(){const L=[];dayInv().forEach(x=>x.lines.forEach(l=>L.push([x.no||'',x.type==='sale'?'بيع':'شراء كسر',tm(x.t),x.by,l.item.name,l.item.w,l.item.k,l.item.origin,l.gp,l.metal,l.wage,l.stamp,l.total,x.pay].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(','))));
  const b=new Blob(['\ufeffرقم,النوع,الوقت,البائع,القطعة,الوزن,العيار,المنشأ,سعر الغرام,معدن,مصنعية,وسم,الإجمالي,الدفع\n'+L.join('\n')],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='dhahab-'+RP_.d+'.csv';document.body.appendChild(a);a.click();a.remove()}
 const ATT={RIBA_DEFERRED:'بيع آجل/تقسيط',ITEM_UNAVAILABLE:'قطعة غير متاحة',SCRAP_IN_SALE:'كسر مع جديد',NETTING:'حقل «فرق»',AML_ID_REQUIRED:'هوية مطلوبة',EXCHANGE_REF:'استبدال غير صالح',NOT_RECEIVED:'قبض غير مؤكد',CARD_REF:'قبض غير مؤكد'};

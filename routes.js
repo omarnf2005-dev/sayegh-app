@@ -74,7 +74,8 @@ function register(R, { db, need, HttpErr, archiveDir }) {
 
   // ----- الامتثال: سجل العمليات الكبيرة وGoAML والأرشيف -----
   R('GET', '/reports/large', async (q, b, a) => {
-    const to = Number(q.to) || Date.now() + 1, from = Math.max(Number(q.from) || to - 90 * 864e5, to - 366 * 864e5);
+    const fromIn = optInt(q.from), toIn = optInt(q.to); need(!Number.isNaN(fromIn) && !Number.isNaN(toIn), 'from/to عدد صحيح'); // القاعدة R (M1.2b-H1b، N7): قبل حساب Math.max
+    const to = toIn || Date.now() + 1, from = Math.max(fromIn || to - 90 * 864e5, to - 366 * 864e5);
     const st = db.prepare('SELECT aml_usd,usd_rate,currency FROM stores WHERE id=?').get(a.store_id), lim = st.aml_usd * st.usd_rate;
     const gm = Object.fromEntries(db.prepare('SELECT invoice_no,status,ref FROM goaml WHERE store_id=?').all(a.store_id).map((g) => [g.invoice_no, g]));
     const rows = db.prepare('SELECT no,type,t,by,total,pay,customer,cust_id,aml_flag FROM invoices WHERE store_id=? AND t>=? AND t<? AND (total>=? OR customer IS NOT NULL OR aml_flag IS NOT NULL) ORDER BY t DESC LIMIT 1000').all(a.store_id, from, to, lim)

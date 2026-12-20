@@ -175,6 +175,7 @@ module.exports = (A) => {
     const st = await c.tx.one('SELECT stamp_fee,waste_max_pct,currency FROM stores WHERE id=?', [c.store]);
     const insSql = "INSERT INTO items(id,store_id,name,w,k,origin,status,stamped,stamp_no,barcode,note,updated_at,cost,added_at,branch_id) VALUES(?,?,?,?,?,?,'جديد',?,?,?,?,?,?,?,?)";
     let total_cost = Math.round(o.w_in * o.gp_in) + fee + st.stamp_fee * items.length;
+    if (!Number.isSafeInteger(total_cost)) throw bad('الإجمالي يتجاوز الحد المسموح'); // M1.2b-H1b: سقف تقني على BIGINT (الوزن×سعر الخام والأجرة وجمع الأختام كلها آمنة منفردة)
     for (const it of items) {
       const share = it.w / w_out;
       const cost = { metal: Math.round(it.w * o.gp_in), loss: Math.round(loss_g * o.gp_in * share), workshop: Math.round(fee * share), stamp: st.stamp_fee, src: 'workshop', ref: o.no };
