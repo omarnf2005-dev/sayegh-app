@@ -16,7 +16,7 @@ const assert = require('node:assert/strict');
 const postgres = require('postgres').default;
 const { migrate } = require('../lib/db/migrate.ts');
 const { createPostgresClient } = require('../lib/db/adapters/postgres.ts');
-const { assembled, unconstrained, bare } = require('./lib/store-scope-scan.js');
+const { assembled, assembledOf, unconstrained, bare } = require('./lib/store-scope-scan.js');
 
 const URL_ = process.env.DATABASE_URL;
 const NAME = `t_storescope_${process.pid}`;
@@ -82,6 +82,7 @@ test('store scope: every production statement on a composite-PK table constrains
   const refs = stmts.filter((s) => touching(s).length);
   const offenders = refs.filter((s) => !allowed(s)).map((s) => `${s.file}:${s.line}: ${touching(s).map((u) => `${u.op} ${u.table}`).join('; ')} :: ${flat(s.sql).slice(0, 110)}`);
   assert.deepEqual(offenders, [], 'add `AND store_id=?` (or the qualified form in a JOIN), or an allowlist entry with a reason');
+  assert.deepEqual(stmts.filter((s) => s.unresolved).map((s) => `${s.file}:${s.line}`), [], 'a statement built from a non-literal piece cannot be checked: write it as a literal or add a reasoned ALLOW entry');
   assert.ok(stmts.length > 300, `not vacuous (${stmts.length} production statements scanned)`);
   const onComposite = stmts.filter((s) => [...flat(s.sql).matchAll(/\b(?:FROM|JOIN|UPDATE)\s+([a-z_]+)/gi)].some((m) => composite.has(m[1].toLowerCase())));
   assert.ok(onComposite.length > 100, `not vacuous (${onComposite.length} statements on composite tables)`);
@@ -108,6 +109,10 @@ test('store scope: the classifier itself (id-only SELECT/UPDATE/DELETE, JOIN, su
   assert.deepEqual(bad('SELECT store_id FROM items WHERE id=?'), ['SELECT items'], 'selecting store_id is not comparing it');
   assert.deepEqual(bad('SELECT * FROM stores WHERE id=?'), [], 'a single-column table is not checked');
   assert.deepEqual(bad("UPDATE items SET note='store_id=' WHERE id=?"), ['UPDATE items'], 'a string literal is not a predicate');
+  const [open] = assembledOf('x.js', "db.prepare('SELECT * FROM items WHERE id=?' + extra)");
+  assert.equal(open.unresolved, true, 'a non-literal piece appended with + makes the statement unresolved');
+  const [closed] = assembledOf('x.js', "db.prepare('SELECT * FROM items WHERE id=?' + ' AND store_id=?')");
+  assert.equal(closed.unresolved, false, 'a fully literal statement is resolved');
 });
 
 // ------------------------------------------------------------------ dynamic: two stores with the same ids
