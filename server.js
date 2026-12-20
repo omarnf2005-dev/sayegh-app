@@ -167,7 +167,8 @@ function createApp(db, opts = {}) {
   R('GET', '/reports/attempts', async (q, b, a) => ({ rows: db.prepare("SELECT t,user,det FROM audit WHERE store_id=? AND type='محاولة منع' ORDER BY seq DESC LIMIT 200").all(a.store_id) }), ['owner', 'accountant']);
 
   R('GET', '/invoices', async (q, b, a) => {
-    const own = a.role === 'seller', to = Number(q.to) || Date.now() + 1, from = Math.max(Number(q.from) || to - 7 * 864e5, to - (own ? 62 : 366) * 864e5);
+    const fromIn = optInt(q.from), toIn = optInt(q.to); need(!Number.isNaN(fromIn) && !Number.isNaN(toIn), 'from/to عدد صحيح'); // القاعدة R (M1.2b-H1b، N4): قبل حساب Math.max
+    const own = a.role === 'seller', to = toIn || Date.now() + 1, from = Math.max(fromIn || to - 7 * 864e5, to - (own ? 62 : 366) * 864e5);
     const rows = db.prepare(`SELECT no,type,t,by,lines,total,pay,card_no,customer,cust_id,branch_id,ex_ref FROM invoices WHERE store_id=? AND t>=? AND t<? ${own ? 'AND by=?' : ''} ORDER BY t DESC LIMIT 1000`).all(...[a.store_id, from, to, ...(own ? [a.name] : [])]);
     return { rows: rows.map((r) => ({ ...r, lines: JSON.parse(r.lines).map((l) => (own ? (({ cost, ...x }) => x)(l) : l)), customer: r.customer ? JSON.parse(r.customer) : null })) };
   });

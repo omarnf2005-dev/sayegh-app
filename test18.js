@@ -2,7 +2,7 @@
 // M1.2b الدفعة 3a، PR H1 — التحقق من المدخلات (القرار 36: لا تقريب أبداً؛ الكسر والنص والرقم غير الآمن يُرفض عند المدخل).
 // القاعدة R: الغائب (undefined/null/'') يُبقي الافتراضي؛ الحاضر وغير Number.isSafeInteger بعد Number() يُرفض.
 // لكل صف (N1..N27 من تدقيق origin/main 5164dd6): اختبار رفض بالحالة والرسالة الحرفية، واختبار أن القيمة العادية ما زالت تعمل.
-// N4 و N7 (from/to في /invoices و /reports/large) غير منفَّذين هنا: الواجهة قد ترسل from=NaN عند مسح حقل التاريخ (قرار المالك معلّق).
+// N4 و N7 (from/to في /invoices و /reports/large) نُفِّذا في M1.2b-H1b (آخر الملف) بعد إصلاح الواجهة (e2e/smoke9.js)؛ وتحته فحوص الإجماليات المحسوبة وترتيب applyOp.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
@@ -323,4 +323,154 @@ test('H1 N14 — payments submitProof: paid_at كسر أو غير آمن => 400 
   assert.equal(db.prepare('SELECT COUNT(*) c FROM payment_submissions WHERE order_id=?').get(o.id).c, 0);
   const paid = Date.now() - 1000, ok = await sub(paid, 'TXH1OK1'); assert.equal(ok.s, 200, JSON.stringify(ok));
   assert.equal(db.prepare('SELECT paid_at FROM payment_submissions WHERE order_id=?').get(o.id).paid_at, paid);
+});
+
+// ===================== M1.2b-H1b: N4/N7 وسقف الإجماليات المحسوبة وترتيب applyOp =====================
+const TOTAL_MSG = 'الإجمالي يتجاوز الحد المسموح', MAX_SAFE = Number.MAX_SAFE_INTEGER;
+const freshStore = async (name) => {
+  const reg = await call('POST', '/auth/register', null, { store_name: name, name: 'المالك', password: 'owner-pass-1', password_confirm: 'owner-pass-1' });
+  const l = await call('POST', '/auth/login', null, { store_id: reg.store_id, name: 'المالك', password: 'owner-pass-1' });
+  assert.equal(l.s, 200); return { sid: reg.store_id, tok: l.token };
+};
+
+test('M1.2b-H1b N4 — /invoices: from/to كسر أو نص أو غير آمن => 400 «from/to عدد صحيح»؛ الصحيح يعمل والغائب (والفارغ) يُبقي الافتراضي', async () => {
+  const F = await freshStore('متجر H1b فواتير');
+  assert.equal((await one(F.tok, 'price.set', { prices: { 18: 81000, 21: 94500, 24: 108000 } })).status, 'applied');
+  const it = { id: id(), name: 'خاتم', w: 5, k: 21, origin: 'عراقي محلي', stamped: true }; assert.equal((await one(F.tok, 'item.add', { item: it })).status, 'applied');
+  assert.equal((await one(F.tok, 'sale', { item_id: it.id, pay: 'cash', received: true })).status, 'applied');
+  for (const q of ['from=1.5', 'to=2.5', 'from=abc', 'to=NaN', 'from=NaN&to=NaN', 'to=1e400', 'from=' + (MAX_SAFE + 2)]) {
+    const r = await call('GET', '/invoices?' + q, F.tok);
+    assert.equal(r.s, 400, q); assert.equal(r.error, 'INVALID'); assert.equal(r.message, 'from/to عدد صحيح');
+  }
+  const now = Date.now(), def = await call('GET', '/invoices', F.tok);
+  assert.equal(def.s, 200); assert.equal(def.rows.length, 1);
+  assert.deepEqual(await call('GET', '/invoices?from=&to=', F.tok), def, 'الفارغ = غائب');
+  const inRange = await call('GET', `/invoices?from=${now - 3600e3}&to=${now + 3600e3}`, F.tok), past = await call('GET', `/invoices?to=${now - 30 * DAY}`, F.tok);
+  assert.equal(inRange.s, 200); assert.equal(inRange.rows.length, 1); assert.equal(past.s, 200); assert.deepEqual(past.rows, []);
+});
+
+test('M1.2b-H1b N7 — /reports/large: from/to كسر أو نص أو غير آمن => 400 «from/to عدد صحيح»؛ الصحيح يعمل والغائب (والفارغ) يُبقي الافتراضي', async () => {
+  const F = await freshStore('متجر H1b تقرير');
+  assert.equal((await one(F.tok, 'price.set', { prices: { 18: 81000, 21: 94500, 24: 108000 } })).status, 'applied');
+  const it = { id: id(), name: 'خاتم', w: 5, k: 21, origin: 'عراقي محلي', stamped: true }; assert.equal((await one(F.tok, 'item.add', { item: it })).status, 'applied');
+  assert.equal((await one(F.tok, 'sale', { item_id: it.id, pay: 'cash', received: true, customer: { name: 'زبون H1b', id_no: '12345' } })).status, 'applied');
+  for (const q of ['from=1.5', 'to=2.5', 'from=abc', 'to=NaN', 'from=NaN&to=NaN', 'to=1e400', 'to=' + (MAX_SAFE + 2)]) {
+    const r = await call('GET', '/reports/large?' + q, F.tok);
+    assert.equal(r.s, 400, q); assert.equal(r.error, 'INVALID'); assert.equal(r.message, 'from/to عدد صحيح');
+  }
+  const now = Date.now(), def = await call('GET', '/reports/large', F.tok);
+  assert.equal(def.s, 200); assert.equal(def.rows.length, 1);
+  assert.deepEqual(await call('GET', '/reports/large?from=&to=', F.tok), def, 'الفارغ = غائب');
+  const inRange = await call('GET', `/reports/large?from=${now - 3600e3}&to=${now + 3600e3}`, F.tok), past = await call('GET', `/reports/large?to=${now - 30 * DAY}`, F.tok);
+  assert.equal(inRange.s, 200); assert.equal(inRange.rows.length, 1); assert.equal(past.s, 200); assert.deepEqual(past.rows, []);
+});
+
+test('M1.2b-H1b — sale: إجمالي الفاتورة المحسوب غير الآمن يُرفض «الإجمالي يتجاوز الحد المسموح» ولا يُخزَّن شيء؛ الحد المسموح بالضبط والعادي يعملان', async () => {
+  const mk = async (F, extra = {}) => { const it = { id: id(), name: 'خاتم', w: 1, k: 21, origin: 'عراقي محلي', stamped: true, ...extra }; assert.equal((await one(F.tok, 'item.add', { item: it })).status, 'applied'); return it; };
+  const priced = async (name, p21) => { const F = await freshStore(name); assert.equal((await one(F.tok, 'price.set', { prices: { 18: 81000, 21: p21, 24: 108000 } })).status, 'applied'); return F; };
+  const count = (F, t) => db.prepare(`SELECT COUNT(*) c FROM ${t} WHERE store_id=?`).get(F.sid).c, sold = (it) => db.prepare('SELECT status FROM items WHERE id=?').get(it.id).status;
+  // (أ) بند واحد: الوزن آمن وسعر الغرام آمن وحاصلهما لا (الحدود المنفردة تسمح بـ 2×9e15)
+  const A = await priced('متجر H1b مبيعات أ', 9e15), big = await mk(A, { w: 2 });
+  REJ(await one(A.tok, 'sale', { item_id: big.id, pay: 'cash', received: true }), 'INVALID', TOTAL_MSG);
+  assert.equal(count(A, 'invoices'), 0); assert.equal(sold(big), 'جديد'); assert.equal(count(A, 'changes') > 0, true);
+  // (ب) بندان آمنان منفردين ومجموعهما لا (المصنعية المعدّلة 5e15 لكل بند)
+  const B2 = await freshStore('متجر H1b مبيعات ب'); assert.equal((await one(B2.tok, 'price.set', { prices: { 18: 81000, 21: 94500, 24: 108000 } })).status, 'applied');
+  const mithqal = db.prepare('SELECT mithqal_g FROM stores WHERE id=?').get(B2.sid).mithqal_g; assert.equal(mithqal, 5, 'المصنعية المعدّلة = أجرة المثقال عند وزن 5غ');
+  const a = await mk(B2, { w: 5 }), b = await mk(B2, { w: 5 }), n0 = count(B2, 'audit');
+  REJ(await one(B2.tok, 'sale', { item_ids: [a.id, b.id], pay: 'cash', received: true, wage_overrides: { [a.id]: 5e15, [b.id]: 5e15 } }), 'INVALID', TOTAL_MSG);
+  assert.equal(count(B2, 'invoices'), 0); assert.deepEqual([sold(a), sold(b)], ['جديد', 'جديد']);
+  assert.equal(db.prepare("SELECT COUNT(*) c FROM audit WHERE store_id=? AND det LIKE '%wage%' AND type='بيع نقدي'").get(B2.sid).c, 0);
+  assert.equal(count(B2, 'audit') - n0, 1, 'سجل الرفض وحده');
+  const ok = await one(B2.tok, 'sale', { item_ids: [a.id, b.id], pay: 'cash', received: true }); assert.equal(ok.status, 'applied'); assert.equal(count(B2, 'invoices'), 1);
+  // (ج) الحدّ: إجمالي = 2^53−1 بالضبط يُقبل ويُخزَّن، و2^53 يُرفض
+  const stamp = db.prepare('SELECT stamp_fee FROM stores WHERE id=?').get(A.sid).stamp_fee;
+  const C = await priced('متجر H1b مبيعات ج', MAX_SAFE - stamp), edge = await mk(C), r = await one(C.tok, 'sale', { item_id: edge.id, pay: 'cash', received: true });
+  assert.equal(r.status, 'applied', JSON.stringify(r)); assert.equal(r.total, MAX_SAFE); assert.equal(db.prepare('SELECT total FROM invoices WHERE store_id=?').get(C.sid).total, MAX_SAFE);
+  const D = await priced('متجر H1b مبيعات د', MAX_SAFE - stamp + 1), over = await mk(D);
+  REJ(await one(D.tok, 'sale', { item_id: over.id, pay: 'cash', received: true }), 'INVALID', TOTAL_MSG); assert.equal(count(D, 'invoices'), 0);
+});
+
+test('M1.2b-H1b — workorder.receive: total_cost المحسوب غير الآمن يُرفض «الإجمالي يتجاوز الحد المسموح» ويبقى الأمر مفتوحاً بلا قطع؛ العادي يُستلم', async () => {
+  const F = await freshStore('متجر H1b ورشة'); assert.equal((await one(F.tok, 'price.set', { prices: { 18: 81000, 21: 9e15, 24: 108000 } })).status, 'applied');
+  const ws = 'ws-h1b-' + id().slice(0, 8); assert.equal((await one(F.tok, 'workshop.set', { id: ws, name: 'ورشة H1b', phone: '07701112233' })).status, 'applied');
+  const mkOrder = async (k, w) => { const it = { id: id(), name: 'للورشة', w, k, origin: 'عراقي محلي', stamped: true }, oid = id(); assert.equal((await one(F.tok, 'item.add', { item: it })).status, 'applied');
+    assert.equal((await one(F.tok, 'workorder.create', { id: oid, workshop_id: ws, due: '2026-12-01', w_expected: w * 0.9, item_ids: [it.id] })).status, 'applied'); return { oid, it }; };
+  const piece = (k, w) => ({ id: id(), name: 'قطعة', w, k, origin: 'إماراتي', stamped: true });
+  const huge = await mkOrder(21, 2), pc = piece(21, 2), nItems = () => db.prepare('SELECT COUNT(*) c FROM items WHERE store_id=?').get(F.sid).c, n0 = nItems();
+  REJ(await one(F.tok, 'workorder.receive', { id: huge.oid, items: [pc] }), 'INVALID', TOTAL_MSG);
+  assert.equal(db.prepare('SELECT status FROM work_orders WHERE id=?').get(huge.oid).status, 'open'); assert.equal(db.prepare('SELECT COUNT(*) c FROM items WHERE id=?').get(pc.id).c, 0); assert.equal(nItems(), n0);
+  assert.equal(db.prepare('SELECT status FROM items WHERE id=?').get(huge.it.id).status, 'عند الورشة', 'القطعة المرسلة لم تُستهلك');
+  const fine = await mkOrder(18, 2), ok = await one(F.tok, 'workorder.receive', { id: fine.oid, items: [piece(18, 1.9)], fee: 90000 });
+  assert.equal(ok.status, 'applied', JSON.stringify(ok)); assert.ok(Number.isSafeInteger(ok.total_cost) && ok.total_cost >= Math.round(2 * 81000));
+});
+
+test('M1.2b-H1b — po.receive: قطعتان الأولى سليمة والثانية قيمتها غير آمنة => يُرفض الاستلام كله ولا تُدرج أي منهما (تراجع المعاملة المتداخلة)', async () => {
+  assert.equal((await one(owner, 'supplier.set', { id: 'sp-h1b-test', name: 'مورد H1b', phone: '97150123456' })).status, 'applied');
+  const poid = id(); assert.equal((await one(owner, 'po.create', { id: poid, supplier_id: 'sp-h1b-test', currency: 'USD', fx_rate: 1e6, lines: [{ w: 100000, k: 21, origin: 'إماراتي', price: 1e9 }], due: '2026-12-01' })).status, 'applied');
+  const p1 = { id: id(), name: 'سليمة', w: 1, k: 21, origin: 'إماراتي', stamped: true, line: 0 }, p2 = { id: id(), name: 'ضخمة', w: 100000, k: 21, origin: 'إماراتي', stamped: true, line: 0 };
+  const items0 = db.prepare('SELECT COUNT(*) c FROM items WHERE store_id=?').get(store).c, chg0 = db.prepare('SELECT COUNT(*) c FROM changes WHERE store_id=?').get(store).c;
+  REJ(await one(owner, 'po.receive', { po_id: poid, items: [p1, p2] }), 'INVALID', 'قيمة الاستلام تتجاوز الحد المسموح');
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM items WHERE id IN (?,?)').get(p1.id, p2.id).c, 0, 'لا القطعة السليمة ولا الضخمة');
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM items WHERE store_id=?').get(store).c, items0); assert.equal(db.prepare('SELECT COUNT(*) c FROM changes WHERE store_id=?').get(store).c, chg0, 'لا تغييرات مسرَّبة من الدورة الأولى');
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM po_receipts WHERE po_id=?').get(poid).c, 0); assert.equal(db.prepare('SELECT status FROM purchase_orders WHERE id=?').get(poid).status, 'open');
+  const ok = await one(owner, 'po.receive', { po_id: poid, items: [p1] }); assert.equal(ok.status, 'applied', JSON.stringify(ok)); assert.equal(db.prepare('SELECT COUNT(*) c FROM items WHERE id=?').get(p1.id).c, 1);
+});
+
+test('M1.2b-H1b — billing.extend (تجربة): trial_ends_at + أيام يتجاوز الحد => 400 BAD_DATE «الإجمالي يتجاوز الحد المسموح» دون تغيير؛ الحد بالضبط يُقبل', async () => {
+  const F = await freshStore('متجر H1b تجربة'), ext = (b) => admCall('POST', `/subscribers/${F.sid}/extend`, { reason: 'اختبار الحد', ...b }), trialEnd = async () => (await B.getSubscription(db, F.sid)).trial_ends_at;
+  assert.equal((await ext({ until: MAX_SAFE - DAY })).s, 200); assert.equal(await trialEnd(), MAX_SAFE - DAY);
+  const edge = await ext({ days: 1 }); assert.equal(edge.s, 200, JSON.stringify(edge)); assert.equal(await trialEnd(), MAX_SAFE, 'الحد بالضبط');
+  const over = await ext({ days: 1 }); assert.equal(over.s, 400); assert.equal(over.error, 'BAD_DATE'); assert.equal(over.message, TOTAL_MSG); assert.equal(await trialEnd(), MAX_SAFE, 'دون تغيير');
+  const G = await freshStore('متجر H1b تجربة عادي'); assert.equal((await admCall('POST', `/subscribers/${G.sid}/extend`, { reason: 'عادي', days: 5 })).s, 200);
+});
+
+test('M1.2b-H1b — billing.extend (مدفوع): until آمن لكن until + أيام السماح غير آمن => 400 BAD_DATE دون تغيير؛ الحد بالضبط يُقبل', async () => {
+  const F = await freshStore('متجر H1b مدفوع'), plan = await B.getPlanByCode(db, 'basic'), S = await B.getSettings(db), grace = S.grace_days * DAY;
+  await B.activate(db, F.sid, { planId: plan.id, period: 'month' });
+  const ext = (until) => admCall('POST', `/subscribers/${F.sid}/extend`, { reason: 'اختبار الحد', until }), cur = async () => await B.getSubscription(db, F.sid);
+  const ok = await ext(MAX_SAFE - grace); assert.equal(ok.s, 200, JSON.stringify(ok)); let sub = await cur(); assert.equal(sub.period_end, MAX_SAFE - grace); assert.equal(sub.grace_ends_at, MAX_SAFE);
+  const over = await ext(MAX_SAFE - grace + 1); assert.equal(over.s, 400); assert.equal(over.error, 'BAD_DATE'); assert.equal(over.message, TOTAL_MSG);
+  sub = await cur(); assert.equal(sub.period_end, MAX_SAFE - grace, 'دون تغيير'); assert.equal(sub.grace_ends_at, MAX_SAFE);
+});
+
+test('M1.2b-H1b — billing.activate: تجديد مبكر من period_end بعيد جداً (end خارج مدى Date => NaN) يُرفض BAD_DATE دون تغيير؛ التجديد العادي يعمل', async () => {
+  const plan = await B.getPlanByCode(db, 'basic'), F = await freshStore('متجر H1b تجديد');
+  await B.activate(db, F.sid, { planId: plan.id, period: 'month' });
+  assert.equal((await admCall('POST', `/subscribers/${F.sid}/extend`, { reason: 'اختبار الحد', until: 8.64e15 })).s, 200);
+  await assert.rejects(() => B.activate(db, F.sid, { planId: plan.id, period: 'month' }), (e) => e.code === 'BAD_DATE' && e.message === TOTAL_MSG);
+  const sub = await B.getSubscription(db, F.sid); assert.equal(sub.period_end, 8.64e15, 'دون تغيير'); assert.ok(Number.isSafeInteger(sub.grace_ends_at));
+  const G = await freshStore('متجر H1b تجديد عادي'); await B.activate(db, G.sid, { planId: plan.id, period: 'month' });
+  const again = await B.activate(db, G.sid, { planId: plan.id, period: 'month' }); assert.ok(Number.isSafeInteger(again.period_end) && Number.isSafeInteger(again.grace_ends_at));
+});
+
+test('M1.2b-H1b — الترقية (عرض سعر/طلب دفع): فرق السعر × الأيام المتبقية غير آمن => 400 BAD_DATE ولا يُنشأ طلب؛ الترقية العادية تعمل', async () => {
+  const lo = (await admCall('POST', '/plans', { code: 'h1b-lo', name: 'باقة H1b دنيا', prices: { month: 1000 } })).plan, hi = (await admCall('POST', '/plans', { code: 'h1b-hi', name: 'باقة H1b عليا', prices: { month: 1e9 } })).plan;
+  assert.ok(lo && hi); assert.equal((await admCall('POST', '/payment-methods', { kind: 'visa', label: 'بطاقة H1b', instructions: 'حوّل', account_holder: 'المالك', account_ref: '4111 1111 1111 7777' })).s, 200);
+  const F = await freshStore('متجر H1b ترقية'); await B.activate(db, F.sid, { planId: lo.id, period: 'month' });
+  const days = 11e6, until = Date.now() + days * DAY; assert.equal((await admCall('POST', `/subscribers/${F.sid}/extend`, { reason: 'اختبار الحد', until })).s, 200);
+  const prod = (1e9 - 1000) * Math.ceil((until - Date.now()) / DAY); assert.ok(prod > MAX_SAFE && prod / 30 < MAX_SAFE, 'الجداء غير آمن والمبلغ وحده آمن');
+  const r = await call('POST', '/payments/orders', F.tok, { kind: 'upgrade', plan_id: hi.id });
+  assert.equal(r.s, 400, JSON.stringify(r)); assert.equal(r.error, 'BAD_DATE'); assert.equal(r.message, TOTAL_MSG);
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM payment_orders WHERE store_id=?').get(F.sid).c, 0);
+  await assert.rejects(() => B.quoteUpgrade(db, F.sid, hi.id), (e) => e.code === 'BAD_DATE');
+  const G = await freshStore('متجر H1b ترقية عادية'); await B.activate(db, G.sid, { planId: lo.id, period: 'month' });
+  const ok = await call('POST', '/payments/orders', G.tok, { kind: 'upgrade', plan_id: hi.id }); assert.equal(ok.s, 200, JSON.stringify(ok)); assert.ok(ok.order.amount_iqd > 0); assert.equal(ok.order.amount_iqd, (await B.quoteUpgrade(db, G.sid, hi.id)).amount_iqd);
+});
+
+test('M1.2b-H1b — applyOp: غير المخوَّل بوقت عملية سيئ يتلقى FORBIDDEN (لا «وقت العملية غير صالح»)، والمخوَّل بوقت سيئ يُرفض بوقت الخادم ويُخزَّن في ops', async () => {
+  const before = Date.now(), bad1 = op('price.set', { prices: { 18: 81000, 21: 94500, 24: 108000 } }, 1.5), r1 = await push(seller, [bad1]);
+  assert.equal(r1.s, 200); REJ(r1.results[0], 'FORBIDDEN', 'لا تملك صلاحية هذه العملية');
+  for (const t of ['abc', MAX_SAFE + 2, true]) REJ((await push(seller, [op('settings.set', { aml_enforce: true }, t)])).results[0], 'FORBIDDEN', 'لا تملك صلاحية هذه العملية');
+  REJ((await push(seller, [op('no.such.op', {}, 1.5)])).results[0], 'FORBIDDEN', 'لا تملك صلاحية هذه العملية');
+  const own = op('price.set', { prices: { 18: 81000, 21: 94500, 24: 108000 } }, 1.5), r2 = (await push(owner, [own])).results[0], after_ = Date.now();
+  REJ(r2, 'INVALID', 'وقت العملية غير صالح');
+  const row = db.prepare("SELECT t,det FROM audit WHERE store_id=? AND type='عملية مرفوضة' AND det LIKE 'price.set · INVALID: وقت العملية غير صالح%' ORDER BY seq DESC LIMIT 1").get(store);
+  assert.ok(row && row.t >= before && row.t <= after_, 'وقت الخادم لا op.t');
+  assert.equal(db.prepare("SELECT COUNT(*) c FROM audit WHERE store_id=? AND det LIKE 'price.set · FORBIDDEN%'").get(store).c >= 1, true, 'رفض الصلاحية مسجَّل بسبب FORBIDDEN');
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM ops WHERE store_id=? AND op_id IN (?,?)').get(store, bad1.op_id, own.op_id).c, 2, 'الرفضان مخزَّنان في ops');
+  const dup = (await push(owner, [own])).results[0]; assert.equal(dup.duplicate, true); assert.equal(dup.code, 'INVALID');
+  // قبل guardOp: متجر قراءة فقط (انتهت تجربته وسماحه) يتلقى «وقت العملية غير صالح» لا SUBSCRIPTION_READONLY عند وقت سيئ؛ والوقت الصالح يصل إلى guardOp
+  const L = await freshStore('متجر H1b مقفل'); db.prepare('UPDATE subscriptions SET trial_ends_at=? WHERE store_id=?').run(Date.now() - 40 * DAY, L.sid);
+  REJ(await one(L.tok, 'price.set', { prices: { 18: 1, 21: 1, 24: 1 } }, 1.5), 'INVALID', 'وقت العملية غير صالح');
+  assert.equal((await one(L.tok, 'price.set', { prices: { 18: 1, 21: 1, 24: 1 } })).code, 'SUBSCRIPTION_READONLY');
 });

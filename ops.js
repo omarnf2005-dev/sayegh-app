@@ -71,6 +71,8 @@ async function wageFee(db, store, origin, k, tx) {
 }
 
 function needPos(v, name, max = 1e9) { if (!(typeof v === 'number' && v > 0 && v <= max)) throw bad(`${name} غير صالح`); return v; }
+// M1.2b-H1b: عدد منتهٍ لكنه ليس عدداً صحيحاً آمناً. غير المنتهي (NaN/Infinity/نص من إعداد تالف) يبقى لـ checkAml (فشل مغلق، test11) فلا يُرفض هنا.
+const unsafeNum = (v) => Number.isFinite(v) && !Number.isSafeInteger(v);
 function needCarat(k) { if (!E.CARATS.includes(k)) throw bad('عيار غير صالح'); return k; }
 
 const H = {
@@ -228,6 +230,7 @@ const H = {
       lines.push({ item: itemOut(r), gp, gp_t: pr.t, wage_override: o, fee, cost: cost ? cost.total : null, ...E.priceItem(r, gp, fee, st.stamp_fee, st.mithqal_g) });
     }
     const total = lines.reduce((a, l) => a + l.total, 0);
+    if (unsafeNum(total)) throw bad('الإجمالي يتجاوز الحد المسموح'); // M1.2b-H1b: سقف تقني على BIGINT. البنود غير سالبة فالمجموع ≥ أي بند، وهو يغطي البند الواحد غير الآمن (وزن×سعر) كما يغطي مجموع بنود آمنة منفردة؛ يتراجع كل شيء مع النطاق المتداخل
     const aml = E.checkAml(total, { amlUsd: st.aml_usd, usdRate: st.usd_rate, enforce: !!st.aml_enforce }, p.customer);
     const cid = p.cust_id && (await c.tx.one('SELECT 1 FROM customers WHERE id=? AND store_id=?', [p.cust_id, c.store])) ? p.cust_id : null;
     const no = await nextNo(c.db, c.store, 'S', c.tx);
@@ -255,6 +258,7 @@ const H = {
     needPos(p.w, 'الوزن', 100000); needCarat(p.k); needPos(p.price, 'سعر الغرام');
     if (p.pay && p.pay !== 'cash') throw new Reject('RIBA_DEFERRED', E.MSG.DEFERRED);
     E.checkPayment({ pay: 'cash', received: p.received });
+    // M1.2b-H1b: total محدود دائماً بـ needPos (الوزن ≤ 1e5 والسعر ≤ 1e9 ⇒ ≤ 1e14 < 2^53) فلا حاجة لفحص سلامة إضافي؛ سعر الغرام الكسري (N22) قرار مالك معلّق
     const id = 'ks-' + c.op.op_id, total = Math.round(p.w * p.price), no = await nextNo(c.db, c.store, 'KS', c.tx);
     const sst = await c.tx.one('SELECT aml_usd,usd_rate,aml_enforce FROM stores WHERE id=?', [c.store]);
     const aml = E.checkAml(total, { amlUsd: sst.aml_usd, usdRate: sst.usd_rate, enforce: !!sst.aml_enforce }, p.customer);
@@ -288,9 +292,9 @@ async function applyOp(db, ctx, op) {
     let res;
     try {
       if (!ID_RE.test(op.op_id || '')) throw bad('معرّف العملية غير صالح');
-      if (badT) throw bad('وقت العملية غير صالح');
       if (!ROLE_OPS[ctx.user.role] || !ROLE_OPS[ctx.user.role].has(op.type)) throw new Reject('FORBIDDEN', 'لا تملك صلاحية هذه العملية');
       if (!H[op.type]) throw bad('نوع عملية غير معروف');
+      if (badT) throw bad('وقت العملية غير صالح'); // M1.2b-H1b: بعد فحص الصلاحية ونوع العملية (غير المخوَّل يتلقى FORBIDDEN لا رسالة الوقت) وقبل guardOp
       const gd = await require('./billing').guardOp(db, ctx.store, op, t, now, tx); // الاشتراك: قراءة فقط/ميزة/حد الفروع
       if (gd) throw new Reject(gd.code, gd.message);
       res = await tx.tx(async (h) => H[op.type]({ ...c, tx: h }, op.payload || {}));

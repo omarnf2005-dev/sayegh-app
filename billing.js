@@ -170,6 +170,7 @@ async function activate(db, store, { planId, period, now = Date.now(), actor = '
     }
     const fit = await checkLimits(db, store, plan, t); if (fit.length) throw limitsError(fit);
     const start = early ? sub.period_end : now, end = addMonths(start, PERIODS[per]), grace = end + S.grace_days * DAY, before = brief(sub);
+    need(Number.isSafeInteger(grace), 'BAD_DATE', 'الإجمالي يتجاوز الحد المسموح'); // M1.2b-H1b: سقف تقني على BIGINT (التجديد المبكر يبدأ من period_end الذي قد يكون بعيداً جداً؛ وNaN خارج مدى Date يُرفض أيضاً)
     const snap = { plan_code: plan.code, period: per, price_iqd: price.price_iqd, version: price.version, via };
     await t.run("UPDATE subscriptions SET plan_id=?,kind='paid',period=?,price_snapshot=?,period_start=?,period_end=?,grace_ends_at=?,cancel_at_period_end=0,cancel_reason=NULL,cancel_note=NULL,cancel_requested_at=NULL,pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?",
       [plan.id, per, JSON.stringify(snap), start, end, grace, now, store]);
@@ -190,10 +191,12 @@ async function extend(db, store, { days, until, now = Date.now(), actor = 'admin
     const before = brief(sub);
     if (sub.kind === 'trial') {
       const t = until != null ? until : Math.max(sub.trial_ends_at, now) + days * DAY;
+      need(Number.isSafeInteger(t), 'BAD_DATE', 'الإجمالي يتجاوز الحد المسموح'); // M1.2b-H1b: سقف تقني على BIGINT (trial_ends_at آمن، وإضافة الأيام قد تتجاوزه)
       await tx.run('UPDATE subscriptions SET trial_ends_at=?,updated_at=? WHERE store_id=?', [t, now, store]);
     } else {
-      const e = until != null ? until : Math.max(sub.period_end, now) + days * DAY;
-      await tx.run('UPDATE subscriptions SET period_end=?,grace_ends_at=?,updated_at=? WHERE store_id=?', [e, e + S.grace_days * DAY, now, store]);
+      const e = until != null ? until : Math.max(sub.period_end, now) + days * DAY, g = e + S.grace_days * DAY;
+      need(Number.isSafeInteger(g), 'BAD_DATE', 'الإجمالي يتجاوز الحد المسموح'); // M1.2b-H1b: سقف تقني على BIGINT (until آمن لكن until + أيام السماح قد لا يكون)
+      await tx.run('UPDATE subscriptions SET period_end=?,grace_ends_at=?,updated_at=? WHERE store_id=?', [e, g, now, store]);
     }
     const after = await getSubscription(db, store, tx); await logEvent(db, store, 'admin.extended', actor, reason, before, brief(after), now, tx); return after;
   });
@@ -263,7 +266,9 @@ async function quoteUpgrade(db, store, planId, now = Date.now(), tx) {
   const plan = await purchasable(db, planId, tx), price = await getPrice(db, plan.id, sub.period, tx); need(price, 'NO_PRICE', 'لا يوجد سعر لهذه المدة في الباقة المطلوبة');
   const cur = sub.price_snapshot.price_iqd; need(price.price_iqd > cur, 'NOT_AN_UPGRADE', 'هذه ليست ترقية؛ استخدم جدولة التخفيض لنهاية الفترة');
   const days = PERIOD_DAYS[sub.period], remaining = Math.ceil((sub.period_end - now) / DAY);
-  const amount = proratedHalfUp(price.price_iqd - cur, remaining, days);
+  const diff = price.price_iqd - cur;
+  need(Number.isSafeInteger(diff * remaining), 'BAD_DATE', 'الإجمالي يتجاوز الحد المسموح'); // M1.2b-H1b: سقف تقني على BIGINT (payment_orders.amount_iqd). الفرق×الأيام المتبقية يسبق BigInt (غير آمن = غير دقيق) والمبلغ ≤ ذلك الجداء؛ انتهاء الاشتراك بعد زمن بعيد جداً (extend until) يجعله كذلك
+  const amount = proratedHalfUp(diff, remaining, days);
   return { amount_iqd: Math.max(0, amount), remaining_days: remaining, period: sub.period, from: { plan_id: sub.plan_id, price_iqd: cur }, to: { plan_id: plan.id, price_iqd: price.price_iqd, code: plan.code }, daily_diff: (price.price_iqd - cur) / days, effective: 'now', period_end: sub.period_end };
 }
 async function applyUpgrade(db, store, planId, { now = Date.now(), actor = 'system', via = 'manual', tx } = {}) {
