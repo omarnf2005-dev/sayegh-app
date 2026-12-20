@@ -84,7 +84,7 @@ function register(R, { db, need, HttpErr, archiveDir }) {
   }, PRIV);
   R('GET', '/goaml/export', async (q, b, a) => {
     const r = db.prepare('SELECT * FROM invoices WHERE store_id=? AND no=?').get(a.store_id, String(q.no || '')); need(r, 'فاتورة غير موجودة');
-    const st = db.prepare('SELECT name,currency,usd_rate FROM stores WHERE id=?').get(a.store_id), c = jp(r.customer, null) || {}, cust = r.cust_id ? db.prepare('SELECT name,phone,id_no FROM customers WHERE id=?').get(r.cust_id) : null;
+    const st = db.prepare('SELECT name,currency,usd_rate FROM stores WHERE id=?').get(a.store_id), c = jp(r.customer, null) || {}, cust = r.cust_id ? db.prepare('SELECT name,phone,id_no FROM customers WHERE id=? AND store_id=?').get(r.cust_id, a.store_id) : null;
     return { format: 'dhahab-goaml-entry-v1', note: 'قالب مساعد لإدخال البيانات في منصة GoAML يدوياً؛ ليس ملف XML رسمياً.', reporting_entity: st.name, transaction: { reference: r.no, date: new Date(r.t).toISOString(), type: r.type === 'sale' ? 'بيع معادن ثمينة' : 'شراء ذهب/كسر', amount: r.total, currency: st.currency, amount_usd_est: Math.round(r.total / st.usd_rate), payment: r.pay === 'cash' ? 'نقد' : 'بطاقة/POS', staff: r.by }, party: { name: c.name || (cust && cust.name) || '', id_number: c.id_no || (cust && cust.id_no) || '', phone: cust ? cust.phone : '' }, items: jp(r.lines, []).map((l) => ({ description: l.item.name, weight_g: l.item.w, karat: l.item.k, value: l.total })) };
   }, PRIV);
   R('GET', '/goaml', async (q, b, a) => ({ rows: db.prepare('SELECT * FROM goaml WHERE store_id=? ORDER BY t DESC LIMIT 500').all(a.store_id) }), PRIV);
@@ -185,7 +185,7 @@ function publicHandler(db) {
     let m = /^\/c\/([0-9a-f]{32})$/.exec(p);
     if (m && req.method === 'GET') {
       const c = db.prepare('SELECT * FROM customers WHERE token=? AND active=1').get(m[1]); if (!c) { html(res, 404, '<h1>الرابط غير صالح</h1>'); return true; }
-      const st = db.prepare('SELECT * FROM stores WHERE id=?').get(c.store_id), am = db.prepare('SELECT a.reason,a.due,i.name,i.w,i.k FROM amanat a JOIN items i ON i.id=a.item_id WHERE a.store_id=? AND a.cust_id=? AND a.returned_at IS NULL ORDER BY a.due').all(c.store_id, c.id);
+      const st = db.prepare('SELECT * FROM stores WHERE id=?').get(c.store_id), am = db.prepare('SELECT a.reason,a.due,i.name,i.w,i.k FROM amanat a JOIN items i ON i.id=a.item_id AND i.store_id=a.store_id WHERE a.store_id=? AND a.cust_id=? AND a.returned_at IS NULL ORDER BY a.due').all(c.store_id, c.id);
       const pub = db.prepare("SELECT * FROM items WHERE store_id=? AND pub=1 AND status='جديد' ORDER BY added_at DESC NULLS LAST LIMIT 40").all(c.store_id);
       const gp = (k) => (db.prepare('SELECT price FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1').get(c.store_id, k) || {}).price || 0;
       const wa = (txt) => st.manager_wa ? `<a class="b" href="https://wa.me/${esc(st.manager_wa)}?text=${encodeURIComponent(txt)}">تواصل عبر واتساب</a>` : '';
@@ -199,8 +199,8 @@ function publicHandler(db) {
       if (m[2] && req.method === 'POST') {
         let b; try { b = await readBody(req); } catch { json(res, 400, { error: 'INVALID' }); return true; }
         if (!['in_production', 'ready'].includes(b.status)) { json(res, 400, { error: 'INVALID' }); return true; }
-        const o = db.prepare("SELECT * FROM work_orders WHERE id=? AND workshop_id=? AND status!='received'").get(String(b.id || ''), w.id); if (!o) { json(res, 404, { error: 'NOT_FOUND' }); return true; }
-        db.prepare('UPDATE work_orders SET status=? WHERE id=?').run(b.status, o.id);
+        const o = db.prepare("SELECT * FROM work_orders WHERE id=? AND store_id=? AND workshop_id=? AND status!='received'").get(String(b.id || ''), w.store_id, w.id); if (!o) { json(res, 404, { error: 'NOT_FOUND' }); return true; }
+        db.prepare('UPDATE work_orders SET status=? WHERE id=? AND store_id=?').run(b.status, o.id, w.store_id);
         const { audit } = require('./ops'); await audit(db, w.store_id, 'ورشة ' + w.name, 'أمر شغل', `${o.no}: ${b.status === 'ready' ? 'جاهز للاستلام' : 'قيد التصنيع'} (من بوابة الورشة)`);
         json(res, 200, { ok: true }); return true;
       }
