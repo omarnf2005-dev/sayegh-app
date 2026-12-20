@@ -85,7 +85,7 @@ async function login(db, fails, body) {
   assertNotLocked(f);
   // اسم المتجر قد يتكرر في بيانات قديمة: نطابق كلمة المرور في كل المتاجر المحتملة بدل رفض الدخول
   const cands = [];
-  for (const st of db.prepare('SELECT id,name,created_at FROM stores WHERE id=? OR lower(name)=lower(?)').all(ref, ref)) {
+  for (const st of db.prepare('SELECT id,name,created_at FROM stores WHERE id=? OR lower(name)=lower(?) ORDER BY created_at, id').all(ref, ref)) {
     const u = db.prepare('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE store_id=? AND name=? AND active=1 AND has_pw=1').get(st.id, name);
     if (u && passwordMatches(u, body.password)) cands.push({ u, st });
   }
@@ -115,7 +115,7 @@ async function googleRegister(db, g, rawStoreName, body) {
 }
 // Google: دخول بحساب مرتبط. تُرجع { choose } أو { user, storeName }
 async function googleLogin(db, sub, storeRef) {
-  const rows = db.prepare('SELECT u.id,u.store_id,u.name,u.role,u.salt,u.hash,u.active,u.branch_id,u.totp_secret,u.totp_on,u.email,u.google_sub,u.has_pw, s.name AS sname FROM users u JOIN stores s ON s.id=u.store_id WHERE u.google_sub=? AND u.active=1').all(sub);
+  const rows = db.prepare('SELECT u.id,u.store_id,u.name,u.role,u.salt,u.hash,u.active,u.branch_id,u.totp_secret,u.totp_on,u.email,u.google_sub,u.has_pw, s.name AS sname FROM users u JOIN stores s ON s.id=u.store_id WHERE u.google_sub=? AND u.active=1 ORDER BY u.id').all(sub);
   if (!rows.length) throw new Reject('NO_ACCOUNT', 'لا يوجد حساب مرتبط بهذا الحساب في Google — أنشئ متجراً جديداً بحساب Google، أو اربطه من الإعدادات بعد الدخول');
   let u = rows[0];
   if (rows.length > 1) { u = rows.find((r) => r.store_id === storeRef); if (!u) return { choose: rows.map((r) => ({ store_id: r.store_id, store_name: r.sname, role: r.role })) }; }
@@ -130,7 +130,7 @@ async function googleLink(db, a, g) {
 
 // ===== إدارة المستخدمين =====
 async function listUsers(db, storeId) {
-  return db.prepare('SELECT id,name,role,active,branch_id,totp_on FROM users WHERE store_id=?').all(storeId);
+  return db.prepare('SELECT id,name,role,active,branch_id,totp_on FROM users WHERE store_id=? ORDER BY rowid').all(storeId);
 }
 // التحقق من بيانات مستخدم جديد؛ تُرجع الفرع. (الالتقاط برمز UNIQUE يبقى في server.js)
 async function validateNewUser(db, storeId, body) {

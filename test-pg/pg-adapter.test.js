@@ -659,7 +659,7 @@ for (const { label, prepare } of MODES) {
 
   test(`[${label}] rowid: production ORDER BY rowid statements run as ORDER BY seq, in insertion order`, async () => {
     const prod = productionStatements().filter((s) => /\browid\b/.test(s.sql) && !/last_insert_rowid/.test(s.sql));
-    assert.equal(prod.length, 3);
+    assert.equal(prod.length, 5);
     await db(async (c) => {
       await c.run("INSERT INTO stores(id,name,created_at) VALUES('s1','a',1)");
       for (const name of ['z', 'a', 'm']) {

@@ -240,7 +240,7 @@ module.exports = (A) => {
       if (it.k !== L.k || it.origin !== L.origin) throw bad('عيار/منشأ القطعة لا يطابق بند الأمر');
       got[it.line] = (got[it.line] || 0) + it.w;
     }
-    const prev = {}; for (const r of await c.tx.all('SELECT detail FROM po_receipts WHERE po_id=?', [po.id])) for (const [i, w] of Object.entries(jparse(r.detail, {}).lines || {})) prev[i] = (prev[i] || 0) + w;
+    const prev = {}; for (const r of await c.tx.all('SELECT detail FROM po_receipts WHERE po_id=? ORDER BY t, id', [po.id])) for (const [i, w] of Object.entries(jparse(r.detail, {}).lines || {})) prev[i] = (prev[i] || 0) + w;
     const cum = lines.map((_, i) => r3((prev[i] || 0) + (got[i] || 0)));
     const closing = p.close === true, st = await c.tx.one('SELECT po_tol_pct FROM stores WHERE id=?', [c.store]);
     const over = [];

@@ -184,7 +184,7 @@ async function createRefund(db, store, userId, b, now = Date.now()) {
   const o = getOrder(db, String(b.order_id || '')); need(o && o.store_id === store, 'NOT_FOUND', 'الدفعة غير موجودة', 404); need(o.status === 'approved', 'NOT_REFUNDABLE', 'يمكن طلب الاسترداد للدفعات المعتمدة فقط');
   need(REFUND_REASONS.includes(b.reason), 'BAD_REASON', 'اختر سبب الاسترداد'); const details = String(b.details || '').trim(); need(details.length >= 5 && details.length <= 1000, 'BAD_DETAILS', 'اشرح الحالة (5 أحرف على الأقل)');
   if (db.prepare("SELECT 1 FROM refund_requests WHERE order_id=? AND status IN ('new','approved')").get(o.id)) throw new PayError('REFUND_EXISTS', 'يوجد طلب استرداد لهذه الدفعة بالفعل', 409);
-  const flags = [], twins = db.prepare("SELECT id FROM payment_orders WHERE store_id=? AND id!=? AND status='approved' AND plan_id=? AND period=? AND ABS(decided_at-?)<=?").all(store, o.id, o.plan_id, o.period, o.decided_at, 7 * DAY).map((x) => x.id);
+  const flags = [], twins = db.prepare("SELECT id FROM payment_orders WHERE store_id=? AND id!=? AND status='approved' AND plan_id=? AND period=? AND ABS(decided_at-?)<=? ORDER BY id").all(store, o.id, o.plan_id, o.period, o.decided_at, 7 * DAY).map((x) => x.id);
   if (twins.length) flags.push({ flag: 'duplicate_candidate', orders: twins });
   const sb = db.prepare('SELECT amount_claimed FROM payment_submissions WHERE order_id=?').get(o.id); if (sb && sb.amount_claimed !== o.amount_iqd) flags.push({ flag: 'claimed_differs', claimed: sb.amount_claimed, expected: o.amount_iqd });
   const id = crypto.randomUUID();
