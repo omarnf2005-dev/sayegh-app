@@ -35,10 +35,20 @@ const histTotal = (db) => db.prepare('SELECT COUNT(*) c FROM price_history WHERE
 const latest = (db, k) => (db.prepare('SELECT price FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1').get(STORE, k) || {}).price;
 const manualSet = (db, prices) => applyOp(db, { store: STORE, user: { name: 'المالك', role: 'owner', branch_id: 'main' } }, { op_id: 'm-' + crypto.randomUUID(), type: 'price.set', payload: { prices }, t: Date.now() });
 const tick = () => new Promise((r) => setImmediate(r));
+// انتظار حتمي (بلا مؤقتات زمنية): يمنح حلقة الأحداث دورات setImmediate حتى يتحقق الشرط، ويفشل برسالة واضحة إن لم يتحقق.
+// يُستعمل ليبدأ الاختبار بعد أن يكون الجلب قد أُرسل فعلاً، بدل افتراض أن syncStore يحجز الحصة ويُرسل الطلب بشكل متزامن.
+async function until(cond, label) {
+  for (let i = 0; i < 2000; i++) {
+    if (cond()) return;
+    await new Promise((r) => setImmediate(r));
+  }
+  throw new Error('until: condition never became true: ' + label);
+}
 
 test('تزامن: جلبان متوازيان بـ force يُحسب كلاهما، وصف واحد لكل عيار، وتدقيق واحد', async () => {
   const db = await mkStore(), c = controlled();
   const a = P.syncStore(db, STORE, { force: true, fetchImpl: c.fetchImpl }), b = P.syncStore(db, STORE, { force: true, fetchImpl: c.fetchImpl });
+  await until(() => c.waiting.length === 2, 'both fetches issued');
   assert.equal(c.waiting.length, 2, 'both requests really went out');
   assert.equal(status(db).req.n, 2, 'quota reserved for both before any response');
   c.settle(0); c.settle(1);
@@ -53,6 +63,7 @@ test('تزامن: جلبان متوازيان بـ force يُحسب كلاهما
 test('تزامن: تعديل يدوي أثناء الجلب يمنع السعر الآلي، ومع force يُطبَّق', async () => {
   const db = await mkStore(), c = controlled();
   const a = P.syncStore(db, STORE, { fetchImpl: c.fetchImpl });
+  await until(() => c.waiting.length === 1, 'fetch issued before the manual edit');
   assert.equal((await manualSet(db, { 18: 89000, 21: 104000, 24: 119000 })).status, 'applied');
   assert.ok(db.prepare('SELECT iqw_pause_until p FROM stores WHERE id=?').get(STORE).p > Date.now(), 'manual edit set the pause');
   c.settle(0);
@@ -61,6 +72,7 @@ test('تزامن: تعديل يدوي أثناء الجلب يمنع السعر 
   assert.equal(latest(db, 24), 119000, 'automatic price was not applied');
   const c2 = controlled();
   const b = P.syncStore(db, STORE, { force: true, fetchImpl: c2.fetchImpl });
+  await until(() => c2.waiting.length === 1, 'second fetch issued before the manual edit');
   await manualSet(db, { 18: 89500, 21: 104500, 24: 119500 });
   c2.settle(0);
   const rb = await b;
@@ -84,6 +96,7 @@ test('تزامن: testConnection مع syncStore يُحسب الطلبان', asyn
   const db = await mkStore(), c = controlled();
   const t = P.testConnection(db, STORE, null, { fetchImpl: c.fetchImpl });
   const a = P.syncStore(db, STORE, { force: true, fetchImpl: c.fetchImpl });
+  await until(() => c.waiting.length === 2, 'testConnection and syncStore fetches issued');
   assert.equal(c.waiting.length, 2);
   assert.equal(status(db).req.n, 2);
   c.settle(1); await a;
@@ -96,6 +109,7 @@ test('تزامن: testConnection مع syncStore يُحسب الطلبان', asyn
 test('تزامن: تحويل المصدر إلى يدوي أثناء الجلب لا يُطبّق الأسعار', async () => {
   const db = await mkStore(), c = controlled();
   const a = P.syncStore(db, STORE, { force: true, fetchImpl: c.fetchImpl });
+  await until(() => c.waiting.length === 1, 'fetch issued before the source switch');
   db.prepare("UPDATE stores SET price_source='manual' WHERE id=?").run(STORE);
   c.settle(0);
   assert.deepEqual(await a, { skipped: 'manual' });
@@ -105,12 +119,14 @@ test('تزامن: تحويل المصدر إلى يدوي أثناء الجلب 
 test('تزامن: تغيير المفتاح أثناء الجلب لا يُطبّق نتيجة المفتاح القديم', async () => {
   const db = await mkStore(), c = controlled();
   const a = P.syncStore(db, STORE, { force: true, fetchImpl: c.fetchImpl });
+  await until(() => c.waiting.length === 1, 'first fetch issued before the key change');
   db.prepare('UPDATE stores SET iqw_key=? WHERE id=?').run(P.enc(crypto.randomBytes(9).toString('hex')), STORE);
   c.settle(0);
   assert.deepEqual(await a, { skipped: 'key' });
   assert.equal(histTotal(db), 0);
   const c2 = controlled();
   const b = P.syncStore(db, STORE, { force: true, fetchImpl: c2.fetchImpl });
+  await until(() => c2.waiting.length === 1, 'second fetch issued before the key change');
   db.prepare('UPDATE stores SET iqw_key=? WHERE id=?').run(P.enc(crypto.randomBytes(9).toString('hex')), STORE);
   c2.settle(0, 401, {});
   assert.deepEqual(await b, { skipped: 'key' }, 'a rejection for the old key is not recorded against the new key');
