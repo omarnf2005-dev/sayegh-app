@@ -3,7 +3,7 @@
 // 3a converts them file by file to the async DbClient (clientOf(db)); every PR must LOWER its rows below and say so, so the number
 // can only go down: the comparison is exact equality, a higher number fails (a new raw call) and a lower number fails too (a
 // conversion that was not written down here). No database needed (like bridge-scan.test.js); the scanner is test-pg/lib/raw-call-scan.js.
-// The last 3a PR tightens the table to db.js boot only; the whole file goes away together with SQLite.
+// The last 3a PR tightens the table to db.js boot and the SQLite adapter lib/db/adapters/sqlite.ts only; the whole file goes away together with SQLite.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { scanProduction, scanSource } = require('./lib/raw-call-scan.js');
