@@ -15,7 +15,7 @@ const { scanProduction, scanSource } = require('./lib/raw-call-scan.js');
 // server.js: the `exec` is `VACUUM INTO` in backup() (converted in PR 8 through client.run('VACUUM INTO ?')).
 const EXPECTED = {
   'admin.js': { prepare: 49, exec: 0, transaction: 0 },
-  'analytics.js': { prepare: 19, exec: 0, transaction: 0 },
+  'analytics.js': { prepare: 0, exec: 0, transaction: 0 },
   'db.js': { prepare: 4, exec: 17, transaction: 1 },
   'legal.js': { prepare: 0, exec: 0, transaction: 0 },
   'lib/db/adapters/sqlite.ts': { prepare: 5, exec: 5, transaction: 0 },
