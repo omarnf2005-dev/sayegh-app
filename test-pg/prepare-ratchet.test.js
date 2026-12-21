@@ -23,7 +23,7 @@ const EXPECTED = {
   'prices.js': { prepare: 9, exec: 0, transaction: 0 },
   'routes.js': { prepare: 51, exec: 0, transaction: 0 },
   'server.js': { prepare: 21, exec: 1, transaction: 0 },
-  'users.js': { prepare: 25, exec: 0, transaction: 0 },
+  'users.js': { prepare: 0, exec: 0, transaction: 0 },
 };
 const ZERO = { prepare: 0, exec: 0, transaction: 0 };
 
