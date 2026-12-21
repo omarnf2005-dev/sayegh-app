@@ -57,17 +57,17 @@ async function render(db, doc) {
   return String(doc.body).replace(/\{([a-z_]+)\}/g, (m, k) => (k in vars && typeof vars[k] !== 'object' ? String(vars[k]) : m));
 }
 const view = async (db, d) => d && { id: d.id, kind: d.kind, version: d.version, title: d.title, status: d.status, requires_reacceptance: !!d.requires_reacceptance, published_at: d.published_at, text: await render(db, d) };
-const current = async (db, kind) => db.prepare("SELECT * FROM legal_documents WHERE kind=? AND status='published' ORDER BY version DESC LIMIT 1").get(kind) || null;
+const current = async (db, kind) => (await clientOf(db).one("SELECT * FROM legal_documents WHERE kind=? AND status='published' ORDER BY version DESC LIMIT 1", [kind])) || null;
 const signupDocs = async (db) => { const out = []; for (const k of SIGNUP_KINDS) { const d = await current(db, k); if (d) out.push(d); } return out; };
 
 // ما يلزم أن يوافق عليه المتجر الآن: نشر جديد يتطلب إعادة موافقة، أو مستند تسجيل لم يوافَق عليه قط
 async function pendingFor(db, store) {
-  const last = (kind) => (db.prepare('SELECT MAX(version) v FROM legal_acceptances WHERE store_id=? AND kind=?').get(store, kind) || {}).v || 0;
+  const last = async (kind) => ((await clientOf(db).one('SELECT MAX(version) v FROM legal_acceptances WHERE store_id=? AND kind=?', [store, kind])) || {}).v || 0;
   const out = [];
-  for (const k of SIGNUP_KINDS) { const d = await current(db, k); if (d && (last(d.kind) === 0 || (d.requires_reacceptance && last(d.kind) < d.version))) out.push(await view(db, d)); }
+  for (const k of SIGNUP_KINDS) { const d = await current(db, k); if (d && ((await last(d.kind)) === 0 || (d.requires_reacceptance && (await last(d.kind)) < d.version))) out.push(await view(db, d)); }
   return out;
 }
 async function record(db, store, userId, docs, ip = null, now = Date.now()) {
-  for (const d of docs) db.prepare('INSERT INTO legal_acceptances(store_id,user_id,kind,version,accepted_at,ip) VALUES(?,?,?,?,?,?)').run(store, userId || null, d.kind, d.version, now, ip);
+  for (const d of docs) await clientOf(db).run('INSERT INTO legal_acceptances(store_id,user_id,kind,version,accepted_at,ip) VALUES(?,?,?,?,?,?)', [store, userId || null, d.kind, d.version, now, ip]);
 }
 module.exports = { KINDS, SIGNUP_KINDS, KIND_LABEL, seed, render, view, current, signupDocs, pendingFor, record };
