@@ -81,14 +81,18 @@ async function register(db, body) {
 // دخول بالاسم وكلمة المرور (وبالتحقق الثنائي إن كان مفعّلاً). تُرجع { choose } أو { user, storeName }
 async function login(db, fails, body) {
   const ref = normName(body.store_id), name = String(body.name || '').trim(), key = ref.toLowerCase() + '|' + name;
+  assertNotLocked(fails.get(key) || { n: 0, until: 0 }); // رفض مبكر رخيص؛ القرار الحاسم أدناه بعد القراءات
+  // اسم المتجر قد يتكرر في بيانات قديمة: نطابق كلمة المرور في كل المتاجر المحتملة بدل رفض الدخول
+  // كل قراءات القاعدة أولاً (await)، ثم مقطع متزامن واحد بلا await: قراءة f والتحقق من القفل والمطابقة وfailLock،
+  // فلا تضيع تحديثات العدّاد ولا يمرّ تدفّق متوازٍ من القفل (قبل التحويل كان المقطع كله متزامناً)
+  const rows = [];
+  for (const st of await clientOf(db).all('SELECT id,name,created_at FROM stores WHERE id=? OR lower(name)=lower(?) ORDER BY created_at, id', [ref, ref])) {
+    rows.push({ st, u: await clientOf(db).one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE store_id=? AND name=? AND active=1 AND has_pw=1', [st.id, name]) });
+  }
   const f = fails.get(key) || { n: 0, until: 0 };
   assertNotLocked(f);
-  // اسم المتجر قد يتكرر في بيانات قديمة: نطابق كلمة المرور في كل المتاجر المحتملة بدل رفض الدخول
   const cands = [];
-  for (const st of await clientOf(db).all('SELECT id,name,created_at FROM stores WHERE id=? OR lower(name)=lower(?) ORDER BY created_at, id', [ref, ref])) {
-    const u = await clientOf(db).one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE store_id=? AND name=? AND active=1 AND has_pw=1', [st.id, name]);
-    if (u && passwordMatches(u, body.password)) cands.push({ u, st });
-  }
+  for (const { st, u } of rows) if (u && passwordMatches(u, body.password)) cands.push({ u, st });
   if (!cands.length) { failLock(fails, key, f); throw new Reject('AUTH', 'بيانات الدخول غير صحيحة — تأكد من اسم المتجر (أو رمزه) واسم المستخدم وكلمة المرور'); }
   let pick = cands[0];
   if (cands.length > 1) {
@@ -142,7 +146,7 @@ async function validateNewUser(db, storeId, body) {
   return br;
 }
 async function insertUser(db, a, body, br) {
-  const u = await mkUser(db, a.store_id, body.name, body.role, body.password); await clientOf(db).run('UPDATE users SET branch_id=? WHERE id=?', [br, u.id]); await audit(db, a.store_id, a.name, 'مستخدم', `إنشاء ${body.name} (${body.role})`); return u;
+  const u = await clientOf(db).tx(async (t) => { const r = await mkUser(db, a.store_id, body.name, body.role, body.password, {}, t); await t.run('UPDATE users SET branch_id=? WHERE id=?', [br, r.id]); return r; }); await audit(db, a.store_id, a.name, 'مستخدم', `إنشاء ${body.name} (${body.role})`); return u;
 }
 async function updateUser(db, a, body) {
   const u = await clientOf(db).one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE id=? AND store_id=?', [String(body.id || ''), a.store_id]); need(u, 'مستخدم غير موجود');
