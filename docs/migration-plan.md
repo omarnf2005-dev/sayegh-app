@@ -704,7 +704,7 @@ tests/
 
 **بند مؤجَّل (مسجَّل في PR 4، تقرير فقط ولا إصلاح، المدير الفني بتفويض المالك):** `applyPending` في `prices.js` يحفظ بعد `await applyOp` نسخةً قديمة من الحالة (`{...s, ...}`)، فيكتب فوق حجز حصة أو دمج حدث في الأثناء من `syncStore` أو `testConnection` (قائم منذ M1.2.11c؛ لم يُغيَّر سلوكه في PR 4).
 
-**المدموج حتى الآن:** PR 1 (PR #94، commit الدمج `cd787a2`)، PR 2 (PR #95، commit الدمج `4b71a49`)، PR 3 (PR #96، commit الدمج `b5c015a`)، PR 3.5 (PR #97، commit الدمج `addb972`)، PR 4 (PR #98، commit الدمج `97a87f9`)، PR 5 (PR #99، commit الدمج `8223172`)، PR 6a (PR #100، commit الدمج `d591ea2`).
+**المدموج حتى الآن:** PR 1 (PR #94، commit الدمج `cd787a2`)، PR 2 (PR #95، commit الدمج `4b71a49`)، PR 3 (PR #96، commit الدمج `b5c015a`)، PR 3.5 (PR #97، commit الدمج `addb972`)، PR 4 (PR #98، commit الدمج `97a87f9`)، PR 5 (PR #99، commit الدمج `8223172`)، PR 6a (PR #100، commit الدمج `d591ea2`)، PR 6b (PR #103، commit الدمج `1c61686`).
 
 **القواعد R1–R11:**
 - **R1** `open()` يبقى يعيد المقبض نفسه `{prepare, exec, transaction}`؛ الاختبارات وe2e والذهبية تستعمله متزامناً؛ و`clientOf(db)` يلفّ المقبض نفسه (اتصال واحد وطابور واحد).
