@@ -50,7 +50,7 @@ const attempt = async (sql, text) => {
 
 // ---------------------------------------------------------------- runner
 
-// PR 4.7: the shipped migrations are 0001_baseline and 0002_roles_rls; the runner tests below follow the directory, and the files they
+// PR 4.7: the shipped migrations are 0001_baseline, 0002_roles_rls (4.7) and later ones; the runner tests below follow the directory, and the files they
 // add themselves are numbered 0099 so as not to clash with a shipped number.
 const SHIPPED = loadMigrations().map((m) => m.file);
 const N = SHIPPED.length;
@@ -59,7 +59,8 @@ test('baseline applies on an empty database and is recorded', async () => {
   await withDb(async (sql) => {
     const rows = await sql`SELECT version, name, checksum, applied_at FROM schema_migrations ORDER BY version`;
     assert.equal(rows.length, N);
-    assert.deepEqual(rows.map((r) => [r.version, r.name]), [[1, 'baseline'], [2, 'roles_rls']]);
+    assert.deepEqual(rows.map((r) => [r.version, r.name]), loadMigrations().map((m) => [m.version, m.name]));
+    assert.deepEqual(rows.slice(0, 3).map((r) => r.name), ['baseline', 'roles_rls', 'definer']);
     assert.match(rows[0].checksum, /^[0-9a-f]{64}$/);
     assert.ok(Number(rows[0].applied_at) > 1.7e12, 'applied_at is a millisecond epoch');
     const [{ n }] = await sql`SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema='public'`;

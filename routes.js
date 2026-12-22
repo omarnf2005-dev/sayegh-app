@@ -9,6 +9,7 @@ const { optInt, strictNum } = require('./validate');
 const { clientOf } = require('./lib/db/client-of.ts');
 const { withStoreTx } = require('./lib/db/store-lock.ts');
 const { withStore } = require('./lib/db/store-context.ts');
+const { cross } = require('./lib/db/cross-store.ts');
 
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const jp = (s, d) => { try { return JSON.parse(s); } catch { return d; } };
@@ -23,7 +24,7 @@ const ARCHIVE_DELAY_DAYS = 7;
 // الأخرى ليست شأنه)؛ بلا only كل المتاجر، للمهمة الخلفية في server.js خارج أي سياق
 async function archiveMonths(db, dir, now = Date.now(), only) {
   const c = clientOf(db), made = [];
-  for (const { id } of only ? [{ id: only }] : await c.all('SELECT id FROM stores ORDER BY created_at, id')) {
+  for (const { id } of only ? [{ id: only }] : await cross(c, 'all', 'dhahab_stores_all', [], 'SELECT id FROM stores ORDER BY created_at, id', [])) { // 4.8: عابرة
     const months = new Set((await withStore(id, () => c.all('SELECT t FROM invoices WHERE store_id=?', [id]))).map((r) => new Date(r.t).toISOString().slice(0, 7))); // 4.5: في سياق المتجر
     for (const m of months) {
       const from = Date.parse(m + '-01T00:00:00Z'), to = Date.UTC(+m.slice(0, 4), +m.slice(5), 1);
@@ -161,9 +162,9 @@ function publicHandler(db) {
     const k = String(req.headers['x-api-key'] || ''); if (!k) return null;
     // 3b PR 9 (L8-أ): قراءة ثم عبارة UPDATE واحدة بلا معاملة ولا قفل؛ last_used ختم وقت يكتبه كل طلب، وآخر كاتب يفوز ولا يُقرأ ليُبنى عليه،
     // وقفل المتجر لكل طلب API يسلسل قراءات المتجر كلها بلا فائدة
-    const row = await clientOf(db).one('SELECT * FROM api_keys WHERE key_hash=? AND active=1', [sha(k)]); if (!row) return null;
+    const row = await cross(clientOf(db), 'one', 'dhahab_api_key', [sha(k)], 'SELECT * FROM api_keys WHERE key_hash=? AND active=1', [sha(k)]); if (!row) return null; // 4.8: المفتاح ببصمته، عابر
     const now = Date.now(), r = rate.get(row.id) || { n: 0, reset: now + 60e3 }; if (now > r.reset) { r.n = 0; r.reset = now + 60e3; } r.n++; rate.set(row.id, r);
-    await clientOf(db).run('UPDATE api_keys SET last_used=? WHERE id=?', [now, row.id]);
+    await withStore(row.store_id, () => clientOf(db).run('UPDATE api_keys SET last_used=? WHERE id=?', [now, row.id])); // 4.8: الختم في سياق متجر المفتاح
     return { ...row, limited: r.n > 120 };
   };
   return async (req, res, url) => {
@@ -204,7 +205,7 @@ function publicHandler(db) {
     // بوابة الزبون: أماناته المفتوحة والقطع المعروضة، وطلب حجز عبر واتساب المتجر
     let m = /^\/c\/([0-9a-f]{32})$/.exec(p);
     if (m && req.method === 'GET') {
-      const c = await clientOf(db).one('SELECT * FROM customers WHERE token=? AND active=1', [m[1]]); if (!c) { html(res, 404, '<h1>الرابط غير صالح</h1>'); return true; }
+      const c = await cross(clientOf(db), 'one', 'dhahab_customer_by_token', [m[1]], 'SELECT * FROM customers WHERE token=? AND active=1', [m[1]]); if (!c) { html(res, 404, '<h1>الرابط غير صالح</h1>'); return true; }
       return withStore(c.store_id, async () => { // 4.5: الرمز يجد الزبون (عابر حتى 4.8)، وبقية الصفحة في سياق متجره
       const st = await clientOf(db).one('SELECT * FROM stores WHERE id=?', [c.store_id]), am = await clientOf(db).all('SELECT a.reason,a.due,i.name,i.w,i.k FROM amanat a JOIN items i ON i.id=a.item_id AND i.store_id=a.store_id WHERE a.store_id=? AND a.cust_id=? AND a.returned_at IS NULL ORDER BY a.due', [c.store_id, c.id]);
       const pub = await clientOf(db).all("SELECT * FROM items WHERE store_id=? AND pub=1 AND status='جديد' ORDER BY added_at DESC NULLS LAST LIMIT 40", [c.store_id]);
@@ -219,7 +220,7 @@ function publicHandler(db) {
     // بوابة الورشة: أوامر الشغل المفتوحة (بلا أسعار) وتحديث الحالة
     m = /^\/w\/([0-9a-f]{32})(\/status)?$/.exec(p);
     if (m) {
-      const w = await clientOf(db).one('SELECT * FROM workshops WHERE token=? AND active=1', [m[1]]); if (!w) { html(res, 404, '<h1>الرابط غير صالح</h1>'); return true; }
+      const w = await cross(clientOf(db), 'one', 'dhahab_workshop_by_token', [m[1]], 'SELECT * FROM workshops WHERE token=? AND active=1', [m[1]]); if (!w) { html(res, 404, '<h1>الرابط غير صالح</h1>'); return true; }
       return withStore(w.store_id, async () => { // 4.5: الرمز يجد الورشة (عابر حتى 4.8)، وبقية الطلب في سياق متجرها
       if (m[2] && req.method === 'POST') {
         let b; try { b = await readBody(req); } catch { json(res, 400, { error: 'INVALID' }); return true; }

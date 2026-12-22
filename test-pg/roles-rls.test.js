@@ -60,11 +60,15 @@ test('catalogue: RLS (ENABLE and FORCE) with the app and migrator policies on ex
     assert.deepEqual(rls.filter((x) => x.r).map((x) => x.relname).sort(), TABLES, 'the tables under RLS are STORE_TABLES');
     for (const x of rls) assert.equal(x.f, x.r, `${x.relname}: FORCE goes with ENABLE`);
     const pol = await sql`SELECT tablename, policyname, roles::text[] roles, cmd, permissive FROM pg_policies WHERE schemaname='public' ORDER BY tablename, policyname`;
+    // PR 4.8a (0003_definer.sql): the owner of the DEFINER functions reads the tables they read, through a SELECT policy of its own
+    const DEFINER_READS = new Set(['api_keys', 'customers', 'stores', 'users', 'workshops']);
     for (const t of TABLES) {
-      assert.deepEqual(pol.filter((p) => p.tablename === t).map((p) => [p.policyname, p.roles, p.cmd, p.permissive]),
-        [['app_store', [APP], 'ALL', 'PERMISSIVE'], ['migrator_all', ['dhahab_migrator'], 'ALL', 'PERMISSIVE']], t);
+      const want = [['app_store', [APP], 'ALL', 'PERMISSIVE']];
+      if (DEFINER_READS.has(t)) want.push(['definer_read', ['dhahab_definer'], 'SELECT', 'PERMISSIVE']);
+      want.push(['migrator_all', ['dhahab_migrator'], 'ALL', 'PERMISSIVE']);
+      assert.deepEqual(pol.filter((p) => p.tablename === t).map((p) => [p.policyname, p.roles, p.cmd, p.permissive]), want, t);
     }
-    assert.equal(pol.length, TABLES.length * 2, 'no other policy');
+    assert.equal(pol.length, TABLES.length * 2 + DEFINER_READS.size, 'no other policy');
     const withStoreId = await sql`SELECT DISTINCT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name='store_id' ORDER BY table_name`;
     assert.deepEqual(withStoreId.map((r) => r.table_name).filter((t) => t !== 'platform_audit').sort(), PLAIN, 'every store_id table but platform_audit is under a store policy');
   });
