@@ -1,6 +1,7 @@
 'use strict';
 // محرك التحليلات والتنبؤ — حسابات إحصائية صريحة على بيانات المتجر (بلا خدمات خارجية)
 const { clientOf } = require('./lib/db/client-of.ts');
+const { withStore } = require('./lib/db/store-context.ts');
 const DAY = 864e5;
 const jp = (s, d) => { try { return JSON.parse(s); } catch { return d; } };
 const r1 = (x) => Math.round(x * 10) / 10, r2 = (x) => Math.round(x * 100) / 100;
@@ -255,4 +256,6 @@ async function customerStats(db, store) {
   return out;
 }
 
-module.exports = { evaluations, customerStats, compute, forecastSeries, answer, occasions, MONTHS };
+// الدفعة 4 PR 4.5 ((س1)): الدوال التي تقرأ متجراً (الوسيط الثاني) تعمل في سياقه، أياً كان المستدعي
+const inStore = (fn) => (db, store, ...rest) => withStore(store, () => fn(db, store, ...rest));
+module.exports = { evaluations: inStore(evaluations), customerStats: inStore(customerStats), compute: inStore(compute), forecastSeries, answer: inStore(answer), occasions, MONTHS };

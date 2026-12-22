@@ -8,6 +8,7 @@ const { itemOut } = require('./ops');
 const { optInt, strictNum } = require('./validate');
 const { clientOf } = require('./lib/db/client-of.ts');
 const { withStoreTx } = require('./lib/db/store-lock.ts');
+const { withStore } = require('./lib/db/store-context.ts');
 
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const jp = (s, d) => { try { return JSON.parse(s); } catch { return d; } };
@@ -21,7 +22,7 @@ const ARCHIVE_DELAY_DAYS = 7;
 async function archiveMonths(db, dir, now = Date.now()) {
   const c = clientOf(db), made = [];
   for (const { id } of await c.all('SELECT id FROM stores ORDER BY created_at, id')) {
-    const months = new Set((await c.all('SELECT t FROM invoices WHERE store_id=?', [id])).map((r) => new Date(r.t).toISOString().slice(0, 7)));
+    const months = new Set((await withStore(id, () => c.all('SELECT t FROM invoices WHERE store_id=?', [id]))).map((r) => new Date(r.t).toISOString().slice(0, 7))); // 4.5: في سياق المتجر
     for (const m of months) {
       const from = Date.parse(m + '-01T00:00:00Z'), to = Date.UTC(+m.slice(0, 4), +m.slice(5), 1);
       if (now < to + ARCHIVE_DELAY_DAYS * 864e5) continue; // الشهر الجاري، والمنتهي قبل أقل من المهلة
@@ -170,6 +171,8 @@ function publicHandler(db) {
       const k = await keyAuth(req);
       if (!k) { json(res, 401, { error: 'AUTH', message: 'مفتاح API غير صالح' }); return true; }
       if (k.limited) { json(res, 429, { error: 'RATE', message: 'تجاوزت 120 طلباً في الدقيقة' }); return true; }
+      // الدفعة 4 PR 4.5 ((س1)): بقية طلب المفتاح في سياق متجره
+      return withStore(k.store_id, async () => {
       { const en = await require('./billing').entitlement(db, k.store_id);
         if (!en.features.api) { json(res, 403, { error: 'FEATURE_LOCKED', message: 'واجهة API غير متاحة في باقة المتجر' }); return true; }
         if (req.method !== 'GET' && !en.can_write) { json(res, 402, { error: 'SUBSCRIPTION_READONLY', message: 'اشتراك المتجر في وضع القراءة فقط' }); return true; } }
@@ -194,11 +197,13 @@ function publicHandler(db) {
       if (p === '/api/v1/sales') { const fi = optInt(q.from), ti = optInt(q.to); if (Number.isNaN(fi) || Number.isNaN(ti)) { json(res, 400, { error: 'INVALID', message: 'from/to عدد صحيح' }); return true; } const to = ti || Date.now() + 1, from = fi || to - 30 * 864e5; json(res, 200, { sales: (await clientOf(db).all("SELECT no,type,t,by,total,pay,lines FROM invoices WHERE store_id=? AND t>=? AND t<? ORDER BY t DESC LIMIT 500", [s, from, to])).map((r) => ({ ...r, lines: jp(r.lines, []).map(({ cost, ...l }) => l) })) }); return true; }
       if (p === '/api/v1/reports/daily') { const d = new Date(q.date ? q.date + 'T00:00:00' : Date.now()); d.setHours(0, 0, 0, 0); if (Number.isNaN(d.getTime())) { json(res, 400, { error: 'INVALID', message: 'تاريخ غير صالح' }); return true; } const rows = await clientOf(db).all("SELECT total,lines FROM invoices WHERE store_id=? AND type='sale' AND t>=? AND t<?", [s, d.getTime(), d.getTime() + 864e5]); json(res, 200, { date: d.toISOString().slice(0, 10), invoices: rows.length, total: rows.reduce((a, r) => a + r.total, 0), grams: Math.round(rows.reduce((a, r) => a + jp(r.lines, []).reduce((b, l) => b + l.item.w, 0), 0) * 100) / 100 }); return true; }
       json(res, 404, { error: 'NOT_FOUND' }); return true;
+      });
     }
     // بوابة الزبون: أماناته المفتوحة والقطع المعروضة، وطلب حجز عبر واتساب المتجر
     let m = /^\/c\/([0-9a-f]{32})$/.exec(p);
     if (m && req.method === 'GET') {
       const c = await clientOf(db).one('SELECT * FROM customers WHERE token=? AND active=1', [m[1]]); if (!c) { html(res, 404, '<h1>الرابط غير صالح</h1>'); return true; }
+      return withStore(c.store_id, async () => { // 4.5: الرمز يجد الزبون (عابر حتى 4.8)، وبقية الصفحة في سياق متجره
       const st = await clientOf(db).one('SELECT * FROM stores WHERE id=?', [c.store_id]), am = await clientOf(db).all('SELECT a.reason,a.due,i.name,i.w,i.k FROM amanat a JOIN items i ON i.id=a.item_id AND i.store_id=a.store_id WHERE a.store_id=? AND a.cust_id=? AND a.returned_at IS NULL ORDER BY a.due', [c.store_id, c.id]);
       const pub = await clientOf(db).all("SELECT * FROM items WHERE store_id=? AND pub=1 AND status='جديد' ORDER BY added_at DESC NULLS LAST LIMIT 40", [c.store_id]);
       const gpk = new Map(); // سعر الغرام لكل عيار في القطع المعروضة، محسوب مسبقاً لأن القالب أدناه متزامن (الاستعلام نفسه لكل عيار، بترتيب أول ظهور)
@@ -207,11 +212,13 @@ function publicHandler(db) {
       const wa = (txt) => st.manager_wa ? `<a class="b" href="https://wa.me/${esc(st.manager_wa)}?text=${encodeURIComponent(txt)}">تواصل عبر واتساب</a>` : '';
       html(res, 200, `<h1>${esc(st.name)}</h1><div class="k">أهلاً ${esc(c.name)}</div><h2>أماناتكم لدينا</h2>${am.map((a) => `<div class="card"><b>${esc(a.name)}</b> ${a.w}غ · عيار ${a.k}<div class="k">${esc(a.reason)} · موعد الاستلام ${esc(a.due)}</div></div>`).join('') || '<div class="card k">لا أمانات مفتوحة.</div>'}<h2>قطع معروضة</h2>${pub.map((i) => { const est = Math.round(i.w * gp(i.k)); return `<div class="card"><b>${esc(i.name)}</b> <span class="t">عيار ${i.k}</span><div class="k">${i.w} غرام · ${esc(i.origin)}${est ? ' · يبدأ من ' + est.toLocaleString('en-US') + ' ' + esc(st.currency) : ''}</div>${wa(`السلام عليكم، أرغب بحجز: ${i.name} ${i.w}غ عيار ${i.k} (${i.barcode})`)}</div>`; }).join('') || '<div class="card k">لا قطع معروضة حالياً.</div>'}`);
       return true;
+      });
     }
     // بوابة الورشة: أوامر الشغل المفتوحة (بلا أسعار) وتحديث الحالة
     m = /^\/w\/([0-9a-f]{32})(\/status)?$/.exec(p);
     if (m) {
       const w = await clientOf(db).one('SELECT * FROM workshops WHERE token=? AND active=1', [m[1]]); if (!w) { html(res, 404, '<h1>الرابط غير صالح</h1>'); return true; }
+      return withStore(w.store_id, async () => { // 4.5: الرمز يجد الورشة (عابر حتى 4.8)، وبقية الطلب في سياق متجرها
       if (m[2] && req.method === 'POST') {
         let b; try { b = await readBody(req); } catch { json(res, 400, { error: 'INVALID' }); return true; }
         if (!['in_production', 'ready'].includes(b.status)) { json(res, 400, { error: 'INVALID' }); return true; }
@@ -228,6 +235,7 @@ function publicHandler(db) {
       const st = await clientOf(db).one('SELECT name FROM stores WHERE id=?', [w.store_id]), os = await clientOf(db).all("SELECT * FROM work_orders WHERE store_id=? AND workshop_id=? AND status!='received' ORDER BY due", [w.store_id, w.id]), L = { open: 'جديد', in_production: 'قيد التصنيع', ready: 'جاهز' };
       html(res, 200, `<h1>${esc(w.name)}</h1><div class="k">أوامر الشغل من ${esc(st.name)}</div>${os.map((o) => `<div class="card"><b>${esc(o.no)}</b> <span class="t">${L[o.status]}</span><div class="k">داخل ${o.w_in}غ عيار ${o.k} · متوقع ${o.w_expected}غ · تسليم ${esc(o.due)}</div><div>${esc(o.descr)}</div><button onclick="s('${esc(o.id)}','in_production')">قيد التصنيع</button> <button onclick="s('${esc(o.id)}','ready')">جاهز للاستلام</button></div>`).join('') || '<div class="card k">لا أوامر مفتوحة.</div>'}<script>function s(id,st){fetch(location.pathname+'/status',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:id,status:st})}).then(function(r){if(r.ok)location.reload()})}</script>`);
       return true;
+      });
     }
     return false;
   };
