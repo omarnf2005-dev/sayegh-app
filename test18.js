@@ -44,7 +44,7 @@ before(async () => {
   seller = await login(store, 'علي', 'seller-pass-1');
   const r = await push(owner, [op('price.set', { prices: { 18: 81000, 21: 94500, 24: 108000 } }), op('wage.set', { origin: 'إماراتي', k: 21, fee: 35000 }), op('wage.set', { origin: 'عراقي محلي', k: 21, fee: 15000 })]);
   assert.deepEqual(r.results.map((x) => x.status), ['applied', 'applied', 'applied']);
-  const a = A.createAdmin(db, { name: 'h1-admin', password: 'admin-pass-123', role: 'owner' });
+  const a = await A.createAdmin(db, { name: 'h1-admin', password: 'admin-pass-123', role: 'owner' });
   const l = await call('POST', '/admin/api/login', null, { name: 'h1-admin', password: 'admin-pass-123', code: totp(a.totp_secret) });
   assert.equal(l.s, 200); adm = { token: l.token };
 });
