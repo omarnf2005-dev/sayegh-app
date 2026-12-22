@@ -219,7 +219,7 @@ test('الامتثال: سجل العمليات الكبيرة، قالب GoAML 
   assert.equal((await one(owner, 'goaml.mark', { invoice_no: r.invoice_no, status: 'reported', ref: 'GA-1' })).status, 'applied');
   assert.equal((await one(owner, 'goaml.mark', { invoice_no: 'S-NOPE', status: 'reported' })).code, 'NOT_FOUND');
   assert.equal((await call('GET', '/reports/large', owner)).rows.find((x) => x.no === r.invoice_no).goaml.status, 'reported');
-  const made = routes.archiveMonths(db, adir); assert.ok(made.length >= 1);
+  const made = await routes.archiveMonths(db, adir); assert.ok(made.length >= 1);
   const list = (await call('GET', '/archive/list', owner)).rows; assert.ok(list.length >= 1 && list.every((x) => x.intact));
   const m = list[0].month, got = await call('GET', '/archive/get?m=' + m, owner); assert.ok(got.intact && got.data.invoices.length > 0);
   fs.appendFileSync(path.join(adir, store, m + '.json'), ' '); assert.equal((await call('GET', '/archive/list', owner)).rows.find((x) => x.month === m).intact, false, 'tamper detected');
