@@ -12,7 +12,7 @@
 // Like prepare-ratchet.test.js the comparison is exact equality: a new unlocked site fails, and so does a fixed one that was not
 // written down here. Every 3b PR LOWERS its file's row. PR 12 (close-out) leaves only the closed list of rule L8:
 //   routes.js  keyAuth: one UPDATE of api_keys.last_used, one row, no multi-row invariant        (L8-a)
-//   payments.js  the global expireOrders sweep: one guarded UPDATE, no store lock                  (L8-b)
+//   (L8-b, the global expireOrders sweep, is no longer needed since 3b PR 6: it runs one locked transaction per store)
 //   users.js   createStore: the new store row is invisible to others before commit               (L8-c)
 //   billing.js bootstrap at start-up, before the server listens                                   (L8-d)
 const { test } = require('node:test');
@@ -32,10 +32,10 @@ const ROOT = path.join(__dirname, '..');
 // a path; a file that reaches 0 leaves the table.
 const EXPECTED = {
   'admin.js': 1, //    /subscribers/:id/meta (store_meta)
-  'billing.js': 2, //  preview (the dry-run tx of /payments/quote, locked in PR 6) and bootstrap (L8-d); every other writer locks since 3b PR 5
+  'billing.js': 1, //  bootstrap (L8-d); every other writer locks since 3b PR 5, and preview runs inside the locked quote since PR 6
   'legal.js': 1, //    record (legal_acceptances)
   // ops.js: 0 since 3b PR 3 (applyOp and audit() without tx lock the store first)
-  'payments.js': 10, // orders, submissions, approvals, refunds, expireOrders
+  // payments.js: 0 since 3b PR 6 (each order, submission, approval and refund path locks its store; the global expiry sweep runs one locked tx per store)
   'prices.js': 4, //   syncStore block 1, testConnection, fin, save without tx
   'routes.js': 6, //   /prices/source, /apikeys (2), keyAuth, POS webhook, workshop portal
   'server.js': 1, //   /conflicts/resolve
