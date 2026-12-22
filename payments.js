@@ -6,7 +6,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const billing = require('./billing');
 const legal = require('./legal');
-const { clientOf, withTx } = require('./lib/db/client-of.ts');
+const { clientOf } = require('./lib/db/client-of.ts');
+const { lockStore, withStoreTx } = require('./lib/db/store-lock.ts');
 const { dbErrorKind } = require('./lib/db/errors.ts');
 const { strictNum } = require('./validate');
 
@@ -62,10 +63,36 @@ async function saveMethod(db, b, id, now = Date.now()) {
 // ---------- طلبات الدفع ----------
 const orderRow = (o) => o && { ...o, price_snapshot: jp(o.price_snapshot, {}) };
 const getOrder = async (db, id, tx) => orderRow(await (tx || clientOf(db)).one('SELECT * FROM payment_orders WHERE id=?', [id]));
-async function expireOrders(db, now = Date.now(), tx) { return (await (tx || clientOf(db)).run("UPDATE payment_orders SET status='expired' WHERE status='pending' AND expires_at<=?", [now])).changes || 0; }
+// M1.2b-3b PR 6 (القرار 23، L4): مع store يوسم طلبات ذلك المتجر وحده داخل معاملته المقفلة (createOrder). بلا store (المسح العام من
+// ordersFor ولوحة الإدارة وtick): قراءة المتاجر التي لها طلبات منتهية، ثم معاملة مقفلة لكل متجر، فلا تحمل معاملة واحدة صفوف عدة متاجر
+// ولا يقع deadlock مع createOrder لمتجر آخر. هذا بدل «عبارة واحدة بترتيب id وFOR UPDATE» في صف الخطة: لا SQL خاص بـ PostgreSQL،
+// وكل كتابة على payment_orders تحت قفل متجرها، فلا يلزم استثناء L8-ب.
+async function expireOrders(db, now = Date.now(), tx, store) {
+  if (store) return Number((await tx.run("UPDATE payment_orders SET status='expired' WHERE store_id=? AND status='pending' AND expires_at<=?", [store, now])).changes) || 0;
+  let n = 0;
+  for (const { store_id } of await (tx || clientOf(db)).all("SELECT DISTINCT store_id FROM payment_orders WHERE status='pending' AND expires_at<=? ORDER BY store_id", [now]))
+    n += await withStoreTx(db, store_id, null, (t) => expireOrders(db, now, t, store_id));
+  return n;
+}
+// 3b PR 6 (L2): لقرارات الإدارة التي تعرف الطلب لا المتجر: أول عبارة قراءة store_id الثابت، ثم قفل المتجر، ثم يعيد fn قراءة الصف
+const STORE_OF = {
+  payment_orders: (t, id) => t.one('SELECT store_id FROM payment_orders WHERE id=?', [id]),
+  refund_requests: (t, id) => t.one('SELECT store_id FROM refund_requests WHERE id=?', [id]),
+};
+async function byRow(db, table, id, fn) {
+  return clientOf(db).tx(async (t0) => {
+    const r = await STORE_OF[table](t0, id);
+    return fn(r ? (await lockStore(t0, r.store_id)).tx : t0);
+  });
+}
+// 3b PR 6: معاملة مقفلة بلا tx، ونقطة حفظ في معاملة المستدعي معه (القفل مسؤوليته، L3)
+const storeTx = (db, store, tx, fn) => (tx ? tx.tx(fn) : withStoreTx(db, store, null, fn));
 
 // عرض سعر: نفس تحققات الإجراء الحقيقي ثم تراجع (حدود، أسعار، التجديد المبكر، احتساب الترقية)
-async function quote(db, store, { kind, plan_id, period }, now = Date.now(), tx) {
+async function quote(db, store, body, now = Date.now(), tx) {
+  // 3b PR 6 (31-د): بلا tx (GET /payments/quote) معاملة مقفلة، فالمعاينة (preview) نقطة حفظ داخلها تكتب ثم تتراجع تحت القفل
+  if (!tx) return withStoreTx(db, store, null, (t) => quote(db, store, body, now, t));
+  const { kind, plan_id, period } = body;
   const sub = await billing.ensureSubscription(db, store, now, tx); need(!sub.suspended, 'SUSPENDED', 'الاشتراك موقوف — تواصل مع إدارة المنصة', 403);
   need(sub.kind !== 'partner', 'PARTNER', 'اشتراكك مجاني كشريك تجريبي ولا يحتاج دفعاً', 400);
   const plan = await billing.getPlan(db, plan_id, tx); need(plan && plan.active && !plan.internal, 'BAD_PLAN', 'الباقة غير متاحة');
@@ -79,8 +106,8 @@ async function quote(db, store, { kind, plan_id, period }, now = Date.now(), tx)
   return { kind: real, amount_iqd: price.price_iqd, plan: { id: plan.id, code: plan.code, name: plan.name }, period, new_period_start: after.period_start, new_period_end: after.period_end, details: { price_version: price.version } };
 }
 async function createOrder(db, store, userId, body, now = Date.now(), tx) {
-  return withTx(db, tx, async (t) => {
-    await expireOrders(db, now, t);
+  return storeTx(db, store, tx, async (t) => {
+    await expireOrders(db, now, t, store);
     const idem = body.idempotency_key ? String(body.idempotency_key).slice(0, 64) : null;
     if (idem) { const ex = await t.one('SELECT id FROM payment_orders WHERE store_id=? AND idempotency_key=?', [store, idem]); if (ex) return getOrder(db, ex.id, t); }
     need((await listMethods(db, { onlyActive: true }, t)).length > 0, 'NO_METHOD', 'طرق الدفع لم تُهيَّأ بعد — تواصل مع إدارة المنصة', 503);
@@ -97,9 +124,10 @@ async function createOrder(db, store, userId, body, now = Date.now(), tx) {
   });
 }
 async function cancelOrder(db, store, id, now = Date.now()) {
-  return clientOf(db).tx(async (t) => { // R5: فحص الحالة ثم الإلغاء معاملة واحدة
+  return withStoreTx(db, store, null, async (t) => { // R5: فحص الحالة ثم الإلغاء معاملة واحدة؛ 3b PR 6: مقفلة، والحارس يكرّر الفحص (L6)
     const o = await getOrder(db, id, t); need(o && o.store_id === store, 'NOT_FOUND', 'الطلب غير موجود', 404); need(o.status === 'pending', 'NOT_CANCELLABLE', 'لا يمكن إلغاء هذا الطلب');
-    await t.run("UPDATE payment_orders SET status='cancelled',decided_at=? WHERE id=?", [now, id]); return getOrder(db, id, t);
+    const up = await t.run("UPDATE payment_orders SET status='cancelled',decided_at=? WHERE id=? AND status='pending'", [now, id]); need(Number(up.changes) === 1, 'NOT_CANCELLABLE', 'لا يمكن إلغاء هذا الطلب');
+    return getOrder(db, id, t);
   });
 }
 
@@ -114,9 +142,13 @@ function sniff(buf) {
 async function submitProof(db, store, userId, body, { uploadDir, now = Date.now() } = {}) {
   need(uploadDir, 'NO_UPLOAD_DIR', 'مجلد الرفع غير مهيأ', 500);
   // R5: القراءة ثم وسم الطلب منتهياً معاملة واحدة؛ ORDER_EXPIRED يُرمى بعد التثبيت فيبقى الوسم كما كان
-  const { o, expired } = await clientOf(db).tx(async (t) => {
+  const { o, expired } = await withStoreTx(db, store, null, async (t) => { // 3b PR 6: المعاملتان مقفلتان، والتحديثان محروسان (L6)
     const o = await getOrder(db, String(body.order_id || ''), t); need(o && o.store_id === store, 'NOT_FOUND', 'الطلب غير موجود', 404);
-    if (o.status === 'pending' && o.expires_at <= now) { await t.run("UPDATE payment_orders SET status='expired' WHERE id=?", [o.id]); return { o, expired: true }; }
+    if (o.status === 'pending' && o.expires_at <= now) {
+      const up = await t.run("UPDATE payment_orders SET status='expired' WHERE id=? AND status='pending'", [o.id]);
+      need(Number(up.changes) === 1, 'BAD_STATE', 'هذا الطلب لا يقبل تأكيد دفع في حالته الحالية', 409);
+      return { o, expired: true };
+    }
     return { o, expired: false };
   });
   if (expired) throw new PayError('ORDER_EXPIRED', 'انتهت مهلة الطلب — أنشئ طلباً جديداً', 409);
@@ -135,11 +167,13 @@ async function submitProof(db, store, userId, body, { uploadDir, now = Date.now(
   const dir = path.join(uploadDir, 'payments'); fs.mkdirSync(dir, { recursive: true }); const file = path.join(dir, crypto.randomUUID() + '.' + type[1]); fs.writeFileSync(file, buf, { mode: 0o600 });
   const policy = await legal.current(db, 'refund');
   try {
-    await clientOf(db).tx(async (t) => {
+    await withStoreTx(db, store, null, async (t) => {
       try { await t.run('INSERT INTO payment_submissions(order_id,method,reference_no,paid_at,amount_claimed,proof_path,proof_mime,proof_hash,policy_version,submitted_by,submitted_at,flags) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
         [o.id, method.kind, ref, paidAt, claimed, path.relative(uploadDir, file), type[0], hash, policy ? policy.version : null, userId || null, now, JSON.stringify(flags)]); }
       catch (e) { if (dbErrorKind(e) === 'unique') throw new PayError('DUPLICATE_REFERENCE', 'رقم العملية هذا مُستخدم من قبل — تأكد من الرقم أو تواصل مع الإدارة', 409); throw e; }
-      await t.run("UPDATE payment_orders SET status='submitted',submitted_at=? WHERE id=? AND status='pending'", [now, o.id]);
+      // الحارس كان هنا؛ 3b PR 6 يفحص changes: طلب أُلغي أو انتهى بين المعاملتين (الملف يُكتب بينهما) يُرفض بالرفض نفسه للفحص ويتراجع الإدراج
+      const up = await t.run("UPDATE payment_orders SET status='submitted',submitted_at=? WHERE id=? AND status='pending'", [now, o.id]);
+      need(Number(up.changes) === 1, 'BAD_STATE', 'هذا الطلب لا يقبل تأكيد دفع في حالته الحالية', 409);
       await billing.logEvent(db, store, 'payment.submitted', 'owner', `${method.kind} ${ref}`, null, null, now, t);
     });
   } catch (e) { try { fs.unlinkSync(file); } catch { /* */ } throw e; }
@@ -153,12 +187,16 @@ async function receiptNo(db, now, tx) {
   await c.run('INSERT INTO receipt_counters(year,last) VALUES(?,1) ON CONFLICT(year) DO UPDATE SET last=receipt_counters.last+1', [y]);
   return `SUB-${y}-${String((await c.one('SELECT last FROM receipt_counters WHERE year=?', [y])).last).padStart(4, '0')}`;
 }
+const notApprovable = (st) => new PayError('ALREADY_DECIDED', st === 'approved' ? 'تم اعتماد هذا الطلب سابقاً' : 'الطلب ليس بانتظار الاعتماد (حالته: ' + st + ')', 409);
+// 3b PR 6: بلا tx: قراءة store_id ثم قفل المتجر ثم إعادة قراءة الطلب (L2)؛ مع tx نقطة حفظ والقفل مسؤولية المستدعي (L3). قفل صف السنة
+// في receipt_counters (receiptNo) يأتي آخراً بعد قفل المتجر وصف الطلب (L4)
 async function approveOrder(db, id, { actor = 'admin', via = 'manual', now = Date.now(), reason = '', tx } = {}) {
-  return withTx(db, tx, async (t) => {
+  const run = async (t) => {
     const o = await getOrder(db, id, t); need(o, 'NOT_FOUND', 'الطلب غير موجود', 404);
-    need(o.status === 'submitted' || (via !== 'manual' && o.status === 'pending'), 'ALREADY_DECIDED', o.status === 'approved' ? 'تم اعتماد هذا الطلب سابقاً' : 'الطلب ليس بانتظار الاعتماد (حالته: ' + o.status + ')', 409);
+    if (!(o.status === 'submitted' || (via !== 'manual' && o.status === 'pending'))) throw notApprovable(o.status);
     const store = o.store_id, tag = 'payment#' + o.id.slice(0, 8);
-    await t.run("UPDATE payment_orders SET status='approved',decided_at=?,decided_by=?,decision_reason=? WHERE id=?", [now, actor, reason, o.id]);
+    const up = await t.run("UPDATE payment_orders SET status='approved',decided_at=?,decided_by=?,decision_reason=? WHERE id=? AND status=?", [now, actor, reason, o.id, o.status]);
+    if (Number(up.changes) !== 1) throw notApprovable((await getOrder(db, id, t)).status); // الحارس (L6): الرفض نفسه بالحالة الحالية
     const sub = o.kind === 'upgrade' ? (await billing.applyUpgrade(db, store, o.plan_id, { now, actor, via: tag, tx: t })).subscription : await billing.activate(db, store, { planId: o.plan_id, period: o.period, now, actor, via: tag, reason: tag, tx: t });
     const sb = (await t.one('SELECT * FROM payment_submissions WHERE order_id=?', [o.id])) || {}, st = (await t.one('SELECT name FROM stores WHERE id=?', [store])) || {}, no = await receiptNo(db, now, t);
     const snap = { store_name: st.name, plan_name: o.price_snapshot.plan_name, plan_code: o.price_snapshot.plan_code, period: o.period, kind: o.kind, amount_iqd: o.amount_iqd, method: sb.method || via, reference_no: sb.reference_no || null, paid_at: sb.paid_at || null, period_start: sub.period_start, period_end: sub.period_end, approved_by: actor, via };
@@ -166,13 +204,15 @@ async function approveOrder(db, id, { actor = 'admin', via = 'manual', now = Dat
     await t.run('UPDATE payment_orders SET receipt_no=? WHERE id=?', [no, o.id]);
     await billing.logEvent(db, store, 'payment.approved', actor, `${no} ${o.amount_iqd} IQD`, null, { period_end: sub.period_end }, now, t);
     return { order: await getOrder(db, o.id, t), receipt_no: no, subscription: sub };
-  });
+  };
+  return tx ? tx.tx(run) : byRow(db, 'payment_orders', id, run);
 }
 async function rejectOrder(db, id, { actor = 'admin', reason, now = Date.now() } = {}) {
   need(String(reason || '').trim().length >= 3, 'REASON_REQUIRED', 'سبب الرفض إلزامي (3 أحرف على الأقل) ويظهر للمحل');
-  return clientOf(db).tx(async (t) => {
+  return byRow(db, 'payment_orders', id, async (t) => { // 3b PR 6: L2، والحارس يكرّر الفحص (L6)
     const o = await getOrder(db, id, t); need(o, 'NOT_FOUND', 'الطلب غير موجود', 404); need(o.status === 'submitted', 'ALREADY_DECIDED', 'الطلب ليس بانتظار القرار (حالته: ' + o.status + ')', 409);
-    await t.run("UPDATE payment_orders SET status='rejected',decided_at=?,decided_by=?,decision_reason=? WHERE id=?", [now, actor, String(reason).trim().slice(0, 300), id]);
+    const up = await t.run("UPDATE payment_orders SET status='rejected',decided_at=?,decided_by=?,decision_reason=? WHERE id=? AND status='submitted'", [now, actor, String(reason).trim().slice(0, 300), id]);
+    if (Number(up.changes) !== 1) { const cur = await getOrder(db, id, t); throw new PayError('ALREADY_DECIDED', 'الطلب ليس بانتظار القرار (حالته: ' + cur.status + ')', 409); }
     await billing.logEvent(db, o.store_id, 'payment.rejected', actor, String(reason).slice(0, 120), null, null, now, t); return getOrder(db, id, t);
   });
 }
@@ -193,7 +233,7 @@ async function receiptFor(db, no, store) {
 // ---------- الاسترداد ----------
 async function createRefund(db, store, userId, b, now = Date.now()) {
   // R5: فحص «لا طلب قائم» ثم الإدراج معاملة واحدة (كانا كتلة متزامنة)؛ logEvent بعد التثبيت خارجها كما كان
-  const id = await clientOf(db).tx(async (t) => {
+  const id = await withStoreTx(db, store, null, async (t) => { // 3b PR 6: مقفلة، فطلبا استرداد متوازيان للدفعة نفسها يعطيان REFUND_EXISTS لا خطأ تفرّد
     const o = await getOrder(db, String(b.order_id || ''), t); need(o && o.store_id === store, 'NOT_FOUND', 'الدفعة غير موجودة', 404); need(o.status === 'approved', 'NOT_REFUNDABLE', 'يمكن طلب الاسترداد للدفعات المعتمدة فقط');
     need(REFUND_REASONS.includes(b.reason), 'BAD_REASON', 'اختر سبب الاسترداد'); const details = String(b.details || '').trim(); need(details.length >= 5 && details.length <= 1000, 'BAD_DETAILS', 'اشرح الحالة (5 أحرف على الأقل)');
     if (await t.one("SELECT 1 FROM refund_requests WHERE order_id=? AND status IN ('new','approved')", [o.id])) throw new PayError('REFUND_EXISTS', 'يوجد طلب استرداد لهذه الدفعة بالفعل', 409);
@@ -210,11 +250,13 @@ async function refundView(db, id, tx) {
   const r = await (tx || clientOf(db)).one('SELECT r.*, o.amount_iqd order_amount, o.receipt_no, s.name store_name FROM refund_requests r JOIN payment_orders o ON o.id=r.order_id JOIN stores s ON s.id=r.store_id WHERE r.id=?', [id]); return r && { ...r, flags: jp(r.flags, []) };
 }
 async function decideRefund(db, id, { actor = 'admin', decision, reason = '', amount, method, ref, action = 'stop_renewal', now = Date.now() } = {}) {
-  return clientOf(db).tx(async (t) => {
-    const r = await refundView(db, id, t); need(r, 'NOT_FOUND', 'الطلب غير موجود', 404); need(r.status === 'new', 'ALREADY_DECIDED', 'تم البت في هذا الطلب سابقاً', 409);
+  const decided = () => new PayError('ALREADY_DECIDED', 'تم البت في هذا الطلب سابقاً', 409);
+  return byRow(db, 'refund_requests', id, async (t) => { // 3b PR 6: L2، والحارسان يكرّران الفحص (L6)
+    const r = await refundView(db, id, t); need(r, 'NOT_FOUND', 'الطلب غير موجود', 404); if (r.status !== 'new') throw decided();
     if (decision === 'reject') {
       need(String(reason).trim().length >= 3, 'REASON_REQUIRED', 'سبب الرفض إلزامي (3 أحرف على الأقل)');
-      await t.run("UPDATE refund_requests SET status='rejected',decided_by=?,decision_reason=?,updated_at=? WHERE id=?", [actor, String(reason).trim().slice(0, 300), now, id]);
+      const up = await t.run("UPDATE refund_requests SET status='rejected',decided_by=?,decision_reason=?,updated_at=? WHERE id=? AND status='new'", [actor, String(reason).trim().slice(0, 300), now, id]);
+      if (Number(up.changes) !== 1) throw decided();
       await billing.logEvent(db, r.store_id, 'refund.rejected', actor, String(reason).slice(0, 120), null, null, now, t); return refundView(db, id, t);
     }
     need(decision === 'approve', 'BAD_DECISION', 'القرار: اعتماد أو رفض');
@@ -222,7 +264,8 @@ async function decideRefund(db, id, { actor = 'admin', decision, reason = '', am
     need(String(method || '').trim().length >= 2, 'BAD_METHOD', 'اذكر طريقة التحويل'); need(String(ref || '').trim().length >= 2, 'BAD_REFERENCE', 'اذكر مرجع تحويل الاسترداد'); need(REFUND_ACTIONS.includes(action), 'BAD_ACTION', 'إجراء الاشتراك غير صالح');
     if (action === 'cancel_now') await billing.cancelNow(db, r.store_id, { reason: 'استرداد ' + id.slice(0, 8), actor, now, tx: t });
     else if (action === 'stop_renewal') { try { await billing.requestCancel(db, r.store_id, { reason: 'استرداد', actor, now, tx: t }); } catch (e) { if (!(e instanceof billing.BillingError)) throw e; } }
-    await t.run("UPDATE refund_requests SET status='approved',decided_by=?,decision_reason=?,refund_amount=?,refund_method=?,refund_ref=?,refunded_at=?,subscription_action=?,updated_at=? WHERE id=?", [actor, String(reason).slice(0, 300), amt, String(method).trim().slice(0, 40), String(ref).trim().slice(0, 80), now, action, now, id]);
+    const up = await t.run("UPDATE refund_requests SET status='approved',decided_by=?,decision_reason=?,refund_amount=?,refund_method=?,refund_ref=?,refunded_at=?,subscription_action=?,updated_at=? WHERE id=? AND status='new'", [actor, String(reason).slice(0, 300), amt, String(method).trim().slice(0, 40), String(ref).trim().slice(0, 80), now, action, now, id]);
+    if (Number(up.changes) !== 1) throw decided(); // يتراجع معه إجراء الاشتراك أعلاه
     await billing.logEvent(db, r.store_id, 'refund.approved', actor, `${amt} IQD / ${action}`, null, null, now, t); return refundView(db, id, t);
   });
 }
@@ -239,7 +282,7 @@ registerProvider('manual', {
 });
 // تسوية طلب من مزوّد آلي: تتحقق من المبلغ ثم تستعمل دالة الاعتماد نفسها
 async function settleFromProvider(db, orderId, { provider, ref, paid_iqd, now = Date.now() }) {
-  await clientOf(db).tx(async (t) => { // R5: فحص المزوّد والمبلغ ثم كتابة المرجع معاملة واحدة؛ الاعتماد بعدها في معاملته الخاصة كما كان
+  await byRow(db, 'payment_orders', orderId, async (t) => { // R5: فحص المزوّد والمبلغ ثم كتابة المرجع معاملة واحدة؛ الاعتماد بعدها في معاملته الخاصة كما كان؛ 3b PR 6: L2
     const o = await getOrder(db, orderId, t); need(o && o.provider === provider, 'BAD_PROVIDER', 'مزوّد غير مطابق للطلب', 400);
     need(Number(paid_iqd) === o.amount_iqd, 'AMOUNT_MISMATCH', 'المبلغ المدفوع لا يطابق الطلب', 409);
     await t.run('UPDATE payment_orders SET provider_ref=? WHERE id=?', [String(ref || '').slice(0, 80), orderId]);
