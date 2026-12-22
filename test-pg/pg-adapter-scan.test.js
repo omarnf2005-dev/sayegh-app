@@ -20,8 +20,8 @@ const KNOWN = [
   ['server.js', 'SELECT a.seq,a.t,a.type,a.user,a.det'],
   ['server.js', 'AND a.user=?'], // the fragment pushed into `w` and joined into the statement above
   ['server.js', 'SELECT t,user,det FROM audit'],
-  ['analytics.js', "SELECT user,COUNT(*) n FROM audit WHERE store_id=? AND type='محاولة منع'"],
-  ['analytics.js', "SELECT user,COUNT(*) n FROM audit WHERE store_id=? AND type IN('تغيير حالة','نقل مخزون')"],
+  ['lib/domain/analytics.ts', "SELECT user,COUNT(*) n FROM audit WHERE store_id=? AND type='محاولة منع'"], // analytics.js until M1.4.1
+  ['lib/domain/analytics.ts', "SELECT user,COUNT(*) n FROM audit WHERE store_id=? AND type IN('تغيير حالة','نقل مخزون')"],
   ['server.js', 'SELECT name,active FROM origins WHERE store_id=? ORDER BY rowid'],
   ['server.js', 'SELECT id,name,active FROM branches WHERE store_id=? ORDER BY rowid'],
   ['admin.js', "SELECT name,email FROM users WHERE store_id=? AND role='owner' AND active=1 ORDER BY rowid LIMIT 1"],
@@ -29,7 +29,7 @@ const KNOWN = [
 
 test('scan: production files are found, tests and node_modules are not, and hundreds of statements are extracted', () => {
   const files = productionFiles().map((f) => path.relative(ROOT, f));
-  for (const f of ['server.js', 'routes.js', 'ops.js', 'ext.js', 'db.js', 'billing.js', 'payments.js', 'admin.js', 'users.js', 'analytics.js', 'prices.js']) assert.ok(files.includes(f), f);
+  for (const f of ['server.js', 'routes.js', 'ops.js', 'ext.js', 'db.js', 'billing.js', 'payments.js', 'admin.js', 'users.js', 'lib/domain/analytics.ts', 'prices.js']) assert.ok(files.includes(f), f);
   assert.ok(!files.some((f) => /^test\d*\.js$|node_modules|^test-pg\/|^e2e\/|^golden\//.test(f)), files.join(' '));
   assert.ok(statements.length > 300, `only ${statements.length} statements found`);
 });
@@ -43,7 +43,7 @@ test('scan: every known audit/user and rowid site is extracted', () => {
 test('scan: before translation the known sites do contain bare user/rowid (so the scan below is not vacuous)', () => {
   const user = statements.filter((s) => hasBareWord(s.sql, 'user')).map((s) => s.file);
   const rowid = statements.filter((s) => hasBareWord(s.sql, 'rowid')).map((s) => s.file);
-  assert.ok(user.length >= 5 && user.includes('ops.js') && user.includes('analytics.js') && user.includes('server.js'), user.join(' '));
+  assert.ok(user.length >= 5 && user.includes('ops.js') && user.includes('lib/domain/analytics.ts') && user.includes('server.js'), user.join(' '));
   assert.ok(rowid.length >= 3 && rowid.includes('admin.js'), rowid.join(' '));
 });
 

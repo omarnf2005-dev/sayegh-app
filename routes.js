@@ -2,7 +2,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const A = require('./analytics');
+const A = require('./lib/domain/analytics.ts');
 const P = require('./prices');
 const { itemOut } = require('./ops');
 const { optInt, strictNum } = require('./validate');
