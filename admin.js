@@ -6,7 +6,7 @@ const path = require('node:path');
 const billing = require('./billing');
 const legal = require('./legal');
 const payments = require('./payments');
-const { clientOf } = require('./lib/db/client-of.ts');
+const { clientOf, withTx } = require('./lib/db/client-of.ts');
 const { strictNum } = require('./validate');
 
 const { DAY, PERIODS, FEATURES } = billing;
@@ -31,13 +31,15 @@ function readToken(tok, now = Date.now()) {
 // ---------- إنشاء المديرين (يُستعمل من CLI ومن لوحة المالك) ----------
 function newTotpSecret() { const { b32enc } = require('./server'); return b32enc(crypto.randomBytes(20)); }
 const otpauth = (name, secret) => `otpauth://totp/Dhahab-Admin:${encodeURIComponent(name)}?secret=${secret}&issuer=Dhahab-Admin`;
-function createAdmin(db, { name, password, role = 'owner' }, now = Date.now()) {
+async function createAdmin(db, { name, password, role = 'owner' }, now = Date.now(), tx) { // tx اختياري (داخل معاملة مفتوحة يُمرَّر)
   name = String(name || '').trim(); need(name.length >= 3 && name.length <= 40, 'اسم المدير من 3 إلى 40 حرفاً', 'BAD_NAME');
   need(['owner', 'support', 'finance'].includes(role), 'دور غير صالح', 'BAD_ROLE'); need(String(password || '').length >= 10, 'كلمة المرور 10 أحرف على الأقل', 'WEAK_PASSWORD');
-  if (db.prepare('SELECT 1 FROM platform_admins WHERE name=?').get(name)) throw new AdminError(409, 'EXISTS', 'اسم المدير مستخدم');
-  const id = crypto.randomUUID(), salt = crypto.randomBytes(16).toString('hex'), secret = newTotpSecret();
-  db.prepare('INSERT INTO platform_admins(id,name,salt,hash,role,totp_secret,active,created_at) VALUES(?,?,?,?,?,?,1,?)').run(id, name, salt, hashPw(password, salt), role, secret, now);
-  return { id, name, role, totp_secret: secret, otpauth: otpauth(name, secret) };
+  return withTx(db, tx, async (t) => { // R5: فحص الاسم ثم الإدراج معاملة واحدة (كانا متزامنين بلا await بينهما)
+    if (await t.one('SELECT 1 FROM platform_admins WHERE name=?', [name])) throw new AdminError(409, 'EXISTS', 'اسم المدير مستخدم');
+    const id = crypto.randomUUID(), salt = crypto.randomBytes(16).toString('hex'), secret = newTotpSecret();
+    await t.run('INSERT INTO platform_admins(id,name,salt,hash,role,totp_secret,active,created_at) VALUES(?,?,?,?,?,?,1,?)', [id, name, salt, hashPw(password, salt), role, secret, now]);
+    return { id, name, role, totp_secret: secret, otpauth: otpauth(name, secret) };
+  });
 }
 
 // ---------- أدوات ----------
@@ -156,18 +158,18 @@ R('POST', '/subscribers/:id/extend', ['owner', 'support'], async (c) => {
     need(b.days != null ? Number(b.days) <= 30 : (b.until != null && cur != null && Number(b.until) <= Math.max(cur, c.now) + 30 * DAY), 'صلاحية الدعم: تمديد حتى 30 يوماً فقط', 'SUPPORT_LIMIT');
   }
   const after = await billing.extend(c.db, c.params.id, { days: b.days == null ? undefined : Number(b.days), until: b.until == null ? undefined : Number(b.until), reason: b.reason, actor: c.admin.name, now: c.now });
-  c.audit('subscription.extend', { store: c.params.id, before, after, reason: b.reason }); return { subscription: after };
+  await c.audit('subscription.extend', { store: c.params.id, before, after, reason: b.reason }); return { subscription: after };
 });
-R('POST', '/subscribers/:id/trial', OWN, async (c) => { const before = await billing.getSubscription(c.db, c.params.id), after = await billing.setTrialDays(c.db, c.params.id, Number(c.body.days), { reason: c.body.reason, actor: c.admin.name, now: c.now }); c.audit('subscription.trial', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
-R('POST', '/subscribers/:id/plan', OWN, async (c) => { const before = await billing.getSubscription(c.db, c.params.id), after = await billing.changePlan(c.db, c.params.id, String(c.body.plan_id || ''), { reason: c.body.reason, actor: c.admin.name, now: c.now, force: c.body.force === true }); c.audit('subscription.plan', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
-R('POST', '/subscribers/:id/suspend', OWN, async (c) => { const before = await billing.getSubscription(c.db, c.params.id), after = await billing.setSuspended(c.db, c.params.id, c.body.on === true, { reason: c.body.reason, actor: c.admin.name, now: c.now }); c.audit(c.body.on === true ? 'subscription.suspend' : 'subscription.unsuspend', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
+R('POST', '/subscribers/:id/trial', OWN, async (c) => { const before = await billing.getSubscription(c.db, c.params.id), after = await billing.setTrialDays(c.db, c.params.id, Number(c.body.days), { reason: c.body.reason, actor: c.admin.name, now: c.now }); await c.audit('subscription.trial', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
+R('POST', '/subscribers/:id/plan', OWN, async (c) => { const before = await billing.getSubscription(c.db, c.params.id), after = await billing.changePlan(c.db, c.params.id, String(c.body.plan_id || ''), { reason: c.body.reason, actor: c.admin.name, now: c.now, force: c.body.force === true }); await c.audit('subscription.plan', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
+R('POST', '/subscribers/:id/suspend', OWN, async (c) => { const before = await billing.getSubscription(c.db, c.params.id), after = await billing.setSuspended(c.db, c.params.id, c.body.on === true, { reason: c.body.reason, actor: c.admin.name, now: c.now }); await c.audit(c.body.on === true ? 'subscription.suspend' : 'subscription.unsuspend', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
 R('POST', '/subscribers/:id/meta', ['owner', 'support'], async (c) => {
   const b = c.body, id = c.params.id; if (!c.db.prepare('SELECT 1 FROM stores WHERE id=?').get(id)) throw new AdminError(404, 'NOT_FOUND', 'المتجر غير موجود');
   const cur = c.db.prepare('SELECT * FROM store_meta WHERE store_id=?').get(id) || { tags: '[]', notes: '', governorate: '' };
   const tags = 'tags' in b ? [...new Set((Array.isArray(b.tags) ? b.tags : []).map((t) => String(t).trim().slice(0, 24)).filter(Boolean))].slice(0, 10) : jp(cur.tags, []);
   const notes = 'notes' in b ? String(b.notes).slice(0, 2000) : cur.notes, gov = 'governorate' in b ? String(b.governorate).trim().slice(0, 40) : cur.governorate;
   c.db.prepare('INSERT INTO store_meta(store_id,tags,notes,governorate) VALUES(?,?,?,?) ON CONFLICT(store_id) DO UPDATE SET tags=excluded.tags,notes=excluded.notes,governorate=excluded.governorate').run(id, JSON.stringify(tags), notes, gov);
-  c.audit('subscriber.meta', { store: id, before: { tags: jp(cur.tags, []), governorate: cur.governorate }, after: { tags, governorate: gov } }); return { ok: true, tags, notes, governorate: gov };
+  await c.audit('subscriber.meta', { store: id, before: { tags: jp(cur.tags, []), governorate: cur.governorate }, after: { tags, governorate: gov } }); return { ok: true, tags, notes, governorate: gov };
 });
 R('GET', '/plans', ALL, async (c) => { const plans = []; for (const p of await billing.listPlans(c.db)) plans.push(await planView(c.db, p)); return { plans, features: FEATURES, periods: Object.keys(PERIODS) }; });
 R('POST', '/plans', OWN, async (c) => {
@@ -176,7 +178,7 @@ R('POST', '/plans', OWN, async (c) => {
     await tx.run('INSERT INTO plans(id,code,name,description,active,visible,internal,sort,trial_eligible,max_branches,max_users,features,created_at) VALUES(?,?,?,?,?,?,0,?,?,?,?,?,?)', [id, v.code, v.name, v.description, v.active, v.visible, v.sort, v.trial_eligible, v.max_branches, v.max_users, JSON.stringify(v.features), now]);
     await writePrices(c.db, tx, id, v.prices, now);
   });
-  const plan = await planView(c.db, await billing.getPlan(c.db, id)); c.audit('plan.create', { target: v.code, after: plan }); return { plan };
+  const plan = await planView(c.db, await billing.getPlan(c.db, id)); await c.audit('plan.create', { target: v.code, after: plan }); return { plan };
 });
 R('POST', '/plans/:id', OWN, async (c) => {
   const cur = await billing.getPlan(c.db, c.params.id); if (!cur) throw new AdminError(404, 'NOT_FOUND', 'الباقة غير موجودة');
@@ -187,10 +189,10 @@ R('POST', '/plans/:id', OWN, async (c) => {
     await tx.run('UPDATE plans SET name=?,description=?,active=?,visible=?,sort=?,trial_eligible=?,max_branches=?,max_users=?,features=? WHERE id=?', [v.name, v.description, v.active, cur.internal ? 0 : v.visible, v.sort, v.trial_eligible, v.max_branches, v.max_users, JSON.stringify(v.features), cur.id]);
     await writePrices(c.db, tx, cur.id, v.prices, c.now);
   });
-  const after = await planView(c.db, await billing.getPlan(c.db, cur.id)); c.audit('plan.update', { target: cur.code, before, after }); return { plan: after };
+  const after = await planView(c.db, await billing.getPlan(c.db, cur.id)); await c.audit('plan.update', { target: cur.code, before, after }); return { plan: after };
 });
 R('GET', '/settings', ALL, async (c) => ({ settings: await billing.getSettings(c.db), plans: (await billing.listPlans(c.db)).map((p) => ({ code: p.code, name: p.name, internal: p.internal })) }));
-R('POST', '/settings', OWN, async (c) => { const before = await billing.getSettings(c.db), after = await billing.setSettings(c.db, c.body.settings, c.now); c.audit('settings.update', { before, after }); return { settings: after }; });
+R('POST', '/settings', OWN, async (c) => { const before = await billing.getSettings(c.db), after = await billing.setSettings(c.db, c.body.settings, c.now); await c.audit('settings.update', { before, after }); return { settings: after }; });
 
 // المستندات القانونية
 R('GET', '/legal', ALL, async (c) => ({ kinds: legal.KINDS.map((k) => ({ kind: k, label: legal.KIND_LABEL[k] })), docs: c.db.prepare('SELECT id,kind,version,title,status,requires_reacceptance,published_at,created_by,created_at FROM legal_documents ORDER BY kind,version DESC').all() }));
@@ -200,7 +202,7 @@ R('POST', '/legal', OWN, async (c) => {
   need(title.length >= 2 && title.length <= 120, 'العنوان من 2 إلى 120 حرفاً', 'BAD_TITLE'); need(body.trim().length >= 20 && body.length <= 200000, 'النص قصير جداً أو طويل جداً', 'BAD_BODY');
   const id = crypto.randomUUID(), ver = (c.db.prepare('SELECT MAX(version) v FROM legal_documents WHERE kind=?').get(b.kind).v || 0) + 1;
   c.db.prepare("INSERT INTO legal_documents(id,kind,version,title,body,status,requires_reacceptance,created_by,created_at) VALUES(?,?,?,?,?,'draft',?,?,?)").run(id, b.kind, ver, title, body, b.requires_reacceptance ? 1 : 0, c.admin.name, c.now);
-  c.audit('legal.draft', { target: b.kind + ' v' + ver }); return { id, version: ver };
+  await c.audit('legal.draft', { target: b.kind + ' v' + ver }); return { id, version: ver };
 });
 R('POST', '/legal/:id', OWN, async (c) => {
   const d = c.db.prepare('SELECT * FROM legal_documents WHERE id=?').get(c.params.id); if (!d) throw new AdminError(404, 'NOT_FOUND', 'المستند غير موجود');
@@ -208,7 +210,7 @@ R('POST', '/legal/:id', OWN, async (c) => {
   const title = 'title' in c.body ? String(c.body.title).trim() : d.title, body = 'body' in c.body ? String(c.body.body) : d.body;
   need(title.length >= 2 && title.length <= 120, 'العنوان من 2 إلى 120 حرفاً', 'BAD_TITLE'); need(body.trim().length >= 20 && body.length <= 200000, 'النص قصير جداً أو طويل جداً', 'BAD_BODY');
   c.db.prepare('UPDATE legal_documents SET title=?,body=?,requires_reacceptance=? WHERE id=?').run(title, body, ('requires_reacceptance' in c.body ? c.body.requires_reacceptance : d.requires_reacceptance) ? 1 : 0, d.id);
-  c.audit('legal.edit', { target: d.kind + ' v' + d.version }); return { ok: true };
+  await c.audit('legal.edit', { target: d.kind + ' v' + d.version }); return { ok: true };
 });
 R('POST', '/legal/:id/publish', OWN, async (c) => {
   const d = c.db.prepare('SELECT * FROM legal_documents WHERE id=?').get(c.params.id); if (!d) throw new AdminError(404, 'NOT_FOUND', 'المستند غير موجود'); need(d.status === 'draft', 'المستند منشور بالفعل', 'IMMUTABLE');
@@ -216,27 +218,33 @@ R('POST', '/legal/:id/publish', OWN, async (c) => {
   for (const k of [...String(d.body).matchAll(/\{([a-z_]+)\}/g)].map((m) => m[1])) if (!(k in await billing.getSettings(c.db)) && k !== 'last_updated') unknown.push(k);
   need(!unknown.length, 'متغيرات غير معروفة في النص: ' + [...new Set(unknown)].join('، '), 'UNKNOWN_VARS');
   await clientOf(c.db).tx(async (tx) => { await tx.run("UPDATE legal_documents SET status='archived' WHERE kind=? AND status='published'", [d.kind]); await tx.run("UPDATE legal_documents SET status='published',published_at=? WHERE id=?", [c.now, d.id]); });
-  c.audit('legal.publish', { target: d.kind + ' v' + d.version, after: { requires_reacceptance: !!d.requires_reacceptance } }); return { ok: true, version: d.version };
+  await c.audit('legal.publish', { target: d.kind + ' v' + d.version, after: { requires_reacceptance: !!d.requires_reacceptance } }); return { ok: true, version: d.version };
 });
 
 // المديرون
-R('GET', '/admins', OWN, async (c) => ({ admins: c.db.prepare('SELECT id,name,role,active,last_login,created_at FROM platform_admins ORDER BY created_at').all() }));
-R('POST', '/admins', OWN, async (c) => { const a = createAdmin(c.db, c.body, c.now); c.audit('admin.create', { target: a.name, after: { role: a.role } }); return { admin: { id: a.id, name: a.name, role: a.role }, totp_secret: a.totp_secret, otpauth: a.otpauth, note: 'احتفظ بسر التحقق الثنائي الآن — لن يُعرض مرة أخرى.' }; });
+R('GET', '/admins', OWN, async (c) => ({ admins: await clientOf(c.db).all('SELECT id,name,role,active,last_login,created_at FROM platform_admins ORDER BY created_at') }));
+R('POST', '/admins', OWN, async (c) => { const a = await createAdmin(c.db, c.body, c.now); await c.audit('admin.create', { target: a.name, after: { role: a.role } }); return { admin: { id: a.id, name: a.name, role: a.role }, totp_secret: a.totp_secret, otpauth: a.otpauth, note: 'احتفظ بسر التحقق الثنائي الآن — لن يُعرض مرة أخرى.' }; });
 R('POST', '/admins/:id', OWN, async (c) => {
-  const a = c.db.prepare('SELECT * FROM platform_admins WHERE id=?').get(c.params.id); if (!a) throw new AdminError(404, 'NOT_FOUND', 'المدير غير موجود');
-  const role = 'role' in c.body ? c.body.role : a.role, active = 'active' in c.body ? !!c.body.active : !!a.active; need(['owner', 'support', 'finance'].includes(role), 'دور غير صالح', 'BAD_ROLE');
-  const others = c.db.prepare("SELECT COUNT(*) c FROM platform_admins WHERE role='owner' AND active=1 AND id!=?").get(a.id).c;
-  need(others > 0 || (role === 'owner' && active), 'يجب أن يبقى مالك واحد فعّال على الأقل', 'LAST_OWNER');
-  let out = {};
-  if (c.body.reset_totp === true) { const s = newTotpSecret(); c.db.prepare('UPDATE platform_admins SET totp_secret=? WHERE id=?').run(s, a.id); out = { totp_secret: s, otpauth: otpauth(a.name, s) }; }
-  if (c.body.new_password) { need(String(c.body.new_password).length >= 10, 'كلمة المرور 10 أحرف على الأقل', 'WEAK_PASSWORD'); const salt = crypto.randomBytes(16).toString('hex'); c.db.prepare('UPDATE platform_admins SET salt=?,hash=? WHERE id=?').run(salt, hashPw(c.body.new_password, salt), a.id); }
-  c.db.prepare('UPDATE platform_admins SET role=?,active=? WHERE id=?').run(role, active ? 1 : 0, a.id);
-  c.audit('admin.update', { target: a.name, before: { role: a.role, active: !!a.active }, after: { role, active, reset_totp: c.body.reset_totp === true, password_changed: !!c.body.new_password } }); return { ok: true, ...out };
+  // R5: القراءة وفحص «مالك فعّال واحد على الأقل» والتحديثات معاملة واحدة (كانت متزامنة بلا await بينها)؛
+  // WEAK_PASSWORD يُرمى بعد التثبيت فيبقى إعادة تعيين TOTP المكتوبة قبله كما كانت
+  const { a, role, active, out, weak } = await clientOf(c.db).tx(async (tx) => {
+    const a = await tx.one('SELECT * FROM platform_admins WHERE id=?', [c.params.id]); if (!a) throw new AdminError(404, 'NOT_FOUND', 'المدير غير موجود');
+    const role = 'role' in c.body ? c.body.role : a.role, active = 'active' in c.body ? !!c.body.active : !!a.active; need(['owner', 'support', 'finance'].includes(role), 'دور غير صالح', 'BAD_ROLE');
+    const others = (await tx.one("SELECT COUNT(*) c FROM platform_admins WHERE role='owner' AND active=1 AND id!=?", [a.id])).c;
+    need(others > 0 || (role === 'owner' && active), 'يجب أن يبقى مالك واحد فعّال على الأقل', 'LAST_OWNER');
+    let out = {};
+    if (c.body.reset_totp === true) { const s = newTotpSecret(); await tx.run('UPDATE platform_admins SET totp_secret=? WHERE id=?', [s, a.id]); out = { totp_secret: s, otpauth: otpauth(a.name, s) }; }
+    if (c.body.new_password) { if (!(String(c.body.new_password).length >= 10)) return { weak: true }; const salt = crypto.randomBytes(16).toString('hex'); await tx.run('UPDATE platform_admins SET salt=?,hash=? WHERE id=?', [salt, hashPw(c.body.new_password, salt), a.id]); }
+    await tx.run('UPDATE platform_admins SET role=?,active=? WHERE id=?', [role, active ? 1 : 0, a.id]);
+    return { a, role, active, out, weak: false };
+  });
+  if (weak) throw bad('كلمة المرور 10 أحرف على الأقل', 'WEAK_PASSWORD');
+  await c.audit('admin.update', { target: a.name, before: { role: a.role, active: !!a.active }, after: { role, active, reset_totp: c.body.reset_totp === true, password_changed: !!c.body.new_password } }); return { ok: true, ...out };
 });
 R('GET', '/audit', ['owner', 'finance'], async (c) => {
   const q = c.query, where = [], args = [];
   if (q.action) { where.push('lower(action) LIKE lower(?)'); args.push(q.action + '%'); } if (q.admin) { where.push('admin_name=?'); args.push(q.admin); } if (q.store) { where.push('store_id=?'); args.push(q.store); }
-  const rows = c.db.prepare(`SELECT id,t,admin_name,role,action,store_id,target,before,after,reason,ip FROM platform_audit ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT 2000`).all(...args).map((r) => ({ ...r, before: jp(r.before, null), after: jp(r.after, null) }));
+  const rows = (await clientOf(c.db).all(`SELECT id,t,admin_name,role,action,store_id,target,before,after,reason,ip FROM platform_audit ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT 2000`, args)).map((r) => ({ ...r, before: jp(r.before, null), after: jp(r.after, null) }));
   return paginate(rows, q);
 });
 
@@ -266,9 +274,9 @@ R('GET', '/payments/:id/proof', PAY, async (c) => {
 });
 R('POST', '/payments/:id/approve', PAY, async (c) => {
   const r = await payments.approveOrder(c.db, c.params.id, { actor: c.admin.name, reason: String(c.body.note || '').slice(0, 300), now: c.now });
-  c.audit('payment.approve', { store: r.order.store_id, target: r.receipt_no, after: { amount_iqd: r.order.amount_iqd, kind: r.order.kind, receipt_no: r.receipt_no, period_end: r.subscription.period_end }, reason: c.body.note }); return { order: await payments.orderView(c.db, r.order, { admin: true }), receipt_no: r.receipt_no };
+  await c.audit('payment.approve', { store: r.order.store_id, target: r.receipt_no, after: { amount_iqd: r.order.amount_iqd, kind: r.order.kind, receipt_no: r.receipt_no, period_end: r.subscription.period_end }, reason: c.body.note }); return { order: await payments.orderView(c.db, r.order, { admin: true }), receipt_no: r.receipt_no };
 });
-R('POST', '/payments/:id/reject', PAY, async (c) => { const o = await payments.rejectOrder(c.db, c.params.id, { actor: c.admin.name, reason: c.body.reason, now: c.now }); c.audit('payment.reject', { store: o.store_id, target: o.id.slice(0, 8), reason: c.body.reason }); return { order: await payments.orderView(c.db, o, { admin: true }) }; });
+R('POST', '/payments/:id/reject', PAY, async (c) => { const o = await payments.rejectOrder(c.db, c.params.id, { actor: c.admin.name, reason: c.body.reason, now: c.now }); await c.audit('payment.reject', { store: o.store_id, target: o.id.slice(0, 8), reason: c.body.reason }); return { order: await payments.orderView(c.db, o, { admin: true }) }; });
 R('GET', '/refunds', PAY, async (c) => {
   const rows = c.db.prepare("SELECT r.id,r.store_id,r.order_id,r.reason,r.status,r.created_at,r.refund_amount,s.name store_name,o.amount_iqd order_amount,o.receipt_no FROM refund_requests r JOIN stores s ON s.id=r.store_id JOIN payment_orders o ON o.id=r.order_id" + (c.query.status ? ' WHERE r.status=?' : '') + " ORDER BY (r.status='new') DESC, r.created_at DESC").all(...(c.query.status ? [c.query.status] : []));
   return paginate(rows, c.query);
@@ -276,11 +284,11 @@ R('GET', '/refunds', PAY, async (c) => {
 R('GET', '/refunds/:id', PAY, async (c) => { const r = await payments.refundView(c.db, c.params.id); if (!r) throw new AdminError(404, 'NOT_FOUND', 'الطلب غير موجود'); return { refund: r }; });
 R('POST', '/refunds/:id/decide', PAY, async (c) => {
   const r = await payments.decideRefund(c.db, c.params.id, { actor: c.admin.name, decision: c.body.decision, reason: c.body.reason, amount: c.body.amount, method: c.body.method, ref: c.body.ref, action: c.body.action || 'stop_renewal', now: c.now });
-  c.audit('refund.decide', { store: r.store_id, target: r.id.slice(0, 8), after: { status: r.status, refund_amount: r.refund_amount, subscription_action: r.subscription_action }, reason: c.body.reason }); return { refund: r };
+  await c.audit('refund.decide', { store: r.store_id, target: r.id.slice(0, 8), after: { status: r.status, refund_amount: r.refund_amount, subscription_action: r.subscription_action }, reason: c.body.reason }); return { refund: r };
 });
 R('GET', '/payment-methods', PAY, async (c) => ({ methods: await payments.listMethods(c.db), kinds: payments.METHOD_KINDS.map((k) => ({ kind: k, label: payments.METHOD_LABEL[k] })) }));
-R('POST', '/payment-methods', OWN, async (c) => { const m = await payments.saveMethod(c.db, c.body, null, c.now); c.audit('method.create', { target: m.label, after: { kind: m.kind, hint: m.account_hint } }); return { method: m }; });
-R('POST', '/payment-methods/:id', OWN, async (c) => { const m = await payments.saveMethod(c.db, c.body, c.params.id, c.now); c.audit('method.update', { target: m.label, after: { kind: m.kind, active: m.active, hint: m.account_hint, account_changed: c.body.account_ref !== undefined && c.body.account_ref !== '' } }); return { method: m }; });
+R('POST', '/payment-methods', OWN, async (c) => { const m = await payments.saveMethod(c.db, c.body, null, c.now); await c.audit('method.create', { target: m.label, after: { kind: m.kind, hint: m.account_hint } }); return { method: m }; });
+R('POST', '/payment-methods/:id', OWN, async (c) => { const m = await payments.saveMethod(c.db, c.body, c.params.id, c.now); await c.audit('method.update', { target: m.label, after: { kind: m.kind, active: m.active, hint: m.account_hint, account_changed: c.body.account_ref !== undefined && c.body.account_ref !== '' } }); return { method: m }; });
 
 // ---------- المعالج ----------
 const fails = new Map();
@@ -299,16 +307,21 @@ function handler(db, opts = {}) {
         try { body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}; } catch { throw bad('JSON غير صالح', 'BAD_JSON'); } if (body === null || typeof body !== 'object') body = {};
       }
       if (sub === '/login' && req.method === 'POST') {
-        const name = String(body.name || '').trim(), key = name.toLowerCase(), f = fails.get(key) || { n: 0, until: 0 };
+        const name = String(body.name || '').trim(), key = name.toLowerCase();
+        if ((fails.get(key) || { n: 0, until: 0 }).until > now) throw new AdminError(429, 'LOCKED', 'محاولات كثيرة، انتظر دقيقة'); // رفض مبكر رخيص؛ القرار الحاسم أدناه بعد القراءة
+        const a = await clientOf(db).one('SELECT * FROM platform_admins WHERE name=? AND active=1', [name]), { verifyTotp } = require('./server');
+        // بعد القراءة (await) مقطع متزامن واحد بلا await: قراءة f والتحقق من القفل والمطابقة وتحديث العدّاد، كما في users.login،
+        // فلا تضيع زيادات العدّاد ولا يمرّ تدفّق متوازٍ من القفل (قبل التحويل كان المقطع كله متزامناً)
+        const f = fails.get(key) || { n: 0, until: 0 };
         if (f.until > now) throw new AdminError(429, 'LOCKED', 'محاولات كثيرة، انتظر دقيقة');
-        const a = db.prepare('SELECT * FROM platform_admins WHERE name=? AND active=1').get(name), { verifyTotp } = require('./server');
         const pwGood = pwOk(a || DUMMY_ADMIN, body.password), codeGood = verifyTotp(a ? a.totp_secret : 'JBSWY3DPEHPK3PXP', String(body.code || '')); // بلا short-circuit: نفس العمل لكل محاولة
         const good = !!a && pwGood && codeGood;
         if (!good) {
-          db.prepare("INSERT INTO platform_audit(t,admin_id,admin_name,role,action,reason) VALUES(?,NULL,?,'','admin.login_failed','')").run(now, name.slice(0, 80)); // الاسم المُدخَل فقط، بلا كلمة مرور أو رمز
-          f.n++; if (f.n >= 5) { f.until = now + 60e3; f.n = 0; } fails.set(key, f); throw new AdminError(401, 'AUTH', 'بيانات الدخول أو رمز التحقق غير صحيحة'); }
-        fails.delete(key); db.prepare('UPDATE platform_admins SET last_login=? WHERE id=?').run(now, a.id);
-        db.prepare("INSERT INTO platform_audit(t,admin_id,admin_name,role,action,reason,ip) VALUES(?,?,?,?,'admin.login','',?)").run(now, a.id, a.name, a.role, ip);
+          f.n++; if (f.n >= 5) { f.until = now + 60e3; f.n = 0; } fails.set(key, f);
+          await clientOf(db).run("INSERT INTO platform_audit(t,admin_id,admin_name,role,action,reason) VALUES(?,NULL,?,'','admin.login_failed','')", [now, name.slice(0, 80)]); // الاسم المُدخَل فقط، بلا كلمة مرور أو رمز
+          throw new AdminError(401, 'AUTH', 'بيانات الدخول أو رمز التحقق غير صحيحة'); }
+        fails.delete(key); await clientOf(db).run('UPDATE platform_admins SET last_login=? WHERE id=?', [now, a.id]);
+        await clientOf(db).run("INSERT INTO platform_audit(t,admin_id,admin_name,role,action,reason,ip) VALUES(?,?,?,?,'admin.login','',?)", [now, a.id, a.name, a.role, ip]);
         return send(200, { token: makeToken(a, now), admin: { id: a.id, name: a.name, role: a.role }, expires_at: now + SESSION_MS }), true;
       }
       const tok = readToken((req.headers.authorization || '').replace(/^Bearer /, ''), now), adm = tok && db.prepare('SELECT id,name,role FROM platform_admins WHERE id=? AND active=1').get(tok.sub);
@@ -317,8 +330,8 @@ function handler(db, opts = {}) {
       for (const r of ROUTES) { if (r.method !== req.method) continue; const mm = r.re.exec(sub); if (mm) { m = mm; route = r; break; } }
       if (!route) throw new AdminError(404, 'NOT_FOUND', 'غير موجود');
       if (!route.roles.includes(adm.role)) throw new AdminError(403, 'FORBIDDEN', 'لا تملك صلاحية هذا الإجراء');
-      const audit = (action, o = {}) => db.prepare('INSERT INTO platform_audit(t,admin_id,admin_name,role,action,store_id,target,before,after,reason,ip) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
-        .run(now, adm.id, adm.name, adm.role, action, o.store || null, o.target || null, o.before ? JSON.stringify(o.before) : null, o.after ? JSON.stringify(o.after) : null, String(o.reason || ''), ip);
+      const audit = async (action, o = {}) => clientOf(db).run('INSERT INTO platform_audit(t,admin_id,admin_name,role,action,store_id,target,before,after,reason,ip) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+        [now, adm.id, adm.name, adm.role, action, o.store || null, o.target || null, o.before ? JSON.stringify(o.before) : null, o.after ? JSON.stringify(o.after) : null, String(o.reason || ''), ip]); // غير متزامن: كل مستدعٍ يكتب await c.audit
       const out = await route.fn({ db, opts, admin: adm, body, query: q, params: Object.fromEntries(route.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])])), now, audit });
       if (out && out.__csv) { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="subscribers.csv"', 'cache-control': 'no-store' }); res.end(out.__csv); return true; }
       if (out && out.__file) { res.writeHead(200, { 'content-type': out.__file.mime, 'content-disposition': 'inline', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; sandbox" }); res.end(fs.readFileSync(out.__file.path)); return true; }

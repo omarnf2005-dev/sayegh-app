@@ -704,7 +704,7 @@ tests/
 
 **بند كان مؤجَّلاً في PR 4، وعولج في PR مستقل (طلب المالك، 2026-12-22):** كان `applyPending` في `prices.js` يحفظ بعد `await applyOp` نسخةً قديمة من الحالة (`{...s, ...}`)، فيكتب فوق حجز حصة حدث في الأثناء من `syncStore` أو `testConnection` (قائم منذ M1.2.11c). أُعيد إنتاجه باختبارين في `test-pg/prices-atomicity.test.js`، وصار يدمج في الحالة الحيّة داخل `client.tx` واحدة تكتب `iqw_status` وحده. قفل صف المتجر على PostgreSQL (القرار 23) لم يُضف هنا؛ يبقى في موعده بعد 3a.
 
-**المدموج حتى الآن:** PR 1 (PR #94، commit الدمج `cd787a2`)، PR 2 (PR #95، commit الدمج `4b71a49`)، PR 3 (PR #96، commit الدمج `b5c015a`)، PR 3.5 (PR #97، commit الدمج `addb972`)، PR 4 (PR #98، commit الدمج `97a87f9`).
+**المدموج حتى الآن:** PR 1 (PR #94، commit الدمج `cd787a2`)، PR 2 (PR #95، commit الدمج `4b71a49`)، PR 3 (PR #96، commit الدمج `b5c015a`)، PR 3.5 (PR #97، commit الدمج `addb972`)، PR 4 (PR #98، commit الدمج `97a87f9`)، PR 5 (PR #99، commit الدمج `8223172`).
 
 **القواعد R1–R11:**
 - **R1** `open()` يبقى يعيد المقبض نفسه `{prepare, exec, transaction}`؛ الاختبارات وe2e والذهبية تستعمله متزامناً؛ و`clientOf(db)` يلفّ المقبض نفسه (اتصال واحد وطابور واحد).
