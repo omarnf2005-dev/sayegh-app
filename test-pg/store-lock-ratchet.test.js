@@ -36,7 +36,7 @@ const EXPECTED = {
   'legal.js': 1, //    record without tx (legal_acceptances), from POST /legal/accept in server.js (PR 10); users.js passes its locked tx since PR 7
   // ops.js: 0 since 3b PR 3 (applyOp and audit() without tx lock the store first)
   // payments.js: 0 since 3b PR 6 (each order, submission, approval and refund path locks its store; the global expiry sweep runs one locked tx per store)
-  'prices.js': 4, //   syncStore block 1, testConnection, fin, save without tx
+  // prices.js: 0 since 3b PR 8 (both syncStore blocks, testConnection and applyPending are locked transactions; withStoreLock removed)
   'routes.js': 6, //   /prices/source, /apikeys (2), keyAuth, POS webhook, workshop portal
   'server.js': 1, //   /conflicts/resolve
   'users.js': 1, //    createStore (L8-c); every account operation locks since 3b PR 7
