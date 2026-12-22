@@ -35,7 +35,7 @@ const legal = require('./legal');
 const { audit } = require('./ops');
 const { CARATS } = require('./engine');
 const { clientOf } = require('./lib/db/client-of.ts');
-const { withStoreTx } = require('./lib/db/store-lock.ts');
+const { withStoreTx, lockStore } = require('./lib/db/store-lock.ts');
 
 const normName = (x) => String(x || '').trim().replace(/\s+/g, ' ');
 const nameTaken = async (db, n) => !!(await clientOf(db).one('SELECT 1 FROM stores WHERE lower(name)=lower(?)', [n]));
@@ -48,8 +48,11 @@ async function mkUser(db, store, name, role, pw, extra = {}, tx) { // pw=null ل
 }
 async function createStore(db, storeName, ownerName, pw, extra = {}) {
   const sid = crypto.randomUUID();
-  await clientOf(db).tx(async (t) => {
-    await t.run('INSERT INTO stores(id,name,created_at) VALUES(?,?,?)', [sid, storeName, Date.now()]);
+  await clientOf(db).tx(async (t0) => {
+    await t0.run('INSERT INTO stores(id,name,created_at) VALUES(?,?,?)', [sid, storeName, Date.now()]);
+    // 3b PR 12: قفل صف المتجر الجديد بعد إدراجه (لا ينتظر شيئاً: الصف غير مرئي لغير هذه المعاملة)، فتمرّ t المقفلة إلى billing
+    // التي ترفض الآن أي tx غير مقفلة على المتجر نفسه؛ ويبقى createStore في L8-ج لأن القفل ليس أول عبارة فيها
+    const { tx: t } = await lockStore(t0, sid);
     await mkUser(db, sid, ownerName, 'owner', pw, extra, t);
     await billing.startTrial(db, sid, { actor: ownerName, tx: t }); // 14 يوماً بميزات كاملة
     for (const o of ['عراقي محلي', 'إماراتي', 'تركي', 'إيطالي', 'هندي']) { await t.run('INSERT INTO origins(store_id,name,active) VALUES(?,?,1)', [sid, o]); for (const k of CARATS) await t.run('INSERT INTO wages(store_id,origin,k,fee) VALUES(?,?,?,0)', [sid, o, k]); }
