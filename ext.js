@@ -1,7 +1,7 @@
 'use strict';
 // عمليات المرحلتين ٢ و٣: الزبائن وواتساب، الفروع، الإعدادات الموسّعة، الورشة، الموردون والمشتريات، GoAML
 const crypto = require('node:crypto');
-const E = require('./engine');
+const E = require('./lib/domain/engine.ts');
 const { Reject } = E;
 
 module.exports = (A) => {
