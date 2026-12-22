@@ -48,6 +48,14 @@ CREATE TABLE IF NOT EXISTS invoices(
   pay TEXT NOT NULL, card_no TEXT, received INTEGER NOT NULL CHECK(received=1),
   customer TEXT, ex_ref TEXT, device TEXT${cols('invoices')}, UNIQUE(store_id,no));
 CREATE INDEX IF NOT EXISTS ix_inv ON invoices(store_id,t);
+-- بنود الفاتورة (القرار 19، الدفعة 4 PR 4.1): صف لكل بند يُكتب في معاملة الفاتورة نفسها إلى جانب invoices.lines، وهو المصدر للقراءة في الدفعة 4.
+-- الأعمدة كما في 0001_baseline.sql. المفتاح الأجنبي المركّب (store_id, invoice_id) هناك على PostgreSQL؛ هنا المعرّف id فريد عالمياً في invoices وitems.
+CREATE TABLE IF NOT EXISTS invoice_lines(
+  invoice_id TEXT NOT NULL REFERENCES invoices(id), line_no INTEGER NOT NULL, store_id TEXT NOT NULL REFERENCES stores(id),
+  item_id TEXT REFERENCES items(id), gp INTEGER, gp_t INTEGER, wage_override INTEGER, fee INTEGER, cost INTEGER,
+  metal INTEGER NOT NULL, wage INTEGER NOT NULL, stamp INTEGER NOT NULL, total INTEGER NOT NULL, detail TEXT NOT NULL DEFAULT '{}',
+  PRIMARY KEY(store_id,invoice_id,line_no));
+CREATE INDEX IF NOT EXISTS ix_il_item ON invoice_lines(store_id,item_id);
 CREATE TABLE IF NOT EXISTS audit(
   seq INTEGER PRIMARY KEY AUTOINCREMENT, store_id TEXT NOT NULL, t INTEGER NOT NULL,
   type TEXT NOT NULL, user TEXT NOT NULL, det TEXT NOT NULL, prev TEXT NOT NULL, hash TEXT NOT NULL);

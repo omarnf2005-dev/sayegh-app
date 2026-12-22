@@ -342,11 +342,11 @@ test('partial unique indexes keep their meaning (ux_pay_idem, ux_refund_open)', 
 
 // ---------------------------------------------------------------- column types (D27) and parity with db.js
 
-const BIGINT_TIME = new Set(['t', 't_sent', 'received_t', 'created_t', 'updated_t', 'updated_at', 'created_at', 'added_at', 'returned_at', 'started_at',
+const BIGINT_TIME = new Set(['t', 'gp_t', 't_sent', 'received_t', 'created_t', 'updated_t', 'updated_at', 'created_at', 'added_at', 'returned_at', 'started_at',
   'trial_ends_at', 'period_start', 'period_end', 'grace_ends_at', 'suspended_at', 'cancel_requested_at', 'expires_at', 'submitted_at', 'decided_at',
   'published_at', 'accepted_at', 'issued_at', 'paid_at', 'refunded_at', 'last_login', 'last_used', 'iqw_pause_until']);
 const BIGINT_MONEY = new Set(['total', 'price', 'fee', 'amount', 'amount_iqd', 'price_iqd', 'value_iqd', 'extra_iqd', 'shipping', 'fees', 'gp_in', 'total_cost',
-  'stamp_fee', 'aml_usd', 'amount_claimed', 'refund_amount']);
+  'stamp_fee', 'aml_usd', 'amount_claimed', 'refund_amount', 'gp', 'cost', 'metal', 'wage', 'stamp']); // invoice_lines (D19) joins db.js in batch 4 PR 4.1
 const BIGINT_COUNTER = new Set(['seq', 'last', 'cursor']); // stores.seq, reviews.seq, receipt_counters.last, audit.seq, changes.cursor, users/origins/branches.seq
 const IDENTITY = [['price_history', 'id'], ['audit', 'seq'], ['conflicts', 'id'], ['changes', 'cursor'], ['plan_prices', 'id'],
   ['subscription_events', 'id'], ['platform_audit', 'id'], ['legal_acceptances', 'id'], ['payment_submissions', 'id']];
@@ -409,7 +409,7 @@ test('parity: tables and columns of db.js SCHEMA vs PostgreSQL; only the documen
     const pg = await pgSchema(sql);
     // Documented differences. Keep this list in step with the PR description.
     const RENAMED = { audit: { user: 'actor' } }; // D29
-    const ADDED_TABLES = new Set(['invoice_lines', 'schema_migrations']); // D19, runner
+    const ADDED_TABLES = new Set(['schema_migrations']); // runner (invoice_lines is in db.js since batch 4 PR 4.1)
     const ADDED_COLS = { users: ['seq'], origins: ['seq'], branches: ['seq'] }; // replace ORDER BY rowid (plan 4.2)
 
     const liteNames = [...lite.tables.keys()].sort();

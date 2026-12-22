@@ -84,6 +84,19 @@ async function wageFee(db, store, origin, k, tx) {
   return ((await x.one('SELECT fee FROM wages WHERE store_id=? AND origin=? AND k=?', [store, origin, k])) || {}).fee || 0;
 }
 
+// الدفعة 4 PR 4.1 (القرار 19، س5): صف لكل بند في invoice_lines داخل معاملة الفاتورة نفسها، بعد إدراج الفاتورة (المفتاح الأجنبي)، و`invoices.lines`
+// يبقى المصدر للقراءة. الأعمدة الاختيارية (gp وgp_t وfee وcost) تأخذ القيمة إن كانت عدداً صحيحاً آمناً، وإلا NULL وتُحفظ القيمة الدقيقة في detail
+// بالمفتاح نفسه، فلا تقريب (القرار 36) ولا رفض جديد: سعر الغرام الكسري في scrap.buy مقبول اليوم (N22 قرار مالك معلّق) ولا يقبله BIGINT على PostgreSQL.
+// detail يحمل لقطة القطعة وقت البيع (الوزن والعيار والمنشأ)، كما في `invoices.lines`.
+const LINE_SQL = 'INSERT INTO invoice_lines(invoice_id,line_no,store_id,item_id,gp,gp_t,wage_override,fee,cost,metal,wage,stamp,total,detail) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)';
+async function writeLines(tx, store, invoiceId, lines) {
+  for (const [i, l] of lines.entries()) {
+    const detail = { item: l.item };
+    const opt = (k) => { const v = l[k]; if (v === undefined || v === null) return null; if (Number.isSafeInteger(v)) return v; detail[k] = v; return null; };
+    const row = [invoiceId, i + 1, store, l.item.id, opt('gp'), opt('gp_t'), l.wage_override === undefined ? null : (l.wage_override ? 1 : 0), opt('fee'), opt('cost'), l.metal, l.wage, l.stamp, l.total];
+    await tx.run(LINE_SQL, [...row, JSON.stringify(detail)]);
+  }
+}
 function needPos(v, name, max = 1e9) { if (!(typeof v === 'number' && v > 0 && v <= max)) throw bad(`${name} غير صالح`); return v; }
 // M1.2b-H1b: عدد منتهٍ لكنه ليس عدداً صحيحاً آمناً. غير المنتهي (NaN/Infinity/نص من إعداد تالف) يبقى لـ checkAml (فشل مغلق، test11) فلا يُرفض هنا.
 const unsafeNum = (v) => Number.isFinite(v) && !Number.isSafeInteger(v);
@@ -266,6 +279,7 @@ const H = {
     const no = await nextNo(c.db, c.store, 'S', c.tx);
     await c.tx.run('INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,card_no,received,customer,ex_ref,device,cust_id,branch_id,aml_flag) VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?)',
       ['inv-' + c.op.op_id, c.store, no, 'sale', c.t, c.user, JSON.stringify(lines), total, p.pay, p.card_no || null, p.customer ? JSON.stringify(p.customer) : null, exNo ? exNo.no : null, c.op.device || null, cid, branch, aml.reason]);
+    await writeLines(c.tx, c.store, 'inv-' + c.op.op_id, lines);
     if (aml.flagged) await audit(c.db, c.store, c.user, 'تنبيه امتثال', `${no} · ${aml.reason} · ${total} ${st.currency} · بلا هوية الزبون (قاعدة الهوية معطّلة)`, c.t, c.tx);
     for (const r of rows) await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, r.id, c.tx)), c.tx);
     for (const l of lines.filter((l) => l.wage_override)) await audit(c.db, c.store, c.user, 'تعديل مصنعية', `${no} · ${l.item.name}: ← ${l.fee}`, c.t, c.tx);
@@ -296,6 +310,7 @@ const H = {
     const line = { item: itemOut(await getItem(c.db, c.store, id, c.tx)), gp: p.price, metal: total, wage: 0, stamp: 0, total };
     await c.tx.run('INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,received,customer,device,cust_id,branch_id,aml_flag) VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?,?,?)',
       ['inv-' + c.op.op_id, c.store, no, 'scrap', c.t, c.user, JSON.stringify([line]), total, 'cash', p.customer ? JSON.stringify(p.customer) : null, c.op.device || null, cid, br, aml.reason]);
+    await writeLines(c.tx, c.store, 'inv-' + c.op.op_id, [line]);
     if (aml.flagged) await audit(c.db, c.store, c.user, 'تنبيه امتثال', `${no} · ${aml.reason} · ${total} د.ع · بلا هوية الزبون (قاعدة الهوية معطّلة)`, c.t, c.tx);
     await chg(c.db, c.store, 'item', line.item, c.tx);
     await chg(c.db, c.store, 'invoice', { no, type: 'scrap', t: c.t, total, pay: 'cash', by: c.user }, c.tx);
