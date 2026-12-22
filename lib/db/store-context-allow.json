@@ -36,16 +36,6 @@
     { "file": "payments.js", "until": "4.8", "tables": ["refund_requests"], "sql": "SELECT store_id FROM refund_requests WHERE id=?" },
     { "file": "payments.js", "until": "4.8", "tables": ["payment_submissions"], "sql": "SELECT 1 FROM payment_submissions WHERE proof_hash=?" },
     { "file": "payments.js", "until": "4.8", "tables": ["receipts"], "sql": "SELECT * FROM receipts WHERE no=?" },
-    { "file": "payments.js", "until": "4.8", "tables": ["payment_orders", "refund_requests", "stores"], "sql": "SELECT r.*, o.amount_iqd order_amount, o.receipt_no, s.name store_name FROM refund_requests r JOIN payment_orders o ON o.id=r.order_id JOIN stores s ON s.id=r.store_id WHERE r.id=?" },
-    { "file": "prices.js", "until": "4.8", "tables": ["stores"], "sql": "SELECT id FROM stores WHERE price_source='iqwealth' ORDER BY created_at, id" },
-    { "file": "routes.js", "until": "4.8", "tables": ["stores"], "sql": "SELECT id FROM stores ORDER BY created_at, id" },
-    { "file": "routes.js", "until": "4.8", "tables": ["api_keys"], "sql": "SELECT * FROM api_keys WHERE key_hash=? AND active=1" },
-    { "file": "routes.js", "until": "4.8", "tables": ["api_keys"], "sql": "UPDATE api_keys SET last_used=? WHERE id=?" },
-    { "file": "routes.js", "until": "4.8", "tables": ["customers"], "sql": "SELECT * FROM customers WHERE token=? AND active=1" },
-    { "file": "routes.js", "until": "4.8", "tables": ["workshops"], "sql": "SELECT * FROM workshops WHERE token=? AND active=1" },
-    { "file": "users.js", "until": "4.8", "tables": ["stores"], "sql": "SELECT 1 FROM stores WHERE lower(name)=lower(?)" },
-    { "file": "users.js", "until": "4.8", "tables": ["stores"], "sql": "SELECT id,name,created_at FROM stores WHERE id=? OR lower(name)=lower(?) ORDER BY created_at, id" },
-    { "file": "users.js", "until": "4.8", "tables": ["stores", "users"], "sql": "SELECT u.id,u.store_id,u.name,u.role,u.salt,u.hash,u.active,u.branch_id,u.totp_secret,u.totp_on,u.email,u.google_sub,u.has_pw, s.name AS sname FROM users u JOIN stores s ON s.id=u.store_id WHERE u.google_sub=? AND u.active=1 ORDER BY u.id" },
-    { "file": "users.js", "until": "4.8", "tables": ["users"], "sql": "SELECT id,store_id,name,role,branch_id,totp_on,email,google_sub,has_pw FROM users WHERE id=? AND active=1" }
+    { "file": "payments.js", "until": "4.8", "tables": ["payment_orders", "refund_requests", "stores"], "sql": "SELECT r.*, o.amount_iqd order_amount, o.receipt_no, s.name store_name FROM refund_requests r JOIN payment_orders o ON o.id=r.order_id JOIN stores s ON s.id=r.store_id WHERE r.id=?" }
   ]
 }

@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const { applyOp, audit } = require('./ops');
 const { clientOf, withTx } = require('./lib/db/client-of.ts');
 const { withStoreTx } = require('./lib/db/store-lock.ts');
+const { cross } = require('./lib/db/cross-store.ts');
 
 const BASE = () => process.env.IQW_BASE || 'https://iraqsm.com/api/v1';
 const DAILY_LIMIT = 90; // الخطة المجانية = 100 طلب/يوم؛ نتوقف قبلها بهامش أمان
@@ -147,7 +148,7 @@ async function syncStore(db, id, opts = {}) {
     }
   });
 }
-async function syncAll(db, opts = {}) { const out = []; for (const { id } of await clientOf(db).all("SELECT id FROM stores WHERE price_source='iqwealth' ORDER BY created_at, id")) out.push([id, await syncStore(db, id, opts)]); return out; }
+async function syncAll(db, opts = {}) { const out = []; for (const { id } of await cross(clientOf(db), 'all', 'dhahab_stores_iqwealth', [], "SELECT id FROM stores WHERE price_source='iqwealth' ORDER BY created_at, id", [])) out.push([id, await syncStore(db, id, opts)]); return out; }
 
 // اعتماد أسعار معلّقة بعد قفزة مفاجئة (يدوياً من المالك). 3b PR 8 (ح2-7): معاملة مقفلة واحدة؛ applyOp نقطة حفظ فيها، والحفظ يدمج في
 // الحالة الحيّة بعد applyOp لا في النسخة المقروءة أولاً (إصلاح PR #101)، فلا يضيع حجز حصة أو حالة كتبها غيرها

@@ -247,7 +247,8 @@ function createApp(db, opts = {}) {
       let a = null;
       if (!open_.has(url.pathname)) {
         const t = readToken((req.headers.authorization || '').replace(/^Bearer /, ''));
-        a = await users.resolveSession(db, t); // يرمي Reject('AUTH') إن لم يوجد مستخدم نشط
+        // الدفعة 4 PR 4.8 (ملاحظة مراجعة 4.4): makeToken يضع st دائماً، فرمز بلا st لا يُقبل في مسار الخادم (لا قراءة عابرة بالمعرّف)
+        a = await users.resolveSession(db, t && typeof t.st === 'string' && t.st ? t : null); // يرمي Reject('AUTH') إن لم يوجد مستخدم نشط
         users.assertRole(r.roles, a.role); // يرمي Reject('FORBIDDEN') إن لم يكن الدور مسموحاً
       }
       // الدفعة 4 PR 4.4 ((س1)): بقية الطلب المصادَق (فحص الاشتراك والمعالج) في سياق متجر المستخدم

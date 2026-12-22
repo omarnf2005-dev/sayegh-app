@@ -5,13 +5,15 @@
 // results; it only looks. A statement is reported when storeTablesOf(sql) is not empty, currentStore() is undefined at the call,
 // and the caller (callerSite, this file's own frames left out) is a production file. Never imported by production code.
 const { currentStore, storeTablesOf, callerSite } = require('../../lib/db/store-context.ts');
+const { crossSite } = require('../../lib/db/cross-store.ts');
 
 const OWN = '/test-pg/context-audit/';
 const siteNow = () => callerSite(new Error().stack.split('\n').filter((l) => !l.includes(OWN)).join('\n'));
 
 function createRecorder({ onContextFree, siteOf = siteNow }) {
   const look = (sql) => {
-    if (currentStore() !== undefined || storeTablesOf(sql).length === 0) return;
+    // PR 4.8: a statement inside cross() (lib/db/cross-store.ts) is a registered cross-store path, not a site without context
+    if (currentStore() !== undefined || crossSite() !== undefined || storeTablesOf(sql).length === 0) return;
     const site = siteOf();
     if (site.kind === 'production') onContextFree(site.file, site.line, sql);
     else if (site.kind === 'unknown') onContextFree('?', 0, sql);

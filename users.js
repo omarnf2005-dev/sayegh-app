@@ -37,9 +37,11 @@ const { CARATS } = require('./engine');
 const { clientOf } = require('./lib/db/client-of.ts');
 const { withStoreTx, lockStore } = require('./lib/db/store-lock.ts');
 const { withStore } = require('./lib/db/store-context.ts');
+const { cross } = require('./lib/db/cross-store.ts');
 
 const normName = (x) => String(x || '').trim().replace(/\s+/g, ' ');
-const nameTaken = async (db, n) => !!(await clientOf(db).one('SELECT 1 FROM stores WHERE lower(name)=lower(?)', [n]));
+// الدفعة 4 PR 4.8 ((س4)): المسارات التي تجد المتجر أولاً عابرة للمتاجر: دالة DEFINER على PostgreSQL، والعبارة نفسها على SQLite
+const nameTaken = async (db, n) => !!(await cross(clientOf(db), 'one', 'dhahab_store_name_taken', [n], 'SELECT 1 FROM stores WHERE lower(name)=lower(?)', [n]));
 
 async function mkUser(db, store, name, role, pw, extra = {}, tx) { // pw=null لحساب Google بلا كلمة مرور (يمكن تعيينها لاحقاً)
   const salt = crypto.randomBytes(16).toString('hex'), id = crypto.randomUUID();
@@ -95,7 +97,7 @@ async function login(db, fails, body) {
   // كل قراءات القاعدة أولاً (await)، ثم مقطع متزامن واحد بلا await: قراءة f والتحقق من القفل والمطابقة وfailLock،
   // فلا تضيع تحديثات العدّاد ولا يمرّ تدفّق متوازٍ من القفل (قبل التحويل كان المقطع كله متزامناً)
   const rows = [];
-  for (const st of await clientOf(db).all('SELECT id,name,created_at FROM stores WHERE id=? OR lower(name)=lower(?) ORDER BY created_at, id', [ref, ref])) {
+  for (const st of await cross(clientOf(db), 'all', 'dhahab_login_stores', [ref], 'SELECT id,name,created_at FROM stores WHERE id=? OR lower(name)=lower(?) ORDER BY created_at, id', [ref, ref])) {
     rows.push({ st, u: await withStore(st.id, () => clientOf(db).one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE store_id=? AND name=? AND active=1 AND has_pw=1', [st.id, name])) }); // 4.4: قراءة مستخدم المتجر المرشّح في سياقه
   }
   const f = fails.get(key) || { n: 0, until: 0 };
@@ -128,7 +130,7 @@ async function googleRegister(db, g, rawStoreName, body) {
 }
 // Google: دخول بحساب مرتبط. تُرجع { choose } أو { user, storeName }
 async function googleLogin(db, sub, storeRef) {
-  const rows = await clientOf(db).all('SELECT u.id,u.store_id,u.name,u.role,u.salt,u.hash,u.active,u.branch_id,u.totp_secret,u.totp_on,u.email,u.google_sub,u.has_pw, s.name AS sname FROM users u JOIN stores s ON s.id=u.store_id WHERE u.google_sub=? AND u.active=1 ORDER BY u.id', [sub]);
+  const rows = await cross(clientOf(db), 'all', 'dhahab_google_users', [sub], 'SELECT u.id,u.store_id,u.name,u.role,u.salt,u.hash,u.active,u.branch_id,u.totp_secret,u.totp_on,u.email,u.google_sub,u.has_pw, s.name AS sname FROM users u JOIN stores s ON s.id=u.store_id WHERE u.google_sub=? AND u.active=1 ORDER BY u.id', [sub]);
   if (!rows.length) throw new Reject('NO_ACCOUNT', 'لا يوجد حساب مرتبط بهذا الحساب في Google — أنشئ متجراً جديداً بحساب Google، أو اربطه من الإعدادات بعد الدخول');
   let u = rows[0];
   if (rows.length > 1) { u = rows.find((r) => r.store_id === storeRef); if (!u) return { choose: rows.map((r) => ({ store_id: r.store_id, store_name: r.sname, role: r.role })) }; }
@@ -238,11 +240,11 @@ async function changePassword(db, fails, a, body) {
 // ===== الجلسة والصلاحيات =====
 // يحلّ الرمز المفكوك (tok) إلى مستخدم نشط؛ الرمز نفسه يُفكّ ويُتحقق منه في server.js (سر JWT)
 // الدفعة 4 PR 4.4 ((س1)): رمز server.js يحمل متجر المستخدم (st)، فتُقرأ الجلسة في سياقه، ومستخدم من متجر غير st يُرفض كغير المصرّح.
-// رمز بلا st (عقد الدالة في test12) يبقى قراءةً بالمعرّف وحده بلا سياق: مدخل في القائمة المغلقة حتى دوال 4.8
+// رمز بلا st (عقد الدالة في test12) يبقى قراءةً بالمعرّف وحده، عابرةً للمتاجر (دالة DEFINER منذ 4.8)؛ ومسار الخادم يرفض رمزاً بلا st
 const readSession = (db, id) => clientOf(db).one('SELECT id,store_id,name,role,branch_id,totp_on,email,google_sub,has_pw FROM users WHERE id=? AND active=1', [id]);
 async function resolveSession(db, tok) {
   const st = tok && typeof tok.st === 'string' && tok.st ? tok.st : null;
-  const a = !tok ? null : st ? await withStore(st, () => readSession(db, tok.sub)) : await readSession(db, tok.sub);
+  const a = !tok ? null : st ? await withStore(st, () => readSession(db, tok.sub)) : await cross(clientOf(db), 'one', 'dhahab_session_user', [tok.sub], 'SELECT id,store_id,name,role,branch_id,totp_on,email,google_sub,has_pw FROM users WHERE id=? AND active=1', [tok.sub]);
   if (!a || (st && a.store_id !== st)) throw new Reject('AUTH', 'غير مصرّح');
   return a;
 }

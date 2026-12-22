@@ -21,11 +21,11 @@ const { createRecorder } = require('./context-audit/recorder.cjs');
 const ROOT = path.join(__dirname, '..');
 const TESTS = fs.readdirSync(ROOT).filter((f) => /^test\d*\.js$/.test(f)).sort((a, b) => (Number(a.slice(4, -3)) || 1) - (Number(b.slice(4, -3)) || 1));
 
-// Counts per file and per PR after PR 4.6 (PR 4.3: 134, PR 4.4: 84, PR 4.5: 49); the table in the plan is written from these. A change must say why in its PR.
+// Counts per file and per PR after PR 4.8a (PR 4.3: 134, PR 4.4: 84, PR 4.5: 49, PR 4.6: 34); the table in the plan is written from these. A change must say why in its PR.
 const COUNTS = {
-  'admin.js': 13, 'billing.js': 4, 'payments.js': 7, 'prices.js': 1, 'routes.js': 5, 'users.js': 4,
+  'admin.js': 13, 'billing.js': 4, 'payments.js': 7, // PR 4.8a: users.js 4, routes.js 5 and prices.js 1 left for cross() (DEFINER functions)
 };
-const BY_PR = { '4.8': 34 }; // PR 4.4: 134 -> 84; PR 4.5: 84 -> 49; PR 4.6: 49 -> 34 (all 17 4.6 entries removed; bootstrap's legacy-store partner assignment, one start-up tx across stores, has 2 statements of its own, added as 4.8)
+const BY_PR = { '4.8': 24 }; // PR 4.4: 134 -> 84; PR 4.5: 84 -> 49; PR 4.6: 49 -> 34; PR 4.8a: 34 -> 24 (the users.js, routes.js and prices.js paths call DEFINER functions through cross(); keyAuth's last_used stamp runs in the key's store context)
 
 test('the closed list: well formed, one entry per (file, sql, tables), counts as written in the plan', () => {
   const keys = new Set();
