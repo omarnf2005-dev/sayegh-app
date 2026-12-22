@@ -96,7 +96,9 @@ module.exports = (A) => {
     if (!['جديد', 'كسر'].includes(it.status)) throw new Reject('ITEM_UNAVAILABLE', 'تُنقل القطع الجديدة والكسر فقط');
     const to = String(p.to || ''); if (to === it.branch_id) throw bad('القطعة في هذا الفرع أصلاً');
     if (!(await c.tx.one('SELECT 1 FROM branches WHERE store_id=? AND id=? AND active=1', [c.store, to]))) throw bad('الفرع غير موجود أو معطَّل');
-    await c.tx.run('UPDATE items SET branch_id=?,ver=ver+1,updated_at=? WHERE id=? AND store_id=?', [to, c.t, it.id, c.store]);
+    // 3b PR 4 (القرار 31-ب، L6): الحارس يكرّر فحص الحالة أعلاه، والصفر يرمي الرفض نفسه
+    const up = await c.tx.run("UPDATE items SET branch_id=?,ver=ver+1,updated_at=? WHERE id=? AND store_id=? AND status IN ('جديد','كسر')", [to, c.t, it.id, c.store]);
+    if (Number(up.changes) !== 1) throw new Reject('ITEM_UNAVAILABLE', 'تُنقل القطع الجديدة والكسر فقط');
     await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, it.id, c.tx)), c.tx);
     await audit(c.db, c.store, c.user, 'نقل مخزون', `${it.name} ${it.w}غ: ${it.branch_id} ← ${to}`, c.t, c.tx);
     return { status: 'applied' };
@@ -143,7 +145,11 @@ module.exports = (A) => {
     const no = await nextNo(c.db, c.store, 'W', c.tx);
     await insertScoped(c.tx, 'INSERT INTO work_orders(id,store_id,no,workshop_id,t_sent,due,w_in,k,descr,w_expected,item_ids,gp_in,by,branch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       [p.id, c.store, no, ws.id, c.t, p.due, w_in, k, String(p.descr || '').slice(0, 200), p.w_expected, JSON.stringify(ids), gp, c.user, await pickBranch(c, p)]);
-    for (const i of items) { await c.tx.run("UPDATE items SET status='عند الورشة',note=?,ver=ver+1,updated_at=? WHERE id=? AND store_id=?", [no, c.t, i.id, c.store]); await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, i.id, c.tx)), c.tx); }
+    for (const i of items) { // 3b PR 4 (L6): الحارس يكرّر فحص الحالة؛ الصفر يرمي الرفض نفسه فيتراجع نطاق المعالج كله (الترقيم والأمر والقطع قبلها)
+      const up = await c.tx.run("UPDATE items SET status='عند الورشة',note=?,ver=ver+1,updated_at=? WHERE id=? AND store_id=? AND status IN ('جديد','كسر')", [no, c.t, i.id, c.store]);
+      if (Number(up.changes) !== 1) throw new Reject('ITEM_UNAVAILABLE', 'تُرسل القطع الجديدة والكسر فقط');
+      await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, i.id, c.tx)), c.tx);
+    }
     await audit(c.db, c.store, c.user, 'أمر شغل', `${no} · ${ws.name} · ${w_in}غ عيار ${k} · تسليم ${p.due}`, c.t, c.tx);
     return { status: 'applied', order_no: no };
   };
@@ -151,7 +157,8 @@ module.exports = (A) => {
     if (!['in_production', 'ready'].includes(p.status)) throw bad('حالة غير صالحة');
     const o = await c.tx.one("SELECT * FROM work_orders WHERE id=? AND store_id=? AND status!='received'", [String(p.id || ''), c.store]);
     if (!o) throw new Reject('NOT_FOUND', 'أمر الشغل غير موجود أو مُستلَم');
-    await c.tx.run('UPDATE work_orders SET status=? WHERE id=? AND store_id=?', [p.status, o.id, c.store]);
+    const up = await c.tx.run("UPDATE work_orders SET status=? WHERE id=? AND store_id=? AND status!='received'", [p.status, o.id, c.store]);
+    if (Number(up.changes) !== 1) throw new Reject('NOT_FOUND', 'أمر الشغل غير موجود أو مُستلَم'); // 3b PR 4 (L6): الرفض نفسه للفحص السابق
     await audit(c.db, c.store, c.user, 'أمر شغل', `${o.no}: ${p.status === 'ready' ? 'جاهز للاستلام' : 'قيد التصنيع'}`, c.t, c.tx);
     return { status: 'applied' };
   };
@@ -185,8 +192,10 @@ module.exports = (A) => {
     }
     for (const id of jparse(o.item_ids, [])) { await c.tx.run("UPDATE items SET status='مُسلَّمة',note=?,ver=ver+1,updated_at=? WHERE id=? AND store_id=?", ['استُهلكت في ' + o.no, c.t, id, c.store]); }
     const dueEnd = Date.parse(o.due + 'T23:59:59'), late = c.t > dueEnd ? Math.ceil((c.t - dueEnd) / 864e5) : 0;
-    await c.tx.run("UPDATE work_orders SET status='received',received_t=?,w_out=?,loss_g=?,loss_pct=?,fee=?,total_cost=?,late_days=?,note=? WHERE id=? AND store_id=?",
+    // 3b PR 4 (L6): الحارس يكرّر فحص «مُستلَم سابقاً»؛ الصفر يرمي الرفض نفسه فيتراجع نطاق المعالج كله (القطع المُدرجة والمستهلكة)
+    const up = await c.tx.run("UPDATE work_orders SET status='received',received_t=?,w_out=?,loss_g=?,loss_pct=?,fee=?,total_cost=?,late_days=?,note=? WHERE id=? AND store_id=? AND status!='received'",
       [c.t, w_out, loss_g, loss_pct, fee, total_cost, late, String(p.note || '').slice(0, 200), o.id, c.store]);
+    if (Number(up.changes) !== 1) throw new Reject('NOT_FOUND', 'أمر الشغل غير موجود أو مُستلَم سابقاً');
     await audit(c.db, c.store, c.user, 'استلام من الورشة', `${o.no} · داخل ${o.w_in}غ خارج ${w_out}غ · هدر ${loss_pct}%${late ? ' · تأخير ' + late + ' يوم' : ''}`, c.t, c.tx);
     const warning = loss_pct > st.waste_max_pct;
     if (warning) await audit(c.db, c.store, c.user, 'هدر مرتفع', `${o.no} · ${loss_pct}% (الحد ${st.waste_max_pct}%)`, c.t, c.tx);
@@ -261,7 +270,9 @@ module.exports = (A) => {
     }
     await c.tx.run('INSERT INTO po_receipts(id,store_id,po_id,t,by,w_total,value_iqd,extra_iqd,unstamped,pieces,closing,detail,note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
       ['rc-' + c.op.op_id, c.store, po.id, c.t, c.user, r3(w_total), value, extraSum, unstamped, items.length, closing ? 1 : 0, JSON.stringify({ lines: got, over }), String(p.note || '').slice(0, 200)]);
-    await c.tx.run('UPDATE purchase_orders SET status=?,received_t=? WHERE id=? AND store_id=?', [closing ? 'received' : 'partial', closing ? c.t : null, po.id, c.store]);
+    // 3b PR 4 (L6): الحارس يكرّر فحص «مُغلَق»؛ الصفر يرمي الرفض نفسه فيتراجع نطاق المعالج كله (القطع وصف الاستلام)
+    const up = await c.tx.run("UPDATE purchase_orders SET status=?,received_t=? WHERE id=? AND store_id=? AND status!='received'", [closing ? 'received' : 'partial', closing ? c.t : null, po.id, c.store]);
+    if (Number(up.changes) !== 1) throw new Reject('NOT_FOUND', 'أمر الشراء غير موجود أو مُغلَق');
     await audit(c.db, c.store, c.user, 'استلام مشتريات', `${po.no} · ${r3(w_total)}غ · ${items.length} قطعة${closing ? ' · إغلاق' : ''}${unstamped ? ' · غير موسومة ' + unstamped : ''}`, c.t, c.tx);
     if (over.length) await audit(c.db, c.store, c.user, 'فرق وزن مورد', `${po.no} · ${over.map((o) => `بند ${o.line + 1}: ${o.diff}غ (${o.pct}%)`).join(' · ')}`, c.t, c.tx);
     return { status: 'applied', closed: closing, variance: over, value_iqd: value, extra_iqd: extraSum };

@@ -19,79 +19,15 @@ if (!process.env.DATABASE_URL) {
   console.error('test:pg needs DATABASE_URL, e.g. DATABASE_URL=postgres://postgres@localhost:5432/postgres npm run test:pg');
   process.exit(1);
 }
-const { test, after } = require('node:test');
+const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const postgres = require('postgres').default;
-const { migrate } = require('../lib/db/migrate.ts');
 const { dbErrorKind } = require('../lib/db/errors.ts');
-const { createPostgresClient } = require('../lib/db/adapters/postgres.ts');
 const { bindClient } = require('../lib/db/client-of.ts');
 const { LOCK_SQL } = require('../lib/db/store-lock.ts');
 const O = require('../ops');
-
-const URL_ = process.env.DATABASE_URL;
-const admin = postgres(URL_, { max: 1, onnotice: () => {} });
-let seqNo = 0;
-after(async () => { await admin.end({ timeout: 5 }); });
-
-const delay = (ms) => new Promise((r) => setTimeout(r, ms));
-const gate = () => { let open_; const p = new Promise((r) => { open_ = r; }); return { p, open: open_ }; };
-const pendingAfter = async (p, ms) => Promise.race([p.then(() => 'settled', () => 'settled'), delay(ms).then(() => 'pending')]);
-const caught = async (p) => { try { await p; } catch (e) { return e; } assert.fail('expected a rejection'); };
-
-const OWNER = { name: 'المالك', role: 'owner', branch_id: 'main' };
-const ctx = (store = 'S1') => ({ store, user: OWNER });
+const { gate, pendingAfter, caught, ctx, withDb, wrapClient, count, stale } = require('./lib/ops-pg.js');
 const sale = (opId, ids, extra = {}) => ({ op_id: opId, type: 'sale', t: 1_700_000_000_000, payload: { item_ids: ids, pay: 'cash', received: true, ...extra } });
 const setStatus = (opId, id, status) => ({ op_id: opId, type: 'item.setstatus', t: 1_700_000_000_000, payload: { item_id: id, status } });
-
-// A scratch database with the baseline, two stores (each on the partner plan, so guardOp lets writes through), a gold price
-// and items. `a` and `b` are two adapter clients bound to two handles `ha` and `hb` (two "servers"); `raw()` opens a plain
-// Postgres.js connection.
-async function withDb(fn, { items = ['i1', 'i2', 'i3', 'i4'] } = {}) {
-  const name = `t_opslock_${process.pid}_${++seqNo}`;
-  await admin.unsafe(`CREATE DATABASE ${name}`);
-  const opts = { database: name, max: 4, onnotice: () => {} };
-  const clients = [];
-  const client = (extra = {}) => { const c = createPostgresClient(URL_, { ...opts, ...extra }); clients.push(c); return c; };
-  const raws = [];
-  const raw = () => { const r = postgres(URL_, { database: name, max: 1, onnotice: () => {} }); raws.push(r); return r; };
-  const a = client(), b = client();
-  const ha = {}, hb = {};
-  bindClient(ha, a);
-  bindClient(hb, b);
-  try {
-    const setup = raw();
-    await migrate(setup);
-    const features = JSON.stringify(Object.fromEntries(require('../billing').FEATURES.map((f) => [f, true])));
-    await setup`INSERT INTO plans (id, code, name, features, created_at) VALUES ('P0', 'partner', 'شريك', ${features}, 1)`;
-    for (const s of ['S1', 'S2']) {
-      await setup`INSERT INTO stores (id, name, created_at) VALUES (${s}, ${'محل ' + s}, 1)`;
-      await setup`INSERT INTO subscriptions (store_id, plan_id, kind, started_at, last_status, updated_at) VALUES (${s}, 'P0', 'partner', 1, 'active', 1)`;
-      await setup`INSERT INTO price_history (store_id, t, k, price, by) VALUES (${s}, 1, 21, 100000, 'م')`;
-      for (const id of items) await setup`INSERT INTO items (id, store_id, name, w, k, origin, updated_at) VALUES (${id}, ${s}, ${'قطعة ' + id}, 2, 21, 'عراقي', 1)`;
-    }
-    return await fn({ a, b, ha, hb, raw, client, sql: setup, name });
-  } finally {
-    for (const c of clients) await c.end({ timeout: 5 });
-    for (const r of raws) await r.end({ timeout: 5 });
-    await admin.unsafe(`DROP DATABASE ${name} WITH (FORCE)`);
-  }
-}
-
-// A client that behaves like `inner` except that every scoped client it hands out is passed through `wrapScope` first
-// (recursively, for nested scopes too). Used to watch statements or to feed a stale read to a guard.
-function wrapClient(inner, wrapScope) {
-  const wrapTx = (t) => {
-    const out = wrapScope(Object.create(t));
-    out.tx = (fn) => t.tx((i) => fn(wrapTx(i)));
-    return out;
-  };
-  const root = Object.create(inner);
-  root.tx = (fn) => inner.tx((t) => fn(wrapTx(t)));
-  return root;
-}
-
-const count = async (sql, q, ...p) => Number((await sql.unsafe(q, p))[0].n);
 
 test('two parallel sales of the same item from two servers: one invoice, one ITEM_ALREADY_SOLD conflict', async () => {
   await withDb(async ({ ha, hb, sql }) => {
@@ -217,13 +153,6 @@ test('applyOp: the store lock is the first statement; under a parent that did no
 
 // Guards: feed the handler a stale row for its check (as if another writer changed the row after the check, which the lock now
 // prevents), and show that the guard alone gives the check's own outcome and writes nothing.
-function stale(inner, rewrite) {
-  return wrapClient(inner, (t) => {
-    const one = t.one;
-    t.one = async (q, p) => rewrite(q, p, await one.call(t, q, p));
-    return t;
-  });
-}
 const staleItem = (ids) => (q, p, row) => (row && /^SELECT \* FROM items WHERE id=\? AND store_id=\?$/.test(q) && ids.includes(p[0]) ? { ...row, status: 'جديد' } : row);
 
 test('guard item.setstatus: a stale "hold status" read of a sold item is rejected ITEM_UNAVAILABLE and the item stays sold', async () => {
