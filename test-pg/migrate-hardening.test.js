@@ -12,7 +12,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const postgres = require('postgres').default;
-const { migrate, status } = require('../lib/db/migrate.ts');
+const { migrate, status, assertRunner } = require('../lib/db/migrate.ts');
 
 const URL_ = process.env.DATABASE_URL;
 const CLI = path.join(__dirname, '..', 'lib', 'db', 'migrate-cli.ts');
@@ -294,4 +294,36 @@ test('CLI without DATABASE_URL or with a bad command exits 2', () => {
   r = runCli(['wat'], { DATABASE_URL: 'x' });
   assert.equal(r.status, 2);
   assert.match(r.stderr, /usage/);
+});
+
+// M1.2b batch 4, PR 4.9 (condition (1) of the review of 4.7): the runner refuses a role that neither owns the tables nor is a member
+// of dhahab_migrator, before it changes anything; dhahab_app is such a role. Roles are cluster-wide: the test makes its own and drops them.
+test('runner role: a role that neither owns the tables nor is a member of dhahab_migrator is refused before any change; dhahab_app too', async () => {
+  const other = `t_runner_${process.pid}`, member = `t_migmember_${process.pid}`;
+  const ensure = (r) => admin.unsafe(`DO $$ BEGIN CREATE ROLE ${r} NOLOGIN; EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$`);
+  for (const r of ['dhahab_app', 'dhahab_migrator', other, member]) await ensure(r);
+  await admin.unsafe(`GRANT dhahab_migrator TO ${member}`);
+  try {
+    await withDb(async (sql, name) => {
+      const as = (role) => postgres(URL_, { database: name, max: 1, onnotice: () => {}, connection: { role } });
+      // a database with no table yet: nothing to own, any role passes the check (the first migration)
+      const fresh = as(other);
+      try { await assertRunner(fresh); } finally { await fresh.end({ timeout: 5 }); }
+      await migrate(sql, { dir: fixtureDir(F1) }); // the owner (the superuser of these tests)
+      await assertRunner(sql);
+      const before = await snapshot(sql);
+      for (const role of [other, 'dhahab_app']) {
+        const c = as(role);
+        try {
+          await assert.rejects(migrate(c, { dir: fixtureDir(F2) }), (e) => e.code === 'MIGRATION_ROLE' && e.message.includes(role), role);
+        } finally { await c.end({ timeout: 5 }); }
+        assert.deepEqual(await snapshot(sql), before, `${role}: nothing changed`);
+      }
+      const m = as(member);
+      try { await assertRunner(m); } finally { await m.end({ timeout: 5 }); } // a member of dhahab_migrator passes
+    });
+  } finally {
+    await admin.unsafe(`DROP ROLE IF EXISTS ${other}`);
+    await admin.unsafe(`DROP ROLE IF EXISTS ${member}`);
+  }
 });

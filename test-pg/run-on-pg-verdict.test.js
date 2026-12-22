@@ -41,7 +41,7 @@ ok 2 - ترحيل قاعدة قديمة (بلا 22/14/9) دون فقد بيان�
 const entry = (file, name) => ({ file, name, group: 'g', reason: 'r' });
 const SKIP = [entry('a.js', 'one'), entry('a.js', 'two'), entry('b.js', 'one')];
 // One report per test process; each skipped test appears once, in the process of its own file.
-const report = (over = {}) => ({ pid: 1, file: 'a.js', handles: 5, calls: 100, peak: 3, evictions: 0, overCap: 0, skipped: {}, problems: [], ...over });
+const report = (over = {}) => ({ pid: 1, file: 'a.js', handles: 5, calls: 100, peak: 3, evictions: 0, overCap: 0, asApp: 60, asDefiner: 10, asOwner: 30, skipped: {}, problems: [], ...over });
 const GOOD_REPORTS = () => [report({ pid: 1, file: 'a.js', skipped: { one: 1, two: 1 } }), report({ pid: 2, file: 'b.js', skipped: { one: 1 } })];
 const GOOD_TOTALS = () => ({ tests: 10, pass: 7, fail: 0, skipped: 3, cancelled: 0, durationMs: 1234.5 });
 const good = (over = {}) => ({ totals: GOOD_TOTALS(), reports: GOOD_REPORTS(), skipList: SKIP, exitCode: 0, ...over });
@@ -185,6 +185,18 @@ test('verdict: no database handle served by the bridge is a problem (no report a
   assert.deepEqual(buildProblems(good({ reports: one })), []);
 });
 
+test('verdict (PR 4.9): a run where no statement ran as dhahab_app, or none as dhahab_definer, is a problem; one of each is enough', () => {
+  const app = 'no statement ran as dhahab_app: the roles of PR 4.9 were not applied';
+  const def = 'no statement ran as dhahab_definer: the cross-store paths were not recognised';
+  const set = (o) => GOOD_REPORTS().map((r) => ({ ...r, ...o }));
+  assert.deepEqual(buildProblems(good({ reports: set({ asApp: 0 }) })), [app]);
+  assert.deepEqual(buildProblems(good({ reports: set({ asDefiner: 0 }) })), [def]);
+  assert.deepEqual(buildProblems(good({ reports: set({ asApp: 0, asDefiner: 0 }) })), [app, def]);
+  assert.deepEqual(buildProblems(good({ reports: GOOD_REPORTS().map((r, i) => ({ ...r, asApp: i === 0 ? 1 : 0, asDefiner: i === 1 ? 1 : 0 })) })), []);
+  // reports written before PR 4.9 (no role counters) are a problem too: the gate never passes without the roles
+  assert.deepEqual(buildProblems(good({ reports: GOOD_REPORTS().map(({ asApp, asDefiner, asOwner, ...r }) => r) })), [app, def]);
+});
+
 test('verdict: a child exit code other than 0 is a problem, with the code in the text', () => {
   assert.deepEqual(buildProblems(good({ exitCode: 1 })), ['node --test exited with code 1']);
   assert.deepEqual(buildProblems(good({ exitCode: 7 })), ['node --test exited with code 7']);
@@ -218,12 +230,13 @@ test('aggregate: handles, calls, evictions and overCap are summed; peak is the m
     report({ pid: 2, handles: 7, calls: 250, peak: 4, evictions: 1, overCap: 2 }),
     report({ pid: 3, handles: 0, calls: 0, peak: 9, evictions: 0, overCap: 1 }),
   ]);
-  assert.deepEqual(a, { handles: 12, calls: 350, peakPerProcess: 12, evictions: 4, overCap: 3 });
+  assert.deepEqual(a, { handles: 12, calls: 350, peakPerProcess: 12, evictions: 4, overCap: 3, asApp: 180, asDefiner: 30, asOwner: 90 });
 });
 
 test('aggregate: no report gives zeros, and a report without a counter counts it as zero (never NaN)', () => {
-  assert.deepEqual(aggregateReports([]), { handles: 0, calls: 0, peakPerProcess: 0, evictions: 0, overCap: 0 });
-  assert.deepEqual(aggregateReports([{ file: 'a.js', handles: 2 }]), { handles: 2, calls: 0, peakPerProcess: 0, evictions: 0, overCap: 0 });
+  const zero = { asApp: 0, asDefiner: 0, asOwner: 0 };
+  assert.deepEqual(aggregateReports([]), { handles: 0, calls: 0, peakPerProcess: 0, evictions: 0, overCap: 0, ...zero });
+  assert.deepEqual(aggregateReports([{ file: 'a.js', handles: 2 }]), { handles: 2, calls: 0, peakPerProcess: 0, evictions: 0, overCap: 0, ...zero });
 });
 
 test('aggregate: skip counts of the processes of one file are added before an entry is judged', () => {

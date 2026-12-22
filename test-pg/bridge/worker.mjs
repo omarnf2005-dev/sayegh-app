@@ -79,6 +79,7 @@ async function connect(h) {
     connection: { application_name: APP, lock_timeout: String(lockTimeoutMs), statement_timeout: String(statementTimeoutMs) },
   });
   h.client = createPostgresClient(h.sql);
+  h.who = null; // a new connection: role and store context are set again before its first statement
   stats.live++;
   if (stats.live > stats.peak) stats.peak = stats.live;
 }
@@ -89,12 +90,32 @@ const handleOf = (id) => {
   return h;
 };
 
-async function track(h, text, job) {
+// PR 4.9: the role and the store context of the statement, as session settings of the handle's one connection. The PostgreSQL roles
+// of 0002: dhahab_app with app.store_id (empty without a context: RLS shows and accepts no store row), dhahab_definer for a
+// registered cross-store path (what its SECURITY DEFINER function runs as), or the connecting role (the owner of the tables) for the
+// tests' own statements and db.js start-up work (the migrations connection on PostgreSQL). Remembered per handle and set again after
+// any exec (BEGIN, COMMIT, ROLLBACK and SAVEPOINT can revert session settings) or error.
+const ROLE = { app: 'dhahab_app', definer: 'dhahab_definer', owner: 'none' };
+async function become(h, who) {
+  if (!who) return;
+  const role = ROLE[who.as];
+  if (!role) throw new Error(`PostgreSQL test bridge: unknown role ${who.as}`);
+  const store = who.as === 'app' ? String(who.store ?? '') : '';
+  const key = `${role}\u0000${store}`;
+  if (h.who === key) return;
+  h.who = null;
+  await h.sql.unsafe("SELECT set_config('role', $1, false), set_config('app.store_id', $2, false)", [role, store]);
+  h.who = key;
+}
+
+async function track(h, text, job, who) {
   try {
+    await become(h, who);
     const r = await job();
     h.inTx = txState(text, h.inTx, true);
     return r;
   } catch (e) {
+    h.who = null;
     h.inTx = txState(text, h.inTx, false);
     throw e;
   }
@@ -106,7 +127,7 @@ const ops = {
       ? `${prefix}_f_${createHash('sha1').update(file).digest('hex')}`
       : `${prefix}_m_${process.pid}_${++memSeq}`;
     await createDatabase(name, { fresh: Boolean(file && fresh) });
-    const h = { id: ++nextHandle, db: name, sql: null, client: null, inTx: false, used: 0 };
+    const h = { id: ++nextHandle, db: name, sql: null, client: null, inTx: false, used: 0, who: null };
     handles.set(h.id, h);
     stats.opened++;
     return { handle: h.id, database: name };
@@ -117,30 +138,36 @@ const ops = {
     await disconnect(x);
     return null;
   },
-  async exec({ h, sql }) {
+  async exec({ h, sql, who }) {
     const x = handleOf(h);
     const rw = rewriteExec(sql, { triggers: databases.get(x.db).triggers, known });
     if (rw.sql === null) return null;
     await connect(x);
-    return track(x, sql, () => x.client.exec(rw.sql).then(() => null));
+    // transaction control needs no role, and a ROLLBACK must reach an aborted transaction (set_config would fail there with 25P02)
+    const control = /^\s*(?:BEGIN|COMMIT|END|ROLLBACK|SAVEPOINT|RELEASE)\b/i.test(sql);
+    try {
+      return await track(x, sql, () => x.client.exec(rw.sql).then(() => null), control ? undefined : who);
+    } finally {
+      x.who = null;
+    }
   },
-  async run({ h, sql, params }) {
+  async run({ h, sql, params, who }) {
     const x = handleOf(h);
     const text = rewriteQuery(sql);
     await connect(x);
-    return track(x, sql, async () => ({ changes: (await x.client.run(text, params)).changes }));
+    return track(x, sql, async () => ({ changes: (await x.client.run(text, params)).changes }), who);
   },
-  async get({ h, sql, params }) {
+  async get({ h, sql, params, who }) {
     const x = handleOf(h);
     const text = rewriteQuery(sql);
     await connect(x);
-    return track(x, sql, () => x.client.one(text, params));
+    return track(x, sql, () => x.client.one(text, params), who);
   },
-  async all({ h, sql, params }) {
+  async all({ h, sql, params, who }) {
     const x = handleOf(h);
     const text = rewriteQuery(sql);
     await connect(x);
-    return track(x, sql, () => x.client.all(text, params));
+    return track(x, sql, () => x.client.all(text, params), who);
   },
   async state({ h }) {
     const x = handleOf(h);

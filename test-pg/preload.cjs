@@ -17,11 +17,16 @@ function install() {
   const fs = require('node:fs');
   const path = require('node:path');
   const { createBridge } = require('./bridge/client.cjs');
+  const { whoOf } = require('./bridge/who.cjs');
   const { loadSkipList, createSkipper } = require('./bridge/skip.cjs');
   const env = process.env;
+  if (env.DHAHAB_PG_AS_OWNER !== '1') Error.stackTraceLimit = Math.max(Error.stackTraceLimit, 60); // callerSite reads the stack
   const int = (v, d) => (v === undefined || v === '' ? d : Number.parseInt(v, 10));
 
   const bridge = createBridge({
+    // PR 4.9: production code as dhahab_app under RLS (or dhahab_definer in a cross-store path), the tests' own statements as the
+    // owner (test-pg/bridge/who.cjs). DHAHAB_PG_AS_OWNER=1 runs everything as the connecting role, as before 4.9 (diagnosis only).
+    whoOf: env.DHAHAB_PG_AS_OWNER === '1' ? undefined : whoOf,
     url: env.DATABASE_URL,
     template: env.DHAHAB_PG_TEMPLATE,
     prefix: env.DHAHAB_PG_PREFIX,
