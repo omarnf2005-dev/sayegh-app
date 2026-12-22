@@ -40,7 +40,7 @@ export const CROSS_FUNCTIONS: Readonly<Record<string, string>> = Object.freeze({
   dhahab_admin_payment: 'admin.js /payments/:id: الطلب بمعرّفه',
   dhahab_admin_refunds: 'admin.js /refunds: قائمة طلبات الاسترداد (بحالة أو كلها)',
   dhahab_subscriptions_all: 'billing.js tick: كل الاشتراكات لتسجيل انتقالات الحالة',
-  dhahab_bootstrap_partners: 'billing.js bootstrap: باقة الشريك للمتاجر القديمة بلا اشتراك (تكتب؛ خطوة إقلاع فقط)',
+  dhahab_bootstrap_partners: 'billing.js bootstrap: باقة الشريك للمتاجر القديمة بلا اشتراك (تكتب؛ خطوة إقلاع فقط باتصال الترحيلات: EXECUTE لـ dhahab_migrator وحده، وللمتاجر الأقدم من لحظة الترحيل)',
   dhahab_order: 'payments.js getOrder بلا سياق: الطلب بمعرّفه',
   dhahab_expired_order_stores: 'payments.js expireOrders: المتاجر التي لها طلبات منتهية',
   dhahab_order_store: 'payments.js STORE_OF: متجر الطلب',

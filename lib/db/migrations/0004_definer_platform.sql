@@ -10,7 +10,8 @@
 --     server path no longer reaches; on PostgreSQL that call now refuses (AUTH) with no function behind it.
 --   * dhahab_bootstrap_partners is the one function that writes (the coordinator's condition on bootstrap, review of 4.6): a start-up
 --     step only, inserting the partner subscription and its event for the stores without a subscription, exactly as the SQLite
---     statements do (test-pg/context-billing-admin.test.js compares it with ensureSubscription).
+--     statements do (test-pg/context-billing-admin.test.js compares it with ensureSubscription). It runs on the migrations
+--     connection: EXECUTE for dhahab_migrator only, and only for stores created before this migration ran (review of 4.8b).
 --   * least privilege (condition 2 of the review of 4.7): the application keeps no DELETE on the platform tables and no UPDATE or
 --     DELETE on platform_audit or on the append-only store tables (their triggers forbid both anyway).
 
@@ -131,12 +132,18 @@ CREATE FUNCTION dhahab_refund_view(p_id text) RETURNS TABLE(id text, store_id te
   FROM refund_requests r JOIN payment_orders o ON o.id = r.order_id JOIN stores s ON s.id = r.store_id WHERE r.id = p_id
 $$;
 
-CREATE FUNCTION dhahab_bootstrap_partners(p_now bigint) RETURNS TABLE(store_id text)
-  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
-#variable_conflict use_column
-DECLARE v_plan text; v_id text;
+-- the start-up partner assignment (review of 4.8b, المدير الفني بتفويض المالك 2026-12-22): EXECUTE for dhahab_migrator only, never
+-- for the application (the step runs on the migrations connection), and a second defence inside: only stores created before the moment
+-- this migration ran, the moment the subscription system starts on this database, written into the body as a constant. A store
+-- created later always has its trial from createStore, so it can never be given a free partner plan by this function.
+DO $do$
 BEGIN
-  FOR v_id IN SELECT s.id FROM stores s WHERE s.id NOT IN (SELECT x.store_id FROM subscriptions x) ORDER BY s.id LOOP
+  EXECUTE format($f$CREATE FUNCTION dhahab_bootstrap_partners(p_now bigint) RETURNS TABLE(store_id text)
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public AS $b$
+#variable_conflict use_column
+DECLARE v_plan text; v_id text; v_cutoff CONSTANT bigint := %s;
+BEGIN
+  FOR v_id IN SELECT s.id FROM stores s WHERE s.created_at < v_cutoff AND s.id NOT IN (SELECT x.store_id FROM subscriptions x) ORDER BY s.id LOOP
     IF v_plan IS NULL THEN
       SELECT p.id INTO v_plan FROM plans p WHERE p.code = 'partner';
       IF v_plan IS NULL THEN RAISE EXCEPTION 'باقة الشريك غير موجودة' USING ERRCODE = 'P0001'; END IF;
@@ -150,7 +157,9 @@ BEGIN
     END IF;
   END LOOP;
 END
-$$;
+$b$$f$, (extract(epoch FROM clock_timestamp()) * 1000)::bigint);
+END
+$do$;
 
 -- owner and EXECUTE
 DO $$
@@ -180,10 +189,11 @@ BEGIN
       'dhahab_bootstrap_partners(bigint)'] LOOP
     EXECUTE format('ALTER FUNCTION %s OWNER TO dhahab_definer', f);
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
-    EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO dhahab_app', f);
+    IF f <> 'dhahab_bootstrap_partners(bigint)' THEN EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO dhahab_app', f); END IF;
   END LOOP;
 END
 $$;
+GRANT EXECUTE ON FUNCTION dhahab_bootstrap_partners(bigint) TO dhahab_migrator; -- the migrations connection alone, never dhahab_app
 
 -- what dhahab_definer may read (0003 gave it stores, users, api_keys, customers, workshops) and the two inserts of the bootstrap step
 GRANT SELECT ON branches, invoices, audit, store_meta, subscriptions, plans, payment_orders, payment_submissions, refund_requests, receipts TO dhahab_definer;

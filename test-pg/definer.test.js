@@ -10,8 +10,10 @@
 //     run inside a store context and refuses an unregistered name;
 //  4. production paths through the PostgreSQL adapter connected as dhahab_app: sign-in, an API key request, both portals and the
 //     archive job work under RLS; the server refuses a session token without st, and resolveSession without st refuses on PostgreSQL;
-//  5. the platform admin's lists and details, the payment lookups, the expiry and subscription sweeps and the bootstrap step work as
-//     dhahab_app under RLS (4.8b); the duplicate-proof check may run inside a store context and sees other stores' proofs.
+//  5. the platform admin's lists and details, the payment lookups and the expiry and subscription sweeps work as dhahab_app under RLS
+//     (4.8b), and the bootstrap step is refused to it; the duplicate-proof check may run inside a store context and sees other stores' proofs;
+//  6. the start-up partner assignment (review of 4.8b): dhahab_migrator may run it, and only stores created before the migration ran get
+//     the partner plan; a newer store without a subscription gets nothing, through the function and through billing.bootstrap.
 if (!process.env.DATABASE_URL) {
   console.error('test:pg needs DATABASE_URL, e.g. DATABASE_URL=postgres://postgres@localhost:5432/postgres npm run test:pg');
   process.exit(1);
@@ -105,16 +107,17 @@ const CASES = () => [
   ['one', 'dhahab_refund_view', ['rf-1'], 'SELECT r.*, o.amount_iqd order_amount, o.receipt_no, s.name store_name FROM refund_requests r JOIN payment_orders o ON o.id=r.order_id JOIN stores s ON s.id=r.store_id WHERE r.id=?', ['rf-1']],
 ];
 
-test('registry: the dhahab_ functions are exactly CROSS_FUNCTIONS, SECURITY DEFINER, owned by dhahab_definer, fixed search_path, EXECUTE for dhahab_app only', async () => {
+test('registry: the dhahab_ functions are exactly CROSS_FUNCTIONS, SECURITY DEFINER, owned by dhahab_definer, fixed search_path, EXECUTE for dhahab_app only (the bootstrap step: dhahab_migrator only)', async () => {
   await withDb(async ({ sql }) => {
     const fns = await sql`SELECT p.proname, p.prosecdef, p.provolatile, pg_get_userbyid(p.proowner) owner, p.proconfig,
-        has_function_privilege(${APP}, p.oid, 'EXECUTE') app, has_function_privilege('public', p.oid, 'EXECUTE') pub
+        has_function_privilege(${APP}, p.oid, 'EXECUTE') app, has_function_privilege('public', p.oid, 'EXECUTE') pub,
+        has_function_privilege('dhahab_migrator', p.oid, 'EXECUTE') mig
       FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname LIKE 'dhahab\\_%' ORDER BY p.proname`;
     assert.deepEqual(fns.map((f) => f.proname), Object.keys(CROSS_FUNCTIONS).sort(), 'one function per registered path, no other');
     for (const f of fns) {
-      const vol = f.proname === 'dhahab_bootstrap_partners' ? 'v' : 's'; // the start-up partner assignment is the one that writes
-      assert.deepEqual([f.prosecdef, f.provolatile, f.owner, f.proconfig, f.app, f.pub],
-        [true, vol, 'dhahab_definer', ['search_path=pg_catalog, public'], true, false], f.proname);
+      const boot = f.proname === 'dhahab_bootstrap_partners'; // the start-up partner assignment: the one that writes, migrations connection only
+      assert.deepEqual([f.prosecdef, f.provolatile, f.owner, f.proconfig, f.app, f.pub, f.mig],
+        [true, boot ? 'v' : 's', 'dhahab_definer', ['search_path=pg_catalog, public'], !boot, false, boot], f.proname);
     }
     const writes = await sql`SELECT c.relname, has_table_privilege('dhahab_definer', c.oid, 'INSERT') i FROM pg_class c WHERE c.relnamespace='public'::regnamespace AND c.relkind='r'
       AND has_table_privilege('dhahab_definer', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE') ORDER BY c.relname`;
@@ -220,7 +223,7 @@ test('production paths as dhahab_app under RLS: sign-in, an API key request, bot
   }
 });
 
-test('4.8b as dhahab_app under RLS: every admin GET, a payment decision, the sweeps, the bootstrap step, and the duplicate-proof check from a store', async () => {
+test('4.8b as dhahab_app under RLS: every admin GET, a payment decision, the sweeps, the bootstrap step refused, and the duplicate-proof check from a store', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'definer-b-'));
   try {
     await withDb(async ({ ha, client, sql }) => {
@@ -257,8 +260,8 @@ test('4.8b as dhahab_app under RLS: every admin GET, a payment decision, the swe
       await sql`INSERT INTO payment_orders (id, store_id, kind, plan_id, period, amount_iqd, status, created_at, expires_at) VALUES ('po-4', 'S1', 'subscribe', 'P0', 'month', 1, 'pending', 1, 2)`;
       assert.equal(await P.expireOrders(hApp, Date.now()), 1);
       await sql`INSERT INTO stores (id, name, created_at) VALUES ('S3', 'محل S3', 1)`;
-      await B.bootstrap(hApp, 7);
-      assert.deepEqual((await sql`SELECT kind FROM subscriptions WHERE store_id='S3'`).map((r) => r.kind), ['partner'], 'the bootstrap function, as the application');
+      await assert.rejects(B.bootstrap(hApp, 7), (e) => e.code === '42501', 'the application may not run the start-up partner assignment');
+      assert.equal((await sql`SELECT COUNT(*)::int n FROM subscriptions WHERE store_id='S3'`)[0].n, 0, 'nothing assigned, nothing seeded half-way');
       // the duplicate-proof check: a store's request sees that another store uploaded the same proof (yes or no only)
       assert.ok(await withStore('S2', () => cross(app, 'one', 'dhahab_proof_hash_seen', ['h-1'], 'SELECT 1 FROM payment_submissions WHERE proof_hash=?', ['h-1'])));
       assert.equal(await withStore('S2', () => app.one('SELECT 1 FROM payment_submissions WHERE proof_hash=?', ['h-1'])), undefined, 'the plain statement would miss it under RLS');
@@ -269,4 +272,22 @@ test('4.8b as dhahab_app under RLS: every admin GET, a payment decision, the swe
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// Review of 4.8b (المدير الفني بتفويض المالك 2026-12-22): the partner plan is free, so the start-up step that gives it runs on the
+// migrations connection alone, and only for stores older than the moment 0004 ran on this database (a constant in the function body).
+test('4.8b bootstrap step: dhahab_migrator runs it, and a store created after the migration never gets the partner plan', async () => {
+  await withDb(async ({ ha, client, sql }) => {
+    await sql`DELETE FROM subscriptions`;
+    await sql`INSERT INTO stores (id, name, created_at) VALUES ('S3', 'محل S3', 1), ('S4', 'محل S4', ${Date.now() + 1})`;
+    const mig = client({ connection: { role: 'dhahab_migrator' } });
+    const got = await mig.all('SELECT * FROM dhahab_bootstrap_partners(?)', [7]);
+    assert.deepEqual(got.map((r) => r.store_id), ['S1', 'S2', 'S3'], 'the old stores, as dhahab_migrator');
+    assert.equal((await sql`SELECT COUNT(*)::int n FROM subscriptions WHERE store_id='S4'`)[0].n, 0, 'a store newer than the cutoff gets no partner plan');
+    await require('../billing').bootstrap(ha, 8); // the migrations connection in these tests (the superuser that ran the migrations)
+    assert.equal((await sql`SELECT COUNT(*)::int n FROM subscriptions WHERE store_id='S4'`)[0].n, 0, 'nor through billing.bootstrap');
+    assert.equal((await sql`SELECT COUNT(*)::int n FROM subscription_events WHERE type='partner.assigned'`)[0].n, 3);
+    const app = client({ connection: { role: APP } });
+    await assert.rejects(app.all('SELECT * FROM dhahab_bootstrap_partners(?)', [9]), (e) => e.code === '42501', 'never the application');
+  });
 });

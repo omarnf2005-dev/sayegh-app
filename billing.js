@@ -408,7 +408,8 @@ async function bootstrap(db, now = Date.now()) {
     await seedPlans(tx, now);
     // الدفعة 4 PR 4.6 ((س1)): المتاجر القديمة بلا اشتراك تأخذ باقة الشريك في معاملة الإقلاع الواحدة نفسها، عابرةً للمتاجر (4.8)، بعبارتين
     // خاصتين بالإقلاع، لا عبر ensureSubscription ولا logEvent اللتين تعملان الآن في سياق متجرهما وحده (والمحوّل يرفض متجرين في معاملة).
-    // 4.8b (شرط مراجعة 4.6): على PostgreSQL دالة DEFINER واحدة ضيقة تفعل ذلك كله (لا دور التطبيق)، وعلى SQLite العبارات نفسها.
+    // 4.8b (شرط مراجعة 4.6): على PostgreSQL دالة DEFINER واحدة ضيقة تفعل ذلك كله، وعلى SQLite العبارات نفسها. مراجعة 4.8b: لا ينفّذها
+    // دور التطبيق (42501)، فيُشغَّل الإقلاع على PostgreSQL باتصال الترحيلات، والدالة لا تعطي إلا متجراً أُنشئ قبل لحظة تطبيق الترحيل 0004.
     await crossDo(tx, 'dhahab_bootstrap_partners', [now], async () => {
       const ids = (await tx.all('SELECT id FROM stores WHERE id NOT IN (SELECT store_id FROM subscriptions) ORDER BY id')).map((r) => r.id);
       if (!ids.length) return;
