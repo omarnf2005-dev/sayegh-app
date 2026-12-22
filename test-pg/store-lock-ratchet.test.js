@@ -37,7 +37,7 @@ const EXPECTED = {
   // ops.js: 0 since 3b PR 3 (applyOp and audit() without tx lock the store first)
   // payments.js: 0 since 3b PR 6 (each order, submission, approval and refund path locks its store; the global expiry sweep runs one locked tx per store)
   // prices.js: 0 since 3b PR 8 (both syncStore blocks, testConnection and applyPending are locked transactions; withStoreLock removed)
-  'routes.js': 6, //   /prices/source, /apikeys (2), keyAuth, POS webhook, workshop portal
+  'routes.js': 1, //   keyAuth's last_used stamp (L8-a, a single root UPDATE); /prices/source, /apikeys (2), the POS webhook and the workshop portal lock since 3b PR 9
   'server.js': 1, //   /conflicts/resolve
   'users.js': 1, //    createStore (L8-c); every account operation locks since 3b PR 7
 };
