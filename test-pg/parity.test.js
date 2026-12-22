@@ -181,7 +181,7 @@ test('parity: the public catalogue (routes.js, items by added_at DESC) returns t
 // ---------------------------------------------------------------- non-integer into BIGINT
 
 test('parity: a non-integer amount bound to a BIGINT column fails closed on PostgreSQL (22P02); nothing is stored or rounded', async () => {
-  const sql = appStatements().find((s) => s.file === 'ext.js' && flat(s.sql).startsWith('INSERT INTO supplier_payments(')).sql;
+  const sql = appStatements().find((s) => s.file === 'lib/domain/ext.ts' && flat(s.sql).startsWith('INSERT INTO supplier_payments(')).sql;
   await client.run("INSERT INTO stores(id,name,created_at) VALUES('s_amt','amt',1)");
   await client.run("INSERT INTO suppliers(id,store_id,name) VALUES('sp1','s_amt','مورد')");
   const err = await client.run(sql, ['p1', 's_amt', 'sp1', 1, 1500.5, '', 'u']).then(() => null, (e) => e);

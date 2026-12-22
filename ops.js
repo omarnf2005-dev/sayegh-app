@@ -365,4 +365,4 @@ async function applyOp(db, ctx, op, parent) {
 
 const api = { applyOp, insertScoped, audit, verifyAudit, chg, itemOut, itemFull, priceAt, priceRow, wageFee, ROLE_OPS, H, getItem, nextNo, bad, needPos, needCarat, ID_RE, jparse, pickBranch, COMPLIANCE };
 module.exports = api;
-require('./ext')(api);
+require('./lib/domain/ext.ts').default(api); // M1.4.4: ext.ts (ESM): its registration function is the default export

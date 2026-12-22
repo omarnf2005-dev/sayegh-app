@@ -41,8 +41,9 @@ test('engine.js is the one-line shim; no production file requires ./engine', () 
   assert.deepEqual(lines, ["'use strict';", "module.exports = require('./lib/domain/engine.ts');"]);
   const users = PROD.filter((f) => /require\(\s*['"]\.{1,2}\/engine(?:\.js)?['"]\s*\)/.test(read(f)));
   assert.deepEqual(users, [], 'production imports lib/domain/engine.ts');
-  const direct = PROD.filter((f) => read(f).includes("require('./lib/domain/engine.ts')")).sort();
-  assert.deepEqual(direct, ['ext.js', 'ops.js', 'server.js', 'users.js']);
+  // M1.4.4: ext.js moved to lib/domain/ext.ts, which imports the engine as an ES module (import * as E from './engine.ts')
+  const direct = PROD.filter((f) => read(f).includes("require('./lib/domain/engine.ts')") || read(f).includes("from './engine.ts'")).sort();
+  assert.deepEqual(direct, ['lib/domain/ext.ts', 'ops.js', 'server.js', 'users.js']);
 });
 
 test('lib/domain/engine.ts is pure: no import or require, no clock, no randomness, no process', () => {
