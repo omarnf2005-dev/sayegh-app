@@ -8,6 +8,8 @@
 //     fetches that really went out.
 //  2. fin() merges into the live status in ONE tx; a reservation made while another call is in its block 2 survives, and the merged
 //     result survives the reservation (swept over the whole interleaving window, one microtask at a time).
+//     The same for applyPending: it applies the held prices (await applyOp) and then merges its result into the live status, so a
+//     reservation of testConnection or syncStore made in between is kept.
 //  3. a failing step inside a reservation or a merge rolls the whole tx back: nothing half-written, no fetch for a failed reservation.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -90,6 +92,26 @@ test('2: حجز يصل أثناء الكتلة 2 لطلب آخر لا يضيع،
   }
   assert.equal(swept, 121);
 });
+
+for (const [name, reserve] of [['testConnection', (db, f) => P.testConnection(db, STORE, null, { now: NOW, fetchImpl: f })], ['syncStore', (db, f) => P.syncStore(db, STORE, { force: true, now: NOW, fetchImpl: f })]]) {
+  test(`2: حجز ${name} أثناء applyPending لا يضيع، واعتماد الأسعار المعلّقة لا يضيع (مسح نقطة التداخل)`, async () => {
+    const lost = [];
+    for (let offset = 0; offset <= 160; offset++) {
+      const db = await mkStore(JSON.stringify({ req: { d: today, n: 5 }, ok: false, msg: 'قفزة', pending: { prices: PA, ts: null } })), f = counting();
+      const a = P.applyPending(db, STORE, 'المالك', NOW);
+      for (let i = 0; i < offset; i++) await null; // where the reservation lands relative to applyPending's read, applyOp and save
+      const [ra, rb] = await Promise.all([a, reserve(db, f)]);
+      assert.equal(ra.ok, true, 'the approval succeeded (offset ' + offset + ')');
+      assert.equal(rb.ok, true, name + ' succeeded (offset ' + offset + ')');
+      assert.equal(f.n, 1);
+      const s = status(db);
+      assert.equal(s.ok, true); assert.equal(s.pending, null, 'the approved prices are no longer pending (offset ' + offset + ')');
+      assert.equal(s.applied_t, NOW);
+      if (s.req.n !== 6) lost.push(offset);
+    }
+    assert.deepEqual(lost, [], 'offsets at which the reservation (5 -> 6) was overwritten');
+  });
+}
 
 test('3: فشل كتابة داخل معاملة الحجز: لا جلب، ولا يُستهلك من الحصة، وتُرفض الدعوة بالخطأ الأصلي', async () => {
   const db = await mkStore(reqStatus(5)), f = counting(), snap = db.prepare('SELECT iqw_status s FROM stores WHERE id=?').get(STORE).s;
