@@ -21,17 +21,17 @@ const { createRecorder } = require('./context-audit/recorder.cjs');
 const ROOT = path.join(__dirname, '..');
 const TESTS = fs.readdirSync(ROOT).filter((f) => /^test\d*\.js$/.test(f)).sort((a, b) => (Number(a.slice(4, -3)) || 1) - (Number(b.slice(4, -3)) || 1));
 
-// Counts per file and per PR after PR 4.4 (PR 4.3: 134); the table in the plan is written from these. A change must say why in its PR.
+// Counts per file and per PR after PR 4.5 (PR 4.3: 134, PR 4.4: 84); the table in the plan is written from these. A change must say why in its PR.
 const COUNTS = {
-  'admin.js': 24, 'analytics.js': 23, 'billing.js': 7, 'payments.js': 8, 'prices.js': 1, 'routes.js': 17, 'users.js': 4,
+  'admin.js': 24, 'billing.js': 7, 'payments.js': 8, 'prices.js': 1, 'routes.js': 5, 'users.js': 4,
 };
-const BY_PR = { '4.5': 35, '4.6': 17, '4.8': 32 }; // PR 4.4: 134 -> 84 (no 4.4 entry is left)
+const BY_PR = { '4.6': 17, '4.8': 32 }; // PR 4.4: 134 -> 84; PR 4.5: 84 -> 49 (no 4.5 entry is left)
 
 test('the closed list: well formed, one entry per (file, sql, tables), counts as written in the plan', () => {
   const keys = new Set();
   for (const e of CONTEXT_FREE) {
     assert.ok(/^(bin\/)?[a-z0-9_-]+\.js$/.test(e.file), e.file);
-    assert.ok(['4.5', '4.6', '4.8'].includes(e.until), e.until);
+    assert.ok(['4.6', '4.8'].includes(e.until), e.until);
     assert.ok(e.tables.length > 0 && e.tables.every((t) => typeof t === 'string'), e.sql);
     assert.ok(e.sql.length >= 20, `an entry names enough of its statement: ${e.sql}`);
     assert.ok(e.prefix === undefined || e.prefix === true, e.sql);
