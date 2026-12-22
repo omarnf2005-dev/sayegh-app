@@ -164,7 +164,10 @@ async function applyPending(db, id, user, now = Date.now()) {
     if (!s.pending) return { ok: false, message: 'لا أسعار معلّقة' };
     const res = await applyOp(db, { store: id, user: { name: user, role: 'owner', branch_id: 'main' } }, { op_id: 'iqw-' + crypto.randomUUID(), type: 'price.set', payload: { prices: s.pending.prices, source: 'api' }, t: now });
     if (res.status !== 'applied') return { ok: false, message: res.message || res.code };
-    await save(db, id, { ...s, ok: true, msg: '', pending: null, last_ok_t: now, applied_t: now, t: now });
+    await clientOf(db).tx(async (t) => { // الدمج في الحالة الحيّة لا في s: حجز حصة حدث أثناء applyOp لا يضيع
+      const live = jp((await t.one('SELECT iqw_status FROM stores WHERE id=?', [id])).iqw_status, {});
+      await save(db, id, { ...live, ok: true, msg: '', pending: null, last_ok_t: now, applied_t: now, t: now }, t);
+    });
     await audit(db, id, user, 'مصدر الأسعار', 'اعتماد أسعار معلّقة بعد تغيّر مفاجئ', now);
     return { ok: true };
   });
