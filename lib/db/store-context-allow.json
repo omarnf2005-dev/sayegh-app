@@ -12,30 +12,5 @@
       "test-pg/context-audit"
     ]
   },
-  "entries": [
-    { "file": "admin.js", "until": "4.8", "tables": ["branches"], "sql": "SELECT store_id k, COUNT(*) c FROM branches WHERE active=1 GROUP BY store_id" },
-    { "file": "admin.js", "until": "4.8", "tables": ["users"], "sql": "SELECT store_id k, COUNT(*) c FROM users WHERE active=1 GROUP BY store_id" },
-    { "file": "admin.js", "until": "4.8", "tables": ["invoices"], "sql": "SELECT store_id k, COUNT(*) c FROM invoices WHERE t>=? GROUP BY store_id" },
-    { "file": "admin.js", "until": "4.8", "tables": ["audit"], "sql": "SELECT store_id k, MAX(t) c FROM audit GROUP BY store_id" },
-    { "file": "admin.js", "until": "4.8", "tables": ["store_meta"], "sql": "SELECT * FROM store_meta" },
-    { "file": "admin.js", "until": "4.8", "tables": ["stores", "subscriptions"], "sql": "SELECT s.id store_id, s.name, s.created_at, sub.plan_id, sub.kind, sub.period, sub.trial_ends_at, sub.period_end, sub.grace_ends_at, sub.suspended, sub.suspended_at, sub.cancel_at_period_end, sub.pending_plan_id,\n      p.code plan_code, p.name plan_name FROM stores s LEFT JOIN subscriptions sub ON sub.store_id=s.id LEFT JOIN plans p ON p.id=sub.plan_id ORDER BY s.created_at, s.id" },
-    { "file": "admin.js", "until": "4.8", "tables": ["subscriptions"], "sql": "SELECT COUNT(*) c FROM subscriptions WHERE plan_id=?" },
-    { "file": "admin.js", "until": "4.8", "tables": ["payment_orders"], "sql": "SELECT COUNT(*) c FROM payment_orders WHERE status='submitted'" },
-    { "file": "admin.js", "until": "4.8", "tables": ["refund_requests"], "sql": "SELECT COUNT(*) c FROM refund_requests WHERE status='new'" },
-    { "file": "admin.js", "until": "4.8", "tables": ["payment_orders", "payment_submissions", "stores"], "prefix": true, "sql": "SELECT o.*, s.name store_name, p.code plan_code, sb.method, sb.reference_no, sb.paid_at, sb.amount_claimed, sb.flags FROM payment_orders o JOIN stores s ON s.id=o.store_id LEFT JOIN plans p ON p.id=o.plan_id LEFT JOIN payment_submissions sb ON sb.order_id=o.id " },
-    { "file": "admin.js", "until": "4.8", "tables": ["payment_orders"], "sql": "SELECT status, COUNT(*) c FROM payment_orders GROUP BY status" },
-    { "file": "admin.js", "until": "4.8", "tables": ["payment_orders", "payment_submissions", "stores"], "sql": "SELECT o.*, s.name store_name, p.code plan_code, sb.method, sb.reference_no, sb.paid_at, sb.amount_claimed, sb.flags FROM payment_orders o JOIN stores s ON s.id=o.store_id LEFT JOIN plans p ON p.id=o.plan_id LEFT JOIN payment_submissions sb ON sb.order_id=o.id WHERE o.id=?" },
-    { "file": "admin.js", "until": "4.8", "tables": ["payment_orders", "refund_requests", "stores"], "prefix": true, "sql": "SELECT r.id,r.store_id,r.order_id,r.reason,r.status,r.created_at,r.refund_amount,s.name store_name,o.amount_iqd order_amount,o.receipt_no FROM refund_requests r JOIN stores s ON s.id=r.store_id JOIN payment_orders o ON o.id=r.order_id " },
-    { "file": "billing.js", "until": "4.8", "tables": ["subscriptions"], "sql": "SELECT * FROM subscriptions" },
-    { "file": "billing.js", "until": "4.8", "tables": ["stores", "subscriptions"], "sql": "SELECT id FROM stores WHERE id NOT IN (SELECT store_id FROM subscriptions) ORDER BY id" },
-    { "file": "billing.js", "until": "4.8", "tables": ["subscriptions"], "sql": "INSERT INTO subscriptions(store_id,kind,plan_id,started_at,updated_at,last_status) VALUES(?,'partner',?,?,?,'active') ON CONFLICT(store_id) DO NOTHING" },
-    { "file": "billing.js", "until": "4.8", "tables": ["subscription_events"], "sql": "INSERT INTO subscription_events(store_id,type,actor,reason,t) VALUES(?,'partner.assigned','system',?,?)" },
-    { "file": "payments.js", "until": "4.8", "tables": ["payment_orders"], "sql": "SELECT * FROM payment_orders WHERE id=?" },
-    { "file": "payments.js", "until": "4.8", "tables": ["payment_orders"], "sql": "SELECT DISTINCT store_id FROM payment_orders WHERE status='pending' AND expires_at<=? ORDER BY store_id" },
-    { "file": "payments.js", "until": "4.8", "tables": ["payment_orders"], "sql": "SELECT store_id FROM payment_orders WHERE id=?" },
-    { "file": "payments.js", "until": "4.8", "tables": ["refund_requests"], "sql": "SELECT store_id FROM refund_requests WHERE id=?" },
-    { "file": "payments.js", "until": "4.8", "tables": ["payment_submissions"], "sql": "SELECT 1 FROM payment_submissions WHERE proof_hash=?" },
-    { "file": "payments.js", "until": "4.8", "tables": ["receipts"], "sql": "SELECT * FROM receipts WHERE no=?" },
-    { "file": "payments.js", "until": "4.8", "tables": ["payment_orders", "refund_requests", "stores"], "sql": "SELECT r.*, o.amount_iqd order_amount, o.receipt_no, s.name store_name FROM refund_requests r JOIN payment_orders o ON o.id=r.order_id JOIN stores s ON s.id=r.store_id WHERE r.id=?" }
-  ]
+  "entries": []
 }

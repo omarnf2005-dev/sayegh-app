@@ -9,6 +9,7 @@ const payments = require('./payments');
 const { clientOf, withTx } = require('./lib/db/client-of.ts');
 const { withStoreTx, lockRows } = require('./lib/db/store-lock.ts');
 const { withStore, withoutStore } = require('./lib/db/store-context.ts');
+const { cross } = require('./lib/db/cross-store.ts');
 const { dbErrorKind } = require('./lib/db/errors.ts');
 const { strictNum } = require('./validate');
 
@@ -55,13 +56,14 @@ const isoD = (t) => (t ? new Date(t).toISOString() : '');
 
 async function subscriberRows(db, now) {
   const S = await billing.getSettings(db);
-  const cnt = async (sql) => new Map((await clientOf(db).all(sql)).map((r) => [r.k, r.c]));
-  const branches = await cnt('SELECT store_id k, COUNT(*) c FROM branches WHERE active=1 GROUP BY store_id'), users = await cnt('SELECT store_id k, COUNT(*) c FROM users WHERE active=1 GROUP BY store_id');
-  const inv30 = new Map((await clientOf(db).all('SELECT store_id k, COUNT(*) c FROM invoices WHERE t>=? GROUP BY store_id', [now - 30 * DAY])).map((r) => [r.k, r.c]));
-  const last = new Map((await clientOf(db).all('SELECT store_id k, MAX(t) c FROM audit GROUP BY store_id')).map((r) => [r.k, r.c]));
-  const meta = new Map((await clientOf(db).all('SELECT * FROM store_meta')).map((r) => [r.store_id, r]));
-  return (await clientOf(db).all(`SELECT s.id store_id, s.name, s.created_at, sub.plan_id, sub.kind, sub.period, sub.trial_ends_at, sub.period_end, sub.grace_ends_at, sub.suspended, sub.suspended_at, sub.cancel_at_period_end, sub.pending_plan_id,
-      p.code plan_code, p.name plan_name FROM stores s LEFT JOIN subscriptions sub ON sub.store_id=s.id LEFT JOIN plans p ON p.id=sub.plan_id ORDER BY s.created_at, s.id`)).map((r) => {
+  // الدفعة 4 PR 4.8b ((س4)): تجميعات لوحة المنصة عابرة للمتاجر: دالة DEFINER لكل عبارة على PostgreSQL، والعبارة نفسها على SQLite
+  const c = clientOf(db), cnt = async (fn, sql, args = []) => new Map((await cross(c, 'all', fn, args, sql, args)).map((r) => [r.k, r.c]));
+  const branches = await cnt('dhahab_admin_branch_counts', 'SELECT store_id k, COUNT(*) c FROM branches WHERE active=1 GROUP BY store_id'), users = await cnt('dhahab_admin_user_counts', 'SELECT store_id k, COUNT(*) c FROM users WHERE active=1 GROUP BY store_id');
+  const inv30 = await cnt('dhahab_admin_invoice_counts', 'SELECT store_id k, COUNT(*) c FROM invoices WHERE t>=? GROUP BY store_id', [now - 30 * DAY]);
+  const last = await cnt('dhahab_admin_last_activity', 'SELECT store_id k, MAX(t) c FROM audit GROUP BY store_id');
+  const meta = new Map((await cross(c, 'all', 'dhahab_admin_store_meta', [], 'SELECT * FROM store_meta', [])).map((r) => [r.store_id, r]));
+  return (await cross(c, 'all', 'dhahab_admin_subscribers', [], `SELECT s.id store_id, s.name, s.created_at, sub.plan_id, sub.kind, sub.period, sub.trial_ends_at, sub.period_end, sub.grace_ends_at, sub.suspended, sub.suspended_at, sub.cancel_at_period_end, sub.pending_plan_id,
+      p.code plan_code, p.name plan_name FROM stores s LEFT JOIN subscriptions sub ON sub.store_id=s.id LEFT JOIN plans p ON p.id=sub.plan_id ORDER BY s.created_at, s.id`, [])).map((r) => {
     const st = billing.computeStatus({ ...r, suspended: !!r.suspended, cancel_at_period_end: !!r.cancel_at_period_end }, S, now), m = meta.get(r.store_id) || {};
     return { store_id: r.store_id, name: r.name, created_at: r.created_at, plan_code: r.plan_code, plan_name: r.plan_name, kind: r.kind, status: st.status, can_write: st.can_write, days_left: st.days_left, access_ends_at: st.access_ends_at,
       branches: branches.get(r.store_id) || 0, users: users.get(r.store_id) || 0, invoices_30d: inv30.get(r.store_id) || 0, last_activity: last.get(r.store_id) || null,
@@ -117,7 +119,7 @@ async function writePrices(db, tx, planId, prices, now) { // db: المقبض ا
   }
 }
 const planView = async (db, p) => {
-  const subscribers = (await clientOf(db).one('SELECT COUNT(*) c FROM subscriptions WHERE plan_id=?', [p.id])).c, prices = {};
+  const subscribers = (await cross(clientOf(db), 'one', 'dhahab_admin_plan_subscribers', [p.id], 'SELECT COUNT(*) c FROM subscriptions WHERE plan_id=?', [p.id])).c, prices = {};
   for (const k of Object.keys(PERIODS)) prices[k] = ((await billing.getPrice(db, p.id, k)) || {}).price_iqd ?? null;
   return { ...p, subscribers, prices };
 };
@@ -135,7 +137,7 @@ R('GET', '/overview', ALL, async (c) => {
     expiring_paid: pick((r) => r.kind === 'paid' && r.can_write && r.access_ends_at <= c.now + 7 * DAY, (a, b) => a.access_ends_at - b.access_ends_at),
     ending_trials: pick((r) => r.kind === 'trial' && r.can_write && r.access_ends_at <= c.now + 3 * DAY, (a, b) => a.access_ends_at - b.access_ends_at),
     recently_lapsed: pick((r) => ['readonly', 'grace'].includes(r.status) && r.access_ends_at && Math.abs(r.access_ends_at - c.now) <= 7 * DAY, (a, b) => a.access_ends_at - b.access_ends_at),
-    pending_payments: (await clientOf(c.db).one("SELECT COUNT(*) c FROM payment_orders WHERE status='submitted'")).c, pending_refunds: (await clientOf(c.db).one("SELECT COUNT(*) c FROM refund_requests WHERE status='new'")).c };
+    pending_payments: (await cross(clientOf(c.db), 'one', 'dhahab_admin_submitted_orders', [], "SELECT COUNT(*) c FROM payment_orders WHERE status='submitted'", [])).c, pending_refunds: (await cross(clientOf(c.db), 'one', 'dhahab_admin_new_refunds', [], "SELECT COUNT(*) c FROM refund_requests WHERE status='new'", [])).c };
 });
 R('GET', '/subscribers', ALL, async (c) => ({ ...paginate(filterSubs(await subscriberRows(c.db, c.now), c.query, c.now), c.query), plans: (await billing.listPlans(c.db)).map((p) => ({ code: p.code, name: p.name })) }));
 R('GET', '/subscribers.csv', ALL, async (c) => {
@@ -296,14 +298,15 @@ const payRow = (r) => ({ id: r.id, store_id: r.store_id, store_name: r.store_nam
 const PAY_SQL = `SELECT o.*, s.name store_name, p.code plan_code, sb.method, sb.reference_no, sb.paid_at, sb.amount_claimed, sb.flags FROM payment_orders o JOIN stores s ON s.id=o.store_id LEFT JOIN plans p ON p.id=o.plan_id LEFT JOIN payment_submissions sb ON sb.order_id=o.id`;
 R('GET', '/payments', PAY, async (c) => {
   await payments.expireOrders(c.db, c.now); const q = c.query, text = String(q.q || '').trim().toLowerCase();
-  let rows = (await clientOf(c.db).all(PAY_SQL + (q.status && q.status !== 'all' ? ' WHERE o.status=?' : '') + " ORDER BY (o.status='submitted') DESC, o.created_at DESC", q.status && q.status !== 'all' ? [q.status] : [])).map(payRow);
+  const st = q.status && q.status !== 'all' ? String(q.status) : null; // 4.8b: null = كل الحالات
+  let rows = (await cross(clientOf(c.db), 'all', 'dhahab_admin_payments', [st], PAY_SQL + (st ? ' WHERE o.status=?' : '') + " ORDER BY (o.status='submitted') DESC, o.created_at DESC", st ? [st] : [])).map(payRow);
   if (text) rows = rows.filter((r) => r.store_name.toLowerCase().includes(text) || (r.reference_no || '').toLowerCase().includes(text) || (r.receipt_no || '').toLowerCase().includes(text));
   if (q.flag) rows = rows.filter((r) => r.flags.includes(q.flag));
-  const counts = Object.fromEntries((await clientOf(c.db).all('SELECT status, COUNT(*) c FROM payment_orders GROUP BY status')).map((x) => [x.status, x.c]));
+  const counts = Object.fromEntries((await cross(clientOf(c.db), 'all', 'dhahab_admin_payment_counts', [], 'SELECT status, COUNT(*) c FROM payment_orders GROUP BY status', [])).map((x) => [x.status, x.c]));
   return { ...paginate(rows, q), counts };
 });
 R('GET', '/payments/:id', PAY, async (c) => {
-  const r = await clientOf(c.db).one(PAY_SQL + ' WHERE o.id=?', [c.params.id]); if (!r) throw new AdminError(404, 'NOT_FOUND', 'الطلب غير موجود'); // بالمعرّف عابر للمتاجر (4.8)
+  const r = await cross(clientOf(c.db), 'one', 'dhahab_admin_payment', [c.params.id], PAY_SQL + ' WHERE o.id=?', [c.params.id]); if (!r) throw new AdminError(404, 'NOT_FOUND', 'الطلب غير موجود'); // بالمعرّف عابر للمتاجر (4.8b)
   return withStore(r.store_id, async () => { // الدفعة 4 PR 4.6: بقية التفاصيل في سياق متجر الطلب
     const ent = await billing.entitlement(c.db, r.store_id, c.now), sb = await clientOf(c.db).one('SELECT proof_mime,proof_hash,policy_version,submitted_at FROM payment_submissions WHERE order_id=?', [r.id]);
     return { order: payRow(r), submission: sb || null, expected: { amount_iqd: r.amount_iqd, new_period_end: jp(r.price_snapshot, {}).new_period_end }, store: { id: r.store_id, name: r.store_name, status: ent.status, plan: ent.plan, period_end: ent.period_end, trial_ends_at: ent.trial_ends_at, usage: await billing.usage(c.db, r.store_id) },
@@ -323,7 +326,8 @@ R('POST', '/payments/:id/approve', PAY, async (c) => {
 });
 R('POST', '/payments/:id/reject', PAY, async (c) => { const o = await payments.rejectOrder(c.db, c.params.id, { actor: c.admin.name, reason: c.body.reason, now: c.now }); await c.audit('payment.reject', { store: o.store_id, target: o.id.slice(0, 8), reason: c.body.reason }); return { order: await payments.orderView(c.db, o, { admin: true }) }; });
 R('GET', '/refunds', PAY, async (c) => {
-  const rows = await clientOf(c.db).all("SELECT r.id,r.store_id,r.order_id,r.reason,r.status,r.created_at,r.refund_amount,s.name store_name,o.amount_iqd order_amount,o.receipt_no FROM refund_requests r JOIN stores s ON s.id=r.store_id JOIN payment_orders o ON o.id=r.order_id" + (c.query.status ? ' WHERE r.status=?' : '') + " ORDER BY (r.status='new') DESC, r.created_at DESC", c.query.status ? [c.query.status] : []);
+  const st = c.query.status ? String(c.query.status) : null; // 4.8b: null = كل الحالات
+  const rows = await cross(clientOf(c.db), 'all', 'dhahab_admin_refunds', [st], "SELECT r.id,r.store_id,r.order_id,r.reason,r.status,r.created_at,r.refund_amount,s.name store_name,o.amount_iqd order_amount,o.receipt_no FROM refund_requests r JOIN stores s ON s.id=r.store_id JOIN payment_orders o ON o.id=r.order_id" + (st ? ' WHERE r.status=?' : '') + " ORDER BY (r.status='new') DESC, r.created_at DESC", st ? [st] : []);
   return paginate(rows, c.query);
 });
 R('GET', '/refunds/:id', PAY, async (c) => { const r = await payments.refundView(c.db, c.params.id); if (!r) throw new AdminError(404, 'NOT_FOUND', 'الطلب غير موجود'); return { refund: r }; });

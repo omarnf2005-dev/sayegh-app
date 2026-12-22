@@ -9,6 +9,7 @@ const legal = require('./legal');
 const { clientOf } = require('./lib/db/client-of.ts');
 const { lockStore, withStoreTx } = require('./lib/db/store-lock.ts');
 const { withStore } = require('./lib/db/store-context.ts');
+const { cross, scopedOrCross } = require('./lib/db/cross-store.ts');
 const { dbErrorKind } = require('./lib/db/errors.ts');
 const { strictNum } = require('./validate');
 
@@ -63,7 +64,8 @@ async function saveMethod(db, b, id, now = Date.now()) {
 
 // ---------- طلبات الدفع ----------
 const orderRow = (o) => o && { ...o, price_snapshot: jp(o.price_snapshot, {}) };
-const getOrder = async (db, id, tx) => orderRow(await (tx || clientOf(db)).one('SELECT * FROM payment_orders WHERE id=?', [id]));
+// الدفعة 4 PR 4.8b ((س4)): في معاملة متجر أو سياقه العبارة العادية (تحت RLS)؛ وبلا سياق (لوحة المنصة) دالة DEFINER
+const getOrder = async (db, id, tx) => orderRow(await scopedOrCross(tx || clientOf(db), 'one', 'dhahab_order', [id], 'SELECT * FROM payment_orders WHERE id=?', [id]));
 // M1.2b-3b PR 6 (القرار 23، L4): مع store يوسم طلبات ذلك المتجر وحده داخل معاملته المقفلة (createOrder). بلا store (المسح العام من
 // ordersFor ولوحة الإدارة وtick): قراءة المتاجر التي لها طلبات منتهية، ثم معاملة مقفلة لكل متجر، فلا تحمل معاملة واحدة صفوف عدة متاجر
 // ولا يقع deadlock مع createOrder لمتجر آخر. هذا بدل «عبارة واحدة بترتيب id وFOR UPDATE» في صف الخطة: لا SQL خاص بـ PostgreSQL،
@@ -71,14 +73,14 @@ const getOrder = async (db, id, tx) => orderRow(await (tx || clientOf(db)).one('
 async function expireOrders(db, now = Date.now(), tx, store) {
   if (store) return Number((await tx.run("UPDATE payment_orders SET status='expired' WHERE store_id=? AND status='pending' AND expires_at<=?", [store, now])).changes) || 0;
   let n = 0;
-  for (const { store_id } of await (tx || clientOf(db)).all("SELECT DISTINCT store_id FROM payment_orders WHERE status='pending' AND expires_at<=? ORDER BY store_id", [now]))
+  for (const { store_id } of await cross(tx || clientOf(db), 'all', 'dhahab_expired_order_stores', [now], "SELECT DISTINCT store_id FROM payment_orders WHERE status='pending' AND expires_at<=? ORDER BY store_id", [now]))
     n += await withStoreTx(db, store_id, null, (t) => expireOrders(db, now, t, store_id));
   return n;
 }
 // 3b PR 6 (L2): لقرارات الإدارة التي تعرف الطلب لا المتجر: أول عبارة قراءة store_id الثابت، ثم قفل المتجر، ثم يعيد fn قراءة الصف
 const STORE_OF = {
-  payment_orders: (t, id) => t.one('SELECT store_id FROM payment_orders WHERE id=?', [id]),
-  refund_requests: (t, id) => t.one('SELECT store_id FROM refund_requests WHERE id=?', [id]),
+  payment_orders: (t, id) => cross(t, 'one', 'dhahab_order_store', [id], 'SELECT store_id FROM payment_orders WHERE id=?', [id]),
+  refund_requests: (t, id) => cross(t, 'one', 'dhahab_refund_store', [id], 'SELECT store_id FROM refund_requests WHERE id=?', [id]),
 };
 async function byRow(db, table, id, fn) {
   return clientOf(db).tx(async (t0) => {
@@ -166,7 +168,8 @@ async function submitProof(db, store, userId, body, { uploadDir, now = Date.now(
   const type = sniff(buf); need(type, 'BAD_PROOF_TYPE', 'نوع الملف غير مدعوم: الصور (JPG/PNG/WEBP) أو PDF فقط');
   const hash = crypto.createHash('sha256').update(buf).digest('hex'), flags = [];
   if (o.amount_iqd === 0 ? claimed > 0 : Math.abs(claimed - o.amount_iqd) / o.amount_iqd >= 0.01) flags.push('amount_mismatch');
-  if (await clientOf(db).one('SELECT 1 FROM payment_submissions WHERE proof_hash=?', [hash])) flags.push('duplicate_proof');
+  // 4.8b: الإيصال نفسه من أي متجر (نعم أو لا فقط؛ الدالة الوحيدة المسموحة في سياق متجر)
+  if (await cross(clientOf(db), 'one', 'dhahab_proof_hash_seen', [hash], 'SELECT 1 FROM payment_submissions WHERE proof_hash=?', [hash])) flags.push('duplicate_proof');
   const dir = path.join(uploadDir, 'payments'); fs.mkdirSync(dir, { recursive: true }); const file = path.join(dir, crypto.randomUUID() + '.' + type[1]); fs.writeFileSync(file, buf, { mode: 0o600 });
   const policy = await legal.current(db, 'refund');
   try {
@@ -240,7 +243,8 @@ async function orderView(db, o, { admin = false } = {}) {
 // withStoreTx أي متجر آخر فتصير 500. الكنس العام لكل المتاجر يبقى للمهمة الخلفية في server.js ولقائمة لوحة المالك
 async function ordersFor(db, store, now = Date.now()) { await withStoreTx(db, store, null, (t) => expireOrders(db, now, t, store)); const out = []; for (const o of (await clientOf(db).all('SELECT * FROM payment_orders WHERE store_id=? ORDER BY created_at DESC LIMIT 100', [store])).map(orderRow)) out.push(await orderView(db, o)); return out; }
 async function receiptFor(db, no, store) {
-  const r = await clientOf(db).one('SELECT * FROM receipts WHERE no=?', [no]); if (!r || (store && r.store_id !== store)) return null;
+  // 4.8b: لمتجر معروف قراءة في سياقه (تحت RLS)، وبلا متجر دالة DEFINER
+  const r = store ? await withStore(store, () => clientOf(db).one('SELECT * FROM receipts WHERE no=?', [no])) : await cross(clientOf(db), 'one', 'dhahab_receipt', [no], 'SELECT * FROM receipts WHERE no=?', [no]); if (!r || (store && r.store_id !== store)) return null;
   return { no: r.no, issued_at: r.issued_at, amount_iqd: r.amount_iqd, ...jp(r.snapshot, {}) };
 }
 
@@ -261,7 +265,7 @@ async function createRefund(db, store, userId, b, now = Date.now()) {
   await billing.logEvent(db, store, 'refund.requested', 'owner', b.reason, null, null, now); return refundView(db, id);
 }
 async function refundView(db, id, tx) {
-  const r = await (tx || clientOf(db)).one('SELECT r.*, o.amount_iqd order_amount, o.receipt_no, s.name store_name FROM refund_requests r JOIN payment_orders o ON o.id=r.order_id JOIN stores s ON s.id=r.store_id WHERE r.id=?', [id]); return r && { ...r, flags: jp(r.flags, []) };
+  const r = await scopedOrCross(tx || clientOf(db), 'one', 'dhahab_refund_view', [id], 'SELECT r.*, o.amount_iqd order_amount, o.receipt_no, s.name store_name FROM refund_requests r JOIN payment_orders o ON o.id=r.order_id JOIN stores s ON s.id=r.store_id WHERE r.id=?', [id]); return r && { ...r, flags: jp(r.flags, []) };
 }
 async function decideRefund(db, id, { actor = 'admin', decision, reason = '', amount, method, ref, action = 'stop_renewal', now = Date.now() } = {}) {
   const decided = () => new PayError('ALREADY_DECIDED', 'تم البت في هذا الطلب سابقاً', 409);

@@ -39,6 +39,8 @@ const { createApp } = require('../server');
 const APP = 'dhahab_app';
 const TABLES = [...STORE_TABLES].sort();
 const PLAIN = TABLES.filter((t) => t !== 'stores' && t !== 'payment_submissions');
+const NO_UPDATE = new Set(['platform_audit', 'audit', 'invoices', 'invoice_lines', 'receipts', 'subscription_events']);
+const NO_DELETE = new Set(['plans', 'plan_prices', 'platform_settings', 'platform_admins', 'legal_documents', 'payment_methods', 'receipt_counters']);
 const asApp = (name) => postgres(URL_, { database: name, max: 1, connection: { role: APP }, onnotice: () => {} });
 // One transaction as dhahab_app in the context of `store` (or none), always rolled back.
 const ROLLBACK = new Error('rollback');
@@ -60,15 +62,19 @@ test('catalogue: RLS (ENABLE and FORCE) with the app and migrator policies on ex
     assert.deepEqual(rls.filter((x) => x.r).map((x) => x.relname).sort(), TABLES, 'the tables under RLS are STORE_TABLES');
     for (const x of rls) assert.equal(x.f, x.r, `${x.relname}: FORCE goes with ENABLE`);
     const pol = await sql`SELECT tablename, policyname, roles::text[] roles, cmd, permissive FROM pg_policies WHERE schemaname='public' ORDER BY tablename, policyname`;
-    // PR 4.8a (0003_definer.sql): the owner of the DEFINER functions reads the tables they read, through a SELECT policy of its own
-    const DEFINER_READS = new Set(['api_keys', 'customers', 'stores', 'users', 'workshops']);
+    // PR 4.8 (0003 and 0004): the owner of the DEFINER functions reads the tables they read, through a SELECT policy of its own, and
+    // inserts for the start-up partner assignment alone (definer_bootstrap)
+    const DEFINER_READS = new Set(['api_keys', 'audit', 'branches', 'customers', 'invoices', 'payment_orders', 'payment_submissions', 'receipts',
+      'refund_requests', 'store_meta', 'stores', 'subscriptions', 'users', 'workshops']);
+    const DEFINER_INSERTS = new Set(['subscription_events', 'subscriptions']);
     for (const t of TABLES) {
       const want = [['app_store', [APP], 'ALL', 'PERMISSIVE']];
+      if (DEFINER_INSERTS.has(t)) want.push(['definer_bootstrap', ['dhahab_definer'], 'INSERT', 'PERMISSIVE']);
       if (DEFINER_READS.has(t)) want.push(['definer_read', ['dhahab_definer'], 'SELECT', 'PERMISSIVE']);
       want.push(['migrator_all', ['dhahab_migrator'], 'ALL', 'PERMISSIVE']);
       assert.deepEqual(pol.filter((p) => p.tablename === t).map((p) => [p.policyname, p.roles, p.cmd, p.permissive]), want, t);
     }
-    assert.equal(pol.length, TABLES.length * 2 + DEFINER_READS.size, 'no other policy');
+    assert.equal(pol.length, TABLES.length * 2 + DEFINER_READS.size + DEFINER_INSERTS.size, 'no other policy');
     const withStoreId = await sql`SELECT DISTINCT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name='store_id' ORDER BY table_name`;
     assert.deepEqual(withStoreId.map((r) => r.table_name).filter((t) => t !== 'platform_audit').sort(), PLAIN, 'every store_id table but platform_audit is under a store policy');
   });
@@ -86,8 +92,10 @@ test('roles: three NOLOGIN roles without BYPASSRLS; the application owns nothing
       const p = (await sql`SELECT has_table_privilege(${APP}, ${'public.' + t}, 'SELECT') s, has_table_privilege(${APP}, ${'public.' + t}, 'INSERT') i,
         has_table_privilege(${APP}, ${'public.' + t}, 'UPDATE') u, has_table_privilege(${APP}, ${'public.' + t}, 'DELETE') d,
         has_table_privilege(${APP}, ${'public.' + t}, 'TRUNCATE') tr, has_table_privilege(${APP}, ${'public.' + t}, 'REFERENCES') rf`)[0];
-      const want = t !== 'schema_migrations';
-      assert.deepEqual([p.s, p.i, p.u, p.d, p.tr, p.rf], [want, want, want, want, false, false], t);
+      // PR 4.8b (0004, least privilege): no DELETE on the platform tables, and no UPDATE or DELETE on platform_audit or on the
+      // append-only store tables; nothing at all on schema_migrations
+      const want = t !== 'schema_migrations', u = want && !NO_UPDATE.has(t), d = u && !NO_DELETE.has(t);
+      assert.deepEqual([p.s, p.i, p.u, p.d, p.tr, p.rf], [want, want, u, d, false, false], t);
     }
     for (const { relname } of await sql`SELECT relname FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='S'`) {
       assert.equal((await sql`SELECT has_sequence_privilege(${APP}, ${'public.' + relname}, 'USAGE') u`)[0].u, true, relname);
@@ -139,11 +147,11 @@ test('as dhahab_app, statements without a store_id condition see and change only
       }
       assert.deepEqual((await inStore(app, 'S1', (tx) => tx`SELECT order_id FROM payment_submissions`)).map((r) => r.order_id), ['po-1']);
       assert.equal((await caught(inStore(app, 'S1', (tx) => tx`INSERT INTO payment_submissions (order_id, method, reference_no, paid_at, amount_claimed, proof_path, proof_mime, proof_hash, submitted_at) VALUES ('po-2', 'card', 'R-x', 1, 1, 'p', 'image/png', 'h-x', 1)`)))?.code, '42501', 'a submission for another store\'s order');
-      // append-only stays: the triggers fire for the application too
+      // append-only stays: since 4.8b the application has no UPDATE or DELETE on these tables at all (42501); the triggers stay below
       await sql`INSERT INTO invoices (id, store_id, no, type, t, by, lines, total, pay, received) VALUES ('inv-1', 'S1', 'N1', 'sale', 1, 'م', '[]', 10, 'cash', 1)`;
       await sql`INSERT INTO invoice_lines (invoice_id, line_no, store_id, metal, wage, stamp, total) VALUES ('inv-1', 1, 'S1', 5, 3, 2, 10)`;
       for (const q of ['UPDATE invoice_lines SET total = 11', 'DELETE FROM invoice_lines', 'UPDATE invoices SET total = 11']) {
-        assert.equal((await caught(inStore(app, 'S1', (tx) => tx.unsafe(q))))?.code, 'P0001', q);
+        assert.equal((await caught(inStore(app, 'S1', (tx) => tx.unsafe(q))))?.code, '42501', q);
       }
     } finally { await app.end({ timeout: 5 }); }
   });

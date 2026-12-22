@@ -9,7 +9,9 @@
 //  3. as dhahab_app, without a store context, the plain statement sees nothing (RLS) and the function finds the row; cross() refuses to
 //     run inside a store context and refuses an unregistered name;
 //  4. production paths through the PostgreSQL adapter connected as dhahab_app: sign-in, an API key request, both portals and the
-//     archive job work under RLS; the server refuses a session token without st.
+//     archive job work under RLS; the server refuses a session token without st, and resolveSession without st refuses on PostgreSQL;
+//  5. the platform admin's lists and details, the payment lookups, the expiry and subscription sweeps and the bootstrap step work as
+//     dhahab_app under RLS (4.8b); the duplicate-proof check may run inside a store context and sees other stores' proofs.
 if (!process.env.DATABASE_URL) {
   console.error('test:pg needs DATABASE_URL, e.g. DATABASE_URL=postgres://postgres@localhost:5432/postgres npm run test:pg');
   process.exit(1);
@@ -46,21 +48,61 @@ async function seed(ha, sql) {
   await sql`INSERT INTO customers (id, store_id, name, token, created_at, active) VALUES ('C2', 'S1', 'موقوف', ${TOKEN_OFF}, 1, 0)`;
   await sql`UPDATE workshops SET token=${TOKEN_W} WHERE store_id='S2' AND id='W1'`;
   await sql`UPDATE stores SET price_source='iqwealth' WHERE id='S2'`;
+  // 4.8b: payments, refunds, receipts, invoices, audit and store_meta in both stores
+  const po = (id, st, status, at, exp, rno = null) => sql`INSERT INTO payment_orders (id, store_id, kind, plan_id, period, amount_iqd, status, created_at, expires_at, receipt_no)
+    VALUES (${id}, ${st}, 'subscribe', 'P0', 'month', 1000, ${status}, ${at}, ${exp}, ${rno})`;
+  await po('po-1', 'S1', 'submitted', 10, 9e12);
+  await po('po-2', 'S2', 'pending', 20, 5);
+  await po('po-3', 'S2', 'approved', 30, 9e12, 'R-1');
+  await sql`INSERT INTO payment_submissions (order_id, method, reference_no, paid_at, amount_claimed, proof_path, proof_mime, proof_hash, submitted_at) VALUES ('po-1', 'card', 'REF-1', 1, 1000, 'p', 'image/png', 'h-1', 1)`;
+  await sql`INSERT INTO refund_requests (id, store_id, order_id, reason, status, created_at, updated_at) VALUES ('rf-1', 'S2', 'po-3', 'duplicate', 'new', 40, 40)`;
+  await sql`INSERT INTO receipts (no, store_id, order_id, issued_at, amount_iqd, snapshot) VALUES ('R-1', 'S2', 'po-3', 30, 1000, '{}')`;
+  await sql`INSERT INTO invoices (id, store_id, no, type, t, by, lines, total, pay, received) VALUES ('inv-1', 'S1', 'N1', 'sale', ${Date.now() - 86400e3}, 'م', '[]', 0, 'cash', 1)`;
+  await sql`INSERT INTO audit (store_id, t, type, actor, det, prev, hash) VALUES ('S1', 5, 'x', 'م', 'd', 'GENESIS', 'h')`;
+  await sql`INSERT INTO store_meta (store_id, tags, governorate) VALUES ('S1', '["vip"]', 'بغداد')`;
   return (await sql`SELECT id FROM users WHERE store_id='S2'`)[0].id;
 }
-const CASES = (uid) => [
+// [how, fn, fnArgs, the SQLite statement, its params, found (default true), unordered (GROUP BY: compared sorted)]
+const PAY_SQL = 'SELECT o.*, s.name store_name, p.code plan_code, sb.method, sb.reference_no, sb.paid_at, sb.amount_claimed, sb.flags FROM payment_orders o JOIN stores s ON s.id=o.store_id LEFT JOIN plans p ON p.id=o.plan_id LEFT JOIN payment_submissions sb ON sb.order_id=o.id';
+const REF_SQL = "SELECT r.id,r.store_id,r.order_id,r.reason,r.status,r.created_at,r.refund_amount,s.name store_name,o.amount_iqd order_amount,o.receipt_no FROM refund_requests r JOIN stores s ON s.id=r.store_id JOIN payment_orders o ON o.id=r.order_id";
+const CASES = () => [
   ['one', 'dhahab_store_name_taken', ['محل S1'], 'SELECT 1 FROM stores WHERE lower(name)=lower(?)', ['محل S1']],
   ['one', 'dhahab_store_name_taken', ['لا يوجد'], 'SELECT 1 FROM stores WHERE lower(name)=lower(?)', ['لا يوجد'], false],
   ['all', 'dhahab_login_stores', ['S2'], 'SELECT id,name,created_at FROM stores WHERE id=? OR lower(name)=lower(?) ORDER BY created_at, id', ['S2', 'S2']],
   ['all', 'dhahab_login_stores', ['محل S1'], 'SELECT id,name,created_at FROM stores WHERE id=? OR lower(name)=lower(?) ORDER BY created_at, id', ['محل S1', 'محل S1']],
   ['all', 'dhahab_google_users', ['g-1'], 'SELECT u.id,u.store_id,u.name,u.role,u.salt,u.hash,u.active,u.branch_id,u.totp_secret,u.totp_on,u.email,u.google_sub,u.has_pw, s.name AS sname FROM users u JOIN stores s ON s.id=u.store_id WHERE u.google_sub=? AND u.active=1 ORDER BY u.id', ['g-1']],
-  ['one', 'dhahab_session_user', [uid], 'SELECT id,store_id,name,role,branch_id,totp_on,email,google_sub,has_pw FROM users WHERE id=? AND active=1', [uid]],
   ['all', 'dhahab_stores_all', [], 'SELECT id FROM stores ORDER BY created_at, id', []],
   ['all', 'dhahab_stores_iqwealth', [], "SELECT id FROM stores WHERE price_source='iqwealth' ORDER BY created_at, id", []],
   ['one', 'dhahab_api_key', [sha('dk_live_1')], 'SELECT * FROM api_keys WHERE key_hash=? AND active=1', [sha('dk_live_1')]],
   ['one', 'dhahab_customer_by_token', [TOKEN_C], 'SELECT * FROM customers WHERE token=? AND active=1', [TOKEN_C]],
   ['one', 'dhahab_customer_by_token', [TOKEN_OFF], 'SELECT * FROM customers WHERE token=? AND active=1', [TOKEN_OFF], false],
   ['one', 'dhahab_workshop_by_token', [TOKEN_W], 'SELECT * FROM workshops WHERE token=? AND active=1', [TOKEN_W]],
+  // 4.8b
+  ['all', 'dhahab_admin_branch_counts', [], 'SELECT store_id k, COUNT(*) c FROM branches WHERE active=1 GROUP BY store_id', [], true, true],
+  ['all', 'dhahab_admin_user_counts', [], 'SELECT store_id k, COUNT(*) c FROM users WHERE active=1 GROUP BY store_id', [], true, true],
+  ['all', 'dhahab_admin_invoice_counts', [Date.now() - 30 * 86400e3], 'SELECT store_id k, COUNT(*) c FROM invoices WHERE t>=? GROUP BY store_id', [Date.now() - 30 * 86400e3], true, true],
+  ['all', 'dhahab_admin_last_activity', [], 'SELECT store_id k, MAX(t) c FROM audit GROUP BY store_id', [], true, true],
+  ['all', 'dhahab_admin_store_meta', [], 'SELECT * FROM store_meta', [], true, true],
+  ['all', 'dhahab_admin_subscribers', [], `SELECT s.id store_id, s.name, s.created_at, sub.plan_id, sub.kind, sub.period, sub.trial_ends_at, sub.period_end, sub.grace_ends_at, sub.suspended, sub.suspended_at, sub.cancel_at_period_end, sub.pending_plan_id,
+      p.code plan_code, p.name plan_name FROM stores s LEFT JOIN subscriptions sub ON sub.store_id=s.id LEFT JOIN plans p ON p.id=sub.plan_id ORDER BY s.created_at, s.id`, []],
+  ['one', 'dhahab_admin_plan_subscribers', ['P0'], 'SELECT COUNT(*) c FROM subscriptions WHERE plan_id=?', ['P0']],
+  ['one', 'dhahab_admin_submitted_orders', [], "SELECT COUNT(*) c FROM payment_orders WHERE status='submitted'", []],
+  ['one', 'dhahab_admin_new_refunds', [], "SELECT COUNT(*) c FROM refund_requests WHERE status='new'", []],
+  ['all', 'dhahab_admin_payments', [null], PAY_SQL + " ORDER BY (o.status='submitted') DESC, o.created_at DESC", []],
+  ['all', 'dhahab_admin_payments', ['pending'], PAY_SQL + " WHERE o.status=? ORDER BY (o.status='submitted') DESC, o.created_at DESC", ['pending']],
+  ['all', 'dhahab_admin_payment_counts', [], 'SELECT status, COUNT(*) c FROM payment_orders GROUP BY status', [], true, true],
+  ['one', 'dhahab_admin_payment', ['po-1'], PAY_SQL + ' WHERE o.id=?', ['po-1']],
+  ['all', 'dhahab_admin_refunds', [null], REF_SQL + " ORDER BY (r.status='new') DESC, r.created_at DESC", []],
+  ['all', 'dhahab_admin_refunds', ['approved'], REF_SQL + " WHERE r.status=? ORDER BY (r.status='new') DESC, r.created_at DESC", ['approved'], false],
+  ['all', 'dhahab_subscriptions_all', [], 'SELECT * FROM subscriptions', [], true, true],
+  ['one', 'dhahab_order', ['po-3'], 'SELECT * FROM payment_orders WHERE id=?', ['po-3']],
+  ['all', 'dhahab_expired_order_stores', [Date.now()], "SELECT DISTINCT store_id FROM payment_orders WHERE status='pending' AND expires_at<=? ORDER BY store_id", [Date.now()]],
+  ['one', 'dhahab_order_store', ['po-2'], 'SELECT store_id FROM payment_orders WHERE id=?', ['po-2']],
+  ['one', 'dhahab_refund_store', ['rf-1'], 'SELECT store_id FROM refund_requests WHERE id=?', ['rf-1']],
+  ['one', 'dhahab_proof_hash_seen', ['h-1'], 'SELECT 1 FROM payment_submissions WHERE proof_hash=?', ['h-1']],
+  ['one', 'dhahab_proof_hash_seen', ['h-x'], 'SELECT 1 FROM payment_submissions WHERE proof_hash=?', ['h-x'], false],
+  ['one', 'dhahab_receipt', ['R-1'], 'SELECT * FROM receipts WHERE no=?', ['R-1']],
+  ['one', 'dhahab_refund_view', ['rf-1'], 'SELECT r.*, o.amount_iqd order_amount, o.receipt_no, s.name store_name FROM refund_requests r JOIN payment_orders o ON o.id=r.order_id JOIN stores s ON s.id=r.store_id WHERE r.id=?', ['rf-1']],
 ];
 
 test('registry: the dhahab_ functions are exactly CROSS_FUNCTIONS, SECURITY DEFINER, owned by dhahab_definer, fixed search_path, EXECUTE for dhahab_app only', async () => {
@@ -70,31 +112,43 @@ test('registry: the dhahab_ functions are exactly CROSS_FUNCTIONS, SECURITY DEFI
       FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.proname LIKE 'dhahab\\_%' ORDER BY p.proname`;
     assert.deepEqual(fns.map((f) => f.proname), Object.keys(CROSS_FUNCTIONS).sort(), 'one function per registered path, no other');
     for (const f of fns) {
+      const vol = f.proname === 'dhahab_bootstrap_partners' ? 'v' : 's'; // the start-up partner assignment is the one that writes
       assert.deepEqual([f.prosecdef, f.provolatile, f.owner, f.proconfig, f.app, f.pub],
-        [true, 's', 'dhahab_definer', ['search_path=pg_catalog, public'], true, false], f.proname);
+        [true, vol, 'dhahab_definer', ['search_path=pg_catalog, public'], true, false], f.proname);
     }
-    const writes = await sql`SELECT c.relname FROM pg_class c WHERE c.relnamespace='public'::regnamespace AND c.relkind='r'
-      AND has_table_privilege('dhahab_definer', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE')`;
-    assert.deepEqual([...writes], [], 'dhahab_definer writes nothing');
+    const writes = await sql`SELECT c.relname, has_table_privilege('dhahab_definer', c.oid, 'INSERT') i FROM pg_class c WHERE c.relnamespace='public'::regnamespace AND c.relkind='r'
+      AND has_table_privilege('dhahab_definer', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE') ORDER BY c.relname`;
+    assert.deepEqual(writes.map((w) => [w.relname, w.i]), [['subscription_events', true], ['subscriptions', true]], 'dhahab_definer only inserts, for the bootstrap step');
+    for (const t of ['subscription_events', 'subscriptions']) {
+      assert.equal((await sql`SELECT has_table_privilege('dhahab_definer', ${'public.' + t}, 'UPDATE,DELETE,TRUNCATE') w`)[0].w, false, t);
+    }
+    assert.equal((await sql`SELECT to_regprocedure('dhahab_session_user(text)') f`)[0].f, null, '4.8b: the st-less session read is gone');
     assert.equal((await sql`SELECT rolbypassrls b FROM pg_roles WHERE rolname='dhahab_definer'`)[0].b, false, 'it reads through its own SELECT policies');
   });
 });
 
 test('parity: through cross(), each function returns exactly the rows of the SQLite statement the code keeps', async () => {
   await withDb(async ({ a, ha, client, sql }) => {
-    const uid = await seed(ha, sql);
+    await seed(ha, sql);
     const app = client({ connection: { role: APP } });
-    for (const [how, fn, fnArgs, liteSql, params, found = true] of CASES(uid)) {
+    const tested = new Set();
+    const key = (r) => JSON.stringify(Object.entries(r).sort());
+    for (const [how, fn, fnArgs, liteSql, params, found = true, unordered = false] of CASES()) {
+      tested.add(fn);
       const viaFn = await cross(app, how, fn, fnArgs, liteSql, params);
       const plain = how === 'one' ? await a.one(liteSql, params) : await a.all(liteSql, params); // the superuser's client: no RLS
       if (how === 'one' && plain) {
         assert.deepEqual(Object.values(viaFn), Object.values(plain), `${fn}(${fnArgs}): same values`);
         if (!liteSql.startsWith('SELECT 1 ')) assert.deepEqual(Object.keys(viaFn), Object.keys(plain), `${fn}: same columns`);
+      } else if (unordered) {
+        assert.deepEqual(viaFn.map(key).sort(), plain.map(key).sort(), `${fn}(${fnArgs})`);
       } else {
         assert.deepEqual(viaFn, plain, `${fn}(${fnArgs})`);
       }
       assert.equal(Boolean(how === 'one' ? viaFn : viaFn.length), found, `${fn}(${fnArgs}): finds rows or not, as the case says`);
     }
+    const reads = Object.keys(CROSS_FUNCTIONS).filter((f) => f !== 'dhahab_bootstrap_partners').sort();
+    assert.deepEqual([...tested].sort(), reads, 'every read function has a parity case (the bootstrap step is compared in context-billing-admin)');
   });
 });
 
@@ -159,7 +213,58 @@ test('production paths as dhahab_app under RLS: sign-in, an API key request, bot
       const h = b64({ alg: 'HS256' }) + '.' + b64({ sub: uid, exp: Date.now() + 60e3 });
       const noSt = h + '.' + crypto.createHmac('sha256', process.env.JWT_SECRET).update(h).digest('base64url');
       assert.equal((await call('GET', '/state', { token: noSt })).status, 401);
-      assert.equal((await U.resolveSession(hApp, { sub: uid })).id, uid, 'resolveSession itself keeps the test12 contract, through its function');
+      assert.equal((await caught(U.resolveSession(hApp, { sub: uid })))?.code, 'AUTH', '4.8b: a token without st is refused on PostgreSQL (no function reads a user by id alone)');
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('4.8b as dhahab_app under RLS: every admin GET, a payment decision, the sweeps, the bootstrap step, and the duplicate-proof check from a store', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'definer-b-'));
+  try {
+    await withDb(async ({ ha, client, sql }) => {
+      await seed(ha, sql);
+      const hApp = {}, app = client({ connection: { role: APP } });
+      bindClient(hApp, app);
+      const A = require('../admin'), B = require('../billing'), P = require('../payments');
+      const token = A.makeToken(await A.createAdmin(hApp, { name: 'مدير المنصة', password: 'admin-pass-123', role: 'owner' }), Date.now());
+      const admin = async (method, p, body) => {
+        const raw = body === undefined ? '' : JSON.stringify(body);
+        const req = { method, headers: { authorization: 'Bearer ' + token }, socket: { remoteAddress: '127.0.0.1' }, async *[Symbol.asyncIterator]() { if (raw) yield Buffer.from(raw); } };
+        let status, out;
+        const res = { writeHead(s) { status = s; }, end(b) { out = b; }, setHeader() {} };
+        assert.equal(await A.handler(hApp, { uploadDir: dir })(req, res, new URL('http://local' + p)), true);
+        let parsed; try { parsed = JSON.parse(out); } catch { parsed = out; }
+        return { status, body: parsed };
+      };
+      for (const p of ['/me', '/overview', '/subscribers', '/subscribers.csv', '/subscribers/S1', '/plans', '/settings', '/legal', '/admins', '/audit',
+        '/payments', '/payments?status=pending', '/payments/po-1', '/refunds', '/refunds?status=new', '/refunds/rf-1', '/payment-methods']) {
+        const r = await admin('GET', '/admin/api' + p);
+        assert.equal(r.status, 200, `${p}: ${JSON.stringify(r.body).slice(0, 300)}`);
+      }
+      const ov = (await admin('GET', '/admin/api/overview')).body;
+      assert.equal(ov.pending_payments, 1);
+      assert.equal(ov.pending_refunds, 1);
+      assert.deepEqual((await admin('GET', '/admin/api/subscribers')).body.rows.map((r) => r.store_id), ['S1', 'S2'], 'both stores, through the functions');
+      const rej = await admin('POST', '/admin/api/payments/po-1/reject', { reason: 'الإيصال غير واضح للمراجعة' });
+      assert.equal(rej.status, 200, JSON.stringify(rej.body));
+      assert.equal((await sql`SELECT status FROM payment_orders WHERE id='po-1'`)[0].status, 'rejected', 'the decision found the store by id and wrote under its lock and context');
+      // the sweeps and the start-up step
+      await sql`UPDATE subscriptions SET last_status='old'`;
+      assert.deepEqual((await B.tick(hApp, Date.now())).map((m) => m.store_id).sort(), ['S1', 'S2']);
+      assert.equal((await sql`SELECT status FROM payment_orders WHERE id='po-2'`)[0].status, 'expired', 'GET /payments ran the expiry sweep');
+      await sql`INSERT INTO payment_orders (id, store_id, kind, plan_id, period, amount_iqd, status, created_at, expires_at) VALUES ('po-4', 'S1', 'subscribe', 'P0', 'month', 1, 'pending', 1, 2)`;
+      assert.equal(await P.expireOrders(hApp, Date.now()), 1);
+      await sql`INSERT INTO stores (id, name, created_at) VALUES ('S3', 'محل S3', 1)`;
+      await B.bootstrap(hApp, 7);
+      assert.deepEqual((await sql`SELECT kind FROM subscriptions WHERE store_id='S3'`).map((r) => r.kind), ['partner'], 'the bootstrap function, as the application');
+      // the duplicate-proof check: a store's request sees that another store uploaded the same proof (yes or no only)
+      assert.ok(await withStore('S2', () => cross(app, 'one', 'dhahab_proof_hash_seen', ['h-1'], 'SELECT 1 FROM payment_submissions WHERE proof_hash=?', ['h-1'])));
+      assert.equal(await withStore('S2', () => app.one('SELECT 1 FROM payment_submissions WHERE proof_hash=?', ['h-1'])), undefined, 'the plain statement would miss it under RLS');
+      // a lookup that a store request and the platform share: in the store's context the plain statement (RLS), without one the function
+      assert.equal(await withStore('S2', () => P.getOrder(hApp, 'po-1')), undefined, 'S2 cannot read S1\'s order');
+      assert.equal((await P.getOrder(hApp, 'po-1')).store_id, 'S1');
     });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

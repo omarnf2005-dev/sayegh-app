@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const { clientOf, withTx } = require('./lib/db/client-of.ts');
 const { withStoreTx } = require('./lib/db/store-lock.ts');
 const { withStore } = require('./lib/db/store-context.ts');
+const { cross, crossDo } = require('./lib/db/cross-store.ts');
 
 const DAY = 864e5, MIN = 6e4;
 const PERIODS = { month: 1, quarter: 3, year: 12 };
@@ -386,7 +387,7 @@ async function assertCanAddUser(db, store, now = Date.now(), tx) { // tx (3b PR 
 // ثم تحديث محروس بالحالة المقروءة (31-ب)؛ الصفر يعني أن غيره سجّل الانتقال، فلا حدث ثانٍ. COALESCE لأن last_status عمود يقبل NULL.
 async function tick(db, now = Date.now()) {
   const S = await getSettings(db), out = [];
-  for (const sub0 of (await clientOf(db).all('SELECT * FROM subscriptions')).map(subRow)) {
+  for (const sub0 of (await cross(clientOf(db), 'all', 'dhahab_subscriptions_all', [], 'SELECT * FROM subscriptions', [])).map(subRow)) { // 4.8b: عابرة
     if (computeStatus(sub0, S, now).status === sub0.last_status) continue;
     const moved = await withStoreTx(db, sub0.store_id, null, async (tx) => {
       const sub = await getSubscription(db, sub0.store_id, tx); if (!sub) return null;
@@ -407,13 +408,16 @@ async function bootstrap(db, now = Date.now()) {
     await seedPlans(tx, now);
     // الدفعة 4 PR 4.6 ((س1)): المتاجر القديمة بلا اشتراك تأخذ باقة الشريك في معاملة الإقلاع الواحدة نفسها، عابرةً للمتاجر (4.8)، بعبارتين
     // خاصتين بالإقلاع، لا عبر ensureSubscription ولا logEvent اللتين تعملان الآن في سياق متجرهما وحده (والمحوّل يرفض متجرين في معاملة).
-    const ids = (await tx.all('SELECT id FROM stores WHERE id NOT IN (SELECT store_id FROM subscriptions) ORDER BY id')).map((r) => r.id);
-    if (!ids.length) return;
-    const plan = await getPlanByCode(db, 'partner', tx); need(plan, 'NO_PLAN', 'باقة الشريك غير موجودة', 500);
-    for (const id of ids) {
-      const r = await tx.run("INSERT INTO subscriptions(store_id,kind,plan_id,started_at,updated_at,last_status) VALUES(?,'partner',?,?,?,'active') ON CONFLICT(store_id) DO NOTHING", [id, plan.id, now, now]);
-      if (Number(r.changes) === 1) await tx.run("INSERT INTO subscription_events(store_id,type,actor,reason,t) VALUES(?,'partner.assigned','system',?,?)", [id, 'متجر قائم قبل نظام الاشتراكات', now]);
-    }
+    // 4.8b (شرط مراجعة 4.6): على PostgreSQL دالة DEFINER واحدة ضيقة تفعل ذلك كله (لا دور التطبيق)، وعلى SQLite العبارات نفسها.
+    await crossDo(tx, 'dhahab_bootstrap_partners', [now], async () => {
+      const ids = (await tx.all('SELECT id FROM stores WHERE id NOT IN (SELECT store_id FROM subscriptions) ORDER BY id')).map((r) => r.id);
+      if (!ids.length) return;
+      const plan = await getPlanByCode(db, 'partner', tx); need(plan, 'NO_PLAN', 'باقة الشريك غير موجودة', 500);
+      for (const id of ids) {
+        const r = await tx.run("INSERT INTO subscriptions(store_id,kind,plan_id,started_at,updated_at,last_status) VALUES(?,'partner',?,?,?,'active') ON CONFLICT(store_id) DO NOTHING", [id, plan.id, now, now]);
+        if (Number(r.changes) === 1) await tx.run("INSERT INTO subscription_events(store_id,type,actor,reason,t) VALUES(?,'partner.assigned','system',?,?)", [id, 'متجر قائم قبل نظام الاشتراكات', now]);
+      }
+    });
   });
 }
 

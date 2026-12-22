@@ -198,7 +198,8 @@ test('payments: the store lock is the first statement, or follows the one store_
       return t;
     }));
     const first = async (fn) => { seen.length = 0; await fn(); return seen.slice(0, 2); };
-    const lookup = (t) => `SELECT store_id FROM ${t} WHERE id=?`;
+    // PR 4.8b: on PostgreSQL the store of an order or a refund is found by its DEFINER function (lib/db/cross-store.ts)
+    const lookup = (t) => `SELECT * FROM ${t === 'payment_orders' ? 'dhahab_order_store' : 'dhahab_refund_store'}(?)`;
     assert.equal((await first(() => P.quote(h, 'S3', SUB)))[0], LOCK_SQL.postgres);
     const o = await P.createOrder(h, 'S3', null, SUB);
     assert.equal((await first(() => P.cancelOrder(h, 'S3', o.id)))[0], LOCK_SQL.postgres);

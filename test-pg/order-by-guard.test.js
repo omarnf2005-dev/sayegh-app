@@ -104,8 +104,8 @@ function selectsOf(file, src = fs.readFileSync(file, 'utf8')) {
     const wrapper = /\bq\(\s*$/.test(before) ? (path.basename(file) === 'analytics.js' ? 'all' : 'one') : null;
     // lockRows(tx, sql, params) (lib/db/store-lock.ts, 3b PR 11) reads with `.all` and locks the rows it returns
     const lockCall = /\blockRows\(\s*\w+\s*,\s*$/.test(before);
-    // cross(c, 'one'|'all', 'dhahab_fn', [args], sql, params) (lib/db/cross-store.ts, PR 4.8): the SQLite statement, read as its how
-    const crossCall = /\bcross\(\s*[\w.]+(?:\([^()]*\))?\s*,\s*'(one|all)'\s*,\s*'dhahab_\w+'\s*,\s*\[(?:[^\[\]]|\[[^\]]*\])*\]\s*,\s*$/.exec(src.slice(Math.max(0, lit.start - 200), lit.start));
+    // cross / scopedOrCross(c, 'one'|'all', 'dhahab_fn', [args], sql, params) (lib/db/cross-store.ts, PR 4.8): the SQLite statement, read as its how
+    const crossCall = /\b(?:cross|scopedOrCross)\(\s*[^,'"()]*(?:\([^()]*\))?\s*,\s*'(one|all)'\s*,\s*'dhahab_\w+'\s*,\s*\[(?:[^\[\]]|\[[^\]]*\])*\]\s*,\s*$/.exec(src.slice(Math.max(0, lit.start - 200), lit.start));
     if (wrapper) kind = wrapper;
     else if (lockCall) kind = 'all';
     else if (crossCall) kind = crossCall[1];

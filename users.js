@@ -37,7 +37,7 @@ const { CARATS } = require('./engine');
 const { clientOf } = require('./lib/db/client-of.ts');
 const { withStoreTx, lockStore } = require('./lib/db/store-lock.ts');
 const { withStore } = require('./lib/db/store-context.ts');
-const { cross } = require('./lib/db/cross-store.ts');
+const { cross, sqliteOnlyCross } = require('./lib/db/cross-store.ts');
 
 const normName = (x) => String(x || '').trim().replace(/\s+/g, ' ');
 // الدفعة 4 PR 4.8 ((س4)): المسارات التي تجد المتجر أولاً عابرة للمتاجر: دالة DEFINER على PostgreSQL، والعبارة نفسها على SQLite
@@ -240,11 +240,12 @@ async function changePassword(db, fails, a, body) {
 // ===== الجلسة والصلاحيات =====
 // يحلّ الرمز المفكوك (tok) إلى مستخدم نشط؛ الرمز نفسه يُفكّ ويُتحقق منه في server.js (سر JWT)
 // الدفعة 4 PR 4.4 ((س1)): رمز server.js يحمل متجر المستخدم (st)، فتُقرأ الجلسة في سياقه، ومستخدم من متجر غير st يُرفض كغير المصرّح.
-// رمز بلا st (عقد الدالة في test12) يبقى قراءةً بالمعرّف وحده، عابرةً للمتاجر (دالة DEFINER منذ 4.8)؛ ومسار الخادم يرفض رمزاً بلا st
+// رمز بلا st (عقد الدالة في test12) يبقى قراءةً بالمعرّف وحده على SQLite، ويُرفض AUTH على PostgreSQL (4.8b: لا دالة تقرأ أي
+// مستخدم بمعرّفه)؛ ومسار الخادم يرفض رمزاً بلا st على القاعدتين
 const readSession = (db, id) => clientOf(db).one('SELECT id,store_id,name,role,branch_id,totp_on,email,google_sub,has_pw FROM users WHERE id=? AND active=1', [id]);
 async function resolveSession(db, tok) {
   const st = tok && typeof tok.st === 'string' && tok.st ? tok.st : null;
-  const a = !tok ? null : st ? await withStore(st, () => readSession(db, tok.sub)) : await cross(clientOf(db), 'one', 'dhahab_session_user', [tok.sub], 'SELECT id,store_id,name,role,branch_id,totp_on,email,google_sub,has_pw FROM users WHERE id=? AND active=1', [tok.sub]);
+  const a = !tok ? null : st ? await withStore(st, () => readSession(db, tok.sub)) : clientOf(db).dialect === 'postgres' ? null : await sqliteOnlyCross(clientOf(db), 'users.js resolveSession بلا st', () => readSession(db, tok.sub));
   if (!a || (st && a.store_id !== st)) throw new Reject('AUTH', 'غير مصرّح');
   return a;
 }
