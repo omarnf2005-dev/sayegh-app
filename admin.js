@@ -3,7 +3,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const billing = require('./billing');
+const billing = require('./lib/domain/billing.ts');
 const legal = require('./legal');
 const payments = require('./payments');
 const { clientOf, withTx } = require('./lib/db/client-of.ts');

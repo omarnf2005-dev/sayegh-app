@@ -30,7 +30,7 @@ const assertNotLocked = (f) => { if (f.until > Date.now()) throw new Reject('LOC
 const failLock = (fails, key, f) => { f.n++; if (f.n >= 5) { f.until = Date.now() + 60e3; f.n = 0; } fails.set(key, f); };
 
 // ===== إنشاء المستخدمين والمتاجر =====
-const billing = require('./billing');
+const billing = require('./lib/domain/billing.ts');
 const legal = require('./legal');
 const { audit } = require('./ops');
 const { CARATS } = require('./lib/domain/engine.ts');

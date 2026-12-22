@@ -4,7 +4,7 @@
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const billing = require('./billing');
+const billing = require('./lib/domain/billing.ts');
 const legal = require('./legal');
 const { clientOf } = require('./lib/db/client-of.ts');
 const { lockStore, withStoreTx } = require('./lib/db/store-lock.ts');

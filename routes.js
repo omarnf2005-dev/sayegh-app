@@ -176,7 +176,7 @@ function publicHandler(db) {
       if (k.limited) { json(res, 429, { error: 'RATE', message: 'تجاوزت 120 طلباً في الدقيقة' }); return true; }
       // الدفعة 4 PR 4.5 ((س1)): بقية طلب المفتاح في سياق متجره
       return withStore(k.store_id, async () => {
-      { const en = await require('./billing').entitlement(db, k.store_id);
+      { const en = await require('./lib/domain/billing.ts').entitlement(db, k.store_id);
         if (!en.features.api) { json(res, 403, { error: 'FEATURE_LOCKED', message: 'واجهة API غير متاحة في باقة المتجر' }); return true; }
         if (req.method !== 'GET' && !en.can_write) { json(res, 402, { error: 'SUBSCRIPTION_READONLY', message: 'اشتراك المتجر في وضع القراءة فقط' }); return true; } }
       const scopes = k.scopes.split(',');
