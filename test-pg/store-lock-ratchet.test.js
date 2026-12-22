@@ -28,19 +28,16 @@ const { LOCK, NOT_STORE_DATA, storeTables, writtenTable, createRecorder, countBy
 
 const ROOT = path.join(__dirname, '..');
 
-// Distinct unlocked write sites per production file at main 2cce034 + this PR (no path changed yet). Lower a row when you lock
-// a path; a file that reaches 0 leaves the table.
-const EXPECTED = {
-  // admin.js: 0 since 3b PR 11 (/subscribers/:id/meta and the subscription changes run in one locked transaction with their before)
-  'billing.js': 1, //  bootstrap (L8-d); every other writer locks since 3b PR 5, and preview runs inside the locked quote since PR 6
-  // legal.js: 0 since 3b PR 10 (every caller of record passes its locked tx: users.js since PR 7, POST /legal/accept since PR 10)
-  // ops.js: 0 since 3b PR 3 (applyOp and audit() without tx lock the store first)
-  // payments.js: 0 since 3b PR 6 (each order, submission, approval and refund path locks its store; the global expiry sweep runs one locked tx per store)
-  // prices.js: 0 since 3b PR 8 (both syncStore blocks, testConnection and applyPending are locked transactions; withStoreLock removed)
-  'routes.js': 1, //   keyAuth's last_used stamp (L8-a, a single root UPDATE); /prices/source, /apikeys (2), the POS webhook and the workshop portal lock since 3b PR 9
-  // server.js: 0 since 3b PR 10 (/legal/accept and /conflicts/resolve are locked transactions; the submit audit is written in submitProof's)
-  'users.js': 1, //    createStore (L8-c); every account operation locks since 3b PR 7
-};
+// 3b PR 12 (close-out): the table is no longer a count per file but the closed list of rule L8 (docs/migration-plan.md «3b: PR
+// plan»), one entry per exception: the file, the kind of site and the start of its recorded statement (a root write's own
+// statement, or a transaction's first statement). Every unlocked site
+// the 412 reach must match one entry, every entry must be reached, and each entry stands for exactly one distinct site, so a
+// second unlocked writer in the same file fails as well. A new exception needs an owner-approved change to L8 first.
+const L8 = [
+  { rule: 'L8-a', file: 'routes.js', kind: 'root', sql: 'UPDATE api_keys SET last_used=?', why: 'keyAuth: one statement on one row, no multi-row invariant' },
+  { rule: 'L8-c', file: 'users.js', kind: 'tx', sql: 'INSERT INTO stores(', why: 'createStore: the new store row is invisible to others before commit (locked right after its insert, not first)' },
+  { rule: 'L8-d', file: 'billing.js', kind: 'tx', sql: 'SELECT COUNT(*) c FROM plans', why: 'bootstrap at start-up, before the server listens' },
+];
 
 const TESTS = fs.readdirSync(ROOT).filter((f) => /^test\d*\.js$/.test(f)).sort((a, b) => (Number(a.slice(4, -3)) || 1) - (Number(b.slice(4, -3)) || 1));
 
@@ -82,7 +79,7 @@ test('recorder: locked, lookup-then-locked and read-only transactions pass; an u
   assert.deepEqual(countByFile([{ site: 'x.js:1' }, { site: 'x.js:1' }, { site: 'x.js:9' }, { site: 'y.js:1' }]), { 'x.js': 2, 'y.js': 1 });
 });
 
-test('store-lock ratchet: unlocked store-data write sites per production file, over the 412, equal the written table', { timeout: 300000 }, () => {
+test('store-lock ratchet: every unlocked store-data write the 412 reach is one of the closed list of rule L8, one site each', { timeout: 300000 }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lock-audit-'));
   try {
     const env = { ...process.env, DHAHAB_LOCK_AUDIT: dir, NODE_OPTIONS: `--require ${path.join(__dirname, 'lock-audit', 'preload.cjs')}` };
@@ -99,14 +96,14 @@ test('store-lock ratchet: unlocked store-data write sites per production file, o
     for (const f of TESTS) assert.ok(files.has(f), `a report from ${f}: the preload was active in every test process`);
     // test17.js also starts `node server.js`, which inherits NODE_OPTIONS and reports too (file server.js): counted like the rest.
     const seen = reports.flatMap((x) => x.seen);
-    const got = countByFile(seen);
+    const fileOf = (v) => v.site.replace(/:\d+$/, '');
+    const match = (v) => L8.find((e) => e.file === fileOf(v) && e.kind === v.kind && v.sql.startsWith(e.sql));
     const problems = [];
-    for (const f of new Set([...Object.keys(EXPECTED), ...Object.keys(got)])) {
-      const want = EXPECTED[f] || 0, have = got[f] || 0;
-      if (want !== have) {
-        const sites = [...new Set(seen.filter((v) => v.site.replace(/:\d+$/, '') === f).map((v) => `${v.kind} ${v.site} ${v.sql.slice(0, 60)}`))].sort();
-        problems.push(`${f}: ${have} unlocked site(s), table says ${want}${have > want ? ' (a new unlocked write: take the store lock first, rule L2)' : ' (lower the table: a path was locked)'}\n    ${sites.join('\n    ')}`);
-      }
+    const outside = [...new Set(seen.filter((v) => !match(v)).map((v) => `${v.kind} ${v.site} ${v.sql.slice(0, 60)}`))].sort();
+    if (outside.length) problems.push(`unlocked store-data writes outside the L8 list (take the store lock first, rule L2):\n    ${outside.join('\n    ')}`);
+    for (const e of L8) {
+      const sites = [...new Set(seen.filter((v) => match(v) === e).map((v) => v.site))];
+      if (sites.length !== 1) problems.push(`${e.rule} ${e.file} (${e.why}): ${sites.length} distinct site(s), expected exactly 1: ${sites.join(', ')}`);
     }
     assert.deepEqual(problems, []);
   } finally {

@@ -182,13 +182,17 @@ async function submitProof(db, store, userId, body, { uploadDir, now = Date.now(
 }
 
 // ---------- الاعتماد (مستقل عن المزوّد) ----------
-// 3b PR 6r: ترقيم إيصالات الاشتراك تسلسل سنوي بلا فجوات (SUB-السنة-الرقم، يبدأ من 1 كل سنة بتوقيت UTC)، قرار المدير الفني بتفويض
+// 3b PR 6r: ترقيم إيصالات الاشتراك تسلسل سنوي بلا فجوات (SUB-السنة-الرقم، يبدأ من 1 كل سنة)، قرار المدير الفني بتفويض
 // صريح من المالك 2026-12-22. الزيادة والقراءة داخل معاملة approveOrder نفسها، فتراجعها يُرجع الزيادة ولا يترك رقماً بلا إيصال؛ وصف السنة
 // في receipt_counters آخر قفل يُنتظر في المعاملة بعد قفل المتجر وصف الطلب (L4)، فتتسلسل الاعتمادات على مستوى المنصة عند هذا الصف.
 // tx إلزامي: بلا معاملة الاعتماد لا يُضمن غياب الفجوة، فالاستدعاء بدونه خطأ برمجي (فشل مغلق).
+// 3b PR 12: السنة تقويمية بتوقيت بغداد (Asia/Baghdad، UTC+3 بلا توقيت صيفي)، لأن الإيصال يُقرأ في العراق: اعتماد بين منتصف
+// الليل والثالثة فجراً في 1 يناير بتوقيت بغداد يأخذ السنة الجديدة. الوقت المرجعي المخزَّن يبقى UTC (now)، والسنة تُشتق منه فقط.
+const BAGHDAD_YEAR = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Baghdad', year: 'numeric' });
+const receiptYear = (now) => Number(BAGHDAD_YEAR.format(now));
 async function receiptNo(db, now, tx) {
   if (!tx) throw new Error('receiptNo: يُستدعى داخل معاملة الاعتماد فقط (tx إلزامي)');
-  const c = tx, y = new Date(now).getUTCFullYear();
+  const c = tx, y = receiptYear(now);
   await c.run('INSERT INTO receipt_counters(year,last) VALUES(?,1) ON CONFLICT(year) DO UPDATE SET last=receipt_counters.last+1', [y]);
   return `SUB-${y}-${String((await c.one('SELECT last FROM receipt_counters WHERE year=?', [y])).last).padStart(4, '0')}`;
 }
@@ -295,5 +299,5 @@ async function settleFromProvider(db, orderId, { provider, ref, paid_iqd, now = 
   return await approveOrder(db, orderId, { actor: 'provider:' + provider, via: 'provider:' + provider, now, reason: String(ref || '') });
 }
 
-module.exports = { PayError, METHOD_KINDS, METHOD_LABEL, REFUND_REASONS, MAX_PROOF, seal, unseal, mask, listMethods, saveMethod, getOrder, expireOrders, quote, createOrder, cancelOrder, submitProof, approveOrder, rejectOrder,
+module.exports = { receiptYear, PayError, METHOD_KINDS, METHOD_LABEL, REFUND_REASONS, MAX_PROOF, seal, unseal, mask, listMethods, saveMethod, getOrder, expireOrders, quote, createOrder, cancelOrder, submitProof, approveOrder, rejectOrder,
   orderView, ordersFor, receiptFor, createRefund, refundView, decideRefund, registerProvider, getProvider, settleFromProvider, sniff };

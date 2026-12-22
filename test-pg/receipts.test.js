@@ -4,7 +4,8 @@
 // with the migrated baseline; separate from `npm test`. Needs DATABASE_URL. Helpers in ./lib/ops-pg.js. What it proves:
 //  1. parallel approvals for different stores from two "servers": receipts numbered 1..N, no duplicate and no gap;
 //  2. an approval that fails after it took its number leaves no gap: its increment rolls back with it;
-//  3. the year boundary: the last approval of a UTC year and the first of the next each start or continue their own sequence;
+//  3. the year boundary (the calendar year in Baghdad since 3b PR 12): the last approval of a year and the first of the next each
+//     start or continue their own sequence;
 //  4. the year row of receipt_counters is the last lock the approval waits for (L4): after it the transaction only inserts new
 //     rows (receipts, subscription_events) or updates the order row it already holds.
 // Mutation checked by hand (listed in the PR description): taking the number by read-then-write instead of the atomic upsert
@@ -22,7 +23,7 @@ const { withDb, wrapClient } = require('./lib/ops-pg.js');
 
 const SUB = { kind: 'subscribe', plan_id: 'PP', period: 'month' };
 const settle = (p) => p.then((v) => ({ ok: true, v }), (e) => ({ ok: false, e }));
-const Y = new Date().getUTCFullYear();
+const Y = P.receiptYear(Date.now());
 
 // `n` stores on a trial, a purchasable plan with a monthly price, one payment method, and one submitted order per store.
 async function prep(sql, ha, n, now) {
@@ -69,9 +70,9 @@ test('an approval that fails after taking its number leaves no gap', async () =>
   });
 });
 
-test('the year boundary (UTC): the last approval of a year continues its sequence, the first of the next year starts at 1', async () => {
+test('the year boundary (Asia/Baghdad): the last approval of a year continues its sequence, the first of the next year starts at 1', async () => {
   await withDb(async ({ ha, sql }) => {
-    const endOfYear = Date.UTC(2027, 11, 31, 23, 59, 59, 999), newYear = Date.UTC(2028, 0, 1, 0, 0, 0, 0);
+    const endOfYear = Date.UTC(2027, 11, 31, 20, 59, 59, 999), newYear = Date.UTC(2027, 11, 31, 21, 0, 0, 0); // 23:59:59.999 and 00:00 in Baghdad (UTC+3)
     const [a, b, c] = await prep(sql, ha, 3, endOfYear - 1000);
     assert.equal((await P.approveOrder(ha, a, { actor: 'مدير', now: endOfYear - 500 })).receipt_no, 'SUB-2027-0001');
     assert.equal((await P.approveOrder(ha, b, { actor: 'مدير', now: endOfYear })).receipt_no, 'SUB-2027-0002');

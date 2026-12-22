@@ -96,9 +96,9 @@ async function seedPlans(tx, now) {
 const subRow = (r) => r ? { ...r, price_snapshot: jp(r.price_snapshot, {}), suspended: !!r.suspended, cancel_at_period_end: !!r.cancel_at_period_end } : null;
 const getSubscription = async (db, store, tx) => subRow(await (tx || clientOf(db)).one('SELECT * FROM subscriptions WHERE store_id=?', [store]));
 // M1.2b-3b PR 5 (القرار 23، L2/L3): كل كتابة على اشتراك متجر أو أحداثه تجري تحت قفل صف ذلك المتجر. بلا tx: معاملة جذرية أول
-// عبارة فيها القفل (withStoreTx). مع tx: نقطة حفظ في معاملة المستدعي، والقفل مسؤوليته (L3). لا يُمرَّر tx إلى withStoreTx بعد لأن
-// بعض المستدعين لم يقفلوا بعد (payments.js في PR 6، وcreateStore المستثنى L8-ج)، و withStoreTx يرمي مع أب غير مقفل.
-const storeTx = (db, store, tx, fn) => (tx ? tx.tx(fn) : withStoreTx(db, store, null, fn));
+// عبارة فيها القفل (withStoreTx). مع tx: نقطة حفظ في معاملة المستدعي بشرط أن تكون قد قفلت المتجر نفسه، وإلا ترمي قبل أي عبارة
+// (3b PR 12: الفحص الذي اشترطه إقرار انحرافات PR 5؛ كل المستدعين يقفلون، وcreateStore يقفل صف متجره الجديد بعد إدراجه).
+const storeTx = (db, store, tx, fn) => withStoreTx(db, store, tx || null, fn);
 async function logEvent(db, store, type, actor, reason, before, after, now, tx) {
   if (!tx) return withStoreTx(db, store, null, (t) => logEvent(db, store, type, actor, reason, before, after, now, t));
   await tx.run('INSERT INTO subscription_events(store_id,t,type,actor,reason,before,after) VALUES(?,?,?,?,?,?,?)',
