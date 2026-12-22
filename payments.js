@@ -95,6 +95,8 @@ async function quote(db, store, body, now = Date.now(), tx) {
   const { kind, plan_id, period } = body;
   const sub = await billing.ensureSubscription(db, store, now, tx); need(!sub.suspended, 'SUSPENDED', 'الاشتراك موقوف — تواصل مع إدارة المنصة', 403);
   need(sub.kind !== 'partner', 'PARTNER', 'اشتراكك مجاني كشريك تجريبي ولا يحتاج دفعاً', 400);
+  // إصلاح: plan_id الغائب كان يُربط undefined فيرمي المشغّل (500)؛ يُرفض الآن كباقة غير متاحة (400)
+  need(typeof plan_id === 'string' && plan_id !== '', 'BAD_PLAN', 'الباقة غير متاحة');
   const plan = await billing.getPlan(db, plan_id, tx); need(plan && plan.active && !plan.internal, 'BAD_PLAN', 'الباقة غير متاحة');
   if (kind === 'upgrade') {
     const q = await billing.quoteUpgrade(db, store, plan.id, now, tx); await billing.preview(db, async (t) => billing.applyUpgrade(db, store, plan.id, { now, actor: 'preview', tx: t }), tx);
@@ -233,7 +235,9 @@ async function orderView(db, o, { admin = false } = {}) {
     decided_at: o.decided_at, decision_reason: o.decision_reason, receipt_no: o.receipt_no, new_period_end: o.price_snapshot.new_period_end,
     submission: sb ? { ...sb, flags: admin ? jp(sb.flags, []) : undefined } : null };
 }
-async function ordersFor(db, store, now = Date.now()) { await expireOrders(db, now); const out = []; for (const o of (await clientOf(db).all('SELECT * FROM payment_orders WHERE store_id=? ORDER BY created_at DESC LIMIT 100', [store])).map(orderRow)) out.push(await orderView(db, o)); return out; }
+// إصلاح بعد PR 4.4: تنتهي طلبات هذا المتجر وحده (معاملة مقفلة عليه)؛ كانت تنهي طلبات كل المتاجر، وفي سياق متجر الطلب (منذ 4.4) يرفض
+// withStoreTx أي متجر آخر فتصير 500. الكنس العام لكل المتاجر يبقى للمهمة الخلفية في server.js ولقائمة لوحة المالك
+async function ordersFor(db, store, now = Date.now()) { await withStoreTx(db, store, null, (t) => expireOrders(db, now, t, store)); const out = []; for (const o of (await clientOf(db).all('SELECT * FROM payment_orders WHERE store_id=? ORDER BY created_at DESC LIMIT 100', [store])).map(orderRow)) out.push(await orderView(db, o)); return out; }
 async function receiptFor(db, no, store) {
   const r = await clientOf(db).one('SELECT * FROM receipts WHERE no=?', [no]); if (!r || (store && r.store_id !== store)) return null;
   return { no: r.no, issued_at: r.issued_at, amount_iqd: r.amount_iqd, ...jp(r.snapshot, {}) };

@@ -19,9 +19,11 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 // ARCHIVE_DELAY_DAYS بعد نهايته (UTC)، فبيع غير متصل بوقت داخل الشهر يصل في المهلة يدخل أرشيفه. والقراءات الثلاث معاملة مقفلة واحدة
 // لكل متجر وشهر (ح2-4)، فالأرشيف لقطة متسقة؛ والملف يُكتب بعد المعاملة، ولا معاملة حول الحلقة (L4).
 const ARCHIVE_DELAY_DAYS = 7;
-async function archiveMonths(db, dir, now = Date.now()) {
+// إصلاح بعد PR 4.4: only = متجر واحد (طلب «أرشف الآن» من مالك متجر يؤرشف متجره وحده: في سياقه يُرفض أي متجر آخر، وأرشفة المتاجر
+// الأخرى ليست شأنه)؛ بلا only كل المتاجر، للمهمة الخلفية في server.js خارج أي سياق
+async function archiveMonths(db, dir, now = Date.now(), only) {
   const c = clientOf(db), made = [];
-  for (const { id } of await c.all('SELECT id FROM stores ORDER BY created_at, id')) {
+  for (const { id } of only ? [{ id: only }] : await c.all('SELECT id FROM stores ORDER BY created_at, id')) {
     const months = new Set((await withStore(id, () => c.all('SELECT t FROM invoices WHERE store_id=?', [id]))).map((r) => new Date(r.t).toISOString().slice(0, 7))); // 4.5: في سياق المتجر
     for (const m of months) {
       const from = Date.parse(m + '-01T00:00:00Z'), to = Date.UTC(+m.slice(0, 4), +m.slice(5), 1);
@@ -98,7 +100,7 @@ function register(R, { db, need, HttpErr, archiveDir }) {
   R('GET', '/goaml', async (q, b, a) => ({ rows: await clientOf(db).all('SELECT * FROM goaml WHERE store_id=? ORDER BY t DESC LIMIT 500', [a.store_id]) }), PRIV);
   R('GET', '/archive/list', async (q, b, a) => ({ rows: listArchives(archiveDir, a.store_id) }), PRIV);
   R('GET', '/archive/get', async (q, b, a) => { const r = readArchive(archiveDir, a.store_id, String(q.m || '')); need(r, 'الأرشيف غير موجود'); return r; }, PRIV);
-  R('POST', '/archive/run', async (q, body, a) => ({ created: (await archiveMonths(db, archiveDir)).length }), ['owner']);
+  R('POST', '/archive/run', async (q, body, a) => ({ created: (await archiveMonths(db, archiveDir, Date.now(), a.store_id)).length }), ['owner']); // متجر المالك وحده
   R('GET', '/pos/tx', async (q, b, a) => ({ rows: await clientOf(db).all('SELECT * FROM pos_tx WHERE store_id=? ORDER BY t DESC LIMIT 200', [a.store_id]) }), PRIV);
 
   // ----- مصدر أسعار الذهب التلقائي (IQWealth) -----
