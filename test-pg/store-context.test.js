@@ -77,14 +77,16 @@ test('callerSite and missingContext: a test file is exempt, a production site on
   assert.deepEqual(C.callerSite(at('docs/x.js')), { kind: 'unknown' });
   assert.deepEqual(C.callerSite('Error\n    at node:internal/x (node:internal/process:1:1)'), { kind: 'unknown' });
 
-  const listed = C.CONTEXT_FREE.find((e) => e.file === 'billing.js' && e.sql === 'SELECT * FROM subscriptions WHERE store_id=?');
-  assert.ok(listed, 'the closed list has the subscription read of billing.js');
+  // PR 4.6: the subscription read of billing.js is no longer listed; any exact entry of one table serves (the list is all 4.8 now)
+  const listed = C.CONTEXT_FREE.find((e) => !e.prefix && e.tables.length === 1);
+  assert.ok(listed, 'the closed list has an exact entry of one table');
+  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const prod = (file) => ({ kind: 'production', file, line: 1 });
-  assert.equal(C.missingContext(listed.sql, prod('billing.js')), null);
-  const e = C.missingContext(listed.sql, prod('admin.js'));
+  assert.equal(C.missingContext(listed.sql, prod(listed.file)), null);
+  const e = C.missingContext(listed.sql, prod('ops.js'));
   assert.equal(e.code, 'STORE_CONTEXT_MISSING');
-  assert.match(e.message, /^سياق المتجر مفقود: subscriptions · admin\.js:1 · SELECT \* FROM subscriptions/);
-  assert.equal(C.missingContext(listed.sql + ' AND x=1', prod('billing.js'))?.code, 'STORE_CONTEXT_MISSING', 'an exact entry is matched whole');
+  assert.match(e.message, new RegExp(`^سياق المتجر مفقود: ${listed.tables[0]} · ops\\.js:1 · ${esc(listed.sql.slice(0, 30))}`));
+  assert.equal(C.missingContext(listed.sql + ' AND x=1', prod(listed.file))?.code, 'STORE_CONTEXT_MISSING', 'an exact entry is matched whole');
   const pre = C.CONTEXT_FREE.find((e) => e.prefix);
   assert.ok(pre, 'a statement built with optional filters has a prefix entry');
   assert.equal(C.missingContext(pre.sql + ' AND 1=1', prod(pre.file)), null, 'a prefix entry matches the statements that start with it');

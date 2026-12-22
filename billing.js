@@ -4,6 +4,7 @@
 const crypto = require('node:crypto');
 const { clientOf, withTx } = require('./lib/db/client-of.ts');
 const { withStoreTx } = require('./lib/db/store-lock.ts');
+const { withStore } = require('./lib/db/store-context.ts');
 
 const DAY = 864e5, MIN = 6e4;
 const PERIODS = { month: 1, quarter: 3, year: 12 };
@@ -404,12 +405,24 @@ async function tick(db, now = Date.now()) {
 async function bootstrap(db, now = Date.now()) {
   await clientOf(db).tx(async (tx) => {
     await seedPlans(tx, now);
-    for (const { id } of await tx.all('SELECT id FROM stores WHERE id NOT IN (SELECT store_id FROM subscriptions) ORDER BY id')) await ensureSubscription(db, id, now, tx);
+    // الدفعة 4 PR 4.6 ((س1)): المتاجر القديمة بلا اشتراك تأخذ باقة الشريك في معاملة الإقلاع الواحدة نفسها، عابرةً للمتاجر (4.8)، بعبارتين
+    // خاصتين بالإقلاع، لا عبر ensureSubscription ولا logEvent اللتين تعملان الآن في سياق متجرهما وحده (والمحوّل يرفض متجرين في معاملة).
+    const ids = (await tx.all('SELECT id FROM stores WHERE id NOT IN (SELECT store_id FROM subscriptions) ORDER BY id')).map((r) => r.id);
+    if (!ids.length) return;
+    const plan = await getPlanByCode(db, 'partner', tx); need(plan, 'NO_PLAN', 'باقة الشريك غير موجودة', 500);
+    for (const id of ids) {
+      const r = await tx.run("INSERT INTO subscriptions(store_id,kind,plan_id,started_at,updated_at,last_status) VALUES(?,'partner',?,?,?,'active') ON CONFLICT(store_id) DO NOTHING", [id, plan.id, now, now]);
+      if (Number(r.changes) === 1) await tx.run("INSERT INTO subscription_events(store_id,type,actor,reason,t) VALUES(?,'partner.assigned','system',?,?)", [id, 'متجر قائم قبل نظام الاشتراكات', now]);
+    }
   });
 }
 
+// الدفعة 4 PR 4.6 ((س1)): الدوال المصدَّرة التي تعمل لمتجر (الوسيط الثاني) تعمل في سياقه، أياً كان المستدعي. الاستدعاءات الداخلية
+// تبقى على الدوال غير الملفوفة فتعمل في سياق مستدعيها (tick مثلاً يضبطه لكل متجر بمعاملته المقفلة withStoreTx).
+const inStore = (fn) => (db, store, ...rest) => withStore(store, () => fn(db, store, ...rest));
 module.exports = {
-  BillingError, DAY, PERIODS, FEATURES, DEFAULTS, addMonths, getSettings, setSettings, getPlan, getPlanByCode, getPrice, listPlans, getSubscription, ensureSubscription, startTrial,
-  computeStatus, usage, checkLimits, activate, extend, setTrialDays, changePlan, setSuspended, requestCancel, undoCancel, cancelNow, preview, quoteUpgrade, applyUpgrade, scheduleChange, cancelScheduled,
-  entitlement, signEntitlement, verifyEntitlement, guardRoute, guardOp, assertCanAddUser, tick, bootstrap, setSecretProvider, getSecret, logEvent,
+  BillingError, DAY, PERIODS, FEATURES, DEFAULTS, addMonths, getSettings, setSettings, getPlan, getPlanByCode, getPrice, listPlans, getSubscription: inStore(getSubscription), ensureSubscription: inStore(ensureSubscription), startTrial: inStore(startTrial),
+  computeStatus, usage: inStore(usage), checkLimits: inStore(checkLimits), activate: inStore(activate), extend: inStore(extend), setTrialDays: inStore(setTrialDays), changePlan: inStore(changePlan), setSuspended: inStore(setSuspended),
+  requestCancel: inStore(requestCancel), undoCancel: inStore(undoCancel), cancelNow: inStore(cancelNow), preview, quoteUpgrade: inStore(quoteUpgrade), applyUpgrade: inStore(applyUpgrade), scheduleChange: inStore(scheduleChange), cancelScheduled: inStore(cancelScheduled),
+  entitlement: inStore(entitlement), signEntitlement, verifyEntitlement, guardRoute: inStore(guardRoute), guardOp: inStore(guardOp), assertCanAddUser: inStore(assertCanAddUser), tick, bootstrap, setSecretProvider, getSecret, logEvent: inStore(logEvent),
 };

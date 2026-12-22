@@ -8,6 +8,7 @@ const legal = require('./legal');
 const payments = require('./payments');
 const { clientOf, withTx } = require('./lib/db/client-of.ts');
 const { withStoreTx, lockRows } = require('./lib/db/store-lock.ts');
+const { withStore, withoutStore } = require('./lib/db/store-context.ts');
 const { dbErrorKind } = require('./lib/db/errors.ts');
 const { strictNum } = require('./validate');
 
@@ -142,9 +143,10 @@ R('GET', '/subscribers.csv', ALL, async (c) => {
   const lines = [head.join(',')].concat(filterSubs(await subscriberRows(c.db, c.now), c.query, c.now).map((r) => [r.store_id, r.name, r.plan_code, r.status, r.days_left, isoD(r.access_ends_at), r.branches, r.users, r.invoices_30d, isoD(r.last_activity), r.governorate, isoD(r.created_at)].map(csvCell).join(',')));
   return { __csv: '\ufeff' + lines.join('\r\n') + '\r\n' };
 });
-R('GET', '/subscribers/:id', ALL, async (c) => {
+// الدفعة 4 PR 4.6: تفاصيل المشترك تُقرأ في سياق متجره؛ وصفّه في قائمة المشتركين (عابر للمتاجر، 4.8) يُحسب خارج السياق
+R('GET', '/subscribers/:id', ALL, async (c) => withStore(c.params.id, async () => {
   const id = c.params.id, store = await clientOf(c.db).one('SELECT id,name,created_at FROM stores WHERE id=?', [id]); if (!store) throw new AdminError(404, 'NOT_FOUND', 'المتجر غير موجود');
-  const sub = await billing.ensureSubscription(c.db, id, c.now), ent = await billing.entitlement(c.db, id, c.now), row = (await subscriberRows(c.db, c.now)).find((r) => r.store_id === id), meta = (await clientOf(c.db).one('SELECT * FROM store_meta WHERE store_id=?', [id])) || {};
+  const sub = await billing.ensureSubscription(c.db, id, c.now), ent = await billing.entitlement(c.db, id, c.now), row = (await withoutStore(() => subscriberRows(c.db, c.now))).find((r) => r.store_id === id), meta = (await clientOf(c.db).one('SELECT * FROM store_meta WHERE store_id=?', [id])) || {};
   const owner = (await clientOf(c.db).one("SELECT name,email FROM users WHERE store_id=? AND role='owner' AND active=1 ORDER BY rowid LIMIT 1", [id])) || {}, mw = (await clientOf(c.db).one('SELECT manager_wa FROM stores WHERE id=?', [id])) || {};
   return {
     store: { ...store, governorate: meta.governorate || '', tags: jp(meta.tags, []), notes: meta.notes || '' }, contact: { owner_name: owner.name || '', owner_email: owner.email || '', manager_wa: mw.manager_wa || '' },
@@ -154,7 +156,7 @@ R('GET', '/subscribers/:id', ALL, async (c) => {
     events: (await clientOf(c.db).all('SELECT t,type,actor,reason,before,after FROM subscription_events WHERE store_id=? ORDER BY id DESC LIMIT 200', [id])).map((e) => ({ ...e, before: jp(e.before, null), after: jp(e.after, null) })),
     legal: await clientOf(c.db).all('SELECT kind, MAX(version) version, MAX(accepted_at) accepted_at FROM legal_acceptances WHERE store_id=? GROUP BY kind ORDER BY kind', [id]),
   };
-});
+}));
 R('POST', '/subscribers/:id/extend', ['owner', 'support'], async (c) => {
   const b = c.body;
   const { before, after } = await withStoreTx(c.db, c.params.id, null, async (t) => { // 3b PR 11: before وحدّ الدعم والتمديد معاملة مقفلة واحدة
@@ -301,13 +303,17 @@ R('GET', '/payments', PAY, async (c) => {
   return { ...paginate(rows, q), counts };
 });
 R('GET', '/payments/:id', PAY, async (c) => {
-  const r = await clientOf(c.db).one(PAY_SQL + ' WHERE o.id=?', [c.params.id]); if (!r) throw new AdminError(404, 'NOT_FOUND', 'الطلب غير موجود');
-  const ent = await billing.entitlement(c.db, r.store_id, c.now), sb = await clientOf(c.db).one('SELECT proof_mime,proof_hash,policy_version,submitted_at FROM payment_submissions WHERE order_id=?', [r.id]);
-  return { order: payRow(r), submission: sb || null, expected: { amount_iqd: r.amount_iqd, new_period_end: jp(r.price_snapshot, {}).new_period_end }, store: { id: r.store_id, name: r.store_name, status: ent.status, plan: ent.plan, period_end: ent.period_end, trial_ends_at: ent.trial_ends_at, usage: await billing.usage(c.db, r.store_id) },
-    other_orders: await clientOf(c.db).all('SELECT id,kind,status,amount_iqd,created_at,receipt_no FROM payment_orders WHERE store_id=? AND id!=? ORDER BY created_at DESC LIMIT 5', [r.store_id, r.id]), refunds: await clientOf(c.db).all('SELECT id,reason,status,created_at FROM refund_requests WHERE order_id=? ORDER BY created_at, id', [r.id]) };
+  const r = await clientOf(c.db).one(PAY_SQL + ' WHERE o.id=?', [c.params.id]); if (!r) throw new AdminError(404, 'NOT_FOUND', 'الطلب غير موجود'); // بالمعرّف عابر للمتاجر (4.8)
+  return withStore(r.store_id, async () => { // الدفعة 4 PR 4.6: بقية التفاصيل في سياق متجر الطلب
+    const ent = await billing.entitlement(c.db, r.store_id, c.now), sb = await clientOf(c.db).one('SELECT proof_mime,proof_hash,policy_version,submitted_at FROM payment_submissions WHERE order_id=?', [r.id]);
+    return { order: payRow(r), submission: sb || null, expected: { amount_iqd: r.amount_iqd, new_period_end: jp(r.price_snapshot, {}).new_period_end }, store: { id: r.store_id, name: r.store_name, status: ent.status, plan: ent.plan, period_end: ent.period_end, trial_ends_at: ent.trial_ends_at, usage: await billing.usage(c.db, r.store_id) },
+      other_orders: await clientOf(c.db).all('SELECT id,kind,status,amount_iqd,created_at,receipt_no FROM payment_orders WHERE store_id=? AND id!=? ORDER BY created_at DESC LIMIT 5', [r.store_id, r.id]), refunds: await clientOf(c.db).all('SELECT id,reason,status,created_at FROM refund_requests WHERE order_id=? ORDER BY created_at, id', [r.id]) };
+  });
 });
 R('GET', '/payments/:id/proof', PAY, async (c) => {
-  const sb = await clientOf(c.db).one('SELECT proof_path,proof_mime FROM payment_submissions WHERE order_id=?', [c.params.id]); if (!sb) throw new AdminError(404, 'NOT_FOUND', 'لا يوجد إيصال مرفق');
+  // الدفعة 4 PR 4.6: متجر الطلب أولاً (قراءة بالمعرّف عابرة للمتاجر، 4.8)، ثم الإيصال في سياقه
+  const o = await payments.getOrder(c.db, c.params.id); if (!o) throw new AdminError(404, 'NOT_FOUND', 'لا يوجد إيصال مرفق');
+  const sb = await withStore(o.store_id, () => clientOf(c.db).one('SELECT proof_path,proof_mime FROM payment_submissions WHERE order_id=?', [c.params.id])); if (!sb) throw new AdminError(404, 'NOT_FOUND', 'لا يوجد إيصال مرفق');
   const root = path.resolve(c.opts.uploadDir), file = path.resolve(root, sb.proof_path); if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) throw new AdminError(404, 'NOT_FOUND', 'ملف الإيصال غير موجود');
   return { __file: { path: file, mime: sb.proof_mime } };
 });
