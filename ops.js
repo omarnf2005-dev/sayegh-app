@@ -344,7 +344,7 @@ async function applyOp(db, ctx, op, parent) {
       if (!ROLE_OPS[ctx.user.role] || !ROLE_OPS[ctx.user.role].has(op.type)) throw new Reject('FORBIDDEN', 'لا تملك صلاحية هذه العملية');
       if (!H[op.type]) throw bad('نوع عملية غير معروف');
       if (badT) throw bad('وقت العملية غير صالح'); // M1.2b-H1b: بعد فحص الصلاحية ونوع العملية (غير المخوَّل يتلقى FORBIDDEN لا رسالة الوقت) وقبل guardOp
-      const gd = await require('./billing').guardOp(db, ctx.store, op, t, now, tx); // الاشتراك: قراءة فقط/ميزة/حد الفروع
+      const gd = await require('./lib/domain/billing.ts').guardOp(db, ctx.store, op, t, now, tx); // الاشتراك: قراءة فقط/ميزة/حد الفروع
       if (gd) throw new Reject(gd.code, gd.message);
       res = await tx.tx(async (h) => H[op.type]({ ...c, tx: h }, op.payload || {}));
     } catch (e) {

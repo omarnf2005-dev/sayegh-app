@@ -1,7 +1,7 @@
 'use strict';
 // المستندات القانونية: شروط، خصوصية، استرداد — بإصدارات، ونشر غير قابل للتعديل، وتسجيل موافقة كل متجر
 const crypto = require('node:crypto');
-const billing = require('./billing');
+const billing = require('./lib/domain/billing.ts');
 const { clientOf } = require('./lib/db/client-of.ts');
 
 const KINDS = ['terms', 'privacy', 'refund'];
