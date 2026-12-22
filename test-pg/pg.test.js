@@ -50,12 +50,16 @@ const attempt = async (sql, text) => {
 
 // ---------------------------------------------------------------- runner
 
+// PR 4.7: the shipped migrations are 0001_baseline and 0002_roles_rls; the runner tests below follow the directory, and the files they
+// add themselves are numbered 0099 so as not to clash with a shipped number.
+const SHIPPED = loadMigrations().map((m) => m.file);
+const N = SHIPPED.length;
+
 test('baseline applies on an empty database and is recorded', async () => {
   await withDb(async (sql) => {
-    const rows = await sql`SELECT version, name, checksum, applied_at FROM schema_migrations`;
-    assert.equal(rows.length, 1);
-    assert.equal(rows[0].version, 1);
-    assert.equal(rows[0].name, 'baseline');
+    const rows = await sql`SELECT version, name, checksum, applied_at FROM schema_migrations ORDER BY version`;
+    assert.equal(rows.length, N);
+    assert.deepEqual(rows.map((r) => [r.version, r.name]), [[1, 'baseline'], [2, 'roles_rls']]);
     assert.match(rows[0].checksum, /^[0-9a-f]{64}$/);
     assert.ok(Number(rows[0].applied_at) > 1.7e12, 'applied_at is a millisecond epoch');
     const [{ n }] = await sql`SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema='public'`;
@@ -67,7 +71,7 @@ test('second run is a no-op', async () => {
   await withDb(async (sql) => {
     const before = await sql`SELECT * FROM schema_migrations`;
     const r = await migrate(sql);
-    assert.deepEqual(r, { applied: [], skipped: ['0001_baseline.sql'] });
+    assert.deepEqual(r, { applied: [], skipped: SHIPPED });
     assert.deepEqual(await sql`SELECT * FROM schema_migrations`, before);
   });
 });
@@ -77,7 +81,7 @@ test('checksum tampering of an applied file is refused, and nothing new is appli
   await withDb(async (sql) => {
     await migrate(sql, { dir });
     fs.appendFileSync(path.join(dir, '0001_baseline.sql'), '\n-- tampered\n');
-    fs.writeFileSync(path.join(dir, '0002_extra.sql'), 'CREATE TABLE should_not_exist(a INTEGER);');
+    fs.writeFileSync(path.join(dir, '0099_extra.sql'), 'CREATE TABLE should_not_exist(a INTEGER);');
     await assert.rejects(migrate(sql, { dir }), /checksum mismatch.*0001_baseline\.sql/);
     const [{ t }] = await sql`SELECT to_regclass('public.should_not_exist') AS t`;
     assert.equal(t, null);
@@ -88,9 +92,9 @@ test('an applied migration whose file disappeared is refused', async () => {
   const dir = copyMigrations();
   await withDb(async (sql) => {
     await migrate(sql, { dir });
-    fs.writeFileSync(path.join(dir, '0002_extra.sql'), 'CREATE TABLE extra_one(a INTEGER);');
+    fs.writeFileSync(path.join(dir, '0099_extra.sql'), 'CREATE TABLE extra_one(a INTEGER);');
     await migrate(sql, { dir });
-    fs.rmSync(path.join(dir, '0002_extra.sql'));
+    fs.rmSync(path.join(dir, '0099_extra.sql'));
     await assert.rejects(migrate(sql, { dir }), /applied but its file is missing/);
   }, { migrated: false });
 });
@@ -99,11 +103,11 @@ test('a failing migration rolls back entirely and is not recorded', async () => 
   const dir = copyMigrations();
   await withDb(async (sql) => {
     await migrate(sql, { dir });
-    fs.writeFileSync(path.join(dir, '0002_bad.sql'), 'CREATE TABLE half_done(a INTEGER); SELECT 1/0;');
+    fs.writeFileSync(path.join(dir, '0099_bad.sql'), 'CREATE TABLE half_done(a INTEGER); SELECT 1/0;');
     await assert.rejects(migrate(sql, { dir }), /division by zero/);
     const [{ t }] = await sql`SELECT to_regclass('public.half_done') AS t`;
     assert.equal(t, null);
-    assert.equal((await sql`SELECT version FROM schema_migrations`).length, 1);
+    assert.equal((await sql`SELECT version FROM schema_migrations`).length, N);
   }, { migrated: false });
 });
 
@@ -134,21 +138,21 @@ test('a second runner started while the first is in progress waits, then skips',
     release();
     await held;
     const r = await run;
-    assert.deepEqual(r.applied, ['0001_baseline.sql']);
+    assert.deepEqual(r.applied, SHIPPED);
     await holder.end({ timeout: 5 });
   }, { migrated: false });
 });
 
-test('two runners started at once end with one applied migration', async () => {
+test('two runners started at once end with each migration applied once', async () => {
   await withDb(async (sql, name) => {
     const other = connect(name);
     const a = migrate(sql);
     const b = migrate(other);
     const ra = await a;
     const rb = await b;
-    assert.equal(ra.applied.length + rb.applied.length, 1);
-    assert.equal(ra.skipped.length + rb.skipped.length, 1);
-    assert.equal((await sql`SELECT version FROM schema_migrations`).length, 1);
+    assert.equal(ra.applied.length + rb.applied.length, N);
+    assert.equal(ra.skipped.length + rb.skipped.length, N);
+    assert.equal((await sql`SELECT version FROM schema_migrations`).length, N);
     await other.end({ timeout: 5 });
   }, { migrated: false });
 });
@@ -250,9 +254,10 @@ const TRIGGERS = [
   ['rcpt_no_update', 'receipts'], ['rcpt_no_delete', 'receipts'],
   ['audit_no_update', 'audit'], ['audit_no_delete', 'audit'],
   ['inv_no_update', 'invoices'], ['inv_no_delete', 'invoices'],
+  ['il_no_update', 'invoice_lines'], ['il_no_delete', 'invoice_lines'], // PR 4.7 (0002_roles_rls.sql, and db.js)
 ];
 
-test('all 12 converted triggers exist, are BEFORE row triggers, and match db.js trigger names', async () => {
+test('all 14 triggers (12 converted, 2 on invoice_lines from PR 4.7) exist, are BEFORE row triggers, and match db.js trigger names', async () => {
   await withDb(async (sql) => {
     const rows = await sql`
       SELECT t.tgname AS name, c.relname AS tbl, (t.tgtype & 2) <> 0 AS is_before, (t.tgtype & 1) <> 0 AS is_row
@@ -274,6 +279,8 @@ const CASES = [
   { name: 'audit delete', setup: ["INSERT INTO audit(store_id,t,type,%A,det,prev,hash) VALUES('s1',1,'x','u','d','GENESIS','h')"], stmt: 'DELETE FROM audit', msg: 'audit is append-only' },
   { name: 'invoice update', setup: [INV], stmt: "UPDATE invoices SET total=11", msg: 'invoices are immutable' },
   { name: 'invoice delete', setup: [INV], stmt: 'DELETE FROM invoices', msg: 'invoices are immutable' },
+  { name: 'invoice line update (PR 4.7)', setup: ["INSERT INTO stores(id,name,created_at) VALUES('s1','s',1)", INV, "INSERT INTO invoice_lines(invoice_id,line_no,store_id,metal,wage,stamp,total) VALUES('i1',1,'s1',5,3,2,10)"], stmt: "UPDATE invoice_lines SET total=11", msg: 'invoice lines are immutable' },
+  { name: 'invoice line delete (PR 4.7)', setup: ["INSERT INTO stores(id,name,created_at) VALUES('s1','s',1)", INV, "INSERT INTO invoice_lines(invoice_id,line_no,store_id,metal,wage,stamp,total) VALUES('i1',1,'s1',5,3,2,10)"], stmt: 'DELETE FROM invoice_lines', msg: 'invoice lines are immutable' },
   { name: 'receipt update', setup: ["INSERT INTO receipts(no,store_id,order_id,issued_at,amount_iqd,snapshot) VALUES('R1','s1','o1',1,5,'{}')"], stmt: "UPDATE receipts SET amount_iqd=6", msg: 'receipts are immutable' },
   { name: 'receipt delete', setup: ["INSERT INTO receipts(no,store_id,order_id,issued_at,amount_iqd,snapshot) VALUES('R1','s1','o1',1,5,'{}')"], stmt: 'DELETE FROM receipts', msg: 'receipts are immutable' },
   { name: 'subscription event update', setup: ["INSERT INTO subscription_events(store_id,t,type,actor) VALUES('s1',1,'x','a')"], stmt: "UPDATE subscription_events SET reason='r'", msg: 'events are append-only' },
