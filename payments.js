@@ -181,9 +181,13 @@ async function submitProof(db, store, userId, body, { uploadDir, now = Date.now(
 }
 
 // ---------- الاعتماد (مستقل عن المزوّد) ----------
-// يُستدعى من داخل معاملة approveOrder فقط (tx إلزامي فعلياً): الزيادة والقراءة في المعاملة نفسها كما كانتا على المقبض نفسه
+// 3b PR 6r: ترقيم إيصالات الاشتراك تسلسل سنوي بلا فجوات (SUB-السنة-الرقم، يبدأ من 1 كل سنة بتوقيت UTC)، قرار المدير الفني بتفويض
+// صريح من المالك 2026-12-22. الزيادة والقراءة داخل معاملة approveOrder نفسها، فتراجعها يُرجع الزيادة ولا يترك رقماً بلا إيصال؛ وصف السنة
+// في receipt_counters آخر قفل يُنتظر في المعاملة بعد قفل المتجر وصف الطلب (L4)، فتتسلسل الاعتمادات على مستوى المنصة عند هذا الصف.
+// tx إلزامي: بلا معاملة الاعتماد لا يُضمن غياب الفجوة، فالاستدعاء بدونه خطأ برمجي (فشل مغلق).
 async function receiptNo(db, now, tx) {
-  const c = tx || clientOf(db), y = new Date(now).getUTCFullYear();
+  if (!tx) throw new Error('receiptNo: يُستدعى داخل معاملة الاعتماد فقط (tx إلزامي)');
+  const c = tx, y = new Date(now).getUTCFullYear();
   await c.run('INSERT INTO receipt_counters(year,last) VALUES(?,1) ON CONFLICT(year) DO UPDATE SET last=receipt_counters.last+1', [y]);
   return `SUB-${y}-${String((await c.one('SELECT last FROM receipt_counters WHERE year=?', [y])).last).padStart(4, '0')}`;
 }
