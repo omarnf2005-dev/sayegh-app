@@ -14,7 +14,7 @@ const { scanProduction, scanSource } = require('./lib/raw-call-scan.js');
 // lib/db/adapters/sqlite.ts is the SQLite adapter itself (it calls the handle by definition); not counted in the 203 of the plan.
 // server.js: the `exec` is `VACUUM INTO` in backup() (converted in PR 8 through client.run('VACUUM INTO ?')).
 const EXPECTED = {
-  'admin.js': { prepare: 35, exec: 0, transaction: 0 },
+  'admin.js': { prepare: 0, exec: 0, transaction: 0 },
   'analytics.js': { prepare: 0, exec: 0, transaction: 0 },
   'db.js': { prepare: 4, exec: 17, transaction: 1 },
   'legal.js': { prepare: 0, exec: 0, transaction: 0 },
