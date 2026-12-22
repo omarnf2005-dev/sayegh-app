@@ -78,7 +78,7 @@ async function connect(h) {
     onnotice: noop,
     connection: { application_name: APP, lock_timeout: String(lockTimeoutMs), statement_timeout: String(statementTimeoutMs) },
   });
-  h.client = createPostgresClient(h.sql);
+  h.client = createPostgresClient(h.sql, undefined, { allowContextFree: true }); // the bridge sets role and app.store_id itself (PR 4.9)
   h.who = null; // a new connection: role and store context are set again before its first statement
   stats.live++;
   if (stats.live > stats.peak) stats.peak = stats.live;

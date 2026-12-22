@@ -32,7 +32,7 @@ async function withDb(fn, { migrated = false, ddl = null, prepare, max = 2 } = {
   await admin.unsafe(`CREATE DATABASE ${name}`);
   const opts = { database: name, max, onnotice: () => {} };
   if (prepare !== undefined) opts.prepare = prepare;
-  const client = createPostgresClient(URL_, opts);
+  const client = createPostgresClient(URL_, opts, { allowContextFree: true }); // the test sends SQL text itself (PR 4.10)
   const raw = postgres(URL_, { database: name, max: 1, onnotice: () => {} });
   try {
     if (migrated) await migrate(raw);
@@ -766,7 +766,7 @@ test('connection: an existing Postgres.js sql is used as is (options refused), a
   const sql = postgres(URL_, { database: name, max: 1, prepare: false, onnotice: () => {} });
   try {
     assert.throws(() => createPostgresClient(sql, { max: 3 }), /options apply only when the adapter opens the connection/);
-    const c = createPostgresClient(sql);
+    const c = createPostgresClient(sql, undefined, { allowContextFree: true });
     await c.exec('CREATE TABLE t (v TEXT)');
     await c.tx(async (tx) => tx.run('INSERT INTO t (v) VALUES (?)', ['x']));
     assert.equal((await c.one('SELECT count(*) AS n FROM t')).n, 1);
@@ -782,7 +782,7 @@ test('connection: options pass through to postgres() (onnotice receives notices;
   const notices = [];
   const name = `t_pga_${process.pid}_${++seqNo}`;
   await admin.unsafe(`CREATE DATABASE ${name}`);
-  const c = createPostgresClient(URL_, { database: name, max: 1, onnotice: (n) => notices.push(n.message) });
+  const c = createPostgresClient(URL_, { database: name, max: 1, onnotice: (n) => notices.push(n.message) }, { allowContextFree: true });
   try {
     await c.exec("DO $$ BEGIN RAISE NOTICE 'hello ?'; END $$");
     assert.deepEqual(notices, ['hello ?']);

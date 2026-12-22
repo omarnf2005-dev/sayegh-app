@@ -31,7 +31,7 @@ before(async () => {
   await admin.unsafe(`CREATE DATABASE ${NAME}`);
   raw = postgres(URL_, { database: NAME, max: 1, onnotice: () => {} });
   await migrate(raw);
-  client = createPostgresClient(URL_, { database: NAME, max: 1, onnotice: () => {} });
+  client = createPostgresClient(URL_, { database: NAME, max: 1, onnotice: () => {} }, { allowContextFree: true }); // the test sends SQL text itself (PR 4.10)
   const rows = await raw.unsafe(`
     SELECT c.relname AS t, array_agg(a.attname::text ORDER BY k.ord) AS cols
     FROM pg_index i

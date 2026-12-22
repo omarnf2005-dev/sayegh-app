@@ -29,7 +29,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import postgres from 'postgres';
 import type { DbClient, Param, QueryResult, Row, RunResult, TxClient } from '../client.ts';
-import { callerSite, currentStore, missingContext, withStore, withoutStore } from '../store-context.ts';
+import { currentStore, missingContext, withStore, withoutStore } from '../store-context.ts';
 
 type Sql = postgres.Sql;
 type TxSql = postgres.TransactionSql;
@@ -401,12 +401,20 @@ export function abortedTxError(first: Error): Error {
 export interface PostgresClientOptions extends postgres.Options<{}> {}
 
 /**
+ * خيارات المحوّل نفسه (لا تُمرَّر إلى postgres()). `allowContextFree` للاختبارات وحدها (PR 4.10): يرسل العبارة التي تمسّ جدول متجر
+ * بلا سياق متجر بدل أن يرمي «سياق المتجر مفقود»، لاختبار يهيّئ بياناته ولجسر الاختبارات الذي يضبط الدور والسياق بنفسه. لا يمرّره
+ * الإنتاج أبداً (يفحص ذلك test-pg/store-context.test.js في كل ملفات الإنتاج).
+ */
+export interface AdapterOptions { allowContextFree?: boolean }
+
+/**
  * يُنشئ عميلاً فوق PostgreSQL. `connection` سلسلة اتصال (تُمرَّر معها `options` إلى postgres() كما هي:
  * `max` و`prepare` و`onnotice`...) أو مقبض Postgres.js موجود (وحينها لا تُقبل `options`).
  * `prepare` يبقى افتراضيه كما في Postgres.js (true)؛ مع `prepare: false` (مُجمِّع Supabase للمعاملات)
  * تُرسَل العبارات غير مسمّاة. المحوّل يقرأ الإعداد من `sql.options.prepare` لكل عبارة.
  */
-export function createPostgresClient(connection: string | Sql, options?: PostgresClientOptions): PgDbClient {
+export function createPostgresClient(connection: string | Sql, options?: PostgresClientOptions, adapter: AdapterOptions = {}): PgDbClient {
+  const checkContext = adapter.allowContextFree !== true;
   let sql: Sql;
   let owned: boolean;
   if (typeof connection === 'string') {
@@ -507,7 +515,7 @@ export function createPostgresClient(connection: string | Sql, options?: Postgre
     e instanceof sql.PostgresError && typeof (e as { code?: unknown }).code === 'string';
   // سياق المتجر للعبارة: يُقرأ عند الاستدعاء (متزامناً)، ويُطبَّق في دورها. سياق مضبوط ولم تُضبط المعاملة بعد: set_config أولاً.
   // سياق يخالف المتجر المضبوط في المعاملة: يرمي. لا سياق ولا متجر مضبوط في المعاملة: missingContext قبل إرسال العبارة ((س6)).
-  const useStore = async (t: Scope, want: string | undefined, text: string, stack: string | undefined): Promise<void> => {
+  const useStore = async (t: Scope, want: string | undefined, text: string): Promise<void> => {
     const cur = t.ctx.store;
     if (want !== undefined) {
       if (cur === want) return;
@@ -517,17 +525,16 @@ export function createPostgresClient(connection: string | Sql, options?: Postgre
       t.ctx.setBy = t;
       return;
     }
-    if (cur !== undefined) return;
-    const e = missingContext(text, callerSite(stack ?? ''));
+    if (cur !== undefined || !checkContext) return;
+    const e = missingContext(text);
     if (e) throw e;
   };
 
   const statement = <T>(scope: Scope, text: string, job: (t: Scope) => Promise<T>): Promise<T> => {
     const want = currentStore();
-    const stack = want === undefined && scope.ctx.store === undefined ? new Error().stack : undefined;
     return onScope(scope, async (t) => {
       try {
-        await useStore(t, want, text, stack);
+        await useStore(t, want, text);
         return await job(t);
       } catch (e) {
         if (isServerError(e) && !t.failed) t.failed = e;
@@ -586,12 +593,12 @@ export function createPostgresClient(connection: string | Sql, options?: Postgre
   };
 
   // الدوال الجذرية async: الرفض يصير Promise مرفوضاً لا رمياً متزامناً. بلا سياق متجر تذهب العبارة إلى المجمّع مباشرةً (البند ت)،
-  // بعد missingContext ((س6))؛ وفي سياق متجر تُلفّ بمعاملة قصيرة أولها set_config ((س1)). المكدّس يُقرأ قبل أي await.
+  // بعد missingContext ((س6))؛ وفي سياق متجر تُلفّ بمعاملة قصيرة أولها set_config ((س1)).
   const onRoot = async <T>(text: string, job: (h: Sql | TxSql) => Promise<T>): Promise<T> => {
     rejectInsideTx();
     const want = currentStore();
     if (want === undefined) {
-      const e = missingContext(text, callerSite(new Error().stack ?? ''));
+      const e = checkContext ? missingContext(text) : null;
       if (e) throw e;
       return job(sql);
     }

@@ -8,7 +8,8 @@
 //                            statements that the migrations job owns on PostgreSQL): the connecting role, which owns the tables;
 //   { as: 'app', store }     everything else, production code: dhahab_app under RLS with app.store_id = the store context of the call,
 //                            or '' without one (RLS then shows and accepts no store row: fail closed).
-const { currentStore, callerSite } = require('../../lib/db/store-context.ts');
+const { currentStore } = require('../../lib/db/store-context.ts');
+const { callerSite } = require('../lib/caller-site.cjs');
 const { crossSite } = require('../../lib/db/cross-store.ts');
 
 const OWN = ['/test-pg/bridge/', '/test-pg/preload.cjs'];
