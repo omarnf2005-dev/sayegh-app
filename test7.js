@@ -51,8 +51,8 @@ test('طرق الاستلام: التشفير والإخفاء والصلاحي�
   assert.equal((await h.adm('POST', '/payment-methods/' + m.id, owner.token, { account_ref: '5500 0000 0000 9876' })).method.account_hint, '•••• 9876'); assert.equal((await h.adm('POST', '/payment-methods/' + m.id, owner.token, { clear_account: true })).method.has_account, false);
   assert.equal((await h.adm('GET', '/payment-methods', fin.token)).s, 200); assert.equal((await h.adm('POST', '/payment-methods', fin.token, { kind: 'visa', label: 'ممنوع' })).s, 403); assert.equal((await h.adm('GET', '/payment-methods', sup.token)).s, 403);
   assert.equal((await h.adm('POST', '/payment-methods/ghost', owner.token, { label: 'x' })).s, 404);
-  // الحقول التي يمكن أن تحمل رقم البطاقة فقط (قرار المدير الفني بتفويض المالك 2026-12-22): admin_id (UUID عشوائي) وt كانا يحويان «4111» صدفةً أحياناً
-  const log = JSON.stringify(h.db.prepare("SELECT target, before, after FROM platform_audit WHERE action LIKE 'method.%' ORDER BY id").all()); assert.ok(!log.includes('4111 1111 1111 1234') && !log.includes('5500 0000 0000 9876') && !log.includes('4111') && log.includes('•••• 1234'), 'audit stores a masked hint only'); h.close();
+  // الحقول التي يمكن أن تحمل رقم البطاقة فقط (قرار المدير الفني بتفويض المالك 2026-12-22، ومعها reason لأنه نص حر): admin_id (UUID عشوائي) وt كانا يحويان «4111» صدفةً أحياناً
+  const log = JSON.stringify(h.db.prepare("SELECT target, before, after, reason FROM platform_audit WHERE action LIKE 'method.%' ORDER BY id").all()); assert.ok(!log.includes('4111 1111 1111 1234') && !log.includes('5500 0000 0000 9876') && !log.includes('4111') && log.includes('•••• 1234'), 'audit stores a masked hint only'); h.close();
 });
 
 test('عرض السعر يطابق الإجراء الحقيقي بكل قواعده', async () => {
