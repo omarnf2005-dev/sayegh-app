@@ -35,6 +35,7 @@ const legal = require('./legal');
 const { audit } = require('./ops');
 const { CARATS } = require('./engine');
 const { clientOf } = require('./lib/db/client-of.ts');
+const { withStoreTx } = require('./lib/db/store-lock.ts');
 
 const normName = (x) => String(x || '').trim().replace(/\s+/g, ' ');
 const nameTaken = async (db, n) => !!(await clientOf(db).one('SELECT 1 FROM stores WHERE lower(name)=lower(?)', [n]));
@@ -62,7 +63,9 @@ const legalRequired = async (db, body) => { // الموافقة على الشر�
   if (docs.length && body.accept_legal !== true) throw new Reject('LEGAL_REQUIRED', 'يجب الموافقة على ' + docs.map((d) => legal.KIND_LABEL[d.kind]).join(' و'));
   return docs;
 };
-const recordLegal = async (db, sid, docs) => { if (docs.length) await legal.record(db, sid, ((await clientOf(db).one("SELECT id FROM users WHERE store_id=? AND role='owner'", [sid])) || {}).id, docs); };
+// M1.2b-3b PR 7 (القرار 23، L2): كل عملية حساب معاملة واحدة يقفل أولها صف المتجر، فيها الفحص والكتابة والتدقيق. createStore وحده مستثنى
+// (L8-ج: صف المتجر الجديد غير مرئي لغيره قبل التثبيت)؛ وما بعده (قبول الشروط وتدقيق Google) معاملة مقفلة.
+const recordLegal = async (db, sid, docs, t) => { if (docs.length) await legal.record(db, sid, ((await t.one("SELECT id FROM users WHERE store_id=? AND role='owner'", [sid])) || {}).id, docs, null, Date.now(), t); };
 
 // تسجيل متجر جديد بكلمة مرور (المالك)
 async function register(db, body) {
@@ -73,7 +76,8 @@ async function register(db, body) {
   need(body.password_confirm === undefined || body.password_confirm === pw, 'تأكيد كلمة المرور لا يطابق كلمة المرور');
   need(!email || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email), 'البريد الإلكتروني غير صالح');
   if (await nameTaken(db, store)) throw new Reject('NAME_TAKEN', 'اسم المتجر مستخدم بالفعل — اختر اسماً مختلفاً، أو سجّل الدخول إن كان متجرك');
-  const docs = await legalRequired(db, body), sid = await createStore(db, store, name, pw, { email: email || null }); await recordLegal(db, sid, docs);
+  const docs = await legalRequired(db, body), sid = await createStore(db, store, name, pw, { email: email || null });
+  if (docs.length) await withStoreTx(db, sid, null, (t) => recordLegal(db, sid, docs, t));
   return { store_id: sid };
 }
 
@@ -113,8 +117,8 @@ async function googleRegister(db, g, rawStoreName, body) {
   const store = normName(rawStoreName);
   need(store.length >= 2 && store.length <= 80, 'اسم المتجر من 2 إلى 80 حرفاً');
   if (await nameTaken(db, store)) throw new Reject('NAME_TAKEN', 'اسم المتجر مستخدم بالفعل — اختر اسماً مختلفاً، أو سجّل الدخول إن كان متجرك');
-  const docs = await legalRequired(db, body), owner = (g.name || g.email.split('@')[0]).slice(0, 60), sid = await createStore(db, store, owner, null, { email: g.email, google_sub: g.sub }); await recordLegal(db, sid, docs);
-  await audit(db, sid, owner, 'مستخدم', 'إنشاء الحساب عبر Google (' + g.email + ')');
+  const docs = await legalRequired(db, body), owner = (g.name || g.email.split('@')[0]).slice(0, 60), sid = await createStore(db, store, owner, null, { email: g.email, google_sub: g.sub });
+  await withStoreTx(db, sid, null, async (t) => { await recordLegal(db, sid, docs, t); await audit(db, sid, owner, 'مستخدم', 'إنشاء الحساب عبر Google (' + g.email + ')', undefined, t); });
   return { user: await clientOf(db).one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE store_id=? AND google_sub=?', [sid, g.sub]), storeName: store };
 }
 // Google: دخول بحساب مرتبط. تُرجع { choose } أو { user, storeName }
@@ -127,11 +131,13 @@ async function googleLogin(db, sub, storeRef) {
 }
 // Google: ربط حساب Google بالمستخدم الحالي
 async function googleLink(db, a, g) {
-  await clientOf(db).tx(async (t) => { // الفحص والتحديث في معاملة واحدة: لا قيد UNIQUE على google_sub، فلا يتخلّلهما طلب آخر
+  // الفحص والتحديث والتدقيق في معاملة واحدة مقفلة (3b PR 7): لا قيد UNIQUE على google_sub، فالقفل وحده يمنع ربطين متوازيين
+  await withStoreTx(db, a.store_id, null, async (t) => {
     if (await t.one('SELECT 1 FROM users WHERE store_id=? AND google_sub=? AND id!=?', [a.store_id, g.sub, a.id])) throw new Reject('EXISTS', 'حساب Google هذا مرتبط بمستخدم آخر في المتجر');
     await t.run('UPDATE users SET google_sub=?, email=COALESCE(email,?) WHERE id=?', [g.sub, g.email, a.id]);
+    await audit(db, a.store_id, a.name, 'مستخدم', 'ربط حساب Google (' + g.email + ')', undefined, t);
   });
-  await audit(db, a.store_id, a.name, 'مستخدم', 'ربط حساب Google (' + g.email + ')'); return { ok: true, email: g.email };
+  return { ok: true, email: g.email };
 }
 
 // ===== إدارة المستخدمين =====
@@ -139,27 +145,39 @@ async function listUsers(db, storeId) {
   return clientOf(db).all('SELECT id,name,role,active,branch_id,totp_on FROM users WHERE store_id=? ORDER BY rowid', [storeId]);
 }
 // التحقق من بيانات مستخدم جديد؛ تُرجع الفرع. (الالتقاط برمز UNIQUE يبقى في server.js)
-async function validateNewUser(db, storeId, body) {
+// tx (3b PR 7، R3): من معاملة insertUser المقفلة. server.js يستدعيها قبل insertUser كما كان (للرفض المبكر)، وinsertUser يعيدها تحت القفل
+async function validateNewUser(db, storeId, body, tx) {
   need(body.name && ['seller', 'accountant', 'owner'].includes(body.role) && String(body.password || '').length >= 8, 'بيانات المستخدم غير صالحة');
-  const br = body.branch_id || 'main'; need(await clientOf(db).one('SELECT 1 FROM branches WHERE store_id=? AND id=? AND active=1', [storeId, br]), 'فرع غير صالح');
-  await billing.assertCanAddUser(db, storeId);
+  const br = body.branch_id || 'main'; need(await (tx || clientOf(db)).one('SELECT 1 FROM branches WHERE store_id=? AND id=? AND active=1', [storeId, br]), 'فرع غير صالح');
+  await billing.assertCanAddUser(db, storeId, Date.now(), tx);
   return br;
 }
+// 3b PR 7: التحقق وحد المستخدمين والإدراج والتدقيق معاملة مقفلة واحدة، فإضافتان متوازيتان عند الحد تعطيان واحدة وLIMIT_USERS
 async function insertUser(db, a, body, br) {
-  const u = await clientOf(db).tx(async (t) => { const r = await mkUser(db, a.store_id, body.name, body.role, body.password, {}, t); await t.run('UPDATE users SET branch_id=? WHERE id=?', [br, r.id]); return r; }); await audit(db, a.store_id, a.name, 'مستخدم', `إنشاء ${body.name} (${body.role})`); return u;
+  return withStoreTx(db, a.store_id, null, async (t) => {
+    await validateNewUser(db, a.store_id, body, t);
+    const r = await mkUser(db, a.store_id, body.name, body.role, body.password, {}, t); await t.run('UPDATE users SET branch_id=? WHERE id=?', [br, r.id]);
+    await audit(db, a.store_id, a.name, 'مستخدم', `إنشاء ${body.name} (${body.role})`, undefined, t); return r;
+  });
 }
 async function updateUser(db, a, body) {
   const u = await clientOf(db).one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE id=? AND store_id=?', [String(body.id || ''), a.store_id]); need(u, 'مستخدم غير موجود');
+  // 3b PR 7: كل تغيير من الثلاثة معاملة مقفلة مستقلة فيها الكتابة وتدقيقها، كما كان كل منها يُثبَّت وحده قبله (فلا يتغيّر ما يبقى عند
+  // فشل تغيير لاحق). التفعيل يعيد قراءة الحالة ويفحص حد المستخدمين داخل معاملته
+  const locked = (fn) => withStoreTx(db, a.store_id, null, fn);
   if (body.active !== undefined) {
     need(typeof body.active === 'boolean', 'قيمة غير صالحة'); need(body.active || u.id !== a.id, 'لا يمكنك تعطيل حسابك');
-    if (body.active && !u.active) await billing.assertCanAddUser(db, a.store_id);
-    await clientOf(db).run('UPDATE users SET active=? WHERE id=?', [body.active ? 1 : 0, u.id]); await audit(db, a.store_id, a.name, 'مستخدم', `${body.active ? 'تفعيل' : 'تعطيل'} ${u.name}`);
+    await locked(async (t) => {
+      const cur = await t.one('SELECT active FROM users WHERE id=? AND store_id=?', [u.id, a.store_id]);
+      if (body.active && !cur.active) await billing.assertCanAddUser(db, a.store_id, Date.now(), t);
+      await t.run('UPDATE users SET active=? WHERE id=?', [body.active ? 1 : 0, u.id]); await audit(db, a.store_id, a.name, 'مستخدم', `${body.active ? 'تفعيل' : 'تعطيل'} ${u.name}`, undefined, t);
+    });
   }
-  if (body.totp_reset === true) { await clientOf(db).run('UPDATE users SET totp_on=0,totp_secret=NULL WHERE id=?', [u.id]); await audit(db, a.store_id, a.name, 'مستخدم', `إعادة ضبط التحقق الثنائي لـ ${u.name}`); }
+  if (body.totp_reset === true) await locked(async (t) => { await t.run('UPDATE users SET totp_on=0,totp_secret=NULL WHERE id=?', [u.id]); await audit(db, a.store_id, a.name, 'مستخدم', `إعادة ضبط التحقق الثنائي لـ ${u.name}`, undefined, t); });
   if (body.password !== undefined) {
     need(String(body.password).length >= 8, 'كلمة المرور 8 أحرف على الأقل');
-    const salt = crypto.randomBytes(16).toString('hex'); await clientOf(db).run('UPDATE users SET salt=?,hash=? WHERE id=?', [salt, hashPw(String(body.password), salt), u.id]);
-    await audit(db, a.store_id, a.name, 'مستخدم', `إعادة تعيين كلمة مرور ${u.name}`);
+    const salt = crypto.randomBytes(16).toString('hex'), hash = hashPw(String(body.password), salt); // scrypt قبل فتح المعاملة
+    await locked(async (t) => { await t.run('UPDATE users SET salt=?,hash=? WHERE id=?', [salt, hash, u.id]); await audit(db, a.store_id, a.name, 'مستخدم', `إعادة تعيين كلمة مرور ${u.name}`, undefined, t); });
   }
   return { ok: true };
 }
@@ -167,36 +185,46 @@ async function updateUser(db, a, body) {
 // ===== التحقق الثنائي للمستخدم الحالي =====
 async function totpSetup(db, fails, a, body) {
   // إن كان التحقق الثنائي مفعّلاً فإعادة الإعداد تُلغي عامل التحقق الحالي، فتُشترط إعادة التحقق برمز صالح حالي
-  const cur = await clientOf(db).one('SELECT totp_on,totp_secret FROM users WHERE id=?', [a.id]);
-  if (cur && cur.totp_on) {
-    if (!body.code) throw new Reject('TOTP_REQUIRED', 'أدخل رمز التحقق الثنائي الحالي لإعادة الإعداد');
-    const key = 'totp|' + a.id, f = fails.get(key) || { n: 0, until: 0 };
-    assertNotLocked(f);
-    if (!verifyTotp(cur.totp_secret, body.code)) { failLock(fails, key, f); throw new Reject('AUTH', 'رمز التحقق غير صحيح'); }
-    fails.delete(key);
-  }
-  const secret = b32enc(crypto.randomBytes(20)); await clientOf(db).run('UPDATE users SET totp_secret=?,totp_on=0 WHERE id=?', [secret, a.id]);
+  // 3b PR 7: القراءة والتحقق والكتابة معاملة مقفلة واحدة، فلا تكتب إعادة إعداد فوق تفعيل تمّ بينهما
+  const secret = b32enc(crypto.randomBytes(20));
+  await withStoreTx(db, a.store_id, null, async (t) => {
+    const cur = await t.one('SELECT totp_on,totp_secret FROM users WHERE id=?', [a.id]);
+    if (cur && cur.totp_on) {
+      if (!body.code) throw new Reject('TOTP_REQUIRED', 'أدخل رمز التحقق الثنائي الحالي لإعادة الإعداد');
+      const key = 'totp|' + a.id, f = fails.get(key) || { n: 0, until: 0 };
+      assertNotLocked(f);
+      if (!verifyTotp(cur.totp_secret, body.code)) { failLock(fails, key, f); throw new Reject('AUTH', 'رمز التحقق غير صحيح'); }
+      fails.delete(key);
+    }
+    await t.run('UPDATE users SET totp_secret=?,totp_on=0 WHERE id=?', [secret, a.id]);
+  });
   return { secret, uri: `otpauth://totp/Dhahab:${encodeURIComponent(a.name)}?secret=${secret}&issuer=Dhahab` };
 }
 async function totpEnable(db, a, body) {
-  const u = await clientOf(db).one('SELECT totp_secret FROM users WHERE id=?', [a.id]); need(u.totp_secret, 'ابدأ الإعداد أولاً');
-  if (!verifyTotp(u.totp_secret, body.code)) throw new Reject('INVALID', 'الرمز غير صحيح — تأكد من وقت جهازك');
-  await clientOf(db).run('UPDATE users SET totp_on=1 WHERE id=?', [a.id]); await audit(db, a.store_id, a.name, 'مستخدم', 'تفعيل التحقق الثنائي'); return { ok: true };
+  return withStoreTx(db, a.store_id, null, async (t) => { // 3b PR 7: معاملة مقفلة واحدة
+    const u = await t.one('SELECT totp_secret FROM users WHERE id=?', [a.id]); need(u.totp_secret, 'ابدأ الإعداد أولاً');
+    if (!verifyTotp(u.totp_secret, body.code)) throw new Reject('INVALID', 'الرمز غير صحيح — تأكد من وقت جهازك');
+    await t.run('UPDATE users SET totp_on=1 WHERE id=?', [a.id]); await audit(db, a.store_id, a.name, 'مستخدم', 'تفعيل التحقق الثنائي', undefined, t); return { ok: true };
+  });
 }
 async function totpDisable(db, a, body) {
-  const u = await clientOf(db).one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE id=?', [a.id]);
-  if (!passwordMatches(u, body.password)) throw new Reject('AUTH', 'كلمة المرور غير صحيحة');
-  await clientOf(db).run('UPDATE users SET totp_on=0,totp_secret=NULL WHERE id=?', [a.id]); await audit(db, a.store_id, a.name, 'مستخدم', 'إيقاف التحقق الثنائي'); return { ok: true };
+  return withStoreTx(db, a.store_id, null, async (t) => { // 3b PR 7: معاملة مقفلة واحدة
+    const u = await t.one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE id=?', [a.id]);
+    if (!passwordMatches(u, body.password)) throw new Reject('AUTH', 'كلمة المرور غير صحيحة');
+    await t.run('UPDATE users SET totp_on=0,totp_secret=NULL WHERE id=?', [a.id]); await audit(db, a.store_id, a.name, 'مستخدم', 'إيقاف التحقق الثنائي', undefined, t); return { ok: true };
+  });
 }
 
 // ===== كلمة المرور للمستخدم الحالي =====
 async function changePassword(db, fails, a, body) {
-  const u = await clientOf(db).one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE id=?', [a.id]), k = 'pw|' + a.id, f = fails.get(k) || { n: 0, until: 0 };
-  assertNotLocked(f);
-  if (u.has_pw && !passwordMatches(u, body.old)) { failLock(fails, k, f); throw new Reject('AUTH', 'كلمة المرور الحالية غير صحيحة'); }
-  need(String(body.new || '').length >= 8, 'كلمة المرور الجديدة 8 أحرف على الأقل');
-  const salt = crypto.randomBytes(16).toString('hex'); await clientOf(db).run('UPDATE users SET salt=?,hash=?,has_pw=1 WHERE id=?', [salt, hashPw(String(body.new), salt), a.id]);
-  await audit(db, a.store_id, a.name, 'مستخدم', 'تغيير كلمة المرور'); return { ok: true };
+  return withStoreTx(db, a.store_id, null, async (t) => { // 3b PR 7: القراءة والتحقق والكتابة والتدقيق معاملة مقفلة واحدة
+    const u = await t.one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE id=?', [a.id]), k = 'pw|' + a.id, f = fails.get(k) || { n: 0, until: 0 };
+    assertNotLocked(f);
+    if (u.has_pw && !passwordMatches(u, body.old)) { failLock(fails, k, f); throw new Reject('AUTH', 'كلمة المرور الحالية غير صحيحة'); }
+    need(String(body.new || '').length >= 8, 'كلمة المرور الجديدة 8 أحرف على الأقل');
+    const salt = crypto.randomBytes(16).toString('hex'); await t.run('UPDATE users SET salt=?,hash=?,has_pw=1 WHERE id=?', [salt, hashPw(String(body.new), salt), a.id]);
+    await audit(db, a.store_id, a.name, 'مستخدم', 'تغيير كلمة المرور', undefined, t); return { ok: true };
+  });
 }
 
 // ===== الجلسة والصلاحيات =====

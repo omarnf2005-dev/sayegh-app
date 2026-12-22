@@ -375,9 +375,9 @@ async function guardOp(db, store, op, t, now = Date.now(), tx) {
   }
   return null;
 }
-async function assertCanAddUser(db, store, now = Date.now()) {
-  const ent = await entitlement(db, store, now);
-  if (ent.limits.max_users != null && (await usage(db, store)).users >= ent.limits.max_users) throw new BillingError('LIMIT_USERS', `بلغتَ حد المستخدمين في باقتك (${ent.limits.max_users}) — رقِّ اشتراكك لإضافة مستخدم`, 403);
+async function assertCanAddUser(db, store, now = Date.now(), tx) { // tx (3b PR 7، R3): الفحص داخل معاملة الإدراج المقفلة
+  const ent = await entitlement(db, store, now, tx);
+  if (ent.limits.max_users != null && (await usage(db, store, tx)).users >= ent.limits.max_users) throw new BillingError('LIMIT_USERS', `بلغتَ حد المستخدمين في باقتك (${ent.limits.max_users}) — رقِّ اشتراكك لإضافة مستخدم`, 403);
 }
 
 // ---------- المهمة الدورية ----------

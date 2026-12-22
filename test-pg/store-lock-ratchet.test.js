@@ -33,13 +33,13 @@ const ROOT = path.join(__dirname, '..');
 const EXPECTED = {
   'admin.js': 1, //    /subscribers/:id/meta (store_meta)
   'billing.js': 1, //  bootstrap (L8-d); every other writer locks since 3b PR 5, and preview runs inside the locked quote since PR 6
-  'legal.js': 1, //    record (legal_acceptances)
+  'legal.js': 1, //    record without tx (legal_acceptances), from POST /legal/accept in server.js (PR 10); users.js passes its locked tx since PR 7
   // ops.js: 0 since 3b PR 3 (applyOp and audit() without tx lock the store first)
   // payments.js: 0 since 3b PR 6 (each order, submission, approval and refund path locks its store; the global expiry sweep runs one locked tx per store)
   'prices.js': 4, //   syncStore block 1, testConnection, fin, save without tx
   'routes.js': 6, //   /prices/source, /apikeys (2), keyAuth, POS webhook, workshop portal
   'server.js': 1, //   /conflicts/resolve
-  'users.js': 9, //    createStore, googleLink, insertUser, updateUser (3), totp (2), changePassword
+  'users.js': 1, //    createStore (L8-c); every account operation locks since 3b PR 7
 };
 
 const TESTS = fs.readdirSync(ROOT).filter((f) => /^test\d*\.js$/.test(f)).sort((a, b) => (Number(a.slice(4, -3)) || 1) - (Number(b.slice(4, -3)) || 1));
