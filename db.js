@@ -222,22 +222,10 @@ async function open(file = ':memory:') {
   raw.exec('UPDATE items SET added_at=updated_at WHERE added_at IS NULL');
   raw.exec('INSERT INTO origins(store_id,name,active) SELECT DISTINCT store_id, origin, 1 FROM wages WHERE true ON CONFLICT DO NOTHING');
   raw.exec("INSERT INTO branches(id,store_id,name,active) SELECT 'main', id, 'الفرع الرئيسي', 1 FROM stores WHERE true ON CONFLICT DO NOTHING");
-  let depth = 0; // معاملات متداخلة عبر SAVEPOINT (الرفض يتراجع عن كتابات العملية ويُبقي سجل التدقيق)
+  // المقبض الخام: يلفّه clientOf(db) وتستعمله الاختبارات متزامناً؛ المعاملات عبر clientOf(db).tx (أُزيل غلاف transaction الميت في 3a PR 9)
   const db = {
     prepare: (sql) => raw.prepare(sql),
     exec: (sql) => raw.exec(sql),
-    transaction: (fn) => (...args) => {
-      const n = depth++, sp = 'sp' + n;
-      raw.exec(n === 0 ? 'BEGIN' : 'SAVEPOINT ' + sp);
-      try {
-        const r = fn(...args);
-        raw.exec(n === 0 ? 'COMMIT' : 'RELEASE ' + sp);
-        return r;
-      } catch (e) {
-        raw.exec(n === 0 ? 'ROLLBACK' : `ROLLBACK TO ${sp}; RELEASE ${sp}`);
-        throw e;
-      } finally { depth--; }
-    },
   };
   await require('./billing').bootstrap(db); // باقات افتراضية + اشتراك «شريك» لكل متجر قائم
   await require('./legal').seed(db); // نص سياسة الاسترداد كأول إصدار منشور

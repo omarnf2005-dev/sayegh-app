@@ -18,6 +18,7 @@ const { migrate } = require('../lib/db/migrate.ts');
 const { createPostgresClient, translateSql } = require('../lib/db/adapters/postgres.ts');
 const dbjs = require('../db.js');
 const { productionFiles, literals, ROOT } = require('./lib/sql-scan.js');
+const { mask } = require('./lib/raw-call-scan.js');
 
 const URL_ = process.env.DATABASE_URL;
 const NAME = `t_orderguard_${process.pid}`;
@@ -64,19 +65,37 @@ function hasTopLevelOrderBy(sql) {
 }
 
 /**
+ * End (exclusive) of the expression that starts at `from` in `code` (the source masked by raw-call-scan.js mask(): comments,
+ * strings, template text and regex literals are blanks, the code inside `${...}` is kept): the first `,` or `;` outside every
+ * bracket pair, or the first closing bracket with no opener after `from`. A `;` inside a string no longer cuts a statement either.
+ */
+function exprEnd(code, from) {
+  let depth = 0;
+  for (let i = from; i < code.length; i++) {
+    const c = code[i];
+    if (c === '(' || c === '[' || c === '{') depth++;
+    else if (c === ')' || c === ']' || c === '}') { if (depth === 0) return i; depth--; }
+    else if ((c === ',' || c === ';') && depth === 0) return i;
+  }
+  return code.length;
+}
+
+/**
  * Every SELECT/WITH string of one source file with: kind (how its rows are read: 'all' many rows, 'one' a single row or a write,
  * 'unknown' no call found next to it, i.e. a constant used elsewhere) and the SQL text assembled across `+` concatenation
- * (the later string pieces up to the call, never another statement).
+ * (the later string pieces up to the call, never another statement, and never past the end of the expression the string is
+ * written in: a later argument of the same call, such as the role list ['owner'] of R(...), is not SQL; 3a PR 9).
  */
 function selectsOf(file, src = fs.readFileSync(file, 'utf8')) {
   const out = [];
   const lits = literals(src);
+  const code = mask(src).masked;
   for (const lit of lits) {
     if (!SELECT_START.test(lit.text)) continue;
     const before = src.slice(Math.max(0, lit.start - 60), lit.start);
     const clientCall = /\.(all|one|get|run)\(\s*$/.exec(before);
     let end = src.length;
-    const semi = src.indexOf(';', lit.start);
+    const semi = code.indexOf(';', lit.start); // masked: a ; inside a string or a comment is not the end of the statement
     if (semi !== -1) end = Math.min(end, semi);
     const tail = src.slice(lit.start, end);
     const chain = /\)\s*\.(all|get|run|iterate)\(/.exec(tail);
@@ -86,7 +105,7 @@ function selectsOf(file, src = fs.readFileSync(file, 'utf8')) {
     if (wrapper) kind = wrapper;
     else if (clientCall) kind = clientCall[1] === 'all' ? 'all' : 'one';
     else if (chain) kind = chain[1] === 'all' || chain[1] === 'iterate' ? 'all' : 'one';
-    const head = chain ? tail.slice(0, chain.index) : tail;
+    const head = src.slice(lit.start, exprEnd(code, lit.start));
     const pieces = [];
     for (const l of literals(head)) {
       if (pieces.length && DML_START.test(l.text)) break;
@@ -151,6 +170,19 @@ test('order-by guard: the classifier itself (many-row call without ORDER BY is c
   const cat = k("db.prepare('SELECT a FROM t' + (x ? ' WHERE b=?' : '') + ' ORDER BY a, id').all();");
   assert.equal(cat.kind, 'all'); assert.equal(hasTopLevelOrderBy(cat.sql), true, 'ORDER BY in a later concatenated string counts');
   assert.equal(k('const Q = `SELECT a FROM t`;').kind, 'unknown');
+});
+
+test('order-by guard: a statement ends with the expression it is written in (a later argument of the call is not SQL; a ; inside the SQL string does not cut it)', () => {
+  const k = (code) => selectsOf('x.js', code)[0];
+  // the shape 3a PR 8 had to avoid in server.js: an expression-bodied handler whose role list follows the statement in R(...)
+  const r = k("R('GET', '/x', async (q, b, a) => ({ rows: await clientOf(db).all('SELECT a FROM t WHERE s=? ORDER BY a, id', [a.store_id]) }), ['owner', 'accountant']);");
+  assert.equal(r.kind, 'all');
+  assert.deepEqual(r.pieces, ['SELECT a FROM t WHERE s=? ORDER BY a, id'], 'the role list of R(...) is not part of the statement');
+  const cat = k("const r = await c.all('SELECT a FROM t' + (x ? ' WHERE b=?' : '') + ' ORDER BY a, id', [y], 'z');");
+  assert.deepEqual(cat.pieces, ['SELECT a FROM t', ' WHERE b=?', '', ' ORDER BY a, id'], 'concatenated pieces are read up to the end of the first argument');
+  const semi = k("const r = db.prepare(\"SELECT a FROM t WHERE c=';' ORDER BY a, id\").all(); f('SELECT 1');");
+  assert.equal(semi.kind, 'all');
+  assert.equal(semi.sql, "SELECT a FROM t WHERE c=';' ORDER BY a, id", 'a ; inside the SQL string does not cut the statement');
 });
 
 const NULLABLE_SQL = `SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND is_nullable = 'YES'`;

@@ -3,27 +3,21 @@
 // 3a converts them file by file to the async DbClient (clientOf(db)); every PR must LOWER its rows below and say so, so the number
 // can only go down: the comparison is exact equality, a higher number fails (a new raw call) and a lower number fails too (a
 // conversion that was not written down here). No database needed (like bridge-scan.test.js); the scanner is test-pg/lib/raw-call-scan.js.
-// The last 3a PR tightens the table to db.js boot and the SQLite adapter lib/db/adapters/sqlite.ts only; the whole file goes away together with SQLite.
+// 3a PR 9 (the close-out) tightened the table to db.js boot and the SQLite adapter lib/db/adapters/sqlite.ts only; the whole file
+// goes away together with SQLite.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { scanProduction, scanSource } = require('./lib/raw-call-scan.js');
 
-// Every production file (test-pg/lib/sql-scan.js productionFiles()) that is not listed here must have 0 of each.
-// legal.js is converted (PR 1). db.js: boot code on the raw DatabaseSync plus the dead `transaction` wrapper (its 3 `exec`
-// are inside the 17); it is excluded from the 3a conversion (DDL, PRAGMA and ALTER TABLE have no DbClient equivalent) and deleted with SQLite.
+// The ONLY production files allowed to hold raw calls (3a is complete: every other production file must have 0 of each).
+// db.js: boot code on the raw DatabaseSync (migrate, addCols, open: DDL, PRAGMA and ALTER TABLE have no DbClient equivalent) and the
+// two pass-through members of the handle open() returns ({ prepare, exec }, which clientOf(db) wraps); its dead `transaction`
+// wrapper had 0 callers and was deleted in 3a PR 9 (exec 17 -> 14, transaction 1 -> 0). Deleted with SQLite.
 // lib/db/adapters/sqlite.ts is the SQLite adapter itself (it calls the handle by definition); not counted in the 203 of the plan.
-// server.js is converted (PR 8), including the `VACUUM INTO` of backup(), now client.run('VACUUM INTO ?') outside any transaction.
+// It stays until SQLite is removed.
 const EXPECTED = {
-  'admin.js': { prepare: 0, exec: 0, transaction: 0 },
-  'analytics.js': { prepare: 0, exec: 0, transaction: 0 },
-  'db.js': { prepare: 4, exec: 17, transaction: 1 },
-  'legal.js': { prepare: 0, exec: 0, transaction: 0 },
+  'db.js': { prepare: 4, exec: 14, transaction: 0 },
   'lib/db/adapters/sqlite.ts': { prepare: 5, exec: 5, transaction: 0 },
-  'payments.js': { prepare: 0, exec: 0, transaction: 0 },
-  'prices.js': { prepare: 0, exec: 0, transaction: 0 },
-  'routes.js': { prepare: 0, exec: 0, transaction: 0 },
-  'server.js': { prepare: 0, exec: 0, transaction: 0 },
-  'users.js': { prepare: 0, exec: 0, transaction: 0 },
 };
 const ZERO = { prepare: 0, exec: 0, transaction: 0 };
 
@@ -50,6 +44,8 @@ test('prepare ratchet: raw synchronous handle calls per production file equal th
     prepare += got.prepare;
   }
   assert.deepEqual(problems, [], 'raw-call ratchet');
+  const holders = Object.entries(scan).filter(([, r]) => r.prepare || r.exec || r.transaction).map(([f]) => f).sort();
+  assert.deepEqual(holders, Object.keys(EXPECTED).sort(), 'only db.js boot and the SQLite adapter may hold raw calls');
   // Floor 9 = db.js boot (4) + the SQLite adapter (5): the raw calls that stay until SQLite is removed (3a PR 9 keeps only these).
   // It was 100 while admin.js still had raw calls; 3a PR 6b brought the total to 81 (db.js 4, sqlite.ts 5, routes.js 51, server.js 21).
   assert.ok(prepare >= 9, `not vacuous (${prepare} .prepare( calls found)`);
