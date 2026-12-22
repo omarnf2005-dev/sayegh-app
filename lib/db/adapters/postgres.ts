@@ -4,10 +4,11 @@
 // إلا حيث تقول قاعدة صريحة غير ذلك (مذكورة عند موضعها أدناه وفي وصف الـ PR).
 //
 // تصميم المعاملات (مثل SQLite):
-// - الطابور الجذري: كل عبارة جذرية وكل tx() جذرية تنتظر دورها في طابور FIFO واحد لهذا العميل،
-//   فلا تبدأ معاملة قبل انتهاء سابقتها ولا تتداخل عباراتهما. الضمان داخل هذا العميل فقط: لا ينسّق
-//   مع عميل آخر ولا مع عملية أخرى (هذا عمل العزل في PostgreSQL). نتيجته أن العميل لا يستعمل أكثر
-//   من اتصال واحد في الوقت نفسه، مهما كان `max`.
+// - لا طابور جذري (M1.2b-3b PR 1، البند ت): العبارة الجذرية تُرسل إلى مجمّع Postgres.js مباشرةً، والمعاملة
+//   الجذرية تحجز منه اتصالاً واحداً طول عمرها (sql.begin)، فتعمل معاملتان جذريتان على اتصالين في الوقت نفسه
+//   وتتوازى القراءات الجذرية حتى `max`. ما يمنع تداخل الكتابات المعتمدة على بعضها هو العزل في PostgreSQL وقفل
+//   المتجر (القرار 23، PRs 3b التالية)، لا هذا العميل. فوق `max` ينتظر الطلب في طابور المجمّع نفسه، فمع `max: 1`
+//   (الجسر test-pg/bridge/worker.mjs) يبقى اتصال واحد. محوّل SQLite يُبقي طابوره (مقبض واحد).
 // - النطاق: tx(fn) -> sql.begin، والمتداخلة -> savepoint. لكل نطاق طابور FIFO خاص به: العبارات
 //   والمعاملات المتداخلة على نطاق واحد تُنفَّذ بترتيب الاستدعاء، ولو لم ينتظر المستدعي بينها.
 //   قبل COMMIT أو ROLLBACK يُنتظَر أن يفرغ طابور النطاق، فلا تضيع عبارة أُطلقت ولم تُنتظر.
@@ -407,7 +408,6 @@ export function createPostgresClient(connection: string | Sql, options?: Postgre
   const prepare = sql.options.prepare !== false;
 
   const als = new AsyncLocalStorage<Scope>();
-  const rootQueue = new Queue();
 
   const send = async (handle: Sql | TxSql, text: string, params: readonly Param[]): Promise<{ rows: Row[]; changes: number }> => {
     const t = translateSql(text);
@@ -522,22 +522,21 @@ export function createPostgresClient(connection: string | Sql, options?: Postgre
     tx: (fn) => nestedTx(scope, fn),
   });
 
+  // المعاملة الجذرية تحجز اتصالاً من المجمّع (sql.begin) ولا تنتظر غيرها من معاملات هذا العميل (البند ت).
   const rootTx = async <T>(fn: (tx: TxClient) => Promise<T>): Promise<T> => {
     rejectInsideTx();
-    return rootQueue.run(async () => {
-      return (await sql
-        .begin((h) => {
-          const scope: Scope = { open: true, queue: new Queue(), sql: h, parent: null, failed: null };
-          return runScope(scope, fn);
-        })
-        .catch(unwrap)) as T;
-    });
+    return (await sql
+      .begin((h) => {
+        const scope: Scope = { open: true, queue: new Queue(), sql: h, parent: null, failed: null };
+        return runScope(scope, fn);
+      })
+      .catch(unwrap)) as T;
   };
 
-  // الدوال الجذرية async: الرفض يصير Promise مرفوضاً لا رمياً متزامناً.
+  // الدوال الجذرية async: الرفض يصير Promise مرفوضاً لا رمياً متزامناً. العبارة تذهب إلى المجمّع مباشرةً (البند ت).
   const onRoot = async <T>(job: () => Promise<T>): Promise<T> => {
     rejectInsideTx();
-    return rootQueue.run(job);
+    return job();
   };
 
   return {

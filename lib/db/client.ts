@@ -44,15 +44,16 @@ export interface TxClient {
   tx<T>(fn: (tx: TxClient) => Promise<T>): Promise<T>;
 }
 
-/** العميل الجذري. كل عبارة منه تنتظر دوره في طابور الاتصال الواحد. */
+/** العميل الجذري. في محوّل SQLite تنتظر كل عبارة منه دورها في طابور الاتصال الواحد؛ وفي محوّل PostgreSQL تذهب إلى المجمّع مباشرةً (M1.2b-3b PR 1). */
 export interface DbClient {
   query(sql: string, params?: readonly Param[]): Promise<QueryResult>;
   one(sql: string, params?: readonly Param[]): Promise<Row | undefined>;
   all(sql: string, params?: readonly Param[]): Promise<Row[]>;
   run(sql: string, params?: readonly Param[]): Promise<RunResult>;
   /**
-   * معاملة على الاتصال. تُنفَّذ بعد انتهاء أي معاملة أو عبارة سابقة في الطابور،
-   * فلا تتداخل عبارات معاملتين متزامنتين. تُرجع قيمة `fn` عند النجاح، وتتراجع وتعيد
+   * معاملة على الاتصال. في محوّل SQLite تُنفَّذ بعد انتهاء أي معاملة أو عبارة سابقة في الطابور؛ وفي محوّل
+   * PostgreSQL تحجز اتصالاً من المجمّع فتعمل بالتوازي مع غيرها، وعبارات المعاملة الواحدة لا تتداخل مع عبارات
+   * معاملة أخرى في الحالتين. تُرجع قيمة `fn` عند النجاح، وتتراجع وتعيد
    * الخطأ الأصلي نفسه عند الرمي.
    */
   tx<T>(fn: (tx: TxClient) => Promise<T>): Promise<T>;

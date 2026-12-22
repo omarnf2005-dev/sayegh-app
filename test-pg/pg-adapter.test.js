@@ -402,7 +402,76 @@ for (const { label, prepare } of MODES) {
     }, { ddl: T_DDL });
   });
 
-  test(`[${label}] outside tx: root statements and root transactions run one at a time in call order (pool of 4)`, async () => {
+  // M1.2b-3b PR 1 (note ت): no root queue. A root tx holds its own pooled connection; root statements go to the pool.
+  const gate = () => { let open; const p = new Promise((r) => { open = r; }); return { p, open }; };
+
+  test(`[${label}] outside tx: two root transactions run at the same time on two connections; the second commits while the first is open (pool of 4)`, { timeout: 10000 }, async () => {
+    await db(async (c, raw) => {
+      const log = [];
+      const holdA = gate();
+      const aInside = gate();
+      let pidA;
+      let pidB;
+      const A = c.tx(async (tx) => {
+        log.push('A:start');
+        pidA = (await tx.one('SELECT pg_backend_pid() AS p')).p;
+        await tx.run('INSERT INTO t (v) VALUES (?)', ['A1']);
+        aInside.open();
+        await holdA.p;
+        log.push('A:end');
+      });
+      await noHang(aInside.p);
+      await noHang(c.tx(async (tx) => {
+        log.push('B:start');
+        pidB = (await tx.one('SELECT pg_backend_pid() AS p')).p;
+        await tx.run('INSERT INTO t (v) VALUES (?)', ['B1']);
+        log.push('B:end');
+      }));
+      assert.deepEqual(await values(raw), ['B1'], 'B committed while A is still open; A is not visible yet');
+      assert.notEqual(pidA, pidB, 'two connections');
+      holdA.open();
+      await noHang(A);
+      assert.deepEqual(log, ['A:start', 'B:start', 'B:end', 'A:end']);
+      assert.deepEqual((await values(raw)).sort(), ['A1', 'B1']);
+    }, { ddl: T_DDL, max: 4 });
+  });
+
+  test(`[${label}] outside tx: root reads and writes do not wait for an open root transaction (pool of 4)`, { timeout: 10000 }, async () => {
+    await db(async (c, raw) => {
+      const hold = gate();
+      const inside = gate();
+      const A = c.tx(async (tx) => { await tx.run('INSERT INTO t (v) VALUES (?)', ['A1']); inside.open(); await hold.p; });
+      await noHang(inside.p);
+      assert.equal((await noHang(c.one('SELECT count(*) AS n FROM t'))).n, 0, 'a root read runs now and does not see the open tx');
+      assert.deepEqual(await noHang(c.all('SELECT v FROM t ORDER BY id')), []);
+      await noHang(c.run('INSERT INTO t (v) VALUES (?)', ['r1']));
+      assert.deepEqual(await values(raw), ['r1'], 'a root write commits on its own connection');
+      hold.open();
+      await noHang(A);
+      assert.deepEqual((await values(raw)).sort(), ['A1', 'r1']);
+    }, { ddl: T_DDL, max: 4 });
+  });
+
+  test(`[${label}] outside tx: at most \`max\` root transactions hold a connection at once; the next one waits for a free connection (pool of 2)`, { timeout: 10000 }, async () => {
+    await db(async (c, raw) => {
+      const hold = gate();
+      let started = 0;
+      const body = (name) => async (tx) => { started++; await tx.run('INSERT INTO t (v) VALUES (?)', [name]); await hold.p; };
+      const ps = [c.tx(body('A')), c.tx(body('B')), c.tx(body('C'))];
+      for (let i = 0; i < 200 && started < 2; i++) await delay(5);
+      await delay(50);
+      assert.equal(started, 2, 'two connections in use, the third tx has not started');
+      hold.open();
+      await noHang(Promise.all(ps));
+      assert.equal(started, 3);
+      assert.deepEqual((await values(raw)).sort(), ['A', 'B', 'C']);
+    }, { ddl: T_DDL, max: 2 });
+  });
+
+  // Without the root queue, call order holds only inside one tx scope: un-awaited root statements and root transactions may
+  // start in another order (Postgres.js reserves the connection for sql.begin ahead of queued plain queries). With max 1 they
+  // still never overlap. The bridge is unaffected: it awaits every call before it sends the next one.
+  test(`[${label}] outside tx: with max 1 (as the bridge uses) root transactions never overlap and every root write lands; call order is not promised`, async () => {
     await db(async (c, raw) => {
       const log = [];
       const body = (name) => async (tx) => {
@@ -413,10 +482,13 @@ for (const { label, prepare } of MODES) {
         log.push(name + ':end');
       };
       const ps = [c.run('INSERT INTO t (v) VALUES (?)', ['r0']), c.tx(body('A')), c.run('INSERT INTO t (v) VALUES (?)', ['r1']), c.tx(body('B')), c.run('INSERT INTO t (v) VALUES (?)', ['r2'])];
-      await Promise.all(ps);
-      assert.deepEqual(log, ['A:start', 'A:end', 'B:start', 'B:end']);
-      assert.deepEqual(await values(raw), ['r0', 'A1', 'A2', 'r1', 'B1', 'B2', 'r2']);
-    }, { ddl: T_DDL, max: 4 });
+      await noHang(Promise.all(ps));
+      assert.equal(log.length, 4);
+      for (let i = 0; i < 4; i += 2) assert.equal(log[i].split(':')[0], log[i + 1].split(':')[0], 'each tx ends before the next starts: ' + log.join(','));
+      const v = await values(raw);
+      assert.deepEqual([...v].sort(), ['A1', 'A2', 'B1', 'B2', 'r0', 'r1', 'r2']);
+      for (const n of ['A', 'B']) assert.equal(v.indexOf(n + '2'), v.indexOf(n + '1') + 1, 'nothing else ran inside tx ' + n + ': ' + v.join(','));
+    }, { ddl: T_DDL, max: 1 });
   });
 
   // ------------------------------------------------------------------ DryRun (billing.preview)
