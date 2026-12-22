@@ -185,7 +185,7 @@ test('store scope (PostgreSQL, two stores with the same ids): items statements o
   await writeScoped('ext.js', 'UPDATE items SET pub=?', 'items', [1, 'i1', A]);
   await writeScoped('ext.js', "UPDATE items SET status='',note=?", 'items', ['n', 5, 'i1', A]); // sent to the workshop, and consumed on receipt
   await writeScoped('ops.js', 'UPDATE items SET stamped=1', 'items', ['S1', 5, 'i1', A]);
-  await writeScoped('ops.js', 'UPDATE items SET status=?,note=?', 'items', ['كسر', 'n', 5, 'i1', A]);
+  await writeScoped('ops.js', 'UPDATE items SET status=?,note=?', 'items', ['كسر', 'n', 5, 'i1', A, 'جديد', 'محجوزة', 'عند الورشة']); // item.setstatus: guard on the hold statuses (3b PR 3)
   await writeScoped('ops.js', "UPDATE items SET status='',note=?", 'items', ['n', 5, 'i1', A]); // amanah.return
   await writeScoped('ops.js', "UPDATE items SET status='',ver=ver+1", 'items', [5, 'i1', A]); // sale
   await readScoped('ops.js', 'SELECT store_id FROM items WHERE id=?', ['i1', A], ['only-b', A], 'store_id');

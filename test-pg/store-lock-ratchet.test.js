@@ -34,7 +34,7 @@ const EXPECTED = {
   'admin.js': 1, //    /subscribers/:id/meta (store_meta)
   'billing.js': 16, // every writer of subscriptions (activate, startTrial, extend, ...), tick, bootstrap, logEvent without tx
   'legal.js': 1, //    record (legal_acceptances)
-  'ops.js': 2, //      applyOp (every op handler), audit() without tx
+  // ops.js: 0 since 3b PR 3 (applyOp and audit() without tx lock the store first)
   'payments.js': 10, // orders, submissions, approvals, refunds, expireOrders
   'prices.js': 4, //   syncStore block 1, testConnection, fin, save without tx
   'routes.js': 6, //   /prices/source, /apikeys (2), keyAuth, POS webhook, workshop portal
