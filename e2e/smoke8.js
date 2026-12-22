@@ -4,7 +4,7 @@ const {open}=require('../db'),{createApp,totp}=require('../server'),B=require('.
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
  const db=await open(':memory:'),up=fs.mkdtempSync(path.join(os.tmpdir(),'dh-e2e-')),srv=http.createServer(createApp(db,{uploadDir:up}));await new Promise(r=>srv.listen(0,r));const url='http://localhost:'+srv.address().port+'/';
- const owner=A.createAdmin(db,{name:'owner1',password:'admin-pass-123',role:'owner'}),fin=A.createAdmin(db,{name:'fin1',password:'admin-pass-123',role:'finance'}),sup=A.createAdmin(db,{name:'sup1',password:'admin-pass-123',role:'support'});
+ const owner=await A.createAdmin(db,{name:'owner1',password:'admin-pass-123',role:'owner'}),fin=await A.createAdmin(db,{name:'fin1',password:'admin-pass-123',role:'finance'}),sup=await A.createAdmin(db,{name:'sup1',password:'admin-pass-123',role:'support'});
  const api=async(m,p,b,t)=>{const r=await fetch(url+p.replace(/^\//,''),{method:m,headers:{'content-type':'application/json',...(t?{authorization:'Bearer '+t}:{})},body:b?JSON.stringify(b):undefined});return r.json()};
  const ot=(await api('POST','/admin/api/login',{name:'owner1',password:'admin-pass-123',code:totp(owner.totp_secret)})).token;
  const meth=(await api('POST','/admin/api/payment-methods',{kind:'visa',label:'بطاقة فيزا',account_ref:'4111 1111 1111 4242',instructions:'حوّل ثم أرسل الإيصال'},ot)).method;

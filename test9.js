@@ -70,7 +70,7 @@ const call = async (m, p, tok, body, headers = {}) => {
 };
 const adm = (m, p, tok, body) => call(m, '/admin/api' + p, tok, body);
 const mkAdmin = async (name, role) => {
-  const a = A.createAdmin(db, { name, password: 'admin-pass-123', role });
+  const a = await A.createAdmin(db, { name, password: 'admin-pass-123', role });
   const r = await adm('POST', '/login', null, { name, password: 'admin-pass-123', code: totp(a.totp_secret) });
   return { id: a.id, token: r.j.token };
 };
@@ -208,7 +208,7 @@ test('ADMIN تغيير آخر مالك فعّال: 400 LAST_OWNER (قبل إنش
   assert.equal(r.s, 400); assert.equal(r.j.error, 'LAST_OWNER');
 });
 test('ADMIN تسجيل دخول ناجح: الرمز والمدير ومهلة الجلسة', async () => {
-  const a = A.createAdmin(db, { name: 'مدير الدخول', password: 'admin-pass-123', role: 'owner' });
+  const a = await A.createAdmin(db, { name: 'مدير الدخول', password: 'admin-pass-123', role: 'owner' });
   const r = await adm('POST', '/login', null, { name: 'مدير الدخول', password: 'admin-pass-123', code: totp(a.totp_secret) });
   assert.equal(r.s, 200);
   assertShape(r.j, { token: 'string', admin: { id: 'string', name: 'string', role: 'string' }, expires_at: 'number' });

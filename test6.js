@@ -15,20 +15,20 @@ async function harness() {
   const db = await open(':memory:'), srv = http.createServer(createApp(db)); await new Promise((r) => srv.listen(0, r)); const base = 'http://localhost:' + srv.address().port;
   const raw = async (method, p, token, body, headers = {}) => { const r = await fetch(base + p, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined }); const ct = r.headers.get('content-type') || ''; return { s: r.status, headers: r.headers, ...(ct.includes('json') ? await r.json() : { text: await r.text() }) }; };
   const adm = (method, p, token, body) => raw(method, '/admin/api' + p, token, body);
-  const mk = async (name, role = 'owner') => { const a = A.createAdmin(db, { name, password: 'admin-pass-123', role }); const r = await adm('POST', '/login', null, { name, password: 'admin-pass-123', code: totp(a.totp_secret) }); assert.equal(r.s, 200, 'login ' + name); return { ...a, token: r.token }; };
+  const mk = async (name, role = 'owner') => { const a = await A.createAdmin(db, { name, password: 'admin-pass-123', role }); const r = await adm('POST', '/login', null, { name, password: 'admin-pass-123', code: totp(a.totp_secret) }); assert.equal(r.s, 200, 'login ' + name); return { ...a, token: r.token }; };
   const store = async (name = 'متجر ' + crypto.randomUUID().slice(0, 5), extra = {}) => { const reg = await raw('POST', '/auth/register', null, { store_name: name, name: 'مالك', password: 'password-1', password_confirm: 'password-1', ...extra }); const lg = await raw('POST', '/auth/login', null, { store_id: reg.store_id, name: 'مالك', password: 'password-1' }); return { id: reg.store_id, name, token: lg.token, reg }; };
   return { db, srv, base, raw, adm, mk, store, close: () => srv.close() };
 }
 
 test('إنشاء المدير: تحقق المدخلات وسر التحقق الثنائي', async () => {
-  const db = await open(':memory:'); const bad = (o, code) => assert.throws(() => A.createAdmin(db, o), (e) => e instanceof A.AdminError && e.code === code);
-  bad({ name: 'ab', password: 'long-enough-1' }, 'BAD_NAME'); bad({ name: 'owner1', password: 'short' }, 'WEAK_PASSWORD'); bad({ name: 'owner1', password: 'long-enough-1', role: 'god' }, 'BAD_ROLE');
-  const a = A.createAdmin(db, { name: 'owner1', password: 'long-enough-1' }); assert.match(a.totp_secret, /^[A-Z2-7]{32}$/); assert.match(a.otpauth, /^otpauth:\/\/totp\//); bad({ name: 'owner1', password: 'long-enough-1' }, 'EXISTS');
+  const db = await open(':memory:'); const bad = (o, code) => assert.rejects(() => A.createAdmin(db, o), (e) => e instanceof A.AdminError && e.code === code);
+  await bad({ name: 'ab', password: 'long-enough-1' }, 'BAD_NAME'); await bad({ name: 'owner1', password: 'short' }, 'WEAK_PASSWORD'); await bad({ name: 'owner1', password: 'long-enough-1', role: 'god' }, 'BAD_ROLE');
+  const a = await A.createAdmin(db, { name: 'owner1', password: 'long-enough-1' }); assert.match(a.totp_secret, /^[A-Z2-7]{32}$/); assert.match(a.otpauth, /^otpauth:\/\/totp\//); await bad({ name: 'owner1', password: 'long-enough-1' }, 'EXISTS');
   const row = db.prepare('SELECT hash,salt FROM platform_admins').get(); assert.ok(!row.hash.includes('long-enough') && row.salt.length === 32);
 });
 
 test('الدخول: التحقق الثنائي إلزامي، القفل، وعزل الرموز في الاتجاهين', async () => {
-  const h = await harness(); const a = A.createAdmin(h.db, { name: 'boss', password: 'admin-pass-123', role: 'owner' }), st = await h.store();
+  const h = await harness(); const a = await A.createAdmin(h.db, { name: 'boss', password: 'admin-pass-123', role: 'owner' }), st = await h.store();
   const login = (o) => h.adm('POST', '/login', null, { name: 'boss', password: 'admin-pass-123', code: totp(a.totp_secret), ...o });
   assert.equal((await login({ code: '' })).s, 401, 'no TOTP'); assert.equal((await login({ code: '000000' })).s, 401); assert.equal((await login({ password: 'wrong-pass-123' })).s, 401);
   const ok = await login({}); assert.equal(ok.s, 200); assert.equal(ok.admin.role, 'owner'); assert.ok(ok.token.split('.').length === 2);

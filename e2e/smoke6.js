@@ -4,7 +4,7 @@ const {open}=require('../db'),{createApp,totp}=require('../server'),B=require('.
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
  const db=await open(':memory:'),srv=http.createServer(createApp(db));await new Promise(r=>srv.listen(0,r));const url='http://localhost:'+srv.address().port+'/';
- const owner=A.createAdmin(db,{name:'owner1',password:'admin-pass-123',role:'owner'}),sup=A.createAdmin(db,{name:'support1',password:'admin-pass-123',role:'support'});
+ const owner=await A.createAdmin(db,{name:'owner1',password:'admin-pass-123',role:'owner'}),sup=await A.createAdmin(db,{name:'support1',password:'admin-pass-123',role:'support'});
  const api=async(m,p,b,t)=>{const r=await fetch(url+p.replace(/^\//,''),{method:m,headers:{'content-type':'application/json',...(t?{authorization:'Bearer '+t}:{})},body:b?JSON.stringify(b):undefined});return r.json()};
  const stores=[];for(const n of ['محل النور','محل الفجر','محل الأمل']){const r=await api('POST','/auth/register',{store_name:n,name:'مالك',password:'password-1',password_confirm:'password-1'});stores.push(r.store_id)}
  await B.activate(db,stores[0],{planId:(await B.getPlanByCode(db,'pro')).id,period:'month'});db.prepare('UPDATE subscriptions SET period_end=?,grace_ends_at=? WHERE store_id=?').run(Date.now()+2*864e5,Date.now()+9*864e5,stores[0]);
