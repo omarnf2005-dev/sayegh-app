@@ -91,6 +91,7 @@ export function createSqliteClient(handle: SqliteHandle): DbClient {
   };
 
   const scopedClient = (scope: Scope): TxClient => ({
+    dialect: 'sqlite',
     query: async (sql, params = []) => {
       live(scope);
       return queryOn(sql, params);
@@ -153,6 +154,7 @@ export function createSqliteClient(handle: SqliteHandle): DbClient {
   };
 
   return {
+    dialect: 'sqlite',
     query: (sql, params = []) => onRoot(() => queryOn(sql, params)),
     one: (sql, params = []) => onRoot(() => oneOn(sql, params)),
     all: (sql, params = []) => onRoot(() => allOn(sql, params)),
