@@ -77,22 +77,17 @@ test('callerSite and missingContext: a test file is exempt, a production site on
   assert.deepEqual(C.callerSite(at('docs/x.js')), { kind: 'unknown' });
   assert.deepEqual(C.callerSite('Error\n    at node:internal/x (node:internal/process:1:1)'), { kind: 'unknown' });
 
-  // PR 4.6: the subscription read of billing.js is no longer listed; any exact entry of one table serves (the list is all 4.8 now)
-  const listed = C.CONTEXT_FREE.find((e) => !e.prefix && e.tables.length === 1);
-  assert.ok(listed, 'the closed list has an exact entry of one table');
-  const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // PR 4.8b: the closed list is empty; every production statement on store data without a context is refused, from any file
+  assert.deepEqual([...C.CONTEXT_FREE], [], 'no site is left on the closed list');
   const prod = (file) => ({ kind: 'production', file, line: 1 });
-  assert.equal(C.missingContext(listed.sql, prod(listed.file)), null);
-  const e = C.missingContext(listed.sql, prod('ops.js'));
+  const q = 'SELECT * FROM subscriptions WHERE store_id=?';
+  const e = C.missingContext(q, prod('billing.js'));
   assert.equal(e.code, 'STORE_CONTEXT_MISSING');
-  assert.match(e.message, new RegExp(`^سياق المتجر مفقود: ${listed.tables[0]} · ops\\.js:1 · ${esc(listed.sql.slice(0, 30))}`));
-  assert.equal(C.missingContext(listed.sql + ' AND x=1', prod(listed.file))?.code, 'STORE_CONTEXT_MISSING', 'an exact entry is matched whole');
-  const pre = C.CONTEXT_FREE.find((e) => e.prefix);
-  assert.ok(pre, 'a statement built with optional filters has a prefix entry');
-  assert.equal(C.missingContext(pre.sql + ' AND 1=1', prod(pre.file)), null, 'a prefix entry matches the statements that start with it');
-  assert.equal(C.missingContext('SELECT * FROM subscriptions s JOIN stores x ON x.id=s.store_id', prod('billing.js'))?.code, 'STORE_CONTEXT_MISSING', 'its tables must match too');
-  assert.equal(C.missingContext(listed.sql, { kind: 'unknown' }).code, 'STORE_CONTEXT_MISSING');
-  assert.equal(C.missingContext(listed.sql, { kind: 'test' }), null);
+  assert.match(e.message, /^سياق المتجر مفقود: subscriptions · billing\.js:1 · SELECT \* FROM subscriptions/);
+  assert.equal(C.missingContext('SELECT * FROM subscriptions s JOIN stores x ON x.id=s.store_id', prod('admin.js'))?.code, 'STORE_CONTEXT_MISSING');
+  assert.equal(C.missingContext(q, { kind: 'unknown' }).code, 'STORE_CONTEXT_MISSING');
+  assert.equal(C.missingContext(q, { kind: 'test' }), null);
+  assert.equal(C.missingContext('SELECT * FROM dhahab_order(?)', prod('payments.js')), null, 'a DEFINER function call touches no store table');
   assert.equal(C.missingContext('SELECT * FROM plans', prod('admin.js')), null, 'platform tables need no context');
 });
 

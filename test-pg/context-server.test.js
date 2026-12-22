@@ -8,7 +8,7 @@
 //  2. an authenticated request runs in its user's store context: the reads of /state, /audit, /invoices, /sync/pull, /users,
 //     /conflicts, /refunds and /reports/unstamped answer 200 on PostgreSQL;
 //  3. resolveSession reads the session in the token's store (st) and refuses a user of another store as AUTH; a token without st
-//     (the function's contract in test12.js) still reads by id.
+//     (the function's contract in test12.js, SQLite only since 4.8b) is AUTH on PostgreSQL.
 if (!process.env.DATABASE_URL) {
   console.error('test:pg needs DATABASE_URL, e.g. DATABASE_URL=postgres://postgres@localhost:5432/postgres npm run test:pg');
   process.exit(1);
@@ -65,13 +65,14 @@ test('createStore and login run in the store context; an authenticated request r
   }
 });
 
-test('resolveSession: the session is read in the token store; a user of another store is AUTH; a token without st reads by id', async () => {
+test('resolveSession: the session is read in the token store; a user of another store is AUTH; a token without st is AUTH on PostgreSQL', async () => {
   await withDb(async ({ ha }) => {
     const u = await withStore('S1', () => U.mkUser(ha, 'S1', 'المالك', 'owner', PW));
     assert.equal((await U.resolveSession(ha, { sub: u.id, st: 'S1' })).id, u.id);
     assert.equal((await caught(U.resolveSession(ha, { sub: u.id, st: 'S2' }))).code, 'AUTH', 'S1 user with an S2 token');
     assert.equal((await caught(U.resolveSession(ha, { sub: 'nobody', st: 'S1' }))).code, 'AUTH');
-    assert.equal((await U.resolveSession(ha, { sub: u.id })).id, u.id, 'a token without st: the listed read by id');
+    // PR 4.8b (review of 4.8a): no function reads a user by id alone; the st-less contract of test12 holds on SQLite only
+    assert.equal((await caught(U.resolveSession(ha, { sub: u.id }))).code, 'AUTH', 'a token without st on PostgreSQL');
     assert.equal((await caught(U.resolveSession(ha, null))).code, 'AUTH');
   });
 });
