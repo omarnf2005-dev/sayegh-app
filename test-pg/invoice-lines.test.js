@@ -21,6 +21,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const O = require('../ops');
 const { clientOf } = require('../lib/db/client-of.ts');
+const { withStore } = require('../lib/db/store-context.ts');
 const { caught, ctx, withDb, wrapClient, count } = require('./lib/ops-pg.js');
 
 const T = 1_700_000_000_000;
@@ -30,9 +31,10 @@ const n = (v) => (v === null || v === undefined ? null : Number(v)); // BIGINT c
 
 /** The invoice and its lines as plain values, the same for both databases. */
 async function invoiceAndLines(c, store, id) {
-  const inv = await c.one('SELECT id, total, lines FROM invoices WHERE store_id=? AND id=?', [store, id]);
-  const rows = await c.all('SELECT * FROM invoice_lines WHERE store_id=? AND invoice_id=? ORDER BY line_no', [store, id]);
-  return { inv, rows };
+  return withStore(store, async () => ({ // read in the store's context: the PostgreSQL adapter refuses store data without one (PR 4.10)
+    inv: await c.one('SELECT id, total, lines FROM invoices WHERE store_id=? AND id=?', [store, id]),
+    rows: await c.all('SELECT * FROM invoice_lines WHERE store_id=? AND invoice_id=? ORDER BY line_no', [store, id]),
+  }));
 }
 
 /** Every row equals the JSON line at the same place; the totals add up to the invoice total. */

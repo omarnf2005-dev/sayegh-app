@@ -3,37 +3,13 @@
 // - `withStore(store, fn)`: يشغّل fn في سياق متجر واحد (AsyncLocalStorage)؛ يرمي إن كان سياق متجر آخر مضبوطاً.
 // - `currentStore()`: متجر السياق الحالي أو undefined.
 // - محوّل PostgreSQL يضبط به `set_config('app.store_id', …, true)` قبل أول عبارة بسياق في كل معاملة، ويلفّ العبارة الجذرية بسياق
-//   بمعاملة قصيرة لذلك، ويرمي «سياق المتجر مفقود» قبل إرسال أي عبارة تمسّ جدول متجر بلا سياق (`missingContext`)، إلا موضعاً في
-//   القائمة المغلقة (store-context-allow.json) أو عبارة صادرة من ملف اختبار. محوّل SQLite لا يفعل شيئاً من ذلك.
+//   بمعاملة قصيرة لذلك، ويرمي «سياق المتجر مفقود» قبل إرسال أي عبارة تمسّ جدول متجر بلا سياق (`missingContext`)، بلا استثناء
+//   (PR 4.10: حُذفت القائمة المغلقة والتقاط المكدّس؛ المسارات العابرة دوال DEFINER لا تمسّ جدول متجر). محوّل SQLite لا يفعل شيئاً من ذلك.
 // - `withStoreTx` و`lockStore` (store-lock.ts) يضبطان السياق بالمتجر الذي يقفلانه، ويرميان إن خالفه سياق مضبوط.
 
 import { AsyncLocalStorage } from 'node:async_hooks';
-import fs from 'node:fs';
-import path from 'node:path';
 
 const als = new AsyncLocalStorage<string>();
-
-/** جذر المستودع: مجلدان فوق هذا الملف. */
-const ROOT = path.resolve(import.meta.dirname, '..', '..');
-
-/** مدخل في القائمة المغلقة: ملف الإنتاج، وPR الذي يُتوقَّع أن يزيله، وجداول المتجر في العبارة، ونصها أو بادئتها المشتركة. */
-export interface ContextFree {
-  readonly file: string;
-  readonly until: '4.8'; // PR 4.6: the 4.4, 4.5 and 4.6 entries are gone
-  readonly tables: readonly string[];
-  /** true لعبارة تُبنى بشروط اختيارية: `sql` بادئتها المشتركة. وإلا تطابق النص كاملاً. */
-  readonly prefix?: boolean;
-  readonly sql: string;
-}
-
-interface AllowFile {
-  callerPaths: { test: string[]; transparent: string[] };
-  entries: ContextFree[];
-}
-
-/** القائمة المغلقة (ملف بيانات لا شيفرة، فلا تعدّه فحوص SQL الإنتاج عبارات). */
-const ALLOW = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'store-context-allow.json'), 'utf8')) as AllowFile;
-export const CONTEXT_FREE: readonly ContextFree[] = ALLOW.entries;
 
 /**
  * جداول بيانات المتجر (35): كل جدول فيه `store_id` في 0001_baseline.sql عدا `platform_audit` (سجل المنصة؛ `store_id` فيه هدف
@@ -118,54 +94,13 @@ export function storeTablesOf(sql: string): string[] {
 }
 
 /**
- * من أين جاء الاستدعاء: أعمق إطار خارج lib/ وnode_modules وأغلفة العميل الشفافة في الاختبارات (callerPaths.transparent). ملف إنتاج
- * (*.js في الجذر أو bin/)، أو ملف اختبار (test*.js وcallerPaths.test)، أو مجهول.
+ * خطأ «سياق المتجر مفقود» (code = STORE_CONTEXT_MISSING) لعبارة `sql` تُرسَل بلا سياق متجر، أو null إن لم تمسّ جدول متجر.
+ * بلا استثناء (PR 4.10): لا قائمة مغلقة ولا إعفاء بالمستدعي؛ الاختبار الذي يحتاج عبارة بلا سياق يفتح عميله بخيار المحوّل الخاص بالاختبارات (AdapterOptions في محوّل PostgreSQL).
  */
-export type CallerSite = { kind: 'production'; file: string; line: number } | { kind: 'test' } | { kind: 'unknown' };
-
-const under = (rel: string, dirs: readonly string[]): boolean => dirs.some((d) => rel === d || rel.startsWith(d + '/'));
-
-export function callerSite(stack: string = new Error().stack ?? '', root: string = ROOT): CallerSite {
-  for (const raw of stack.split('\n').slice(1)) {
-    const m = raw.trim().match(/\(?((?:file:\/\/)?\/[^():]+):(\d+):\d+\)?$/);
-    if (!m) continue;
-    const rel = path.relative(root, (m[1] ?? '').replace(/^file:\/\//, '')).split(path.sep).join('/');
-    if (rel.startsWith('..') || path.isAbsolute(rel)) continue;
-    if (rel.startsWith('node_modules/') || rel.startsWith('lib/') || under(rel, ALLOW.callerPaths.transparent)) continue;
-    if (/^test\d*\.js$/.test(rel) || under(rel, ALLOW.callerPaths.test)) return { kind: 'test' };
-    if ((!rel.includes('/') || rel.startsWith('bin/')) && rel.endsWith('.js')) return { kind: 'production', file: rel, line: Number(m[2]) };
-    return { kind: 'unknown' };
-  }
-  return { kind: 'unknown' };
-}
-
-const allowedByFile = new Map<string, ContextFree[]>();
-for (const e of CONTEXT_FREE) {
-  const list = allowedByFile.get(e.file) ?? [];
-  list.push(e);
-  allowedByFile.set(e.file, list);
-}
-
-/**
- * مدخل القائمة المغلقة الذي يطابق العبارة من الملف `file`: نصها هو `sql` (أو يبدأ به لمدخل `prefix`، والمطابقة التامة أولاً)،
- * وجداولها `tables` بالضبط؛ أو undefined.
- */
-export function allowedEntry(file: string, sql: string, tables: readonly string[] = storeTablesOf(sql)): ContextFree | undefined {
-  const key = tables.join(','), list = allowedByFile.get(file) ?? [];
-  const fits = (e: ContextFree): boolean => e.tables.join(',') === key;
-  return list.find((e) => !e.prefix && sql === e.sql && fits(e)) ?? list.find((e) => e.prefix && sql.startsWith(e.sql) && fits(e));
-}
-
-/**
- * خطأ «سياق المتجر مفقود» (code = STORE_CONTEXT_MISSING) لعبارة `sql` تُرسَل بلا سياق متجر، أو null إن جاز إرسالها: لا تمسّ جدول
- * متجر، أو صادرة من ملف اختبار، أو موضعها في القائمة المغلقة. الموضع المجهول (لا إطار إنتاج ولا اختبار) لا يُعفى.
- */
-export function missingContext(sql: string, site: CallerSite = callerSite()): Error | null {
+export function missingContext(sql: string): Error | null {
   const tables = storeTablesOf(sql);
-  if (tables.length === 0 || site.kind === 'test') return null;
-  if (site.kind === 'production' && allowedEntry(site.file, sql, tables)) return null;
-  const where = site.kind === 'production' ? `${site.file}:${site.line}` : 'موضع مجهول';
-  return Object.assign(new Error(`سياق المتجر مفقود: ${tables.join('، ')} · ${where} · ${sql.replace(/\s+/g, ' ').slice(0, 160)}`), {
+  if (tables.length === 0) return null;
+  return Object.assign(new Error(`سياق المتجر مفقود: ${tables.join('، ')} · ${sql.replace(/\s+/g, ' ').slice(0, 160)}`), {
     code: 'STORE_CONTEXT_MISSING',
   });
 }

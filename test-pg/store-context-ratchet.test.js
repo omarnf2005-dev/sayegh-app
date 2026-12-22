@@ -3,47 +3,22 @@
 // docs/migration-plan.md «الدفعة 4: PR plan»). It runs the 412 of `npm test` on SQLite (no PostgreSQL needed) with the recorder of
 // test-pg/context-audit/ (preload.cjs + recorder.cjs): every client clientOf(db) creates is wrapped, and every statement on a store
 // table sent while currentStore() is undefined is recorded with its production file (an unknown caller counts as '?').
-// The closed list is lib/db/store-context-allow.json, the list the PostgreSQL adapter lets through: the comparison is exact.
-// Every recorded statement must match an entry (allowedEntry: same file, starts with the entry, same store tables), and every entry
-// must be matched by the run. So a new context-free site fails, and so does a fixed one that was not taken off the list. PRs 4.4
-// to 4.6 take their files' entries off ('until'), and 4.8 replaces the cross-store ones with SECURITY DEFINER functions.
+// Since PR 4.10 there is no closed list (it reached zero in 4.8b and was deleted, with the PostgreSQL adapter's stack capture): the run
+// must record no site at all. A statement inside a registered cross-store path (lib/db/cross-store.ts) is not a context-free site.
+// History: 134 sites in 4.3, 84 after 4.4, 49 after 4.5, 34 after 4.6, 24 after 4.8a, 0 after 4.8b.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { CONTEXT_FREE, allowedEntry, storeTablesOf, withStore } = require('../lib/db/store-context.ts');
+const { withStore } = require('../lib/db/store-context.ts');
 const { createSqliteClient } = require('../lib/db/adapters/sqlite.ts');
 const { open } = require('../db');
 const { createRecorder } = require('./context-audit/recorder.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const TESTS = fs.readdirSync(ROOT).filter((f) => /^test\d*\.js$/.test(f)).sort((a, b) => (Number(a.slice(4, -3)) || 1) - (Number(b.slice(4, -3)) || 1));
-
-// Counts per file and per PR after PR 4.8b, zero (PR 4.3: 134, PR 4.4: 84, PR 4.5: 49, PR 4.6: 34, PR 4.8a: 24); the table in the plan is written from these. A change must say why in its PR.
-const COUNTS = {}; // PR 4.8b: no site is left (admin.js 13, payments.js 7 and billing.js 4 call DEFINER functions through cross())
-const BY_PR = {}; // PR 4.4: 134 -> 84; PR 4.5: 84 -> 49; PR 4.6: 49 -> 34; PR 4.8a: 34 -> 24; PR 4.8b: 24 -> 0 (every cross-store path is a registered DEFINER function, lib/db/cross-store.ts)
-
-test('the closed list: well formed, one entry per (file, sql, tables), counts as written in the plan', () => {
-  const keys = new Set();
-  for (const e of CONTEXT_FREE) {
-    assert.ok(/^(bin\/)?[a-z0-9_-]+\.js$/.test(e.file), e.file);
-    assert.ok(['4.8'].includes(e.until), e.until); // PR 4.6: no 4.6 entry is left
-    assert.ok(e.tables.length > 0 && e.tables.every((t) => typeof t === 'string'), e.sql);
-    assert.ok(e.sql.length >= 20, `an entry names enough of its statement: ${e.sql}`);
-    assert.ok(e.prefix === undefined || e.prefix === true, e.sql);
-    const full = storeTablesOf(e.sql);
-    assert.ok(full.every((t) => e.tables.includes(t)), `the tables of the entry text are in its tables: ${e.sql}`);
-    const k = `${e.file}|${e.sql}|${e.tables}`;
-    assert.ok(!keys.has(k), `duplicate entry: ${k}`);
-    keys.add(k);
-  }
-  const files = {}, prs = {};
-  for (const e of CONTEXT_FREE) { files[e.file] = (files[e.file] || 0) + 1; prs[e.until] = (prs[e.until] || 0) + 1; }
-  assert.deepEqual(files, COUNTS);
-  assert.deepEqual(prs, BY_PR);
-});
 
 test('recorder: a context-free statement on store data is reported with its site; in a context, on platform data or from a test, it is not', async () => {
   const db = await open(':memory:');
@@ -63,7 +38,7 @@ test('recorder: a context-free statement on store data is reported with its site
   assert.equal(db.prepare("SELECT seq FROM stores WHERE id='R1'").get().seq, 1, 'the recorder changed nothing: every statement ran');
 });
 
-test('store-context ratchet: every context-free statement on store data that the 412 reach matches the closed list, and every entry is reached', { timeout: 300000 }, () => {
+test('store-context ratchet: the 412 send no statement on store data without a store context, from any production site (no closed list, PR 4.10)', { timeout: 300000 }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'context-audit-'));
   try {
     const env = { ...process.env, DHAHAB_CONTEXT_AUDIT: dir, NODE_OPTIONS: `--require ${path.join(__dirname, 'context-audit', 'preload.cjs')}` };
@@ -80,13 +55,8 @@ test('store-context ratchet: every context-free statement on store data that the
     const files = new Set(reports.map((x) => x.file));
     for (const f of TESTS) assert.ok(files.has(f), `a report from ${f}: the preload was active in every test process`);
     const seen = reports.flatMap((x) => x.seen);
-    const problems = [];
-    const outside = [...new Set(seen.filter((v) => v.file === '?' || !allowedEntry(v.file, v.sql)).map((v) => `${v.file}:${v.line} ${v.sql.replace(/\s+/g, ' ').slice(0, 120)}`))].sort();
-    if (outside.length) problems.push(`statements on store data with no store context outside the closed list (set the context: withStore/withStoreTx):\n    ${outside.join('\n    ')}`);
-    const reached = new Set(seen.map((v) => allowedEntry(v.file, v.sql)).filter(Boolean));
-    const stale = CONTEXT_FREE.filter((e) => !reached.has(e)).map((e) => `${e.file} ${e.sql.slice(0, 100)}`);
-    if (stale.length) problems.push(`entries of the closed list that the 412 no longer reach (take them off lib/db/store-context-allow.json):\n    ${stale.join('\n    ')}`);
-    assert.deepEqual(problems, []);
+    const sites = [...new Set(seen.map((v) => `${v.file}:${v.line} ${v.sql.replace(/\s+/g, ' ').slice(0, 120)}`))].sort();
+    assert.deepEqual(sites, [], 'statements on store data with no store context (set it: withStore/withStoreTx, or a registered cross-store path)');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

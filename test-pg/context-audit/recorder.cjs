@@ -4,7 +4,8 @@
 // `npm test` on SQLite. A DbClient wrapper over the real SQLite client: it changes nothing in the statements, their order or their
 // results; it only looks. A statement is reported when storeTablesOf(sql) is not empty, currentStore() is undefined at the call,
 // and the caller (callerSite, this file's own frames left out) is a production file. Never imported by production code.
-const { currentStore, storeTablesOf, callerSite } = require('../../lib/db/store-context.ts');
+const { currentStore, storeTablesOf } = require('../../lib/db/store-context.ts');
+const { callerSite } = require('../lib/caller-site.cjs');
 const { crossSite } = require('../../lib/db/cross-store.ts');
 
 const OWN = '/test-pg/context-audit/';

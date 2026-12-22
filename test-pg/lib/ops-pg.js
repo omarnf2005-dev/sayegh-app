@@ -30,7 +30,8 @@ async function withDb(fn, { items = ['i1', 'i2', 'i3', 'i4'] } = {}) {
   await admin.unsafe(`CREATE DATABASE ${name}`);
   const opts = { database: name, max: 4, onnotice: () => {} };
   const clients = [];
-  const client = (extra = {}) => { const c = createPostgresClient(URL_, { ...opts, ...extra }); clients.push(c); return c; };
+  // adapter: PR 4.10 { allowContextFree: true } for a client the test itself sends statements through without a store context
+  const client = (extra = {}, adapter = {}) => { const c = createPostgresClient(URL_, { ...opts, ...extra }, adapter); clients.push(c); return c; };
   const raws = [];
   const raw = () => { const r = postgres(URL_, { database: name, max: 1, onnotice: () => {} }); raws.push(r); return r; };
   const a = client(), b = client();

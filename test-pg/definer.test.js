@@ -131,9 +131,10 @@ test('registry: the dhahab_ functions are exactly CROSS_FUNCTIONS, SECURITY DEFI
 });
 
 test('parity: through cross(), each function returns exactly the rows of the SQLite statement the code keeps', async () => {
-  await withDb(async ({ a, ha, client, sql }) => {
+  await withDb(async ({ ha, client, sql }) => {
     await seed(ha, sql);
     const app = client({ connection: { role: APP } });
+    const a = client({}, { allowContextFree: true }); // the test sends the SQLite statements itself, as the superuser (PR 4.10)
     const tested = new Set();
     const key = (r) => JSON.stringify(Object.entries(r).sort());
     for (const [how, fn, fnArgs, liteSql, params, found = true, unordered = false] of CASES()) {
