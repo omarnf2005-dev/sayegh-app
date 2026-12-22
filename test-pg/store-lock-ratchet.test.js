@@ -33,12 +33,12 @@ const ROOT = path.join(__dirname, '..');
 const EXPECTED = {
   'admin.js': 1, //    /subscribers/:id/meta (store_meta)
   'billing.js': 1, //  bootstrap (L8-d); every other writer locks since 3b PR 5, and preview runs inside the locked quote since PR 6
-  'legal.js': 1, //    record without tx (legal_acceptances), from POST /legal/accept in server.js (PR 10); users.js passes its locked tx since PR 7
+  // legal.js: 0 since 3b PR 10 (every caller of record passes its locked tx: users.js since PR 7, POST /legal/accept since PR 10)
   // ops.js: 0 since 3b PR 3 (applyOp and audit() without tx lock the store first)
   // payments.js: 0 since 3b PR 6 (each order, submission, approval and refund path locks its store; the global expiry sweep runs one locked tx per store)
   // prices.js: 0 since 3b PR 8 (both syncStore blocks, testConnection and applyPending are locked transactions; withStoreLock removed)
   'routes.js': 1, //   keyAuth's last_used stamp (L8-a, a single root UPDATE); /prices/source, /apikeys (2), the POS webhook and the workshop portal lock since 3b PR 9
-  'server.js': 1, //   /conflicts/resolve
+  // server.js: 0 since 3b PR 10 (/legal/accept and /conflicts/resolve are locked transactions; the submit audit is written in submitProof's)
   'users.js': 1, //    createStore (L8-c); every account operation locks since 3b PR 7
 };
 
