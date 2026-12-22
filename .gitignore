@@ -7,3 +7,4 @@ archives
 .env
 uploads/
 .dhahab-secret
+.ctx-probe-*/

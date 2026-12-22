@@ -29,6 +29,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import postgres from 'postgres';
 import type { DbClient, Param, QueryResult, Row, RunResult, TxClient } from '../client.ts';
+import { callerSite, currentStore, missingContext, withStore, withoutStore } from '../store-context.ts';
 
 type Sql = postgres.Sql;
 type TxSql = postgres.TransactionSql;
@@ -362,7 +363,18 @@ interface Scope {
    * الربط، تحليل الأعداد) لأنها لا تُجهض شيئاً، ولا فشل معاملة متداخلة (نقطة حفظها وحدها تتراجع).
    */
   failed: Error | null;
+  /** سياق المتجر للمعاملة الجذرية كلها (مشترك بين النطاق الجذري وفروعه): المتجر الذي ضُبط به `app.store_id`، والنطاق الذي ضبطه. */
+  ctx: StoreCtx;
 }
+
+/** الدفعة 4 PR 4.3 ((س1)): المتجر المضبوط في المعاملة بـ set_config(…, true)، ومن ضبطه (لإلغائه إن تراجعت نقطة حفظه). */
+interface StoreCtx {
+  store: string | undefined;
+  setBy: Scope | null;
+}
+
+/** عبارة ضبط سياق المتجر محلياً للمعاملة (true): تنتهي بنهايتها، وتتراجع مع نقطة الحفظ التي ضُبطت فيها. */
+export const SET_STORE_SQL = "SELECT set_config('app.store_id', ?, true)";
 
 /** يحمل خطأ fn عبر sql.begin/savepoint كما هو: Postgres.js تستبدل خطأ 25P02 بأول فشل، وهذا يمنعها. */
 class FnThrew {
@@ -493,60 +505,115 @@ export function createPostgresClient(connection: string | Sql, options?: Postgre
   // خطأ خادم من عبارة على النطاق t يعلّم t وحده.
   const isServerError = (e: unknown): e is Error =>
     e instanceof sql.PostgresError && typeof (e as { code?: unknown }).code === 'string';
-  const statement = <T>(scope: Scope, job: (t: Scope) => Promise<T>): Promise<T> =>
-    onScope(scope, async (t) => {
+  // سياق المتجر للعبارة: يُقرأ عند الاستدعاء (متزامناً)، ويُطبَّق في دورها. سياق مضبوط ولم تُضبط المعاملة بعد: set_config أولاً.
+  // سياق يخالف المتجر المضبوط في المعاملة: يرمي. لا سياق ولا متجر مضبوط في المعاملة: missingContext قبل إرسال العبارة ((س6)).
+  const useStore = async (t: Scope, want: string | undefined, text: string, stack: string | undefined): Promise<void> => {
+    const cur = t.ctx.store;
+    if (want !== undefined) {
+      if (cur === want) return;
+      if (cur !== undefined) throw new Error(`سياق المتجر يخالف المعاملة: ضُبطت على ${cur} والعبارة في سياق ${want}`);
+      await send(t.sql, SET_STORE_SQL, [want]);
+      t.ctx.store = want;
+      t.ctx.setBy = t;
+      return;
+    }
+    if (cur !== undefined) return;
+    const e = missingContext(text, callerSite(stack ?? ''));
+    if (e) throw e;
+  };
+
+  const statement = <T>(scope: Scope, text: string, job: (t: Scope) => Promise<T>): Promise<T> => {
+    const want = currentStore();
+    const stack = want === undefined && scope.ctx.store === undefined ? new Error().stack : undefined;
+    return onScope(scope, async (t) => {
       try {
+        await useStore(t, want, text, stack);
         return await job(t);
       } catch (e) {
         if (isServerError(e) && !t.failed) t.failed = e;
         throw e;
       }
     });
+  };
 
-  const nestedTx = <T>(parent: Scope, fn: (tx: TxClient) => Promise<T>): Promise<T> =>
-    onScope(parent, async (p) => {
+  // fn نطاق جديد يعمل في السياق الذي فُتح فيه النطاق، صراحةً (رد نداء المكتبة قد يُستدعى من سياق غير سياق المستدعي).
+  const inContext = <T>(want: string | undefined, fn: (tx: TxClient) => Promise<T>) => (tx: TxClient): Promise<T> =>
+    want === undefined ? withoutStore(() => fn(tx)) : withStore(want, () => fn(tx));
+
+  const nestedTx = <T>(parent: Scope, fn: (tx: TxClient) => Promise<T>): Promise<T> => {
+    const want = currentStore();
+    return onScope(parent, async (p) => {
+      let child: Scope | null = null;
       return (await p.sql
         .savepoint((sp) => {
-          const child: Scope = { open: true, queue: new Queue(), sql: sp, parent: p, failed: null };
-          return runScope(child, fn);
+          child = { open: true, queue: new Queue(), sql: sp, parent: p, failed: null, ctx: p.ctx };
+          return runScope(child, inContext(want, fn));
         })
-        .catch(unwrap)) as T;
+        .catch((e: unknown) => {
+          // تراجع نقطة الحفظ يُلغي set_config الذي نُفّذ فيها أو في فروعها: يُنسى المتجر المضبوط ليُضبط من جديد عند الحاجة.
+          for (let s = p.ctx.setBy; s; s = s.parent) if (s === child) { p.ctx.store = undefined; p.ctx.setBy = null; break; }
+          return unwrap(e);
+        })) as T;
     });
+  };
 
   const scopedClient = (scope: Scope): PgTxClient => ({
     dialect: 'postgres',
-    query: (text, params = []) => statement(scope, (t) => queryOn(t.sql, text, params)),
-    one: (text, params = []) => statement(scope, (t) => oneOn(t.sql, text, params)),
-    all: (text, params = []) => statement(scope, (t) => allOn(t.sql, text, params)),
-    run: (text, params = []) => statement(scope, (t) => runOn(t.sql, text, params)),
-    exec: (text) => statement(scope, (t) => execOn(t.sql, text)),
+    query: (text, params = []) => statement(scope, text, (t) => queryOn(t.sql, text, params)),
+    one: (text, params = []) => statement(scope, text, (t) => oneOn(t.sql, text, params)),
+    all: (text, params = []) => statement(scope, text, (t) => allOn(t.sql, text, params)),
+    run: (text, params = []) => statement(scope, text, (t) => runOn(t.sql, text, params)),
+    exec: (text) => statement(scope, text, (t) => execOn(t.sql, text)),
     tx: (fn) => nestedTx(scope, fn),
   });
 
   // المعاملة الجذرية تحجز اتصالاً من المجمّع (sql.begin) ولا تنتظر غيرها من معاملات هذا العميل (البند ت).
+  // الدفعة 4 PR 4.3 ((س1)): في سياق متجر يكون set_config أول عبارة في المعاملة.
   const rootTx = async <T>(fn: (tx: TxClient) => Promise<T>): Promise<T> => {
     rejectInsideTx();
+    const want = currentStore();
     return (await sql
-      .begin((h) => {
-        const scope: Scope = { open: true, queue: new Queue(), sql: h, parent: null, failed: null };
-        return runScope(scope, fn);
+      .begin(async (h) => {
+        const scope: Scope = { open: true, queue: new Queue(), sql: h, parent: null, failed: null, ctx: { store: undefined, setBy: null } };
+        if (want !== undefined) {
+          await send(h, SET_STORE_SQL, [want]);
+          scope.ctx.store = want;
+          scope.ctx.setBy = scope;
+        }
+        return runScope(scope, inContext(want, fn));
       })
       .catch(unwrap)) as T;
   };
 
-  // الدوال الجذرية async: الرفض يصير Promise مرفوضاً لا رمياً متزامناً. العبارة تذهب إلى المجمّع مباشرةً (البند ت).
-  const onRoot = async <T>(job: () => Promise<T>): Promise<T> => {
+  // الدوال الجذرية async: الرفض يصير Promise مرفوضاً لا رمياً متزامناً. بلا سياق متجر تذهب العبارة إلى المجمّع مباشرةً (البند ت)،
+  // بعد missingContext ((س6))؛ وفي سياق متجر تُلفّ بمعاملة قصيرة أولها set_config ((س1)). المكدّس يُقرأ قبل أي await.
+  const onRoot = async <T>(text: string, job: (h: Sql | TxSql) => Promise<T>): Promise<T> => {
     rejectInsideTx();
-    return job();
+    const want = currentStore();
+    if (want === undefined) {
+      const e = missingContext(text, callerSite(new Error().stack ?? ''));
+      if (e) throw e;
+      return job(sql);
+    }
+    return (await sql
+      .begin(async (h) => {
+        try {
+          await send(h, SET_STORE_SQL, [want]);
+          return await job(h);
+        } catch (err) {
+          throw new FnThrew(err);
+        }
+      })
+      .catch(unwrap)) as T;
   };
 
   return {
     dialect: 'postgres',
-    query: (text, params = []) => onRoot(() => queryOn(sql, text, params)),
-    one: (text, params = []) => onRoot(() => oneOn(sql, text, params)),
-    all: (text, params = []) => onRoot(() => allOn(sql, text, params)),
-    run: (text, params = []) => onRoot(() => runOn(sql, text, params)),
-    exec: (text) => onRoot(() => execOn(sql, text)),
+    query: (text, params = []) => onRoot(text, (h) => queryOn(h, text, params)),
+    one: (text, params = []) => onRoot(text, (h) => oneOn(h, text, params)),
+    all: (text, params = []) => onRoot(text, (h) => allOn(h, text, params)),
+    run: (text, params = []) => onRoot(text, (h) => runOn(h, text, params)),
+    exec: (text) => onRoot(text, (h) => execOn(h, text)),
     tx: rootTx,
     end: async (opts) => {
       if (owned) await sql.end(opts ?? {});

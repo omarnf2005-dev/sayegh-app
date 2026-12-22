@@ -25,6 +25,7 @@ const { bindClient } = require('../lib/db/client-of.ts');
 const { LOCK_SQL } = require('../lib/db/store-lock.ts');
 const O = require('../ops');
 const U = require('../users');
+const { withStore } = require('../lib/db/store-context.ts'); // batch 4 PR 4.3: setup writes of S1 run in its store context
 const B = require('../billing');
 const { gate, pendingAfter, withDb, wrapClient, count } = require('./lib/ops-pg.js');
 
@@ -48,7 +49,7 @@ async function call(app, method, p, { token, body } = {}) {
 }
 // The owner of S1 and a session token for them.
 async function owner(ha, app, uploadDir) {
-  await U.mkUser(ha, 'S1', 'المالك', 'owner', PW);
+  await withStore('S1', () => U.mkUser(ha, 'S1', 'المالك', 'owner', PW));
   const r = await call(app, 'POST', '/auth/login', { body: { store_id: 'S1', name: 'المالك', password: PW } });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   return r.body.token;

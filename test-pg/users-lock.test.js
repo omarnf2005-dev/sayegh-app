@@ -20,6 +20,7 @@ const { bindClient } = require('../lib/db/client-of.ts');
 const { LOCK_SQL } = require('../lib/db/store-lock.ts');
 const O = require('../ops');
 const U = require('../users');
+const { withStore } = require('../lib/db/store-context.ts'); // batch 4 PR 4.3: setup writes of S1 run in its store context
 const { gate, pendingAfter, withDb, wrapClient, count } = require('./lib/ops-pg.js');
 
 const settle = (p) => p.then((v) => ({ ok: true, v }), (e) => ({ ok: false, e }));
@@ -30,7 +31,7 @@ const PW = 'owner-pass-1';
 async function prep(sql, ha, max) {
   await sql`INSERT INTO plans (id, code, name, max_users, features, created_at) VALUES ('PL', 'limited', 'محدودة', ${max}, '{}', 1)`;
   await sql`UPDATE subscriptions SET plan_id='PL' WHERE store_id='S1'`;
-  const owner = await U.mkUser(ha, 'S1', 'المالك', 'owner', PW);
+  const owner = await withStore('S1', () => U.mkUser(ha, 'S1', 'المالك', 'owner', PW));
   return { store_id: 'S1', id: owner.id, name: 'المالك', role: 'owner' };
 }
 const seller = (name) => ({ name, role: 'seller', password: 'seller-pass-1' });
@@ -65,7 +66,7 @@ test('two parallel user additions at the user limit from two servers: one added,
 test('two parallel activations at the user limit from two servers: one activated, the other LIMIT_USERS', async () => {
   await withDb(async ({ a: client, ha, hb, sql }) => {
     const a = await prep(sql, ha, 2);
-    const x = await U.mkUser(ha, 'S1', 'سارة', 'seller', 'seller-pass-1'), y = await U.mkUser(ha, 'S1', 'علي', 'seller', 'seller-pass-1');
+    const x = await withStore('S1', () => U.mkUser(ha, 'S1', 'سارة', 'seller', 'seller-pass-1')), y = await withStore('S1', () => U.mkUser(ha, 'S1', 'علي', 'seller', 'seller-pass-1'));
     await sql`UPDATE users SET active=0 WHERE id IN (${x.id}, ${y.id})`;
     const slow = heldAfterLimitCheck(client);
     const first = settle(U.updateUser(slow.h, a, { id: x.id, active: true }));
@@ -81,7 +82,7 @@ test('two parallel activations at the user limit from two servers: one activated
 test('two parallel Google links of one Google account to two users: one link, the other EXISTS', async () => {
   await withDb(async ({ ha, hb, sql }) => {
     const a = await prep(sql, ha, 10);
-    const x = await U.mkUser(ha, 'S1', 'سارة', 'seller', 'seller-pass-1');
+    const x = await withStore('S1', () => U.mkUser(ha, 'S1', 'سارة', 'seller', 'seller-pass-1'));
     const g = { sub: 'google-sub-1', email: 'shop@example.com' };
     const rs = await Promise.all([settle(U.googleLink(ha, a, g)), settle(U.googleLink(hb, { store_id: 'S1', id: x.id, name: 'سارة' }, g))]);
     assert.deepEqual(codes(rs), ['EXISTS', 'OK']);
