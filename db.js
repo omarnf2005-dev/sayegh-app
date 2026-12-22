@@ -56,6 +56,9 @@ CREATE TABLE IF NOT EXISTS invoice_lines(
   metal INTEGER NOT NULL, wage INTEGER NOT NULL, stamp INTEGER NOT NULL, total INTEGER NOT NULL, detail TEXT NOT NULL DEFAULT '{}',
   PRIMARY KEY(store_id,invoice_id,line_no));
 CREATE INDEX IF NOT EXISTS ix_il_item ON invoice_lines(store_id,item_id);
+-- الدفعة 4 PR 4.7: بنود الفاتورة لا تُعدَّل ولا تُحذف، كالفاتورة نفسها (التصحيح بمستند جديد)؛ والترحيل 0002 يضيف المشغّلين نفسيهما
+CREATE TRIGGER IF NOT EXISTS il_no_update BEFORE UPDATE ON invoice_lines BEGIN SELECT RAISE(ABORT,'invoice lines are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS il_no_delete BEFORE DELETE ON invoice_lines BEGIN SELECT RAISE(ABORT,'invoice lines are immutable'); END;
 CREATE TABLE IF NOT EXISTS audit(
   seq INTEGER PRIMARY KEY AUTOINCREMENT, store_id TEXT NOT NULL, t INTEGER NOT NULL,
   type TEXT NOT NULL, user TEXT NOT NULL, det TEXT NOT NULL, prev TEXT NOT NULL, hash TEXT NOT NULL);
@@ -192,6 +195,13 @@ CREATE TABLE IF NOT EXISTS refund_requests(
   status TEXT NOT NULL CHECK(status IN ('new','approved','rejected')), decided_by TEXT, decision_reason TEXT, refund_amount INTEGER, refund_method TEXT, refund_ref TEXT, refunded_at INTEGER,
   subscription_action TEXT CHECK(subscription_action IN ('cancel_now','stop_renewal','none')), flags TEXT NOT NULL DEFAULT '[]', created_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_refund_open ON refund_requests(order_id) WHERE status IN ('new','approved');
+-- الدفعة 4 PR 4.7 (PERF-1): فهرس يبدأ بـ store_id للجداول الخمسة التي لم يكن لها فهرس كهذا، فتصل إليها سياسة RLS على PostgreSQL
+-- بالفهرس لا بمسح كامل (الترحيل 0002 يضيف الفهارس نفسها). غير فريدة، فلا تغيّر سلوكاً.
+CREATE INDEX IF NOT EXISTS ix_apikeys_store ON api_keys(store_id,created_at);
+CREATE INDEX IF NOT EXISTS ix_conflicts_store ON conflicts(store_id,status,id);
+CREATE INDEX IF NOT EXISTS ix_recfb_store ON rec_feedback(store_id,cat);
+CREATE INDEX IF NOT EXISTS ix_receipts_store ON receipts(store_id,issued_at);
+CREATE INDEX IF NOT EXISTS ix_refund_store ON refund_requests(store_id,created_at);
 -- سجل التدقيق والفواتير: للإضافة فقط على مستوى قاعدة البيانات نفسها
 CREATE TRIGGER IF NOT EXISTS audit_no_update BEFORE UPDATE ON audit BEGIN SELECT RAISE(ABORT,'audit is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS audit_no_delete BEFORE DELETE ON audit BEGIN SELECT RAISE(ABORT,'audit is append-only'); END;
