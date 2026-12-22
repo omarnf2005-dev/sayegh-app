@@ -2,6 +2,7 @@
 // مصدر أسعار الذهب التلقائي: IQWealth (https://iraqsm.com/api/v1/gold) — طبقة محوّل قابلة لإضافة مصدر ثانٍ
 const crypto = require('node:crypto');
 const { applyOp, audit } = require('./ops');
+const { clientOf, withTx } = require('./lib/db/client-of.ts');
 
 const BASE = () => process.env.IQW_BASE || 'https://iraqsm.com/api/v1';
 const DAILY_LIMIT = 90; // الخطة المجانية = 100 طلب/يوم؛ نتوقف قبلها بهامش أمان
@@ -77,44 +78,53 @@ async function fetchGold(key, fetchImpl = fetch) {
 
 // ---- عدّاد الطلبات اليومي لحماية حصة الخطة المجانية
 function budget(st, now) { const s = jp(st.iqw_status, {}), r = s.req && s.req.d === today(now) ? s.req : { d: today(now), n: 0 }; return { s, r }; }
-function save(db, id, s) { db.prepare('UPDATE stores SET iqw_status=? WHERE id=?').run(JSON.stringify(s), id); }
-async function note(db, id, st, ok, msg, now) { // سجّل في التدقيق عند تغيّر الحالة فقط (لا إغراق)
+async function save(db, id, s, tx) { await (tx || clientOf(db)).run('UPDATE stores SET iqw_status=? WHERE id=?', [JSON.stringify(s), id]); }
+async function note(db, id, st, ok, msg, now, tx) { // سجّل في التدقيق عند تغيّر الحالة فقط (لا إغراق)؛ tx اختياري (داخل معاملة مفتوحة يُمرَّر)
   const prev = jp(st.iqw_status, {});
-  if (ok) { if (prev.ok === false) await audit(db, id, 'IQWealth', 'مصدر الأسعار', 'عاد الجلب التلقائي للعمل', now); }
-  else if (prev.ok !== false || prev.msg !== msg) await audit(db, id, 'IQWealth', 'مصدر الأسعار', 'تعذّر الجلب: ' + msg, now);
+  if (ok) { if (prev.ok === false) await audit(db, id, 'IQWealth', 'مصدر الأسعار', 'عاد الجلب التلقائي للعمل', now, tx); }
+  else if (prev.ok !== false || prev.msg !== msg) await audit(db, id, 'IQWealth', 'مصدر الأسعار', 'تعذّر الجلب: ' + msg, now, tx);
+}
+// fin: يدمج في الحالة الحيّة (iqw_status الآن) فلا يضيع req أو pending كتبهما غيرنا أثناء الجلب. القراءة والدمج والحفظ معاملة واحدة؛
+// وإن مُرِّرت tx (المسار داخل كتلة 1) تصير نقطة حفظ متداخلة فيها.
+async function fin(db, id, now, patch, tx) {
+  return withTx(db, tx, async (t) => {
+    const live = jp((await t.one('SELECT iqw_status FROM stores WHERE id=?', [id])).iqw_status, {});
+    const { r: liveReq } = budget({ iqw_status: JSON.stringify(live) }, now), n = { ...live, ...patch, t: now, req: liveReq };
+    await save(db, id, n, t); return n;
+  });
 }
 
 // سباق التزامن (M1.2.4): الجلب ينتظر الشبكة، وفي الأثناء قد يتغيّر المتجر (تعديل يدوي، اعتماد معلّق، تحويل المصدر، تغيير المفتاح، طلب آخر).
-// لذلك: (1) نحجز الحصة في كتلة متزامنة قبل أول await، (2) بعد الجلب نعيد القراءة ونفحص ونطبّق ونحفظ في كتلة متزامنة واحدة بلا await،
-// (3) نحفظ الحالة بالدمج في الحالة الحيّة لا في نسخة قديمة. M1.2.11c: صار applyOp غير متزامن، فكتلة 2 فيها await؛
-// ذرّيتها تحفظها الآن withStoreLock (قفل مؤقت لكل متجر، يشمل applyPending). في M1.2b (PostgreSQL) يُستبدل القفل بمعاملة
-// client.tx واحدة مع نسخة من applyOp تقبل tx مفتوحة.
+// لذلك: (1) الفحوص وحجز الحصة (قراءة الحالة الحيّة ثم الزيادة ثم الحفظ) معاملة client.tx واحدة قبل الجلب، ولا جلب داخلها،
+// (2) بعد الجلب تُعاد القراءة وتُفحص وتُطبَّق وتُحفظ في كتلة 2 تحت withStoreLock (لـ applyOp معاملته الخاصة)،
+// (3) تُحفظ الحالة بالدمج في الحالة الحيّة (fin: معاملة واحدة) لا في نسخة قديمة.
+// قاعدتان تمنعان التشابك: لا يُستدعى العميل الجذري داخل جسم معاملة (يُمرَّر tx)، ولا يُنتظر withStoreLock داخل معاملة؛
+// فصاحب القفل ينتظر طابور العميل، وصاحب المعاملة لا ينتظر القفل أبداً. القفل باقٍ لكتلة 2 وapplyPending حتى تقبل applyOp معاملة مفتوحة.
 async function syncStore(db, id, opts = {}) {
   const now = opts.now || Date.now(), fetchImpl = opts.fetchImpl || fetch;
-  // ---- كتلة متزامنة 1 (بلا await حتى حجز الحصة): الفحوص وحجز الحصة. M1.2.11-H1: مسار «لا مفتاح» ينتظر التدقيق (audit صار غير متزامن) ثم يخرج دون حجز؛ fin تدمج في الحالة الحيّة
-  const st = db.prepare('SELECT * FROM stores WHERE id=?').get(id);
-  if (st.price_source !== 'iqwealth') return { skipped: 'manual' };
-  if (!st.iqw_license) return { skipped: 'ack' };
-  const { s, r } = budget(st, now);
-  if (!opts.force) {
-    if (now < st.iqw_pause_until) return { skipped: 'override' };
-    if (s.t && now - s.t < st.iqw_interval * 60e3) return { skipped: 'interval' };
-  }
-  // fin: يدمج في الحالة الحيّة (iqw_status الآن) فلا يضيع req أو pending كتبهما غيرنا أثناء الجلب
-  const fin = (patch) => {
-    const live = jp(db.prepare('SELECT iqw_status FROM stores WHERE id=?').get(id).iqw_status, {});
-    const { r: liveReq } = budget({ iqw_status: JSON.stringify(live) }, now), n = { ...live, ...patch, t: now, req: liveReq };
-    save(db, id, n); return n;
-  };
-  const key = dec(st.iqw_key);
-  if (!key) { await note(db, id, st, false, 'لا يوجد مفتاح صالح', now); return { ok: false, ...fin({ ok: false, msg: 'لا يوجد مفتاح صالح (أعد إدخاله)' }) }; }
-  if (r.n >= DAILY_LIMIT) { return { ok: false, ...fin({ ok: false, msg: `بلغنا ${r.n} طلباً اليوم — توقف حفاظاً على حصة الخطة المجانية (100)` }) }; }
-  r.n++; save(db, id, { ...s, req: r }); // حجز الحصة قبل الانتظار
+  // ---- كتلة 1 (معاملة واحدة على الحالة الحيّة): الفحوص وحجز الحصة. مسار «لا مفتاح» يدوّن ويدمج داخلها ثم يخرج دون حجز.
+  const gate = await clientOf(db).tx(async (t) => {
+    const st = await t.one('SELECT * FROM stores WHERE id=?', [id]);
+    if (st.price_source !== 'iqwealth') return { out: { skipped: 'manual' } };
+    if (!st.iqw_license) return { out: { skipped: 'ack' } };
+    const { s, r } = budget(st, now);
+    if (!opts.force) {
+      if (now < st.iqw_pause_until) return { out: { skipped: 'override' } };
+      if (s.t && now - s.t < st.iqw_interval * 60e3) return { out: { skipped: 'interval' } };
+    }
+    const key = dec(st.iqw_key);
+    if (!key) { await note(db, id, st, false, 'لا يوجد مفتاح صالح', now, t); return { out: { ok: false, ...(await fin(db, id, now, { ok: false, msg: 'لا يوجد مفتاح صالح (أعد إدخاله)' }, t)) } }; }
+    if (r.n >= DAILY_LIMIT) { return { out: { ok: false, ...(await fin(db, id, now, { ok: false, msg: `بلغنا ${r.n} طلباً اليوم — توقف حفاظاً على حصة الخطة المجانية (100)` }, t)) } }; }
+    r.n++; await save(db, id, { ...s, req: r }, t); // حجز الحصة قبل الانتظار
+    return { st, key };
+  });
+  if (gate.out) return gate.out;
+  const { st, key } = gate;
   let json, err;
   try { json = await fetchGold(key, fetchImpl); } catch (e) { err = e; }
   // ---- كتلة 2 تحت قفل المتجر (M1.2.11c): إعادة القراءة ثم الفحص ثم التطبيق (await applyOp) ثم الحفظ، دون تداخل مع كتلة 2 أخرى أو applyPending
   return withStoreLock(db, id, async () => {
-    const cur = db.prepare('SELECT * FROM stores WHERE id=?').get(id);
+    const cur = await clientOf(db).one('SELECT * FROM stores WHERE id=?', [id]);
     if (cur.price_source !== 'iqwealth') return { skipped: 'manual' };
     if (!cur.iqw_license) return { skipped: 'ack' };
     if (cur.iqw_key !== st.iqw_key) return { skipped: 'key' }; // المفتاح تغيّر أثناء الجلب: لا تُطبَّق نتيجة المفتاح القديم
@@ -123,11 +133,11 @@ async function syncStore(db, id, opts = {}) {
       if (err) throw err;
       const p = parseGold(json), bad = validate(p.prices);
       if (bad) throw new Error(bad);
-      const last = {}; for (const k of [18, 21, 24, 22]) { const x = db.prepare('SELECT price,t FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1').get(id, k); if (x) last[k] = x; }
+      const last = {}; for (const k of [18, 21, 24, 22]) { const x = await clientOf(db).one('SELECT price,t FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1', [id, k]); if (x) last[k] = x; }
       const jump = [18, 21, 24].find((k) => last[k] && Math.abs(p.prices[k] - last[k].price) / last[k].price > 0.15);
       if (jump) { // قفزة مفاجئة >15%: لا تُطبَّق تلقائياً، ينتظر اعتماد المالك
         await note(db, id, cur, false, 'تغيّر مفاجئ في السعر', now);
-        return { ok: false, ...fin({ ok: false, msg: `تغيّر مفاجئ >15% في عيار ${jump} (${last[jump].price} ← ${p.prices[jump]}) — لم يُطبَّق، راجعه واعتمده يدوياً`, pending: { prices: p.prices, ts: p.ts } }), pending: true };
+        return { ok: false, ...(await fin(db, id, now, { ok: false, msg: `تغيّر مفاجئ >15% في عيار ${jump} (${last[jump].price} ← ${p.prices[jump]}) — لم يُطبَّق، راجعه واعتمده يدوياً`, pending: { prices: p.prices, ts: p.ts } })), pending: true };
       }
       const changed = Object.entries(p.prices).some(([k, v]) => !last[k] || last[k].price !== v), stale = !last[24] || now - Math.max(...Object.values(last).map((x) => x.t)) > 6 * 3600e3;
       let applied = false;
@@ -137,34 +147,40 @@ async function syncStore(db, id, opts = {}) {
         applied = true;
       }
       await note(db, id, cur, true, '', now);
-      const liveAppliedT = jp(db.prepare('SELECT iqw_status FROM stores WHERE id=?').get(id).iqw_status, {}).applied_t;
-      return { ok: true, applied, prices: p.prices, ...fin({ ok: true, msg: '', pending: null, last_ok_t: now, applied_t: applied ? now : liveAppliedT, attr: p.attribution || undefined }) };
+      const liveAppliedT = jp((await clientOf(db).one('SELECT iqw_status FROM stores WHERE id=?', [id])).iqw_status, {}).applied_t;
+      return { ok: true, applied, prices: p.prices, ...(await fin(db, id, now, { ok: true, msg: '', pending: null, last_ok_t: now, applied_t: applied ? now : liveAppliedT, attr: p.attribution || undefined })) };
     } catch (e) {
       await note(db, id, cur, false, e.message, now);
-      return { ok: false, ...fin({ ok: false, msg: e.message }) };
+      return { ok: false, ...(await fin(db, id, now, { ok: false, msg: e.message })) };
     }
   });
 }
-async function syncAll(db, opts = {}) { const out = []; for (const { id } of db.prepare("SELECT id FROM stores WHERE price_source='iqwealth' ORDER BY created_at, id").all()) out.push([id, await syncStore(db, id, opts)]); return out; }
+async function syncAll(db, opts = {}) { const out = []; for (const { id } of await clientOf(db).all("SELECT id FROM stores WHERE price_source='iqwealth' ORDER BY created_at, id")) out.push([id, await syncStore(db, id, opts)]); return out; }
 
 // اعتماد أسعار معلّقة بعد قفزة مفاجئة (يدوياً من المالك)
 async function applyPending(db, id, user, now = Date.now()) {
   return withStoreLock(db, id, async () => { // القفل نفسه: كانت ذرّية (بلا await) قبل M1.2.11c
-    const st = db.prepare('SELECT iqw_status FROM stores WHERE id=?').get(id), s = jp(st.iqw_status, {});
+    const st = await clientOf(db).one('SELECT iqw_status FROM stores WHERE id=?', [id]), s = jp(st.iqw_status, {});
     if (!s.pending) return { ok: false, message: 'لا أسعار معلّقة' };
     const res = await applyOp(db, { store: id, user: { name: user, role: 'owner', branch_id: 'main' } }, { op_id: 'iqw-' + crypto.randomUUID(), type: 'price.set', payload: { prices: s.pending.prices, source: 'api' }, t: now });
     if (res.status !== 'applied') return { ok: false, message: res.message || res.code };
-    save(db, id, { ...s, ok: true, msg: '', pending: null, last_ok_t: now, applied_t: now, t: now });
+    await save(db, id, { ...s, ok: true, msg: '', pending: null, last_ok_t: now, applied_t: now, t: now });
     await audit(db, id, user, 'مصدر الأسعار', 'اعتماد أسعار معلّقة بعد تغيّر مفاجئ', now);
     return { ok: true };
   });
 }
 // اختبار الاتصال: يعرض للمالك ما استلمه النظام فعلاً وكيف فُسّر (يستهلك طلباً واحداً من الحصة)
 async function testConnection(db, id, key, opts = {}) {
-  const st = db.prepare('SELECT * FROM stores WHERE id=?').get(id), { s, r } = budget(st, opts.now || Date.now()), k = key || dec(st.iqw_key);
-  if (!k) return { ok: false, message: 'أدخل مفتاح API أولاً' };
-  if (r.n >= DAILY_LIMIT) return { ok: false, message: 'بلغتَ حدّ الطلبات اليومي الآمن' };
-  r.n++; save(db, id, { ...s, req: r }); // الحجز من الحالة الحيّة (قراءة وزيادة وحفظ بلا await)؛ لا كتابة بعد الجلب. يصبح client.tx() في M1.2.11
+  // الحجز من الحالة الحيّة: القراءة والفحص والزيادة والحفظ معاملة واحدة، والجلب بعدها خارجها؛ لا كتابة بعد الجلب
+  const gate = await clientOf(db).tx(async (t) => {
+    const st = await t.one('SELECT * FROM stores WHERE id=?', [id]), { s, r } = budget(st, opts.now || Date.now()), k = key || dec(st.iqw_key);
+    if (!k) return { out: { ok: false, message: 'أدخل مفتاح API أولاً' } };
+    if (r.n >= DAILY_LIMIT) return { out: { ok: false, message: 'بلغتَ حدّ الطلبات اليومي الآمن' } };
+    r.n++; await save(db, id, { ...s, req: r }, t);
+    return { k, r };
+  });
+  if (gate.out) return gate.out;
+  const { k, r } = gate;
   try {
     const j = await fetchGold(k, opts.fetchImpl || fetch), p = parseGold(j), bad = validate(p.prices);
     const inner = j && j.data && typeof j.data === 'object' ? j.data : j;
