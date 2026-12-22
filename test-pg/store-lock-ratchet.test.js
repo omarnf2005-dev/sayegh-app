@@ -31,7 +31,7 @@ const ROOT = path.join(__dirname, '..');
 // Distinct unlocked write sites per production file at main 2cce034 + this PR (no path changed yet). Lower a row when you lock
 // a path; a file that reaches 0 leaves the table.
 const EXPECTED = {
-  'admin.js': 1, //    /subscribers/:id/meta (store_meta)
+  // admin.js: 0 since 3b PR 11 (/subscribers/:id/meta and the subscription changes run in one locked transaction with their before)
   'billing.js': 1, //  bootstrap (L8-d); every other writer locks since 3b PR 5, and preview runs inside the locked quote since PR 6
   // legal.js: 0 since 3b PR 10 (every caller of record passes its locked tx: users.js since PR 7, POST /legal/accept since PR 10)
   // ops.js: 0 since 3b PR 3 (applyOp and audit() without tx lock the store first)

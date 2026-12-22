@@ -7,6 +7,8 @@ const billing = require('./billing');
 const legal = require('./legal');
 const payments = require('./payments');
 const { clientOf, withTx } = require('./lib/db/client-of.ts');
+const { withStoreTx, lockRows } = require('./lib/db/store-lock.ts');
+const { dbErrorKind } = require('./lib/db/errors.ts');
 const { strictNum } = require('./validate');
 
 const { DAY, PERIODS, FEATURES } = billing;
@@ -102,6 +104,8 @@ async function validatePlan(db, b, existing) {
   return out;
 }
 async function writePrices(db, tx, planId, prices, now) { // db: المقبض الخام، tx: عميل المعاملة للقراءة والكتابة (getPrice غير متزامنة منذ M1.2.11-H3)
+  // 3b PR 11: صف الباقة يُقفل أولاً (أول عبارة في معاملة التعديل)، فتعديلا سعر متوازيان يقرآن MAX(version) واحداً بعد الآخر
+  await lockRows(tx, 'SELECT id FROM plans WHERE id=? ORDER BY id', [planId]);
   for (const [per, v] of Object.entries(prices || {})) {
     const cur = await billing.getPrice(db, planId, per, tx);
     if (v === null) await tx.run('UPDATE plan_prices SET active=0 WHERE plan_id=? AND period=?', [planId, per]);
@@ -152,21 +156,27 @@ R('GET', '/subscribers/:id', ALL, async (c) => {
   };
 });
 R('POST', '/subscribers/:id/extend', ['owner', 'support'], async (c) => {
-  const b = c.body, before = await billing.getSubscription(c.db, c.params.id); if (!before) throw new AdminError(404, 'NOT_FOUND', 'المتجر غير موجود');
-  if (c.admin.role === 'support') { // الدعم: حتى 30 يوماً
-    const cur = before.kind === 'trial' ? before.trial_ends_at : before.period_end;
-    need(b.days != null ? Number(b.days) <= 30 : (b.until != null && cur != null && Number(b.until) <= Math.max(cur, c.now) + 30 * DAY), 'صلاحية الدعم: تمديد حتى 30 يوماً فقط', 'SUPPORT_LIMIT');
-  }
-  const after = await billing.extend(c.db, c.params.id, { days: b.days == null ? undefined : Number(b.days), until: b.until == null ? undefined : Number(b.until), reason: b.reason, actor: c.admin.name, now: c.now });
+  const b = c.body;
+  const { before, after } = await withStoreTx(c.db, c.params.id, null, async (t) => { // 3b PR 11: before وحدّ الدعم والتمديد معاملة مقفلة واحدة
+    const before = await billing.getSubscription(c.db, c.params.id, t); if (!before) throw new AdminError(404, 'NOT_FOUND', 'المتجر غير موجود');
+    if (c.admin.role === 'support') { // الدعم: حتى 30 يوماً
+      const cur = before.kind === 'trial' ? before.trial_ends_at : before.period_end;
+      need(b.days != null ? Number(b.days) <= 30 : (b.until != null && cur != null && Number(b.until) <= Math.max(cur, c.now) + 30 * DAY), 'صلاحية الدعم: تمديد حتى 30 يوماً فقط', 'SUPPORT_LIMIT');
+    }
+    return { before, after: await billing.extend(c.db, c.params.id, { days: b.days == null ? undefined : Number(b.days), until: b.until == null ? undefined : Number(b.until), reason: b.reason, actor: c.admin.name, now: c.now, tx: t }) };
+  });
   await c.audit('subscription.extend', { store: c.params.id, before, after, reason: b.reason }); return { subscription: after };
 });
-R('POST', '/subscribers/:id/trial', OWN, async (c) => { const before = await billing.getSubscription(c.db, c.params.id), after = await billing.setTrialDays(c.db, c.params.id, Number(c.body.days), { reason: c.body.reason, actor: c.admin.name, now: c.now }); await c.audit('subscription.trial', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
-R('POST', '/subscribers/:id/plan', OWN, async (c) => { const before = await billing.getSubscription(c.db, c.params.id), after = await billing.changePlan(c.db, c.params.id, String(c.body.plan_id || ''), { reason: c.body.reason, actor: c.admin.name, now: c.now, force: c.body.force === true }); await c.audit('subscription.plan', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
-R('POST', '/subscribers/:id/suspend', OWN, async (c) => { const before = await billing.getSubscription(c.db, c.params.id), after = await billing.setSuspended(c.db, c.params.id, c.body.on === true, { reason: c.body.reason, actor: c.admin.name, now: c.now }); await c.audit(c.body.on === true ? 'subscription.suspend' : 'subscription.unsuspend', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
+// 3b PR 11: لكلٍّ من الثلاثة before والتغيير معاملة مقفلة واحدة (sub يمرّر tx إلى دالة billing، R3)
+const sub = (c, fn) => withStoreTx(c.db, c.params.id, null, async (t) => ({ before: await billing.getSubscription(c.db, c.params.id, t), after: await fn(t) }));
+R('POST', '/subscribers/:id/trial', OWN, async (c) => { const { before, after } = await sub(c, (tx) => billing.setTrialDays(c.db, c.params.id, Number(c.body.days), { reason: c.body.reason, actor: c.admin.name, now: c.now, tx })); await c.audit('subscription.trial', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
+R('POST', '/subscribers/:id/plan', OWN, async (c) => { const { before, after } = await sub(c, (tx) => billing.changePlan(c.db, c.params.id, String(c.body.plan_id || ''), { reason: c.body.reason, actor: c.admin.name, now: c.now, force: c.body.force === true, tx })); await c.audit('subscription.plan', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
+R('POST', '/subscribers/:id/suspend', OWN, async (c) => { const { before, after } = await sub(c, (tx) => billing.setSuspended(c.db, c.params.id, c.body.on === true, { reason: c.body.reason, actor: c.admin.name, now: c.now, tx })); await c.audit(c.body.on === true ? 'subscription.suspend' : 'subscription.unsuspend', { store: c.params.id, before, after, reason: c.body.reason }); return { subscription: after }; });
 R('POST', '/subscribers/:id/meta', ['owner', 'support'], async (c) => {
   const b = c.body, id = c.params.id;
-  // R5: فحص المتجر وقراءة الوسوم والملاحظات الحالية ثم الكتابة معاملة واحدة (كانت متزامنة بلا await بينها)، فلا يضيع حقل كتبه طلب متوازٍ
-  const { cur, tags, notes, gov } = await clientOf(c.db).tx(async (tx) => {
+  // R5: فحص المتجر وقراءة الوسوم والملاحظات الحالية ثم الكتابة معاملة واحدة (كانت متزامنة بلا await بينها)، فلا يضيع حقل كتبه طلب متوازٍ؛
+  // ومقفلة أولاً منذ 3b PR 11
+  const { cur, tags, notes, gov } = await withStoreTx(c.db, id, null, async (tx) => {
     if (!(await tx.one('SELECT 1 FROM stores WHERE id=?', [id]))) throw new AdminError(404, 'NOT_FOUND', 'المتجر غير موجود');
     const cur = (await tx.one('SELECT * FROM store_meta WHERE store_id=?', [id])) || { tags: '[]', notes: '', governorate: '' };
     const tags = 'tags' in b ? [...new Set((Array.isArray(b.tags) ? b.tags : []).map((t) => String(t).trim().slice(0, 24)).filter(Boolean))].slice(0, 10) : jp(cur.tags, []);
@@ -179,10 +189,15 @@ R('POST', '/subscribers/:id/meta', ['owner', 'support'], async (c) => {
 R('GET', '/plans', ALL, async (c) => { const plans = []; for (const p of await billing.listPlans(c.db)) plans.push(await planView(c.db, p)); return { plans, features: FEATURES, periods: Object.keys(PERIODS) }; });
 R('POST', '/plans', OWN, async (c) => {
   const v = await validatePlan(c.db, c.body, null), now = c.now, id = crypto.randomUUID();
-  await clientOf(c.db).tx(async (tx) => {
-    await tx.run('INSERT INTO plans(id,code,name,description,active,visible,internal,sort,trial_eligible,max_branches,max_users,features,created_at) VALUES(?,?,?,?,?,?,0,?,?,?,?,?,?)', [id, v.code, v.name, v.description, v.active, v.visible, v.sort, v.trial_eligible, v.max_branches, v.max_users, JSON.stringify(v.features), now]);
-    await writePrices(c.db, tx, id, v.prices, now);
-  });
+  try {
+    await clientOf(c.db).tx(async (tx) => {
+      await tx.run('INSERT INTO plans(id,code,name,description,active,visible,internal,sort,trial_eligible,max_branches,max_users,features,created_at) VALUES(?,?,?,?,?,?,0,?,?,?,?,?,?)', [id, v.code, v.name, v.description, v.active, v.visible, v.sort, v.trial_eligible, v.max_branches, v.max_users, JSON.stringify(v.features), now]);
+      await writePrices(c.db, tx, id, v.prices, now);
+    });
+  } catch (e) { // 3b PR 11 (ح2-2): باقة بالرمز نفسه أُنشئت بعد فحص validatePlan ⇒ الرفض نفسه للفحص (409)، لا 500؛ المعاملة تراجعت كلها
+    if (dbErrorKind(e) === 'unique') throw new AdminError(409, 'EXISTS', 'رمز الباقة مستخدم');
+    throw e;
+  }
   const plan = await planView(c.db, await billing.getPlan(c.db, id)); await c.audit('plan.create', { target: v.code, after: plan }); return { plan };
 });
 R('POST', '/plans/:id', OWN, async (c) => {
@@ -206,11 +221,18 @@ R('POST', '/legal', OWN, async (c) => {
   const b = c.body; need(legal.KINDS.includes(b.kind), 'نوع المستند غير صالح', 'BAD_KIND'); const title = String(b.title || '').trim(), body = String(b.body || '');
   need(title.length >= 2 && title.length <= 120, 'العنوان من 2 إلى 120 حرفاً', 'BAD_TITLE'); need(body.trim().length >= 20 && body.length <= 200000, 'النص قصير جداً أو طويل جداً', 'BAD_BODY');
   const id = crypto.randomUUID();
-  const ver = await clientOf(c.db).tx(async (tx) => { // R5: قراءة آخر إصدار للنوع ثم إدراج المسودة معاملة واحدة (كانا متزامنين بلا await بينهما)
-    const ver = ((await tx.one('SELECT MAX(version) v FROM legal_documents WHERE kind=?', [b.kind])).v || 0) + 1;
-    await tx.run("INSERT INTO legal_documents(id,kind,version,title,body,status,requires_reacceptance,created_by,created_at) VALUES(?,?,?,?,?,'draft',?,?,?)", [id, b.kind, ver, title, body, b.requires_reacceptance ? 1 : 0, c.admin.name, c.now]);
-    return ver;
-  });
+  let ver;
+  try {
+    ver = await clientOf(c.db).tx(async (tx) => { // R5: قراءة آخر إصدار للنوع ثم إدراج المسودة معاملة واحدة؛ وصفوف النوع مقفلة أولاً (3b PR 11)
+      await lockRows(tx, 'SELECT id FROM legal_documents WHERE kind=? ORDER BY id', [b.kind]);
+      const ver = ((await tx.one('SELECT MAX(version) v FROM legal_documents WHERE kind=?', [b.kind])).v || 0) + 1;
+      await tx.run("INSERT INTO legal_documents(id,kind,version,title,body,status,requires_reacceptance,created_by,created_at) VALUES(?,?,?,?,?,'draft',?,?,?)", [id, b.kind, ver, title, body, b.requires_reacceptance ? 1 : 0, c.admin.name, c.now]);
+      return ver;
+    });
+  } catch (e) { // نوع بلا صفوف لا يُقفل شيئاً: مسودتان أوليان متوازيتان تتصادمان على (kind, version) ⇒ 409 لا 500
+    if (dbErrorKind(e) === 'unique') throw new AdminError(409, 'EXISTS', 'أُنشئ إصدار آخر من هذا المستند للتو، أعد المحاولة');
+    throw e;
+  }
   await c.audit('legal.draft', { target: b.kind + ' v' + ver }); return { id, version: ver };
 });
 R('POST', '/legal/:id', OWN, async (c) => {
@@ -229,7 +251,12 @@ R('POST', '/legal/:id/publish', OWN, async (c) => {
   const unknown = []; // for...of بدل filter: getSettings غير متزامنة، وتُستدعى لكل متغير بالترتيب نفسه كما كانت
   for (const k of [...String(d.body).matchAll(/\{([a-z_]+)\}/g)].map((m) => m[1])) if (!(k in await billing.getSettings(c.db)) && k !== 'last_updated') unknown.push(k);
   need(!unknown.length, 'متغيرات غير معروفة في النص: ' + [...new Set(unknown)].join('، '), 'UNKNOWN_VARS');
-  await clientOf(c.db).tx(async (tx) => { await tx.run("UPDATE legal_documents SET status='archived' WHERE kind=? AND status='published'", [d.kind]); await tx.run("UPDATE legal_documents SET status='published',published_at=? WHERE id=?", [c.now, d.id]); });
+  await clientOf(c.db).tx(async (tx) => { // 3b PR 11 (ح2-1): صفوف النوع مقفلة أولاً، والنشر محروس بـ status='draft'، فنشران متوازيان لمسودتين من النوع نفسه لا يتركان منشورَين
+    await lockRows(tx, 'SELECT id FROM legal_documents WHERE kind=? ORDER BY id', [d.kind]);
+    await tx.run("UPDATE legal_documents SET status='archived' WHERE kind=? AND status='published'", [d.kind]);
+    const up = await tx.run("UPDATE legal_documents SET status='published',published_at=? WHERE id=? AND status='draft'", [c.now, d.id]);
+    need(Number(up.changes) === 1, 'المستند منشور بالفعل', 'IMMUTABLE'); // الحارس (L6): الرفض نفسه للفحص أعلاه، والمعاملة تتراجع كلها
+  });
   await c.audit('legal.publish', { target: d.kind + ' v' + d.version, after: { requires_reacceptance: !!d.requires_reacceptance } }); return { ok: true, version: d.version };
 });
 

@@ -12,7 +12,7 @@
 
 import { clientOf } from './client-of.ts';
 import type { SqliteHandle } from './adapters/sqlite.ts';
-import type { Dialect, TxClient } from './client.ts';
+import type { Dialect, Param, TxClient } from './client.ts';
 
 /** نص عبارة القفل لكل قاعدة. */
 export const LOCK_SQL: Readonly<Record<Dialect, string>> = Object.freeze({
@@ -64,4 +64,13 @@ export function withStoreTx<T>(
     return parent.tx(fn);
   }
   return clientOf(db).tx(async (t) => fn((await lockStore(t, store)).tx));
+}
+
+/**
+ * قفل صفوف المنصة المشتركة (ليست ضمن القرار 23؛ M1.2b-3b PR 11): يقرأ `sql` في المعاملة `tx` ويقفل صفوفه للتحديث على
+ * PostgreSQL بإلحاق ` FOR UPDATE`، وعلى SQLite يقرؤها فقط (طابور المقبض الواحد يسلسل المعاملات أصلاً). `sql` عبارة SELECT
+ * ثابتة بلا FOR، فتجري هي نفسها على القاعدتين في اختبار التكافؤ. أول عبارة في المعاملة، أو بعد قفل المتجر فقط (L4).
+ */
+export async function lockRows<T extends TxClient>(tx: T, sql: string, params: readonly Param[]): Promise<unknown[]> {
+  return tx.all(tx.dialect === 'postgres' ? sql + ' FOR UPDATE' : sql, params);
 }

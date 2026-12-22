@@ -102,7 +102,10 @@ function selectsOf(file, src = fs.readFileSync(file, 'utf8')) {
     let kind = 'unknown';
     // analytics.js loads through a local `q(sql, ...args)` wrapper over `.all` and ops.js `priceRow` through one over `.one`
     const wrapper = /\bq\(\s*$/.test(before) ? (path.basename(file) === 'analytics.js' ? 'all' : 'one') : null;
+    // lockRows(tx, sql, params) (lib/db/store-lock.ts, 3b PR 11) reads with `.all` and locks the rows it returns
+    const lockCall = /\blockRows\(\s*\w+\s*,\s*$/.test(before);
     if (wrapper) kind = wrapper;
+    else if (lockCall) kind = 'all';
     else if (clientCall) kind = clientCall[1] === 'all' ? 'all' : 'one';
     else if (chain) kind = chain[1] === 'all' || chain[1] === 'iterate' ? 'all' : 'one';
     const head = src.slice(lit.start, exprEnd(code, lit.start));
