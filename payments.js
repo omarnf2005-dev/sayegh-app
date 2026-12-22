@@ -8,6 +8,7 @@ const billing = require('./billing');
 const legal = require('./legal');
 const { clientOf } = require('./lib/db/client-of.ts');
 const { lockStore, withStoreTx } = require('./lib/db/store-lock.ts');
+const { withStore } = require('./lib/db/store-context.ts');
 const { dbErrorKind } = require('./lib/db/errors.ts');
 const { strictNum } = require('./validate');
 
@@ -230,7 +231,7 @@ async function rejectOrder(db, id, { actor = 'admin', reason, now = Date.now() }
 
 // ---------- عرض الطلبات والإيصالات ----------
 async function orderView(db, o, { admin = false } = {}) {
-  const sb = await clientOf(db).one('SELECT method,reference_no,paid_at,amount_claimed,proof_mime,flags,submitted_at,policy_version FROM payment_submissions WHERE order_id=?', [o.id]);
+  const sb = await withStore(o.store_id, () => clientOf(db).one('SELECT method,reference_no,paid_at,amount_claimed,proof_mime,flags,submitted_at,policy_version FROM payment_submissions WHERE order_id=?', [o.id])); // 4.6: في سياق متجر الطلب
   return { id: o.id, kind: o.kind, plan_id: o.plan_id, plan_name: o.price_snapshot.plan_name, period: o.period, amount_iqd: o.amount_iqd, status: o.status, created_at: o.created_at, expires_at: o.expires_at, submitted_at: o.submitted_at,
     decided_at: o.decided_at, decision_reason: o.decision_reason, receipt_no: o.receipt_no, new_period_end: o.price_snapshot.new_period_end,
     submission: sb ? { ...sb, flags: admin ? jp(sb.flags, []) : undefined } : null };

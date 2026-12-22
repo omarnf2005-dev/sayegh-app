@@ -19,7 +19,7 @@ const ROOT = path.resolve(import.meta.dirname, '..', '..');
 /** مدخل في القائمة المغلقة: ملف الإنتاج، وPR الذي يُتوقَّع أن يزيله، وجداول المتجر في العبارة، ونصها أو بادئتها المشتركة. */
 export interface ContextFree {
   readonly file: string;
-  readonly until: '4.4' | '4.5' | '4.6' | '4.8';
+  readonly until: '4.8'; // PR 4.6: the 4.4, 4.5 and 4.6 entries are gone
   readonly tables: readonly string[];
   /** true لعبارة تُبنى بشروط اختيارية: `sql` بادئتها المشتركة. وإلا تطابق النص كاملاً. */
   readonly prefix?: boolean;
