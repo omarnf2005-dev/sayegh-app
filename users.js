@@ -36,6 +36,7 @@ const { audit } = require('./ops');
 const { CARATS } = require('./engine');
 const { clientOf } = require('./lib/db/client-of.ts');
 const { withStoreTx, lockStore } = require('./lib/db/store-lock.ts');
+const { withStore } = require('./lib/db/store-context.ts');
 
 const normName = (x) => String(x || '').trim().replace(/\s+/g, ' ');
 const nameTaken = async (db, n) => !!(await clientOf(db).one('SELECT 1 FROM stores WHERE lower(name)=lower(?)', [n]));
@@ -48,7 +49,8 @@ async function mkUser(db, store, name, role, pw, extra = {}, tx) { // pw=null ل
 }
 async function createStore(db, storeName, ownerName, pw, extra = {}) {
   const sid = crypto.randomUUID();
-  await clientOf(db).tx(async (t0) => {
+  // الدفعة 4 PR 4.4 ((س1)): المعاملة كلها في سياق المتجر الجديد، فإدراج صفه أول عبارة بسياقه
+  await withStore(sid, () => clientOf(db).tx(async (t0) => {
     await t0.run('INSERT INTO stores(id,name,created_at) VALUES(?,?,?)', [sid, storeName, Date.now()]);
     // 3b PR 12: قفل صف المتجر الجديد بعد إدراجه (لا ينتظر شيئاً: الصف غير مرئي لغير هذه المعاملة)، فتمرّ t المقفلة إلى billing
     // التي ترفض الآن أي tx غير مقفلة على المتجر نفسه؛ ويبقى createStore في L8-ج لأن القفل ليس أول عبارة فيها
@@ -58,7 +60,7 @@ async function createStore(db, storeName, ownerName, pw, extra = {}) {
     for (const o of ['عراقي محلي', 'إماراتي', 'تركي', 'إيطالي', 'هندي']) { await t.run('INSERT INTO origins(store_id,name,active) VALUES(?,?,1)', [sid, o]); for (const k of CARATS) await t.run('INSERT INTO wages(store_id,origin,k,fee) VALUES(?,?,?,0)', [sid, o, k]); }
     await t.run("INSERT INTO branches(id,store_id,name,active) VALUES('main',?,'الفرع الرئيسي',1)", [sid]);
     await audit(db, sid, ownerName, 'نظام', 'إنشاء المتجر', undefined, t); // داخل معاملة createStore: عميلها t
-  });
+  }));
   return sid;
 }
 const legalRequired = async (db, body) => { // الموافقة على الشروط والخصوصية عند التسجيل إن كانت منشورة
@@ -94,7 +96,7 @@ async function login(db, fails, body) {
   // فلا تضيع تحديثات العدّاد ولا يمرّ تدفّق متوازٍ من القفل (قبل التحويل كان المقطع كله متزامناً)
   const rows = [];
   for (const st of await clientOf(db).all('SELECT id,name,created_at FROM stores WHERE id=? OR lower(name)=lower(?) ORDER BY created_at, id', [ref, ref])) {
-    rows.push({ st, u: await clientOf(db).one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE store_id=? AND name=? AND active=1 AND has_pw=1', [st.id, name]) });
+    rows.push({ st, u: await withStore(st.id, () => clientOf(db).one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE store_id=? AND name=? AND active=1 AND has_pw=1', [st.id, name])) }); // 4.4: قراءة مستخدم المتجر المرشّح في سياقه
   }
   const f = fails.get(key) || { n: 0, until: 0 };
   assertNotLocked(f);
@@ -122,7 +124,7 @@ async function googleRegister(db, g, rawStoreName, body) {
   if (await nameTaken(db, store)) throw new Reject('NAME_TAKEN', 'اسم المتجر مستخدم بالفعل — اختر اسماً مختلفاً، أو سجّل الدخول إن كان متجرك');
   const docs = await legalRequired(db, body), owner = (g.name || g.email.split('@')[0]).slice(0, 60), sid = await createStore(db, store, owner, null, { email: g.email, google_sub: g.sub });
   await withStoreTx(db, sid, null, async (t) => { await recordLegal(db, sid, docs, t); await audit(db, sid, owner, 'مستخدم', 'إنشاء الحساب عبر Google (' + g.email + ')', undefined, t); });
-  return { user: await clientOf(db).one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE store_id=? AND google_sub=?', [sid, g.sub]), storeName: store };
+  return { user: await withStore(sid, () => clientOf(db).one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE store_id=? AND google_sub=?', [sid, g.sub])), storeName: store };
 }
 // Google: دخول بحساب مرتبط. تُرجع { choose } أو { user, storeName }
 async function googleLogin(db, sub, storeRef) {
@@ -149,11 +151,14 @@ async function listUsers(db, storeId) {
 }
 // التحقق من بيانات مستخدم جديد؛ تُرجع الفرع. (الالتقاط برمز UNIQUE يبقى في server.js)
 // tx (3b PR 7، R3): من معاملة insertUser المقفلة. server.js يستدعيها قبل insertUser كما كان (للرفض المبكر)، وinsertUser يعيدها تحت القفل
+// الدفعة 4 PR 4.4 ((س1)): قراءاتها في سياق المتجر storeId (المستدعي بلا tx، كالاختبارات أو قبل insertUser)
 async function validateNewUser(db, storeId, body, tx) {
   need(body.name && ['seller', 'accountant', 'owner'].includes(body.role) && String(body.password || '').length >= 8, 'بيانات المستخدم غير صالحة');
-  const br = body.branch_id || 'main'; need(await (tx || clientOf(db)).one('SELECT 1 FROM branches WHERE store_id=? AND id=? AND active=1', [storeId, br]), 'فرع غير صالح');
-  await billing.assertCanAddUser(db, storeId, Date.now(), tx);
-  return br;
+  return withStore(storeId, async () => {
+    const br = body.branch_id || 'main'; need(await (tx || clientOf(db)).one('SELECT 1 FROM branches WHERE store_id=? AND id=? AND active=1', [storeId, br]), 'فرع غير صالح');
+    await billing.assertCanAddUser(db, storeId, Date.now(), tx);
+    return br;
+  });
 }
 // 3b PR 7: التحقق وحد المستخدمين والإدراج والتدقيق معاملة مقفلة واحدة، فإضافتان متوازيتان عند الحد تعطيان واحدة وLIMIT_USERS
 async function insertUser(db, a, body, br) {
@@ -232,16 +237,25 @@ async function changePassword(db, fails, a, body) {
 
 // ===== الجلسة والصلاحيات =====
 // يحلّ الرمز المفكوك (tok) إلى مستخدم نشط؛ الرمز نفسه يُفكّ ويُتحقق منه في server.js (سر JWT)
+// الدفعة 4 PR 4.4 ((س1)): رمز server.js يحمل متجر المستخدم (st)، فتُقرأ الجلسة في سياقه، ومستخدم من متجر غير st يُرفض كغير المصرّح.
+// رمز بلا st (عقد الدالة في test12) يبقى قراءةً بالمعرّف وحده بلا سياق: مدخل في القائمة المغلقة حتى دوال 4.8
+const readSession = (db, id) => clientOf(db).one('SELECT id,store_id,name,role,branch_id,totp_on,email,google_sub,has_pw FROM users WHERE id=? AND active=1', [id]);
 async function resolveSession(db, tok) {
-  const a = tok ? await clientOf(db).one('SELECT id,store_id,name,role,branch_id,totp_on,email,google_sub,has_pw FROM users WHERE id=? AND active=1', [tok.sub]) : null;
-  if (!a) throw new Reject('AUTH', 'غير مصرّح');
+  const st = tok && typeof tok.st === 'string' && tok.st ? tok.st : null;
+  const a = !tok ? null : st ? await withStore(st, () => readSession(db, tok.sub)) : await readSession(db, tok.sub);
+  if (!a || (st && a.store_id !== st)) throw new Reject('AUTH', 'غير مصرّح');
   return a;
 }
 function assertRole(allowed, role) { if (allowed && !allowed.includes(role)) throw new Reject('FORBIDDEN', 'لا تملك الصلاحية'); }
 
+// الدفعة 4 PR 4.4 ((س1)): الدوال التي تعمل لمستخدم مصادَق (a) أو لمتجر معلوم تعمل في سياق متجره، أياً كان المستدعي (مسار server.js
+// المصادَق في السياق نفسه أصلاً، فلا يتغيّر فيه شيء؛ والاستدعاء المباشر كالاختبارات يأخذ السياق هنا).
+const inStore = (fn, storeOf) => (...args) => withStore(storeOf(...args), () => fn(...args));
+const ofA = (i) => (...args) => args[i].store_id;
 module.exports = {
   Reject, need, hashPw, passwordMatches, b32enc, b32dec, totp, verifyTotp,
-  normName, nameTaken, mkUser, createStore, register, login, googleRegister, googleLogin, googleLink,
-  listUsers, validateNewUser, insertUser, updateUser, totpSetup, totpEnable, totpDisable, changePassword,
+  normName, nameTaken, mkUser, createStore, register, login, googleRegister, googleLogin, googleLink: inStore(googleLink, ofA(1)),
+  listUsers: inStore(listUsers, (db, storeId) => storeId), validateNewUser, insertUser: inStore(insertUser, ofA(1)), updateUser: inStore(updateUser, ofA(1)),
+  totpSetup: inStore(totpSetup, ofA(2)), totpEnable: inStore(totpEnable, ofA(1)), totpDisable: inStore(totpDisable, ofA(1)), changePassword: inStore(changePassword, ofA(2)),
   resolveSession, assertRole,
 };

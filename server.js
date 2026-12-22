@@ -7,6 +7,7 @@ const { open } = require('./db');
 const { dbErrorKind } = require('./lib/db/errors.ts');
 const { clientOf } = require('./lib/db/client-of.ts');
 const { withStoreTx } = require('./lib/db/store-lock.ts');
+const { withStore } = require('./lib/db/store-context.ts');
 const { applyOp, audit, verifyAudit, itemOut, itemFull } = require('./ops');
 const { CARATS } = require('./engine');
 const routes = require('./routes');
@@ -248,15 +249,21 @@ function createApp(db, opts = {}) {
         const t = readToken((req.headers.authorization || '').replace(/^Bearer /, ''));
         a = await users.resolveSession(db, t); // يرمي Reject('AUTH') إن لم يوجد مستخدم نشط
         users.assertRole(r.roles, a.role); // يرمي Reject('FORBIDDEN') إن لم يكن الدور مسموحاً
-        const gr = await billing.guardRoute(db, a.store_id, req.method, url.pathname);
-        if (gr) throw new HttpErr(gr.status, gr.message, gr.code);
       }
-      let body = {};
-      if (req.method === 'POST') {
-        let raw = ''; for await (const c of req) { raw += c; if (raw.length > (url.pathname === '/payments/orders/submit' ? 3.2e6 : 2e6)) throw new HttpErr(413, 'الطلب كبير', 'TOO_BIG'); }
-        try { body = raw ? JSON.parse(raw) : {}; } catch { throw new HttpErr(400, 'JSON غير صالح', 'INVALID'); }
-      }
-      send(200, await r.fn(Object.fromEntries(url.searchParams), body, a));
+      // الدفعة 4 PR 4.4 ((س1)): بقية الطلب المصادَق (فحص الاشتراك والمعالج) في سياق متجر المستخدم
+      const rest = async () => {
+        if (a) {
+          const gr = await billing.guardRoute(db, a.store_id, req.method, url.pathname);
+          if (gr) throw new HttpErr(gr.status, gr.message, gr.code);
+        }
+        let body = {};
+        if (req.method === 'POST') {
+          let raw = ''; for await (const c of req) { raw += c; if (raw.length > (url.pathname === '/payments/orders/submit' ? 3.2e6 : 2e6)) throw new HttpErr(413, 'الطلب كبير', 'TOO_BIG'); }
+          try { body = raw ? JSON.parse(raw) : {}; } catch { throw new HttpErr(400, 'JSON غير صالح', 'INVALID'); }
+        }
+        send(200, await r.fn(Object.fromEntries(url.searchParams), body, a));
+      };
+      await (a ? withStore(a.store_id, rest) : rest());
     } catch (err) {
       // رموز Reject من users.js تُحوَّل هنا إلى الحالة نفسها التي كانت تُرسل قبل النقل
       const e = err instanceof users.Reject ? new HttpErr(REJECT_STATUS[err.code] || 500, err.message, err.code) : err;

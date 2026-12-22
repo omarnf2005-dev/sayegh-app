@@ -4,6 +4,7 @@ const E = require('./engine');
 const { Reject } = E;
 const { clientOf } = require('./lib/db/client-of.ts');
 const { withStoreTx } = require('./lib/db/store-lock.ts');
+const { withStore } = require('./lib/db/store-context.ts');
 const { dbErrorKind } = require('./lib/db/errors.ts');
 const { optInt } = require('./validate');
 
@@ -41,7 +42,8 @@ async function audit(db, store, user, type, det, t = Date.now(), tx) {
 }
 async function verifyAudit(db, store) {
   let prev = 'GENESIS', n = 0;
-  for (const r of await clientOf(db).all('SELECT * FROM audit WHERE store_id=? ORDER BY seq', [store])) {
+  const rows = await withStore(store, () => clientOf(db).all('SELECT * FROM audit WHERE store_id=? ORDER BY seq', [store])); // 4.4: في سياق المتجر
+  for (const r of rows) {
     n++;
     if (r.prev !== prev || r.hash !== sha([r.prev, r.t, r.type, r.user, r.det].join('|'))) return { ok: false, count: n, brokenAt: r.seq };
     prev = r.hash;
