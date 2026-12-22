@@ -14,7 +14,7 @@ const { scanProduction, scanSource } = require('./lib/raw-call-scan.js');
 // lib/db/adapters/sqlite.ts is the SQLite adapter itself (it calls the handle by definition); not counted in the 203 of the plan.
 // server.js: the `exec` is `VACUUM INTO` in backup() (converted in PR 8 through client.run('VACUUM INTO ?')).
 const EXPECTED = {
-  'admin.js': { prepare: 35, exec: 0, transaction: 0 },
+  'admin.js': { prepare: 0, exec: 0, transaction: 0 },
   'analytics.js': { prepare: 0, exec: 0, transaction: 0 },
   'db.js': { prepare: 4, exec: 17, transaction: 1 },
   'legal.js': { prepare: 0, exec: 0, transaction: 0 },
@@ -50,7 +50,8 @@ test('prepare ratchet: raw synchronous handle calls per production file equal th
     prepare += got.prepare;
   }
   assert.deepEqual(problems, [], 'raw-call ratchet');
-  assert.ok(prepare >= 100, `not vacuous (${prepare} .prepare( calls found)`);
+  // Floor = the rows that stay until SQLite is removed (db.js 4 + lib/db/adapters/sqlite.ts 5), so it holds through the last 3a PR (it was 100 until PR 6b, when the total fell to 81).
+  assert.ok(prepare >= 9, `not vacuous (${prepare} .prepare( calls found)`);
 });
 
 test('prepare ratchet: the RegExp.exec hits that are not counted are exactly the documented ones', () => {
