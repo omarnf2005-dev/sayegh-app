@@ -9,7 +9,8 @@
 //  2. the exported per-store functions of billing.js and payments.orderView run in their store's context whoever calls them;
 //  3. the background jobs (billing.tick, payments.expireOrders over every store) run each store's work in its context;
 //  4. bootstrap gives the legacy stores the partner plan in its one start-up transaction, by two statements of its own (listed as
-//     cross-store until 4.8), no longer through ensureSubscription and logEvent, which now run in their store's context only.
+//     cross-store until 4.8), no longer through ensureSubscription and logEvent, which now run in their store's context only;
+//  5. what bootstrap gives a legacy store equals what ensureSubscription gives a store without a subscription, column by column.
 if (!process.env.DATABASE_URL) {
   console.error('test:pg needs DATABASE_URL, e.g. DATABASE_URL=postgres://postgres@localhost:5432/postgres npm run test:pg');
   process.exit(1);
@@ -113,5 +114,23 @@ test('bootstrap gives the legacy stores without a subscription the partner plan 
     assert.deepEqual(ev.map((e) => [e.store_id, e.actor, e.before, e.after]), [['S1', 'system', null, null], ['S2', 'system', null, null], ['S3', 'system', null, null]]);
     await B.bootstrap(ha, 6);
     assert.equal((await sql`SELECT COUNT(*)::int n FROM subscription_events WHERE type='partner.assigned'`)[0].n, 3, 'a second start-up assigns nothing');
+  });
+});
+
+// Coordinator's condition on PR 4.6 (المدير الفني بتفويض المالك 2026-12-22): bootstrap's own two statements must give a legacy store
+// exactly what ensureSubscription gives a store without a subscription. Compared column by column, the store id aside.
+test('bootstrap and ensureSubscription give a store without a subscription the same partner subscription and the same event', async () => {
+  await withDb(async ({ ha, sql }) => {
+    await sql`DELETE FROM subscriptions WHERE store_id='S1'`;
+    await B.bootstrap(ha, 7); // S1, a legacy store, through bootstrap's own statements
+    await sql`INSERT INTO stores (id, name, created_at) VALUES ('S3', 'محل S3', 1)`;
+    await B.ensureSubscription(ha, 'S3', 7); // S3 through ensureSubscription
+    const subs = await sql`SELECT * FROM subscriptions WHERE store_id IN ('S1', 'S3') ORDER BY store_id`;
+    assert.equal(subs.length, 2);
+    const strip = (r, ...keys) => Object.fromEntries(Object.entries(r).filter(([k]) => !keys.includes(k)));
+    assert.deepEqual(strip(subs[0], 'store_id'), strip(subs[1], 'store_id'), 'the same subscription row');
+    const ev = await sql`SELECT * FROM subscription_events WHERE type='partner.assigned' ORDER BY store_id`;
+    assert.deepEqual(ev.map((e) => e.store_id), ['S1', 'S3']);
+    assert.deepEqual(strip(ev[0], 'store_id', 'id'), strip(ev[1], 'store_id', 'id'), 'the same event');
   });
 });
