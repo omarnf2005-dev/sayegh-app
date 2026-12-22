@@ -12,7 +12,7 @@ const { scanProduction, scanSource } = require('./lib/raw-call-scan.js');
 // legal.js is converted (PR 1). db.js: boot code on the raw DatabaseSync plus the dead `transaction` wrapper (its 3 `exec`
 // are inside the 17); it is excluded from the 3a conversion (DDL, PRAGMA and ALTER TABLE have no DbClient equivalent) and deleted with SQLite.
 // lib/db/adapters/sqlite.ts is the SQLite adapter itself (it calls the handle by definition); not counted in the 203 of the plan.
-// server.js: the `exec` is `VACUUM INTO` in backup() (converted in PR 8 through client.run('VACUUM INTO ?')).
+// server.js is converted (PR 8), including the `VACUUM INTO` of backup(), now client.run('VACUUM INTO ?') outside any transaction.
 const EXPECTED = {
   'admin.js': { prepare: 0, exec: 0, transaction: 0 },
   'analytics.js': { prepare: 0, exec: 0, transaction: 0 },
@@ -22,7 +22,7 @@ const EXPECTED = {
   'payments.js': { prepare: 0, exec: 0, transaction: 0 },
   'prices.js': { prepare: 0, exec: 0, transaction: 0 },
   'routes.js': { prepare: 0, exec: 0, transaction: 0 },
-  'server.js': { prepare: 21, exec: 1, transaction: 0 },
+  'server.js': { prepare: 0, exec: 0, transaction: 0 },
   'users.js': { prepare: 0, exec: 0, transaction: 0 },
 };
 const ZERO = { prepare: 0, exec: 0, transaction: 0 };

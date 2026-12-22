@@ -5,6 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { open } = require('./db');
 const { dbErrorKind } = require('./lib/db/errors.ts');
+const { clientOf } = require('./lib/db/client-of.ts');
 const { applyOp, audit, verifyAudit, itemOut, itemFull } = require('./ops');
 const { CARATS } = require('./engine');
 const routes = require('./routes');
@@ -45,11 +46,12 @@ const STATIC = {
   '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], '/icon.svg': ['icon.svg', 'image/svg+xml'] };
 
 // نسخة احتياطية متسقة من قاعدة البيانات (VACUUM INTO) مع الاحتفاظ بآخر N نسخة
-function backup(db, dir, keep = 14) {
+// غير متزامنة (M1.2b-3a PR 8): VACUUM INTO على العميل الجذري خارج أي معاملة (داخلها يفشل)، والمسار وسيط مربوط بدل النص المُهرَّب
+async function backup(db, dir, keep = 14) {
   fs.mkdirSync(dir, { recursive: true });
   const f = path.join(dir, 'dhahab-' + new Date().toISOString().slice(0, 10) + '.db');
   if (fs.existsSync(f) && Date.now() - fs.statSync(f).mtimeMs > 6 * 3600e3) fs.unlinkSync(f);
-  if (!fs.existsSync(f)) db.exec(`VACUUM INTO '${f.replace(/'/g, "''")}'`);
+  if (!fs.existsSync(f)) await clientOf(db).run('VACUUM INTO ?', [f]);
   const all = fs.readdirSync(dir).filter((x) => /^dhahab-\d{4}-\d{2}-\d{2}\.db$/.test(x)).sort();
   for (const x of all.slice(0, Math.max(0, all.length - keep))) fs.unlinkSync(path.join(dir, x));
   return f;
@@ -93,7 +95,7 @@ function createApp(db, opts = {}) {
   R('POST', '/payments/orders/submit', async (q, body, a) => { const r = await payments.submitProof(db, a.store_id, a.id, body, { uploadDir }); await audit(db, a.store_id, a.name, 'اشتراك', 'تأكيد دفع بانتظار المراجعة'); return { order: await payments.orderView(db, r.order) }; }, ['owner']);
   R('GET', '/payments/receipt', async (q, b, a) => { const r = await payments.receiptFor(db, String(q.no || ''), a.store_id); if (!r) throw new HttpErr(404, 'الإيصال غير موجود', 'NOT_FOUND'); return { receipt: r }; }, ['owner']);
   R('POST', '/refunds', async (q, body, a) => { const r = await payments.createRefund(db, a.store_id, a.id, body); return { refund: { id: r.id, status: r.status, reason: r.reason, created_at: r.created_at } }; }, ['owner']);
-  R('GET', '/refunds', async (q, b, a) => ({ refunds: db.prepare('SELECT id,order_id,reason,details,status,decision_reason,refund_amount,refunded_at,created_at FROM refund_requests WHERE store_id=? ORDER BY created_at DESC').all(a.store_id) }), ['owner']);
+  R('GET', '/refunds', async (q, b, a) => { const refunds = await clientOf(db).all('SELECT id,order_id,reason,details,status,decision_reason,refund_amount,refunded_at,created_at FROM refund_requests WHERE store_id=? ORDER BY created_at DESC', [a.store_id]); return { refunds }; }, ['owner']);
   R('GET', '/health', async () => ({ ok: true, t: Date.now() }));
   R('GET', '/auth/config', async () => ({ google_client_id: gclient() || null }));
   R('POST', '/auth/register', async (q, body) => users.register(db, body));
@@ -110,19 +112,23 @@ function createApp(db, opts = {}) {
 
   R('GET', '/state', async (q, b, a) => {
     const s = a.store_id, priv = a.role !== 'seller';
-    const rowsI = db.prepare(`SELECT * FROM items WHERE store_id=? AND status NOT IN('مباع','مُسلَّمة')${priv ? '' : ' AND branch_id=?'} ORDER BY added_at NULLS FIRST, id`).all(...(priv ? [s] : [s, a.branch_id]));
-    const items = rowsI.map(priv ? itemFull : itemOut);
-    const wages = {}; db.prepare('SELECT origin,k,fee FROM wages WHERE store_id=? ORDER BY origin, k').all(s).forEach((r) => ((wages[r.origin] ||= {})[r.k] = r.fee));
-    const prices = {}, prices_t = {}; let pt = 0;
-    for (const k of CARATS) { const r = db.prepare('SELECT price,t FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1').get(s, k); if (r) { prices[k] = r.price; prices_t[k] = r.t; pt = Math.max(pt, r.t); } }
-    const cursor = db.prepare('SELECT COALESCE(MAX(cursor),0) c FROM changes WHERE store_id=?').get(s).c;
-    const row = db.prepare('SELECT name,stamp_fee,aml_usd,usd_rate,scrap_pct,mithqal_g,currency,dial_code,manager_wa,waste_max_pct,po_tol_pct,lead_days,conc_pct,pos_verify,tpl,price_source,iqw_key,iqw_license,iqw_interval,iqw_status,iqw_pause_until,iqw_override_h,aml_enforce FROM stores WHERE id=?').get(s);
-    const { iqw_key, iqw_status, ...rest } = row, st = { ...rest, iqw_has_key: !!iqw_key, iqw_status: JSON.parse(iqw_status || '{}') }; // المفتاح لا يغادر الخادم أبداً
-    const origins = db.prepare('SELECT name,active FROM origins WHERE store_id=? ORDER BY rowid').all(s).map((o) => ({ name: o.name, active: !!o.active }));
-    const amanat = db.prepare('SELECT item_id,customer,phone,reason,due,cust_id,(signature IS NOT NULL) AS has_sig,t FROM amanat WHERE store_id=? AND returned_at IS NULL ORDER BY due').all(s).map((r) => ({ ...r, has_sig: !!r.has_sig }));
-    const customers = db.prepare('SELECT id,name,phone,id_no,notes,active,created_at,(id_image IS NOT NULL) AS has_img' + (a.role === 'owner' ? ',token' : '') + ' FROM customers WHERE store_id=? ORDER BY name').all(s).map((r) => ({ ...r, has_img: !!r.has_img }));
-    const branches = db.prepare('SELECT id,name,active FROM branches WHERE store_id=? ORDER BY rowid').all(s).map((r) => ({ ...r, active: !!r.active }));
-    const wa = a.role === 'owner' ? db.prepare("SELECT id,t,cust_id,phone,text,kind,ref,status,by FROM wa_queue WHERE store_id=? AND (status IN('pending','opened') OR updated_t>?) ORDER BY t DESC LIMIT 200").all(s, Date.now() - 30 * 864e5) : [];
+    // قراءات اللقطة كلها في معاملة واحدة: كانت متزامنة بلا await بينها، فلا تتخلّلها كتابة (القطع والمؤشّر cursor من الحالة نفسها)
+    const { items, wages, prices, prices_t, pt, cursor, st, origins, amanat, customers, branches, wa } = await clientOf(db).tx(async (tx) => {
+      const rowsI = await tx.all(`SELECT * FROM items WHERE store_id=? AND status NOT IN('مباع','مُسلَّمة')${priv ? '' : ' AND branch_id=?'} ORDER BY added_at NULLS FIRST, id`, priv ? [s] : [s, a.branch_id]);
+      const items = rowsI.map(priv ? itemFull : itemOut);
+      const wages = {}; (await tx.all('SELECT origin,k,fee FROM wages WHERE store_id=? ORDER BY origin, k', [s])).forEach((r) => ((wages[r.origin] ||= {})[r.k] = r.fee));
+      const prices = {}, prices_t = {}; let pt = 0;
+      for (const k of CARATS) { const r = await tx.one('SELECT price,t FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1', [s, k]); if (r) { prices[k] = r.price; prices_t[k] = r.t; pt = Math.max(pt, r.t); } }
+      const cursor = (await tx.one('SELECT COALESCE(MAX(cursor),0) c FROM changes WHERE store_id=?', [s])).c;
+      const row = await tx.one('SELECT name,stamp_fee,aml_usd,usd_rate,scrap_pct,mithqal_g,currency,dial_code,manager_wa,waste_max_pct,po_tol_pct,lead_days,conc_pct,pos_verify,tpl,price_source,iqw_key,iqw_license,iqw_interval,iqw_status,iqw_pause_until,iqw_override_h,aml_enforce FROM stores WHERE id=?', [s]);
+      const { iqw_key, iqw_status, ...rest } = row, st = { ...rest, iqw_has_key: !!iqw_key, iqw_status: JSON.parse(iqw_status || '{}') }; // المفتاح لا يغادر الخادم أبداً
+      const origins = (await tx.all('SELECT name,active FROM origins WHERE store_id=? ORDER BY rowid', [s])).map((o) => ({ name: o.name, active: !!o.active }));
+      const amanat = (await tx.all('SELECT item_id,customer,phone,reason,due,cust_id,(signature IS NOT NULL) AS has_sig,t FROM amanat WHERE store_id=? AND returned_at IS NULL ORDER BY due', [s])).map((r) => ({ ...r, has_sig: !!r.has_sig }));
+      const customers = (await tx.all('SELECT id,name,phone,id_no,notes,active,created_at,(id_image IS NOT NULL) AS has_img' + (a.role === 'owner' ? ',token' : '') + ' FROM customers WHERE store_id=? ORDER BY name', [s])).map((r) => ({ ...r, has_img: !!r.has_img }));
+      const branches = (await tx.all('SELECT id,name,active FROM branches WHERE store_id=? ORDER BY rowid', [s])).map((r) => ({ ...r, active: !!r.active }));
+      const wa = a.role === 'owner' ? await tx.all("SELECT id,t,cust_id,phone,text,kind,ref,status,by FROM wa_queue WHERE store_id=? AND (status IN('pending','opened') OR updated_t>?) ORDER BY t DESC LIMIT 200", [s, Date.now() - 30 * 864e5]) : [];
+      return { items, wages, prices, prices_t, pt, cursor, st, origins, amanat, customers, branches, wa };
+    });
     const ent = await billing.entitlement(db, s);
     return { entitlement: { ...ent, token: billing.signEntitlement(ent) }, store: st, me: { name: a.name, email: a.email || '', google: !!a.google_sub, has_pw: !!a.has_pw }, totp: !!a.totp_on, branch: a.branch_id, role: a.role, branches, origins, amanat, customers, wa, items, wages, prices, prices_at: pt, prices_t, cursor, server_time: Date.now() };
   });
@@ -132,13 +138,13 @@ function createApp(db, opts = {}) {
     need(Array.isArray(body.ops) && body.ops.length <= 200, 'ops مطلوبة (حتى 200)');
     const results = []; // بالتسلسل وبالترتيب نفسه (لا Promise.all): كل عملية تكتمل قبل التالية
     for (const op of body.ops) results.push(await applyOp(db, { store: a.store_id, user: a }, { ...op, device: body.device }));
-    return { results, cursor: db.prepare('SELECT COALESCE(MAX(cursor),0) c FROM changes WHERE store_id=?').get(a.store_id).c };
+    return { results, cursor: (await clientOf(db).one('SELECT COALESCE(MAX(cursor),0) c FROM changes WHERE store_id=?', [a.store_id])).c };
   });
   R('GET', '/subscription/entitlement', async (q, b, a) => { const ent = await billing.entitlement(db, a.store_id); return { ...ent, token: billing.signEntitlement(ent) }; });
   R('GET', '/sync/pull', async (q, b, a) => {
     const sinceIn = optInt(q.since); need(!Number.isNaN(sinceIn), 'since يجب أن يكون عدداً صحيحاً'); // القاعدة R (H1): الغائب 0، والكسر/النص مرفوض
     const since = sinceIn || 0;
-    const rows = db.prepare('SELECT cursor,entity,data FROM changes WHERE store_id=? AND cursor>? ORDER BY cursor LIMIT 500').all(a.store_id, since);
+    const rows = await clientOf(db).all('SELECT cursor,entity,data FROM changes WHERE store_id=? AND cursor>? ORDER BY cursor LIMIT 500', [a.store_id, since]);
     return { changes: rows.map((r) => ({ cursor: r.cursor, entity: r.entity, data: JSON.parse(r.data) })), cursor: rows.length ? rows[rows.length - 1].cursor : since };
   });
 
@@ -150,40 +156,40 @@ function createApp(db, opts = {}) {
     if (from !== undefined) { w.push('a.t>=?'); p.push(from); }
     if (to !== undefined) { w.push('a.t<?'); p.push(to); }
     const lim = optInt(q.limit); need(lim === undefined || lim >= 1, 'limit عدد صحيح من 1 إلى 500'); // NaN >= 1 خطأ فيُرفض؛ وLIMIT السالب كان يتجاوز السقف في SQLite
-    const rows = db.prepare(`SELECT a.seq,a.t,a.type,a.user,a.det,(r.seq IS NOT NULL) AS reviewed FROM audit a LEFT JOIN reviews r ON r.store_id=a.store_id AND r.seq=a.seq WHERE ${w.join(' AND ')} ORDER BY a.seq DESC LIMIT ?`).all(...p, Math.min(lim ?? 100, 500));
+    const rows = await clientOf(db).all(`SELECT a.seq,a.t,a.type,a.user,a.det,(r.seq IS NOT NULL) AS reviewed FROM audit a LEFT JOIN reviews r ON r.store_id=a.store_id AND r.seq=a.seq WHERE ${w.join(' AND ')} ORDER BY a.seq DESC LIMIT ?`, [...p, Math.min(lim ?? 100, 500)]);
     return { rows: rows.map((r) => ({ ...r, reviewed: !!r.reviewed })) };
   }, ['owner', 'accountant']);
   R('GET', '/audit/verify', async (q, b, a) => verifyAudit(db, a.store_id), ['owner', 'accountant']);
 
   R('GET', '/reports/daily', async (q, b, a) => {
     const [from, to] = dayRange(q.date); need(Number.isFinite(from), 'تاريخ غير صالح');
-    const inv = db.prepare('SELECT * FROM invoices WHERE store_id=? AND t>=? AND t<? ORDER BY t').all(a.store_id, from, to);
+    const inv = await clientOf(db).all('SELECT * FROM invoices WHERE store_id=? AND t>=? AND t<? ORDER BY t', [a.store_id, from, to]);
     const sales = inv.filter((i) => i.type === 'sale'), by = { k: {}, origin: {}, pay: { cash: 0, card: 0 } };
     for (const i of sales) { by.pay[i.pay] += i.total; for (const l of JSON.parse(i.lines)) for (const [key, v] of [['k', l.item.k], ['origin', l.item.origin]]) { const x = (by[key][v] ||= { grams: 0, total: 0 }); x.grams += l.item.w; x.total += l.total; } }
     const sc = inv.filter((i) => i.type === 'scrap');
     return { date: new Date(from).toISOString().slice(0, 10), invoices: sales.length, total: sales.reduce((s, i) => s + i.total, 0), grams: Object.values(by.k).reduce((s, x) => s + x.grams, 0), by_carat: by.k, by_origin: by.origin, by_payment: by.pay, scrap: { count: sc.length, paid: sc.reduce((s, i) => s + i.total, 0) } };
   }, ['owner', 'accountant']);
-  R('GET', '/reports/unstamped', async (q, b, a) => ({ items: db.prepare("SELECT * FROM items WHERE store_id=? AND stamped=0 AND status NOT IN('مباع','مُسلَّمة') ORDER BY added_at NULLS FIRST, id").all(a.store_id).map(itemOut) }), ['owner', 'accountant']);
-  R('GET', '/reports/attempts', async (q, b, a) => ({ rows: db.prepare("SELECT t,user,det FROM audit WHERE store_id=? AND type='محاولة منع' ORDER BY seq DESC LIMIT 200").all(a.store_id) }), ['owner', 'accountant']);
+  R('GET', '/reports/unstamped', async (q, b, a) => { const rows = await clientOf(db).all("SELECT * FROM items WHERE store_id=? AND stamped=0 AND status NOT IN('مباع','مُسلَّمة') ORDER BY added_at NULLS FIRST, id", [a.store_id]); return { items: rows.map(itemOut) }; }, ['owner', 'accountant']);
+  R('GET', '/reports/attempts', async (q, b, a) => { const rows = await clientOf(db).all("SELECT t,user,det FROM audit WHERE store_id=? AND type='محاولة منع' ORDER BY seq DESC LIMIT 200", [a.store_id]); return { rows }; }, ['owner', 'accountant']);
 
   R('GET', '/invoices', async (q, b, a) => {
     const fromIn = optInt(q.from), toIn = optInt(q.to); need(!Number.isNaN(fromIn) && !Number.isNaN(toIn), 'from/to عدد صحيح'); // القاعدة R (M1.2b-H1b، N4): قبل حساب Math.max
     const own = a.role === 'seller', to = toIn || Date.now() + 1, from = Math.max(fromIn || to - 7 * 864e5, to - (own ? 62 : 366) * 864e5);
-    const rows = db.prepare(`SELECT no,type,t,by,lines,total,pay,card_no,customer,cust_id,branch_id,ex_ref FROM invoices WHERE store_id=? AND t>=? AND t<? ${own ? 'AND by=?' : ''} ORDER BY t DESC LIMIT 1000`).all(...[a.store_id, from, to, ...(own ? [a.name] : [])]);
+    const rows = await clientOf(db).all(`SELECT no,type,t,by,lines,total,pay,card_no,customer,cust_id,branch_id,ex_ref FROM invoices WHERE store_id=? AND t>=? AND t<? ${own ? 'AND by=?' : ''} ORDER BY t DESC LIMIT 1000`, [a.store_id, from, to, ...(own ? [a.name] : [])]);
     return { rows: rows.map((r) => ({ ...r, lines: JSON.parse(r.lines).map((l) => (own ? (({ cost, ...x }) => x)(l) : l)), customer: r.customer ? JSON.parse(r.customer) : null })) };
   });
   R('GET', '/prices/history', async (q, b, a) => {
     const days = Number(q.days ?? ''); need(Number.isFinite(days), 'days يجب أن يكون رقماً'); // القاعدة R (H1): الكسر مسموح (0.5 قانوني)، لكن غير الرقم مرفوض
     const since = Math.floor(Date.now() - Math.min(Math.max(days, 0) || 30, 365) * 864e5), m = new Map(); // الحد صحيح دائماً (BIGINT)
-    for (const r of db.prepare('SELECT t,k,price,by,source FROM price_history WHERE store_id=? AND t>=? ORDER BY t DESC,id DESC LIMIT 3000').all(a.store_id, since)) {
+    for (const r of await clientOf(db).all('SELECT t,k,price,by,source FROM price_history WHERE store_id=? AND t>=? ORDER BY t DESC,id DESC LIMIT 3000', [a.store_id, since])) {
       const key = r.t + '|' + r.by; if (!m.has(key)) m.set(key, { t: r.t, by: r.by, source: r.source, prices: {} }); m.get(key).prices[r.k] = r.price;
     }
     return { rows: [...m.values()] };
   });
-  R('GET', '/conflicts', async (q, b, a) => ({ rows: db.prepare("SELECT id,op_id,reason,op,t,status FROM conflicts WHERE store_id=? AND status='open' ORDER BY id").all(a.store_id).map((r) => ({ ...r, op: JSON.parse(r.op) })) }), ['owner']);
+  R('GET', '/conflicts', async (q, b, a) => { const rows = await clientOf(db).all("SELECT id,op_id,reason,op,t,status FROM conflicts WHERE store_id=? AND status='open' ORDER BY id", [a.store_id]); return { rows: rows.map((r) => ({ ...r, op: JSON.parse(r.op) })) }; }, ['owner']);
   R('POST', '/conflicts/resolve', async (q, body, a) => {
     need(typeof body.id === 'number' && Number.isSafeInteger(body.id), 'معرّف التعارض غير صالح'); // H1: الكسر يصل إلى عمود BIGINT فيعطي 22P02
-    const r = db.prepare("UPDATE conflicts SET status='resolved',resolved_by=?,note=? WHERE id=? AND store_id=? AND status='open'").run(a.name, String(body.note || ''), body.id, a.store_id);
+    const r = await clientOf(db).run("UPDATE conflicts SET status='resolved',resolved_by=?,note=? WHERE id=? AND store_id=? AND status='open'", [a.name, String(body.note || ''), body.id, a.store_id]);
     need(r.changes, 'تعارض غير موجود'); await audit(db, a.store_id, a.name, 'حل تعارض', `#${body.id} ${body.note || ''}`); return { ok: true };
   }, ['owner']);
 
@@ -248,9 +254,9 @@ if (require.main === module) {
   (async () => {
     if (!process.env.JWT_SECRET && !process.env.DATA_KEY) process.env.JWT_SECRET = loadSecret(path.join(path.dirname(path.resolve(process.env.DB_FILE || './dhahab.db')), '.dhahab-secret'));
     const db = await open(process.env.DB_FILE || './dhahab.db'), port = process.env.PORT || 8787;
-    const bdir = process.env.BACKUP_DIR || './backups', bk = () => { try { backup(db, bdir); } catch (e) { console.error('[نسخ احتياطي] فشل:', e.message); } };
+    const bdir = process.env.BACKUP_DIR || './backups', bk = async () => { try { await backup(db, bdir); } catch (e) { console.error('[نسخ احتياطي] فشل:', e.message); } }; // backup غير متزامنة (M1.2b-3a PR 8)
     const mirror = process.env.BACKUP_MIRROR_DIR, adir = process.env.ARCHIVE_DIR || './archives';
-    const bk2 = async () => { bk(); try { const f = backup(db, bdir); if (mirror) { fs.mkdirSync(mirror, { recursive: true }); fs.copyFileSync(f, path.join(mirror, path.basename(f))); } await routes.archiveMonths(db, adir); } catch (e) { console.error('[أرشفة] فشل:', e.message); } };
+    const bk2 = async () => { await bk(); try { const f = await backup(db, bdir); if (mirror) { fs.mkdirSync(mirror, { recursive: true }); fs.copyFileSync(f, path.join(mirror, path.basename(f))); } await routes.archiveMonths(db, adir); } catch (e) { console.error('[أرشفة] فشل:', e.message); } };
     await bk2(); setInterval(() => bk2().catch((e) => console.error('[أرشفة] فشل:', e.message)), 6 * 3600e3).unref(); // archiveMonths غير متزامنة (M1.2b-3a PR 7b): الأولى تُنتظر قبل الاستماع كما كانت، والمؤقّت بـ .catch
     const tk = () => billing.tick(db).then(() => payments.expireOrders(db)).catch((e) => console.error('[اشتراكات] tick:', e.message)); // تسجيل انتقالات حالة الاشتراك
     tk(); setInterval(tk, 10 * 60e3).unref();

@@ -421,10 +421,10 @@ test('إدارة المستخدمين: تعطيل يقطع الجلسة فورا
 
 test('النسخ الاحتياطي: ملف متسق قابل للفتح ويحتفظ بآخر N نسخة، وأصول PWA تُقدَّم', async () => {
   const os = require('node:os'), fs = require('node:fs'), path = require('node:path'), { backup } = require('./server');
-  const dir = path.join(os.tmpdir(), 'dhb-' + id()); const f = backup(db, dir);
+  const dir = path.join(os.tmpdir(), 'dhb-' + id()); const f = await backup(db, dir);
   const { DatabaseSync } = require('node:sqlite'), copy = new DatabaseSync(f);
   assert.ok(copy.prepare('SELECT COUNT(*) c FROM invoices').get().c > 0); copy.close();
   for (const d of ['2020-01-01', '2020-01-02', '2020-01-03']) fs.writeFileSync(path.join(dir, `dhahab-${d}.db`), 'x');
-  backup(db, dir, 2); assert.equal(fs.readdirSync(dir).length, 2);
+  await backup(db, dir, 2); assert.equal(fs.readdirSync(dir).length, 2);
   for (const p of ['/sw.js', '/manifest.webmanifest', '/icon.svg']) assert.equal((await fetch(base + p)).status, 200);
 });
