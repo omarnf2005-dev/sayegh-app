@@ -50,7 +50,9 @@ test('prepare ratchet: raw synchronous handle calls per production file equal th
     prepare += got.prepare;
   }
   assert.deepEqual(problems, [], 'raw-call ratchet');
-  assert.ok(prepare >= 100, `not vacuous (${prepare} .prepare( calls found)`);
+  // Floor 9 = db.js boot (4) + the SQLite adapter (5): the raw calls that stay until SQLite is removed (3a PR 9 keeps only these).
+  // It was 100 while admin.js still had raw calls; 3a PR 6b brought the total to 81 (db.js 4, sqlite.ts 5, routes.js 51, server.js 21).
+  assert.ok(prepare >= 9, `not vacuous (${prepare} .prepare( calls found)`);
 });
 
 test('prepare ratchet: the RegExp.exec hits that are not counted are exactly the documented ones', () => {
