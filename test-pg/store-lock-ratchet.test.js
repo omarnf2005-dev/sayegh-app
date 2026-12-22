@@ -32,7 +32,7 @@ const ROOT = path.join(__dirname, '..');
 // a path; a file that reaches 0 leaves the table.
 const EXPECTED = {
   'admin.js': 1, //    /subscribers/:id/meta (store_meta)
-  'billing.js': 16, // every writer of subscriptions (activate, startTrial, extend, ...), tick, bootstrap, logEvent without tx
+  'billing.js': 2, //  preview (the dry-run tx of /payments/quote, locked in PR 6) and bootstrap (L8-d); every other writer locks since 3b PR 5
   'legal.js': 1, //    record (legal_acceptances)
   // ops.js: 0 since 3b PR 3 (applyOp and audit() without tx lock the store first)
   'payments.js': 10, // orders, submissions, approvals, refunds, expireOrders
