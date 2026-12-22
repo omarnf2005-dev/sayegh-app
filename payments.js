@@ -139,7 +139,7 @@ function sniff(buf) {
   if (buf.length >= 5 && buf.subarray(0, 5).toString() === '%PDF-') return ['application/pdf', 'pdf'];
   return null;
 }
-async function submitProof(db, store, userId, body, { uploadDir, now = Date.now() } = {}) {
+async function submitProof(db, store, userId, body, { uploadDir, now = Date.now(), actor } = {}) { // actor (3b PR 10): يُكتب تدقيق المتجر داخل معاملة الإرسال
   need(uploadDir, 'NO_UPLOAD_DIR', 'مجلد الرفع غير مهيأ', 500);
   // R5: القراءة ثم وسم الطلب منتهياً معاملة واحدة؛ ORDER_EXPIRED يُرمى بعد التثبيت فيبقى الوسم كما كان
   const { o, expired } = await withStoreTx(db, store, null, async (t) => { // 3b PR 6: المعاملتان مقفلتان، والتحديثان محروسان (L6)
@@ -175,6 +175,7 @@ async function submitProof(db, store, userId, body, { uploadDir, now = Date.now(
       const up = await t.run("UPDATE payment_orders SET status='submitted',submitted_at=? WHERE id=? AND status='pending'", [now, o.id]);
       need(Number(up.changes) === 1, 'BAD_STATE', 'هذا الطلب لا يقبل تأكيد دفع في حالته الحالية', 409);
       await billing.logEvent(db, store, 'payment.submitted', 'owner', `${method.kind} ${ref}`, null, null, now, t);
+      if (actor) await require('./ops').audit(db, store, actor, 'اشتراك', 'تأكيد دفع بانتظار المراجعة', now, t);
     });
   } catch (e) { try { fs.unlinkSync(file); } catch { /* */ } throw e; }
   return { order: await getOrder(db, o.id), flags };
