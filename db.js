@@ -246,7 +246,7 @@ async function open(file = ':memory:') {
     exec: (sql) => raw.exec(sql),
   };
   await require('./lib/domain/billing.ts').bootstrap(db); // باقات افتراضية + اشتراك «شريك» لكل متجر قائم
-  await require('./legal').seed(db); // نص سياسة الاسترداد كأول إصدار منشور
+  await require('./lib/domain/legal.ts').seed(db); // نص سياسة الاسترداد كأول إصدار منشور
   return db;
 }
 

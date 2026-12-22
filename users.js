@@ -31,7 +31,7 @@ const failLock = (fails, key, f) => { f.n++; if (f.n >= 5) { f.until = Date.now(
 
 // ===== إنشاء المستخدمين والمتاجر =====
 const billing = require('./lib/domain/billing.ts');
-const legal = require('./legal');
+const legal = require('./lib/domain/legal.ts');
 const { audit } = require('./ops');
 const { CARATS } = require('./lib/domain/engine.ts');
 const { clientOf } = require('./lib/db/client-of.ts');
