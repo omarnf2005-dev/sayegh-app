@@ -250,8 +250,8 @@ if (require.main === module) {
     const db = await open(process.env.DB_FILE || './dhahab.db'), port = process.env.PORT || 8787;
     const bdir = process.env.BACKUP_DIR || './backups', bk = () => { try { backup(db, bdir); } catch (e) { console.error('[نسخ احتياطي] فشل:', e.message); } };
     const mirror = process.env.BACKUP_MIRROR_DIR, adir = process.env.ARCHIVE_DIR || './archives';
-    const bk2 = () => { bk(); try { const f = backup(db, bdir); if (mirror) { fs.mkdirSync(mirror, { recursive: true }); fs.copyFileSync(f, path.join(mirror, path.basename(f))); } routes.archiveMonths(db, adir); } catch (e) { console.error('[أرشفة] فشل:', e.message); } };
-    bk2(); setInterval(bk2, 6 * 3600e3).unref();
+    const bk2 = async () => { bk(); try { const f = backup(db, bdir); if (mirror) { fs.mkdirSync(mirror, { recursive: true }); fs.copyFileSync(f, path.join(mirror, path.basename(f))); } await routes.archiveMonths(db, adir); } catch (e) { console.error('[أرشفة] فشل:', e.message); } };
+    await bk2(); setInterval(() => bk2().catch((e) => console.error('[أرشفة] فشل:', e.message)), 6 * 3600e3).unref(); // archiveMonths غير متزامنة (M1.2b-3a PR 7b): الأولى تُنتظر قبل الاستماع كما كانت، والمؤقّت بـ .catch
     const tk = () => billing.tick(db).then(() => payments.expireOrders(db)).catch((e) => console.error('[اشتراكات] tick:', e.message)); // تسجيل انتقالات حالة الاشتراك
     tk(); setInterval(tk, 10 * 60e3).unref();
     const ps = () => pricesMod.syncAll(db).catch((e) => console.error('[أسعار] فشل:', e.message)); // جلب أسعار IQWealth للمتاجر المفعَّلة (يحترم الفاصل والحد اليومي)
