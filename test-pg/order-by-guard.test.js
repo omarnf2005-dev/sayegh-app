@@ -13,6 +13,8 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+// the file whose local q() wrapper reads with .all, by repository path (M1.4.0; lib/domain/analytics.ts after M1.4.1)
+const ANALYTICS = new Set(['analytics.js', 'lib/domain/analytics.ts']);
 const postgres = require('postgres').default;
 const { migrate } = require('../lib/db/migrate.ts');
 const { createPostgresClient, translateSql } = require('../lib/db/adapters/postgres.ts');
@@ -101,7 +103,8 @@ function selectsOf(file, src = fs.readFileSync(file, 'utf8')) {
     const chain = /\)\s*\.(all|get|run|iterate)\(/.exec(tail);
     let kind = 'unknown';
     // analytics.js loads through a local `q(sql, ...args)` wrapper over `.all` and ops.js `priceRow` through one over `.one`
-    const wrapper = /\bq\(\s*$/.test(before) ? (path.basename(file) === 'analytics.js' ? 'all' : 'one') : null;
+    // (by repository path, M1.4.0: analytics.js today, lib/domain/analytics.ts after M1.4.1)
+    const wrapper = /\bq\(\s*$/.test(before) ? (ANALYTICS.has(relOf(file)) ? 'all' : 'one') : null;
     // lockRows(tx, sql, params) (lib/db/store-lock.ts, 3b PR 11) reads with `.all` and locks the rows it returns
     const lockCall = /\blockRows\(\s*\w+\s*,\s*$/.test(before);
     // cross / scopedOrCross(c, 'one'|'all', 'dhahab_fn', [args], sql, params) (lib/db/cross-store.ts, PR 4.8): the SQLite statement, read as its how
@@ -122,7 +125,10 @@ function selectsOf(file, src = fs.readFileSync(file, 'utf8')) {
   return out;
 }
 const x_piece = (s) => s.pieces.find((p) => hasTopLevelOrderBy(p)) || s.sql;
-const allSelects = () => productionFiles().filter((f) => !path.relative(ROOT, f).startsWith('lib' + path.sep)).flatMap((f) => selectsOf(f));
+// lib/ infrastructure (lib/db) is left out; lib/domain/ is application code (M1.4.0), so its statements are in
+const { isLibInfra } = require('./lib/caller-site.cjs');
+const relOf = (f) => path.relative(ROOT, f).split(path.sep).join('/');
+const allSelects = () => productionFiles().filter((f) => !isLibInfra(relOf(f))).flatMap((f) => selectsOf(f));
 
 // Multi-row SELECTs that need no ORDER BY, or that the scanner cannot classify. Every entry needs a written reason.
 const ALLOW = [

@@ -1,0 +1,1103 @@
+{
+  "analytics": {
+    "MONTHS": {
+      "type": "array",
+      "items": [
+        {
+          "type": "string",
+          "value": "كانون الثاني"
+        },
+        {
+          "type": "string",
+          "value": "شباط"
+        },
+        {
+          "type": "string",
+          "value": "آذار"
+        },
+        {
+          "type": "string",
+          "value": "نيسان"
+        },
+        {
+          "type": "string",
+          "value": "أيار"
+        },
+        {
+          "type": "string",
+          "value": "حزيران"
+        },
+        {
+          "type": "string",
+          "value": "تموز"
+        },
+        {
+          "type": "string",
+          "value": "آب"
+        },
+        {
+          "type": "string",
+          "value": "أيلول"
+        },
+        {
+          "type": "string",
+          "value": "تشرين الأول"
+        },
+        {
+          "type": "string",
+          "value": "تشرين الثاني"
+        },
+        {
+          "type": "string",
+          "value": "كانون الأول"
+        }
+      ]
+    },
+    "answer": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "compute": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "customerStats": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "evaluations": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "forecastSeries": {
+      "type": "function",
+      "name": "forecastSeries",
+      "length": 1
+    },
+    "occasions": {
+      "type": "function",
+      "name": "occasions",
+      "length": 1
+    }
+  },
+  "billing": {
+    "BillingError": {
+      "type": "class",
+      "name": "BillingError",
+      "length": 2
+    },
+    "DAY": {
+      "type": "number",
+      "value": 86400000
+    },
+    "DEFAULTS": {
+      "type": "object",
+      "entries": {
+        "currency": {
+          "type": "string",
+          "value": "IQD"
+        },
+        "entitlement_ttl_days": {
+          "type": "number",
+          "value": 7
+        },
+        "expiry_notice_days": {
+          "type": "array",
+          "items": [
+            {
+              "type": "number",
+              "value": 7
+            },
+            {
+              "type": "number",
+              "value": 3
+            },
+            {
+              "type": "number",
+              "value": 1
+            },
+            {
+              "type": "number",
+              "value": 0
+            }
+          ]
+        },
+        "grace_days": {
+          "type": "number",
+          "value": 7
+        },
+        "max_offline_days": {
+          "type": "number",
+          "value": 7
+        },
+        "order_ttl_hours": {
+          "type": "number",
+          "value": 48
+        },
+        "outage_hours": {
+          "type": "number",
+          "value": 48
+        },
+        "payout_days_max": {
+          "type": "number",
+          "value": 10
+        },
+        "payout_days_min": {
+          "type": "number",
+          "value": 5
+        },
+        "readonly_retention_days": {
+          "type": "number",
+          "value": 90
+        },
+        "review_days_max": {
+          "type": "number",
+          "value": 5
+        },
+        "review_days_min": {
+          "type": "number",
+          "value": 3
+        },
+        "trial_days": {
+          "type": "number",
+          "value": 14
+        },
+        "trial_plan_code": {
+          "type": "string",
+          "value": "trial"
+        },
+        "usd_rate": {
+          "type": "number",
+          "value": 1500
+        }
+      }
+    },
+    "FEATURES": {
+      "type": "array",
+      "items": [
+        {
+          "type": "string",
+          "value": "workshop"
+        },
+        {
+          "type": "string",
+          "value": "suppliers"
+        },
+        {
+          "type": "string",
+          "value": "analytics"
+        },
+        {
+          "type": "string",
+          "value": "amanat"
+        },
+        {
+          "type": "string",
+          "value": "customers"
+        },
+        {
+          "type": "string",
+          "value": "api"
+        }
+      ]
+    },
+    "PERIODS": {
+      "type": "object",
+      "entries": {
+        "month": {
+          "type": "number",
+          "value": 1
+        },
+        "quarter": {
+          "type": "number",
+          "value": 3
+        },
+        "year": {
+          "type": "number",
+          "value": 12
+        }
+      }
+    },
+    "activate": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "addMonths": {
+      "type": "function",
+      "name": "addMonths",
+      "length": 2
+    },
+    "applyUpgrade": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "assertCanAddUser": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "bootstrap": {
+      "type": "function",
+      "name": "bootstrap",
+      "length": 1
+    },
+    "cancelNow": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "cancelScheduled": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "changePlan": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "checkLimits": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "computeStatus": {
+      "type": "function",
+      "name": "computeStatus",
+      "length": 2
+    },
+    "ensureSubscription": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "entitlement": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "extend": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "getPlan": {
+      "type": "function",
+      "name": "getPlan",
+      "length": 3
+    },
+    "getPlanByCode": {
+      "type": "function",
+      "name": "getPlanByCode",
+      "length": 3
+    },
+    "getPrice": {
+      "type": "function",
+      "name": "getPrice",
+      "length": 4
+    },
+    "getSecret": {
+      "type": "function",
+      "name": "getSecret",
+      "length": 0
+    },
+    "getSettings": {
+      "type": "function",
+      "name": "getSettings",
+      "length": 2
+    },
+    "getSubscription": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "guardOp": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "guardRoute": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "listPlans": {
+      "type": "function",
+      "name": "listPlans",
+      "length": 1
+    },
+    "logEvent": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "preview": {
+      "type": "function",
+      "name": "preview",
+      "length": 3
+    },
+    "quoteUpgrade": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "requestCancel": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "scheduleChange": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "setSecretProvider": {
+      "type": "function",
+      "name": "setSecretProvider",
+      "length": 1
+    },
+    "setSettings": {
+      "type": "function",
+      "name": "setSettings",
+      "length": 2
+    },
+    "setSuspended": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "setTrialDays": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "signEntitlement": {
+      "type": "function",
+      "name": "signEntitlement",
+      "length": 1
+    },
+    "startTrial": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "tick": {
+      "type": "function",
+      "name": "tick",
+      "length": 1
+    },
+    "undoCancel": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "usage": {
+      "type": "function",
+      "inStore": true,
+      "length": 2
+    },
+    "verifyEntitlement": {
+      "type": "function",
+      "name": "verifyEntitlement",
+      "length": 1
+    }
+  },
+  "legal": {
+    "KINDS": {
+      "type": "array",
+      "items": [
+        {
+          "type": "string",
+          "value": "terms"
+        },
+        {
+          "type": "string",
+          "value": "privacy"
+        },
+        {
+          "type": "string",
+          "value": "refund"
+        }
+      ]
+    },
+    "KIND_LABEL": {
+      "type": "object",
+      "entries": {
+        "privacy": {
+          "type": "string",
+          "value": "سياسة الخصوصية"
+        },
+        "refund": {
+          "type": "string",
+          "value": "سياسة الاسترداد"
+        },
+        "terms": {
+          "type": "string",
+          "value": "شروط الاستخدام"
+        }
+      }
+    },
+    "SIGNUP_KINDS": {
+      "type": "array",
+      "items": [
+        {
+          "type": "string",
+          "value": "terms"
+        },
+        {
+          "type": "string",
+          "value": "privacy"
+        }
+      ]
+    },
+    "current": {
+      "type": "function",
+      "name": "current",
+      "length": 2
+    },
+    "pendingFor": {
+      "type": "function",
+      "name": "pendingFor",
+      "length": 2
+    },
+    "record": {
+      "type": "function",
+      "name": "record",
+      "length": 4
+    },
+    "render": {
+      "type": "function",
+      "name": "render",
+      "length": 2
+    },
+    "seed": {
+      "type": "function",
+      "name": "seed",
+      "length": 1
+    },
+    "signupDocs": {
+      "type": "function",
+      "name": "signupDocs",
+      "length": 1
+    },
+    "view": {
+      "type": "function",
+      "name": "view",
+      "length": 2
+    }
+  },
+  "ext": {
+    "self": {
+      "type": "function",
+      "name": "",
+      "length": 1
+    }
+  },
+  "ops": {
+    "COMPLIANCE": {
+      "type": "Set",
+      "values": [
+        "AML_ID_REQUIRED",
+        "CARD_REF",
+        "EXCHANGE_REF",
+        "ITEM_UNAVAILABLE",
+        "NETTING",
+        "NOT_RECEIVED",
+        "RIBA_DEFERRED",
+        "SCRAP_IN_SALE"
+      ]
+    },
+    "H": {
+      "type": "object",
+      "entries": {
+        "amanah.add": {
+          "type": "function",
+          "name": "amanah.add",
+          "length": 2
+        },
+        "amanah.return": {
+          "type": "function",
+          "name": "amanah.return",
+          "length": 2
+        },
+        "attempt.log": {
+          "type": "function",
+          "name": "attempt.log",
+          "length": 2
+        },
+        "branch.set": {
+          "type": "function",
+          "name": "",
+          "length": 2
+        },
+        "customer.set": {
+          "type": "function",
+          "name": "",
+          "length": 2
+        },
+        "goaml.mark": {
+          "type": "function",
+          "name": "",
+          "length": 2
+        },
+        "item.add": {
+          "type": "function",
+          "name": "item.add",
+          "length": 2
+        },
+        "item.setpub": {
+          "type": "function",
+          "name": "",
+          "length": 2
+        },
+        "item.setstatus": {
+          "type": "function",
+          "name": "item.setstatus",
+          "length": 2
+        },
+        "item.stamp": {
+          "type": "function",
+          "name": "item.stamp",
+          "length": 2
+        },
+        "item.transfer": {
+          "type": "function",
+          "name": "",
+          "length": 2
+        },
+        "origin.set": {
+          "type": "function",
+          "name": "origin.set",
+          "length": 2
+        },
+        "po.create": {
+          "type": "function",
+          "name": "",
+          "length": 2
+        },
+        "po.receive": {
+          "type": "function",
+          "name": "",
+          "length": 2
+        },
+        "price.set": {
+          "type": "function",
+          "name": "price.set",
+          "length": 2
+        },
+        "rec.feedback": {
+          "type": "function",
+          "name": "",
+          "length": 2
+        },
+        "review.mark": {
+          "type": "function",
+          "name": "review.mark",
+          "length": 2
+        },
+        "sale": {
+          "type": "function",
+          "name": "sale",
+          "length": 2
+        },
+        "scrap.buy": {
+          "type": "function",
+          "name": "scrap.buy",
+          "length": 2
+        },
+        "settings.set": {
+          "type": "function",
+          "name": "",
+          "length": 2
+        },
+        "supplier.pay": {
+          "type": "function",
+          "name": "",
+          "length": 2
+        },
+        "supplier.set": {
+          "type": "function",
+          "name": "",
+          "length": 2
+        },
+        "wa.mark": {
+          "type": "function",
+          "name": "",
+          "length": 2
+        },
+        "wa.queue": {
+          "type": "function",
+          "name": "",
+          "length": 2
+        },
+        "wage.set": {
+          "type": "function",
+          "name": "wage.set",
+          "length": 2
+        },
+        "workorder.create": {
+          "type": "function",
+          "name": "",
+          "length": 2
+        },
+        "workorder.receive": {
+          "type": "function",
+          "name": "",
+          "length": 2
+        },
+        "workorder.status": {
+          "type": "function",
+          "name": "",
+          "length": 2
+        },
+        "workshop.set": {
+          "type": "function",
+          "name": "",
+          "length": 2
+        }
+      }
+    },
+    "ID_RE": {
+      "type": "RegExp",
+      "source": "^[\\w-]{6,80}$",
+      "flags": ""
+    },
+    "ROLE_OPS": {
+      "type": "object",
+      "entries": {
+        "accountant": {
+          "type": "Set",
+          "values": []
+        },
+        "owner": {
+          "type": "Set",
+          "values": [
+            "amanah.add",
+            "amanah.return",
+            "attempt.log",
+            "branch.set",
+            "customer.set",
+            "goaml.mark",
+            "item.add",
+            "item.setpub",
+            "item.setstatus",
+            "item.stamp",
+            "item.transfer",
+            "origin.set",
+            "po.create",
+            "po.receive",
+            "price.set",
+            "rec.feedback",
+            "review.mark",
+            "sale",
+            "scrap.buy",
+            "settings.set",
+            "supplier.pay",
+            "supplier.set",
+            "wa.mark",
+            "wa.queue",
+            "wage.set",
+            "workorder.create",
+            "workorder.receive",
+            "workorder.status",
+            "workshop.set"
+          ]
+        },
+        "seller": {
+          "type": "Set",
+          "values": [
+            "amanah.add",
+            "amanah.return",
+            "attempt.log",
+            "customer.set",
+            "item.add",
+            "item.setstatus",
+            "item.stamp",
+            "sale",
+            "scrap.buy",
+            "wa.queue"
+          ]
+        }
+      }
+    },
+    "applyOp": {
+      "type": "function",
+      "name": "applyOp",
+      "length": 4
+    },
+    "audit": {
+      "type": "function",
+      "name": "audit",
+      "length": 5
+    },
+    "bad": {
+      "type": "function",
+      "name": "bad",
+      "length": 1
+    },
+    "chg": {
+      "type": "function",
+      "name": "chg",
+      "length": 5
+    },
+    "getItem": {
+      "type": "function",
+      "name": "getItem",
+      "length": 4
+    },
+    "insertScoped": {
+      "type": "function",
+      "name": "insertScoped",
+      "length": 3
+    },
+    "itemFull": {
+      "type": "function",
+      "name": "itemFull",
+      "length": 1
+    },
+    "itemOut": {
+      "type": "function",
+      "name": "itemOut",
+      "length": 1
+    },
+    "jparse": {
+      "type": "function",
+      "name": "jparse",
+      "length": 1
+    },
+    "needCarat": {
+      "type": "function",
+      "name": "needCarat",
+      "length": 1
+    },
+    "needPos": {
+      "type": "function",
+      "name": "needPos",
+      "length": 2
+    },
+    "nextNo": {
+      "type": "function",
+      "name": "nextNo",
+      "length": 4
+    },
+    "pickBranch": {
+      "type": "function",
+      "name": "pickBranch",
+      "length": 2
+    },
+    "priceAt": {
+      "type": "function",
+      "name": "priceAt",
+      "length": 5
+    },
+    "priceRow": {
+      "type": "function",
+      "name": "priceRow",
+      "length": 5
+    },
+    "verifyAudit": {
+      "type": "function",
+      "name": "verifyAudit",
+      "length": 2
+    },
+    "wageFee": {
+      "type": "function",
+      "name": "wageFee",
+      "length": 5
+    }
+  },
+  "prices": {
+    "DAILY_LIMIT": {
+      "type": "number",
+      "value": 90
+    },
+    "applyPending": {
+      "type": "function",
+      "name": "applyPending",
+      "length": 3
+    },
+    "dec": {
+      "type": "function",
+      "name": "dec",
+      "length": 1
+    },
+    "enc": {
+      "type": "function",
+      "name": "enc",
+      "length": 1
+    },
+    "parseGold": {
+      "type": "function",
+      "name": "parseGold",
+      "length": 1
+    },
+    "syncAll": {
+      "type": "function",
+      "name": "syncAll",
+      "length": 1
+    },
+    "syncStore": {
+      "type": "function",
+      "name": "syncStore",
+      "length": 2
+    },
+    "testConnection": {
+      "type": "function",
+      "name": "testConnection",
+      "length": 3
+    },
+    "validate": {
+      "type": "function",
+      "name": "validate",
+      "length": 1
+    }
+  },
+  "payments": {
+    "MAX_PROOF": {
+      "type": "number",
+      "value": 2097152
+    },
+    "METHOD_KINDS": {
+      "type": "array",
+      "items": [
+        {
+          "type": "string",
+          "value": "zaincash"
+        },
+        {
+          "type": "string",
+          "value": "visa"
+        },
+        {
+          "type": "string",
+          "value": "mastercard"
+        },
+        {
+          "type": "string",
+          "value": "bank"
+        },
+        {
+          "type": "string",
+          "value": "other"
+        }
+      ]
+    },
+    "METHOD_LABEL": {
+      "type": "object",
+      "entries": {
+        "bank": {
+          "type": "string",
+          "value": "تحويل مصرفي"
+        },
+        "mastercard": {
+          "type": "string",
+          "value": "ماستر كارد"
+        },
+        "other": {
+          "type": "string",
+          "value": "أخرى"
+        },
+        "visa": {
+          "type": "string",
+          "value": "فيزا"
+        },
+        "zaincash": {
+          "type": "string",
+          "value": "زين كاش"
+        }
+      }
+    },
+    "PayError": {
+      "type": "class",
+      "name": "PayError",
+      "length": 0
+    },
+    "REFUND_REASONS": {
+      "type": "array",
+      "items": [
+        {
+          "type": "string",
+          "value": "duplicate"
+        },
+        {
+          "type": "string",
+          "value": "wrong_amount"
+        },
+        {
+          "type": "string",
+          "value": "outage"
+        }
+      ]
+    },
+    "approveOrder": {
+      "type": "function",
+      "name": "approveOrder",
+      "length": 2
+    },
+    "cancelOrder": {
+      "type": "function",
+      "name": "cancelOrder",
+      "length": 3
+    },
+    "createOrder": {
+      "type": "function",
+      "name": "createOrder",
+      "length": 4
+    },
+    "createRefund": {
+      "type": "function",
+      "name": "createRefund",
+      "length": 4
+    },
+    "decideRefund": {
+      "type": "function",
+      "name": "decideRefund",
+      "length": 2
+    },
+    "expireOrders": {
+      "type": "function",
+      "name": "expireOrders",
+      "length": 1
+    },
+    "getOrder": {
+      "type": "function",
+      "name": "getOrder",
+      "length": 3
+    },
+    "getProvider": {
+      "type": "function",
+      "name": "getProvider",
+      "length": 1
+    },
+    "listMethods": {
+      "type": "function",
+      "name": "listMethods",
+      "length": 1
+    },
+    "mask": {
+      "type": "function",
+      "name": "mask",
+      "length": 1
+    },
+    "orderView": {
+      "type": "function",
+      "name": "orderView",
+      "length": 2
+    },
+    "ordersFor": {
+      "type": "function",
+      "name": "ordersFor",
+      "length": 2
+    },
+    "quote": {
+      "type": "function",
+      "name": "quote",
+      "length": 3
+    },
+    "receiptFor": {
+      "type": "function",
+      "name": "receiptFor",
+      "length": 3
+    },
+    "receiptYear": {
+      "type": "function",
+      "name": "receiptYear",
+      "length": 1
+    },
+    "refundView": {
+      "type": "function",
+      "name": "refundView",
+      "length": 3
+    },
+    "registerProvider": {
+      "type": "function",
+      "name": "registerProvider",
+      "length": 2
+    },
+    "rejectOrder": {
+      "type": "function",
+      "name": "rejectOrder",
+      "length": 2
+    },
+    "saveMethod": {
+      "type": "function",
+      "name": "saveMethod",
+      "length": 3
+    },
+    "seal": {
+      "type": "function",
+      "name": "seal",
+      "length": 1
+    },
+    "settleFromProvider": {
+      "type": "function",
+      "name": "settleFromProvider",
+      "length": 3
+    },
+    "sniff": {
+      "type": "function",
+      "name": "sniff",
+      "length": 1
+    },
+    "submitProof": {
+      "type": "function",
+      "name": "submitProof",
+      "length": 4
+    },
+    "unseal": {
+      "type": "function",
+      "name": "unseal",
+      "length": 1
+    }
+  },
+  "archive": {
+    "archiveMonths": {
+      "type": "function",
+      "name": "archiveMonths",
+      "length": 2
+    },
+    "listArchives": {
+      "type": "function",
+      "name": "listArchives",
+      "length": 2
+    },
+    "readArchive": {
+      "type": "function",
+      "name": "readArchive",
+      "length": 3
+    }
+  },
+  "admin": {
+    "AdminError": {
+      "type": "class",
+      "name": "AdminError",
+      "length": 4
+    },
+    "createAdmin": {
+      "type": "function",
+      "name": "createAdmin",
+      "length": 2
+    },
+    "handler": {
+      "type": "function",
+      "name": "handler",
+      "length": 1
+    },
+    "makeToken": {
+      "type": "function",
+      "name": "makeToken",
+      "length": 1
+    },
+    "readToken": {
+      "type": "function",
+      "name": "readToken",
+      "length": 1
+    }
+  }
+}
