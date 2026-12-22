@@ -33,7 +33,7 @@ const failLock = (fails, key, f) => { f.n++; if (f.n >= 5) { f.until = Date.now(
 const billing = require('./billing');
 const legal = require('./legal');
 const { audit } = require('./ops');
-const { CARATS } = require('./engine');
+const { CARATS } = require('./lib/domain/engine.ts');
 const { clientOf } = require('./lib/db/client-of.ts');
 const { withStoreTx, lockStore } = require('./lib/db/store-lock.ts');
 const { withStore } = require('./lib/db/store-context.ts');

@@ -1,6 +1,6 @@
 'use strict';
 const crypto = require('node:crypto');
-const E = require('./engine');
+const E = require('./lib/domain/engine.ts');
 const { Reject } = E;
 const { clientOf } = require('./lib/db/client-of.ts');
 const { withStoreTx } = require('./lib/db/store-lock.ts');
