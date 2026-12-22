@@ -19,7 +19,7 @@ const EXPECTED = {
   'db.js': { prepare: 4, exec: 17, transaction: 1 },
   'legal.js': { prepare: 0, exec: 0, transaction: 0 },
   'lib/db/adapters/sqlite.ts': { prepare: 5, exec: 5, transaction: 0 },
-  'payments.js': { prepare: 22, exec: 0, transaction: 0 },
+  'payments.js': { prepare: 0, exec: 0, transaction: 0 },
   'prices.js': { prepare: 0, exec: 0, transaction: 0 },
   'routes.js': { prepare: 51, exec: 0, transaction: 0 },
   'server.js': { prepare: 21, exec: 1, transaction: 0 },

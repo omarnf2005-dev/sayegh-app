@@ -246,7 +246,7 @@ const payRow = (r) => ({ id: r.id, store_id: r.store_id, store_name: r.store_nam
   decided_at: r.decided_at, decided_by: r.decided_by, decision_reason: r.decision_reason, receipt_no: r.receipt_no, method: r.method || null, reference_no: r.reference_no || null, paid_at: r.paid_at || null, amount_claimed: r.amount_claimed ?? null, flags: jp(r.flags, []) });
 const PAY_SQL = `SELECT o.*, s.name store_name, p.code plan_code, sb.method, sb.reference_no, sb.paid_at, sb.amount_claimed, sb.flags FROM payment_orders o JOIN stores s ON s.id=o.store_id LEFT JOIN plans p ON p.id=o.plan_id LEFT JOIN payment_submissions sb ON sb.order_id=o.id`;
 R('GET', '/payments', PAY, async (c) => {
-  payments.expireOrders(c.db, c.now); const q = c.query, text = String(q.q || '').trim().toLowerCase();
+  await payments.expireOrders(c.db, c.now); const q = c.query, text = String(q.q || '').trim().toLowerCase();
   let rows = c.db.prepare(PAY_SQL + (q.status && q.status !== 'all' ? ' WHERE o.status=?' : '') + " ORDER BY (o.status='submitted') DESC, o.created_at DESC").all(...(q.status && q.status !== 'all' ? [q.status] : [])).map(payRow);
   if (text) rows = rows.filter((r) => r.store_name.toLowerCase().includes(text) || (r.reference_no || '').toLowerCase().includes(text) || (r.receipt_no || '').toLowerCase().includes(text));
   if (q.flag) rows = rows.filter((r) => r.flags.includes(q.flag));
@@ -273,12 +273,12 @@ R('GET', '/refunds', PAY, async (c) => {
   const rows = c.db.prepare("SELECT r.id,r.store_id,r.order_id,r.reason,r.status,r.created_at,r.refund_amount,s.name store_name,o.amount_iqd order_amount,o.receipt_no FROM refund_requests r JOIN stores s ON s.id=r.store_id JOIN payment_orders o ON o.id=r.order_id" + (c.query.status ? ' WHERE r.status=?' : '') + " ORDER BY (r.status='new') DESC, r.created_at DESC").all(...(c.query.status ? [c.query.status] : []));
   return paginate(rows, c.query);
 });
-R('GET', '/refunds/:id', PAY, async (c) => { const r = payments.refundView(c.db, c.params.id); if (!r) throw new AdminError(404, 'NOT_FOUND', 'الطلب غير موجود'); return { refund: r }; });
+R('GET', '/refunds/:id', PAY, async (c) => { const r = await payments.refundView(c.db, c.params.id); if (!r) throw new AdminError(404, 'NOT_FOUND', 'الطلب غير موجود'); return { refund: r }; });
 R('POST', '/refunds/:id/decide', PAY, async (c) => {
   const r = await payments.decideRefund(c.db, c.params.id, { actor: c.admin.name, decision: c.body.decision, reason: c.body.reason, amount: c.body.amount, method: c.body.method, ref: c.body.ref, action: c.body.action || 'stop_renewal', now: c.now });
   c.audit('refund.decide', { store: r.store_id, target: r.id.slice(0, 8), after: { status: r.status, refund_amount: r.refund_amount, subscription_action: r.subscription_action }, reason: c.body.reason }); return { refund: r };
 });
-R('GET', '/payment-methods', PAY, async (c) => ({ methods: payments.listMethods(c.db), kinds: payments.METHOD_KINDS.map((k) => ({ kind: k, label: payments.METHOD_LABEL[k] })) }));
+R('GET', '/payment-methods', PAY, async (c) => ({ methods: await payments.listMethods(c.db), kinds: payments.METHOD_KINDS.map((k) => ({ kind: k, label: payments.METHOD_LABEL[k] })) }));
 R('POST', '/payment-methods', OWN, async (c) => { const m = await payments.saveMethod(c.db, c.body, null, c.now); c.audit('method.create', { target: m.label, after: { kind: m.kind, hint: m.account_hint } }); return { method: m }; });
 R('POST', '/payment-methods/:id', OWN, async (c) => { const m = await payments.saveMethod(c.db, c.body, c.params.id, c.now); c.audit('method.update', { target: m.label, after: { kind: m.kind, active: m.active, hint: m.account_hint, account_changed: c.body.account_ref !== undefined && c.body.account_ref !== '' } }); return { method: m }; });
 
