@@ -703,7 +703,7 @@ for (const { label, prepare } of MODES) {
       assert.deepEqual((await c.all(find('routes.js', 'SELECT * FROM audit'), ['s1', 0, 100])).map((r) => r.user), ['أحمد', 'سارة']);
       const attempts = await c.all(find('server.js', 'SELECT t,user,det FROM audit'), ['s1']);
       assert.deepEqual(attempts.map((r) => ({ ...r })), [{ t: 10, user: 'أحمد', det: 'd1' }]);
-      const grouped = await c.all(find('analytics.js', "SELECT user,COUNT(*) n FROM audit WHERE store_id=? AND type='"), ['s1', 0]);
+      const grouped = await c.all(find('lib/domain/analytics.ts', "SELECT user,COUNT(*) n FROM audit WHERE store_id=? AND type='"), ['s1', 0]);
       assert.deepEqual(grouped.map((r) => ({ ...r })), [{ user: 'أحمد', n: 1 }]);
       const listing = find('server.js', 'SELECT a.seq,a.t,a.type,a.user');
       const n = (listing.match(/\?/g) || []).length;

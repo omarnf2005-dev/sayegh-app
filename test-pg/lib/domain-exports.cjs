@@ -22,14 +22,15 @@ const MODULES = {
   admin: { source: 'admin.js', target: 'lib/domain/admin.ts' },
 };
 
-// the inStore wrapper of analytics.js and billing.js: (db, store, ...rest) => withStore(store, () => fn(db, store, ...rest))
-const IN_STORE = /^\(db, store, \.\.\.rest\) => withStore\(store, \(\) => fn\(db, store, \.\.\.rest\)\)$/;
+// the inStore wrapper of analytics.js and billing.js: (db, store, ...rest) => withStore(store, () => fn(db, store, ...rest)), read with
+// all whitespace removed: in a .ts module the source text of a function keeps blanks where its type annotations were (M1.4.1)
+const IN_STORE = /^\(db,store,\.\.\.rest\)=>withStore\(store,\(\)=>fn\(db,store,\.\.\.rest\)\)$/;
 const isClass = (f) => /^class[\s{]/.test(Function.prototype.toString.call(f));
 
 function describe(v, depth = 0) {
   if (typeof v === 'function') {
     if (isClass(v)) return { type: 'class', name: v.name, length: v.length };
-    if (IN_STORE.test(Function.prototype.toString.call(v))) return { type: 'function', inStore: true, length: v.length };
+    if (IN_STORE.test(Function.prototype.toString.call(v).replace(/\s+/g, ''))) return { type: 'function', inStore: true, length: v.length };
     return { type: 'function', name: v.name, length: v.length };
   }
   if (v === null || typeof v !== 'object') return { type: typeof v, value: typeof v === 'number' && !Number.isFinite(v) ? String(v) : v };
