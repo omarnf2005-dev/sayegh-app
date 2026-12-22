@@ -30,36 +30,39 @@ function unseal(s) {
 const mask = (ref) => (ref ? '•••• ' + String(ref).replace(/\s/g, '').slice(-4) : '');
 
 // ---------- طرق الاستلام ----------
-function listMethods(db, { reveal = false, onlyActive = false } = {}) {
-  return db.prepare('SELECT * FROM payment_methods ' + (onlyActive ? 'WHERE active=1 ' : '') + 'ORDER BY sort,created_at').all().map((m) => {
+async function listMethods(db, { reveal = false, onlyActive = false } = {}, tx) { // tx اختياري (داخل معاملة مفتوحة يُمرَّر)
+  return (await (tx || clientOf(db)).all('SELECT * FROM payment_methods ' + (onlyActive ? 'WHERE active=1 ' : '') + 'ORDER BY sort,created_at')).map((m) => {
     const ref = unseal(m.account_ref);
     return { id: m.id, kind: m.kind, kind_label: METHOD_LABEL[m.kind], label: m.label, instructions: m.instructions, account_holder: m.account_holder, active: !!m.active, sort: m.sort,
       account_hint: mask(ref), has_account: !!ref, ...(reveal ? { account_ref: ref } : {}) };
   });
 }
 async function saveMethod(db, b, id, now = Date.now()) {
-  const cur = id ? db.prepare('SELECT * FROM payment_methods WHERE id=?').get(id) : null; need(!id || cur, 'NOT_FOUND', 'طريقة الدفع غير موجودة', 404);
-  const kind = b.kind ?? (cur && cur.kind); need(METHOD_KINDS.includes(kind), 'BAD_KIND', 'نوع الطريقة غير صالح');
-  const label = String(b.label ?? (cur && cur.label) ?? '').trim(); need(label.length >= 2 && label.length <= 60, 'BAD_LABEL', 'اسم الطريقة من 2 إلى 60 حرفاً');
-  const instr = String(b.instructions ?? (cur ? cur.instructions : '')).slice(0, 1000), holder = String(b.account_holder ?? (cur ? cur.account_holder : '')).trim().slice(0, 80);
-  let ref = cur ? cur.account_ref : '';
-  if (b.account_ref !== undefined && b.account_ref !== '') { const r = String(b.account_ref).trim(); need(/^[0-9A-Za-z \-_.@]{4,40}$/.test(r), 'BAD_ACCOUNT', 'رقم الحساب/البطاقة: 4 إلى 40 خانة (أرقام وحروف ومسافات و - فقط)'); ref = seal(r); }
-  if (b.clear_account === true) ref = '';
-  const active = 'active' in b ? !!b.active : cur ? !!cur.active : true;
-  let sort = cur ? cur.sort : 0;
-  if ('sort' in b) { // H1 (القرار 36): لا parseInt؛ غير الصحيح مرفوض، والفارغ/null يبقى 0 كما كان، والنطاق INT32 (عمود INTEGER)
-    if (b.sort === null || b.sort === '') sort = 0;
-    else { sort = strictNum(b.sort); need(Number.isInteger(sort) && sort >= -2147483648 && sort <= 2147483647, 'BAD_SORT', 'ترتيب غير صالح'); sort = sort || 0; }
-  }
-  if (cur) db.prepare('UPDATE payment_methods SET kind=?,label=?,instructions=?,account_holder=?,account_ref=?,active=?,sort=? WHERE id=?').run(kind, label, instr, holder, ref, active ? 1 : 0, sort, id);
-  else { id = crypto.randomUUID(); db.prepare('INSERT INTO payment_methods(id,kind,label,instructions,account_holder,account_ref,active,sort,created_at) VALUES(?,?,?,?,?,?,?,?,?)').run(id, kind, label, instr, holder, ref, active ? 1 : 0, sort, now); }
-  return listMethods(db).find((m) => m.id === id);
+  // R5: القراءة (cur) ثم الكتابة ثم قراءة النتيجة معاملة واحدة (كانت كتلة متزامنة بلا await بينها)
+  return clientOf(db).tx(async (t) => {
+    const cur = id ? await t.one('SELECT * FROM payment_methods WHERE id=?', [id]) : null; need(!id || cur, 'NOT_FOUND', 'طريقة الدفع غير موجودة', 404);
+    const kind = b.kind ?? (cur && cur.kind); need(METHOD_KINDS.includes(kind), 'BAD_KIND', 'نوع الطريقة غير صالح');
+    const label = String(b.label ?? (cur && cur.label) ?? '').trim(); need(label.length >= 2 && label.length <= 60, 'BAD_LABEL', 'اسم الطريقة من 2 إلى 60 حرفاً');
+    const instr = String(b.instructions ?? (cur ? cur.instructions : '')).slice(0, 1000), holder = String(b.account_holder ?? (cur ? cur.account_holder : '')).trim().slice(0, 80);
+    let ref = cur ? cur.account_ref : '';
+    if (b.account_ref !== undefined && b.account_ref !== '') { const r = String(b.account_ref).trim(); need(/^[0-9A-Za-z \-_.@]{4,40}$/.test(r), 'BAD_ACCOUNT', 'رقم الحساب/البطاقة: 4 إلى 40 خانة (أرقام وحروف ومسافات و - فقط)'); ref = seal(r); }
+    if (b.clear_account === true) ref = '';
+    const active = 'active' in b ? !!b.active : cur ? !!cur.active : true;
+    let sort = cur ? cur.sort : 0;
+    if ('sort' in b) { // H1 (القرار 36): لا parseInt؛ غير الصحيح مرفوض، والفارغ/null يبقى 0 كما كان، والنطاق INT32 (عمود INTEGER)
+      if (b.sort === null || b.sort === '') sort = 0;
+      else { sort = strictNum(b.sort); need(Number.isInteger(sort) && sort >= -2147483648 && sort <= 2147483647, 'BAD_SORT', 'ترتيب غير صالح'); sort = sort || 0; }
+    }
+    if (cur) await t.run('UPDATE payment_methods SET kind=?,label=?,instructions=?,account_holder=?,account_ref=?,active=?,sort=? WHERE id=?', [kind, label, instr, holder, ref, active ? 1 : 0, sort, id]);
+    else { id = crypto.randomUUID(); await t.run('INSERT INTO payment_methods(id,kind,label,instructions,account_holder,account_ref,active,sort,created_at) VALUES(?,?,?,?,?,?,?,?,?)', [id, kind, label, instr, holder, ref, active ? 1 : 0, sort, now]); }
+    return (await listMethods(db, {}, t)).find((m) => m.id === id);
+  });
 }
 
 // ---------- طلبات الدفع ----------
 const orderRow = (o) => o && { ...o, price_snapshot: jp(o.price_snapshot, {}) };
-const getOrder = (db, id) => orderRow(db.prepare('SELECT * FROM payment_orders WHERE id=?').get(id));
-function expireOrders(db, now = Date.now()) { return db.prepare("UPDATE payment_orders SET status='expired' WHERE status='pending' AND expires_at<=?").run(now).changes || 0; }
+const getOrder = async (db, id, tx) => orderRow(await (tx || clientOf(db)).one('SELECT * FROM payment_orders WHERE id=?', [id]));
+async function expireOrders(db, now = Date.now(), tx) { return (await (tx || clientOf(db)).run("UPDATE payment_orders SET status='expired' WHERE status='pending' AND expires_at<=?", [now])).changes || 0; }
 
 // عرض سعر: نفس تحققات الإجراء الحقيقي ثم تراجع (حدود، أسعار، التجديد المبكر، احتساب الترقية)
 async function quote(db, store, { kind, plan_id, period }, now = Date.now(), tx) {
@@ -77,25 +80,27 @@ async function quote(db, store, { kind, plan_id, period }, now = Date.now(), tx)
 }
 async function createOrder(db, store, userId, body, now = Date.now(), tx) {
   return withTx(db, tx, async (t) => {
-    expireOrders(db, now);
+    await expireOrders(db, now, t);
     const idem = body.idempotency_key ? String(body.idempotency_key).slice(0, 64) : null;
-    if (idem) { const ex = await t.one('SELECT id FROM payment_orders WHERE store_id=? AND idempotency_key=?', [store, idem]); if (ex) return getOrder(db, ex.id); }
-    need(listMethods(db, { onlyActive: true }).length > 0, 'NO_METHOD', 'طرق الدفع لم تُهيَّأ بعد — تواصل مع إدارة المنصة', 503);
+    if (idem) { const ex = await t.one('SELECT id FROM payment_orders WHERE store_id=? AND idempotency_key=?', [store, idem]); if (ex) return getOrder(db, ex.id, t); }
+    need((await listMethods(db, { onlyActive: true }, t)).length > 0, 'NO_METHOD', 'طرق الدفع لم تُهيَّأ بعد — تواصل مع إدارة المنصة', 503);
     const q = await quote(db, store, body, now, t), S = await billing.getSettings(db, t);
     const same = await t.one("SELECT id FROM payment_orders WHERE store_id=? AND status='pending' AND kind=? AND plan_id=? AND period=? AND expires_at>?", [store, q.kind, q.plan.id, q.period, now]);
-    if (same) return getOrder(db, same.id);
+    if (same) return getOrder(db, same.id, t);
     const open = (await t.one("SELECT COUNT(*) c FROM payment_orders WHERE store_id=? AND status IN ('pending','submitted')", [store])).c;
     need(open < MAX_OPEN, 'TOO_MANY_OPEN', `لديك ${open} طلبات دفع مفتوحة — أكمل أو ألغِ أحدها أولاً`, 409);
     const id = crypto.randomUUID();
     await t.run("INSERT INTO payment_orders(id,store_id,kind,plan_id,period,amount_iqd,price_snapshot,status,provider,idempotency_key,created_by,created_at,expires_at) VALUES(?,?,?,?,?,?,?,'pending','manual',?,?,?,?)",
       [id, store, q.kind, q.plan.id, q.period, q.amount_iqd, JSON.stringify({ plan_code: q.plan.code, plan_name: q.plan.name, new_period_start: q.new_period_start, new_period_end: q.new_period_end, details: q.details }), idem, userId || null, now, now + S.order_ttl_hours * HOUR]);
     await billing.logEvent(db, store, 'payment.order_created', 'owner', `${q.kind} ${q.plan.code}/${q.period} ${q.amount_iqd}`, null, null, now, t);
-    return getOrder(db, id);
+    return getOrder(db, id, t);
   });
 }
 async function cancelOrder(db, store, id, now = Date.now()) {
-  const o = getOrder(db, id); need(o && o.store_id === store, 'NOT_FOUND', 'الطلب غير موجود', 404); need(o.status === 'pending', 'NOT_CANCELLABLE', 'لا يمكن إلغاء هذا الطلب');
-  db.prepare("UPDATE payment_orders SET status='cancelled',decided_at=? WHERE id=?").run(now, id); return getOrder(db, id);
+  return clientOf(db).tx(async (t) => { // R5: فحص الحالة ثم الإلغاء معاملة واحدة
+    const o = await getOrder(db, id, t); need(o && o.store_id === store, 'NOT_FOUND', 'الطلب غير موجود', 404); need(o.status === 'pending', 'NOT_CANCELLABLE', 'لا يمكن إلغاء هذا الطلب');
+    await t.run("UPDATE payment_orders SET status='cancelled',decided_at=? WHERE id=?", [now, id]); return getOrder(db, id, t);
+  });
 }
 
 // ---------- تأكيد الدفع مع إيصال ----------
@@ -108,11 +113,16 @@ function sniff(buf) {
 }
 async function submitProof(db, store, userId, body, { uploadDir, now = Date.now() } = {}) {
   need(uploadDir, 'NO_UPLOAD_DIR', 'مجلد الرفع غير مهيأ', 500);
-  const o = getOrder(db, String(body.order_id || '')); need(o && o.store_id === store, 'NOT_FOUND', 'الطلب غير موجود', 404);
-  if (o.status === 'pending' && o.expires_at <= now) { db.prepare("UPDATE payment_orders SET status='expired' WHERE id=?").run(o.id); throw new PayError('ORDER_EXPIRED', 'انتهت مهلة الطلب — أنشئ طلباً جديداً', 409); }
+  // R5: القراءة ثم وسم الطلب منتهياً معاملة واحدة؛ ORDER_EXPIRED يُرمى بعد التثبيت فيبقى الوسم كما كان
+  const { o, expired } = await clientOf(db).tx(async (t) => {
+    const o = await getOrder(db, String(body.order_id || ''), t); need(o && o.store_id === store, 'NOT_FOUND', 'الطلب غير موجود', 404);
+    if (o.status === 'pending' && o.expires_at <= now) { await t.run("UPDATE payment_orders SET status='expired' WHERE id=?", [o.id]); return { o, expired: true }; }
+    return { o, expired: false };
+  });
+  if (expired) throw new PayError('ORDER_EXPIRED', 'انتهت مهلة الطلب — أنشئ طلباً جديداً', 409);
   need(o.status === 'pending', 'BAD_STATE', 'هذا الطلب لا يقبل تأكيد دفع في حالته الحالية', 409);
   need(body.ack_refund_policy === true, 'ACK_REQUIRED', 'يجب الاطلاع على سياسة الاسترداد والموافقة عليها قبل الإرسال');
-  const method = db.prepare('SELECT * FROM payment_methods WHERE id=? AND active=1').get(String(body.method_id || '')); need(method, 'BAD_METHOD', 'اختر طريقة الدفع التي استخدمتها');
+  const method = await clientOf(db).one('SELECT * FROM payment_methods WHERE id=? AND active=1', [String(body.method_id || '')]); need(method, 'BAD_METHOD', 'اختر طريقة الدفع التي استخدمتها');
   const ref = String(body.reference_no || '').trim().toUpperCase(); need(/^[A-Z0-9][A-Z0-9\-_\/]{3,39}$/.test(ref), 'BAD_REFERENCE', 'رقم العملية: 4 إلى 40 خانة (أرقام وحروف إنجليزية و - _ /)');
   const paidAt = body.paid_at; need(typeof paidAt === 'number' && Number.isSafeInteger(paidAt) && paidAt >= o.created_at - DAY && paidAt <= now + 5 * 6e4, 'BAD_DATE', 'تاريخ الدفع غير منطقي (يجب أن يكون بعد إنشاء الطلب وليس في المستقبل)');
   const claimed = body.amount; need(Number.isInteger(claimed) && claimed >= 0 && claimed <= 1e10, 'BAD_AMOUNT', 'المبلغ المدفوع عدد صحيح بالدينار');
@@ -121,7 +131,7 @@ async function submitProof(db, store, userId, body, { uploadDir, now = Date.now(
   const type = sniff(buf); need(type, 'BAD_PROOF_TYPE', 'نوع الملف غير مدعوم: الصور (JPG/PNG/WEBP) أو PDF فقط');
   const hash = crypto.createHash('sha256').update(buf).digest('hex'), flags = [];
   if (o.amount_iqd === 0 ? claimed > 0 : Math.abs(claimed - o.amount_iqd) / o.amount_iqd >= 0.01) flags.push('amount_mismatch');
-  if (db.prepare('SELECT 1 FROM payment_submissions WHERE proof_hash=?').get(hash)) flags.push('duplicate_proof');
+  if (await clientOf(db).one('SELECT 1 FROM payment_submissions WHERE proof_hash=?', [hash])) flags.push('duplicate_proof');
   const dir = path.join(uploadDir, 'payments'); fs.mkdirSync(dir, { recursive: true }); const file = path.join(dir, crypto.randomUUID() + '.' + type[1]); fs.writeFileSync(file, buf, { mode: 0o600 });
   const policy = await legal.current(db, 'refund');
   try {
@@ -133,74 +143,79 @@ async function submitProof(db, store, userId, body, { uploadDir, now = Date.now(
       await billing.logEvent(db, store, 'payment.submitted', 'owner', `${method.kind} ${ref}`, null, null, now, t);
     });
   } catch (e) { try { fs.unlinkSync(file); } catch { /* */ } throw e; }
-  return { order: getOrder(db, o.id), flags };
+  return { order: await getOrder(db, o.id), flags };
 }
 
 // ---------- الاعتماد (مستقل عن المزوّد) ----------
-function receiptNo(db, now) {
-  const y = new Date(now).getUTCFullYear();
-  db.prepare('INSERT INTO receipt_counters(year,last) VALUES(?,1) ON CONFLICT(year) DO UPDATE SET last=receipt_counters.last+1').run(y);
-  return `SUB-${y}-${String(db.prepare('SELECT last FROM receipt_counters WHERE year=?').get(y).last).padStart(4, '0')}`;
+// يُستدعى من داخل معاملة approveOrder فقط (tx إلزامي فعلياً): الزيادة والقراءة في المعاملة نفسها كما كانتا على المقبض نفسه
+async function receiptNo(db, now, tx) {
+  const c = tx || clientOf(db), y = new Date(now).getUTCFullYear();
+  await c.run('INSERT INTO receipt_counters(year,last) VALUES(?,1) ON CONFLICT(year) DO UPDATE SET last=receipt_counters.last+1', [y]);
+  return `SUB-${y}-${String((await c.one('SELECT last FROM receipt_counters WHERE year=?', [y])).last).padStart(4, '0')}`;
 }
 async function approveOrder(db, id, { actor = 'admin', via = 'manual', now = Date.now(), reason = '', tx } = {}) {
   return withTx(db, tx, async (t) => {
-    const o = getOrder(db, id); need(o, 'NOT_FOUND', 'الطلب غير موجود', 404);
+    const o = await getOrder(db, id, t); need(o, 'NOT_FOUND', 'الطلب غير موجود', 404);
     need(o.status === 'submitted' || (via !== 'manual' && o.status === 'pending'), 'ALREADY_DECIDED', o.status === 'approved' ? 'تم اعتماد هذا الطلب سابقاً' : 'الطلب ليس بانتظار الاعتماد (حالته: ' + o.status + ')', 409);
     const store = o.store_id, tag = 'payment#' + o.id.slice(0, 8);
     await t.run("UPDATE payment_orders SET status='approved',decided_at=?,decided_by=?,decision_reason=? WHERE id=?", [now, actor, reason, o.id]);
     const sub = o.kind === 'upgrade' ? (await billing.applyUpgrade(db, store, o.plan_id, { now, actor, via: tag, tx: t })).subscription : await billing.activate(db, store, { planId: o.plan_id, period: o.period, now, actor, via: tag, reason: tag, tx: t });
-    const sb = (await t.one('SELECT * FROM payment_submissions WHERE order_id=?', [o.id])) || {}, st = db.prepare('SELECT name FROM stores WHERE id=?').get(store) || {}, no = receiptNo(db, now);
+    const sb = (await t.one('SELECT * FROM payment_submissions WHERE order_id=?', [o.id])) || {}, st = (await t.one('SELECT name FROM stores WHERE id=?', [store])) || {}, no = await receiptNo(db, now, t);
     const snap = { store_name: st.name, plan_name: o.price_snapshot.plan_name, plan_code: o.price_snapshot.plan_code, period: o.period, kind: o.kind, amount_iqd: o.amount_iqd, method: sb.method || via, reference_no: sb.reference_no || null, paid_at: sb.paid_at || null, period_start: sub.period_start, period_end: sub.period_end, approved_by: actor, via };
     await t.run('INSERT INTO receipts(no,store_id,order_id,issued_at,amount_iqd,snapshot) VALUES(?,?,?,?,?,?)', [no, store, o.id, now, o.amount_iqd, JSON.stringify(snap)]);
     await t.run('UPDATE payment_orders SET receipt_no=? WHERE id=?', [no, o.id]);
     await billing.logEvent(db, store, 'payment.approved', actor, `${no} ${o.amount_iqd} IQD`, null, { period_end: sub.period_end }, now, t);
-    return { order: getOrder(db, o.id), receipt_no: no, subscription: sub };
+    return { order: await getOrder(db, o.id, t), receipt_no: no, subscription: sub };
   });
 }
 async function rejectOrder(db, id, { actor = 'admin', reason, now = Date.now() } = {}) {
   need(String(reason || '').trim().length >= 3, 'REASON_REQUIRED', 'سبب الرفض إلزامي (3 أحرف على الأقل) ويظهر للمحل');
   return clientOf(db).tx(async (t) => {
-    const o = getOrder(db, id); need(o, 'NOT_FOUND', 'الطلب غير موجود', 404); need(o.status === 'submitted', 'ALREADY_DECIDED', 'الطلب ليس بانتظار القرار (حالته: ' + o.status + ')', 409);
+    const o = await getOrder(db, id, t); need(o, 'NOT_FOUND', 'الطلب غير موجود', 404); need(o.status === 'submitted', 'ALREADY_DECIDED', 'الطلب ليس بانتظار القرار (حالته: ' + o.status + ')', 409);
     await t.run("UPDATE payment_orders SET status='rejected',decided_at=?,decided_by=?,decision_reason=? WHERE id=?", [now, actor, String(reason).trim().slice(0, 300), id]);
-    await billing.logEvent(db, o.store_id, 'payment.rejected', actor, String(reason).slice(0, 120), null, null, now, t); return getOrder(db, id);
+    await billing.logEvent(db, o.store_id, 'payment.rejected', actor, String(reason).slice(0, 120), null, null, now, t); return getOrder(db, id, t);
   });
 }
 
 // ---------- عرض الطلبات والإيصالات ----------
 async function orderView(db, o, { admin = false } = {}) {
-  const sb = db.prepare('SELECT method,reference_no,paid_at,amount_claimed,proof_mime,flags,submitted_at,policy_version FROM payment_submissions WHERE order_id=?').get(o.id);
+  const sb = await clientOf(db).one('SELECT method,reference_no,paid_at,amount_claimed,proof_mime,flags,submitted_at,policy_version FROM payment_submissions WHERE order_id=?', [o.id]);
   return { id: o.id, kind: o.kind, plan_id: o.plan_id, plan_name: o.price_snapshot.plan_name, period: o.period, amount_iqd: o.amount_iqd, status: o.status, created_at: o.created_at, expires_at: o.expires_at, submitted_at: o.submitted_at,
     decided_at: o.decided_at, decision_reason: o.decision_reason, receipt_no: o.receipt_no, new_period_end: o.price_snapshot.new_period_end,
     submission: sb ? { ...sb, flags: admin ? jp(sb.flags, []) : undefined } : null };
 }
-async function ordersFor(db, store, now = Date.now()) { expireOrders(db, now); const out = []; for (const o of db.prepare('SELECT * FROM payment_orders WHERE store_id=? ORDER BY created_at DESC LIMIT 100').all(store).map(orderRow)) out.push(await orderView(db, o)); return out; }
+async function ordersFor(db, store, now = Date.now()) { await expireOrders(db, now); const out = []; for (const o of (await clientOf(db).all('SELECT * FROM payment_orders WHERE store_id=? ORDER BY created_at DESC LIMIT 100', [store])).map(orderRow)) out.push(await orderView(db, o)); return out; }
 async function receiptFor(db, no, store) {
-  const r = db.prepare('SELECT * FROM receipts WHERE no=?').get(no); if (!r || (store && r.store_id !== store)) return null;
+  const r = await clientOf(db).one('SELECT * FROM receipts WHERE no=?', [no]); if (!r || (store && r.store_id !== store)) return null;
   return { no: r.no, issued_at: r.issued_at, amount_iqd: r.amount_iqd, ...jp(r.snapshot, {}) };
 }
 
 // ---------- الاسترداد ----------
 async function createRefund(db, store, userId, b, now = Date.now()) {
-  const o = getOrder(db, String(b.order_id || '')); need(o && o.store_id === store, 'NOT_FOUND', 'الدفعة غير موجودة', 404); need(o.status === 'approved', 'NOT_REFUNDABLE', 'يمكن طلب الاسترداد للدفعات المعتمدة فقط');
-  need(REFUND_REASONS.includes(b.reason), 'BAD_REASON', 'اختر سبب الاسترداد'); const details = String(b.details || '').trim(); need(details.length >= 5 && details.length <= 1000, 'BAD_DETAILS', 'اشرح الحالة (5 أحرف على الأقل)');
-  if (db.prepare("SELECT 1 FROM refund_requests WHERE order_id=? AND status IN ('new','approved')").get(o.id)) throw new PayError('REFUND_EXISTS', 'يوجد طلب استرداد لهذه الدفعة بالفعل', 409);
-  const flags = [], twins = db.prepare("SELECT id FROM payment_orders WHERE store_id=? AND id!=? AND status='approved' AND plan_id=? AND period=? AND ABS(decided_at-?)<=? ORDER BY id").all(store, o.id, o.plan_id, o.period, o.decided_at, 7 * DAY).map((x) => x.id);
-  if (twins.length) flags.push({ flag: 'duplicate_candidate', orders: twins });
-  const sb = db.prepare('SELECT amount_claimed FROM payment_submissions WHERE order_id=?').get(o.id); if (sb && sb.amount_claimed !== o.amount_iqd) flags.push({ flag: 'claimed_differs', claimed: sb.amount_claimed, expected: o.amount_iqd });
-  const id = crypto.randomUUID();
-  db.prepare("INSERT INTO refund_requests(id,store_id,order_id,reason,details,status,flags,created_by,created_at,updated_at) VALUES(?,?,?,?,?,'new',?,?,?,?)").run(id, store, o.id, b.reason, details, JSON.stringify(flags), userId || null, now, now);
+  // R5: فحص «لا طلب قائم» ثم الإدراج معاملة واحدة (كانا كتلة متزامنة)؛ logEvent بعد التثبيت خارجها كما كان
+  const id = await clientOf(db).tx(async (t) => {
+    const o = await getOrder(db, String(b.order_id || ''), t); need(o && o.store_id === store, 'NOT_FOUND', 'الدفعة غير موجودة', 404); need(o.status === 'approved', 'NOT_REFUNDABLE', 'يمكن طلب الاسترداد للدفعات المعتمدة فقط');
+    need(REFUND_REASONS.includes(b.reason), 'BAD_REASON', 'اختر سبب الاسترداد'); const details = String(b.details || '').trim(); need(details.length >= 5 && details.length <= 1000, 'BAD_DETAILS', 'اشرح الحالة (5 أحرف على الأقل)');
+    if (await t.one("SELECT 1 FROM refund_requests WHERE order_id=? AND status IN ('new','approved')", [o.id])) throw new PayError('REFUND_EXISTS', 'يوجد طلب استرداد لهذه الدفعة بالفعل', 409);
+    const flags = [], twins = (await t.all("SELECT id FROM payment_orders WHERE store_id=? AND id!=? AND status='approved' AND plan_id=? AND period=? AND ABS(decided_at-?)<=? ORDER BY id", [store, o.id, o.plan_id, o.period, o.decided_at, 7 * DAY])).map((x) => x.id);
+    if (twins.length) flags.push({ flag: 'duplicate_candidate', orders: twins });
+    const sb = await t.one('SELECT amount_claimed FROM payment_submissions WHERE order_id=?', [o.id]); if (sb && sb.amount_claimed !== o.amount_iqd) flags.push({ flag: 'claimed_differs', claimed: sb.amount_claimed, expected: o.amount_iqd });
+    const id = crypto.randomUUID();
+    await t.run("INSERT INTO refund_requests(id,store_id,order_id,reason,details,status,flags,created_by,created_at,updated_at) VALUES(?,?,?,?,?,'new',?,?,?,?)", [id, store, o.id, b.reason, details, JSON.stringify(flags), userId || null, now, now]);
+    return id;
+  });
   await billing.logEvent(db, store, 'refund.requested', 'owner', b.reason, null, null, now); return refundView(db, id);
 }
-function refundView(db, id) {
-  const r = db.prepare('SELECT r.*, o.amount_iqd order_amount, o.receipt_no, s.name store_name FROM refund_requests r JOIN payment_orders o ON o.id=r.order_id JOIN stores s ON s.id=r.store_id WHERE r.id=?').get(id); return r && { ...r, flags: jp(r.flags, []) };
+async function refundView(db, id, tx) {
+  const r = await (tx || clientOf(db)).one('SELECT r.*, o.amount_iqd order_amount, o.receipt_no, s.name store_name FROM refund_requests r JOIN payment_orders o ON o.id=r.order_id JOIN stores s ON s.id=r.store_id WHERE r.id=?', [id]); return r && { ...r, flags: jp(r.flags, []) };
 }
 async function decideRefund(db, id, { actor = 'admin', decision, reason = '', amount, method, ref, action = 'stop_renewal', now = Date.now() } = {}) {
   return clientOf(db).tx(async (t) => {
-    const r = refundView(db, id); need(r, 'NOT_FOUND', 'الطلب غير موجود', 404); need(r.status === 'new', 'ALREADY_DECIDED', 'تم البت في هذا الطلب سابقاً', 409);
+    const r = await refundView(db, id, t); need(r, 'NOT_FOUND', 'الطلب غير موجود', 404); need(r.status === 'new', 'ALREADY_DECIDED', 'تم البت في هذا الطلب سابقاً', 409);
     if (decision === 'reject') {
       need(String(reason).trim().length >= 3, 'REASON_REQUIRED', 'سبب الرفض إلزامي (3 أحرف على الأقل)');
       await t.run("UPDATE refund_requests SET status='rejected',decided_by=?,decision_reason=?,updated_at=? WHERE id=?", [actor, String(reason).trim().slice(0, 300), now, id]);
-      await billing.logEvent(db, r.store_id, 'refund.rejected', actor, String(reason).slice(0, 120), null, null, now, t); return refundView(db, id);
+      await billing.logEvent(db, r.store_id, 'refund.rejected', actor, String(reason).slice(0, 120), null, null, now, t); return refundView(db, id, t);
     }
     need(decision === 'approve', 'BAD_DECISION', 'القرار: اعتماد أو رفض');
     const amt = Number(amount); need(Number.isInteger(amt) && amt >= 1 && amt <= r.order_amount, 'BAD_AMOUNT', `مبلغ الاسترداد عدد صحيح من 1 إلى ${r.order_amount}`);
@@ -208,7 +223,7 @@ async function decideRefund(db, id, { actor = 'admin', decision, reason = '', am
     if (action === 'cancel_now') await billing.cancelNow(db, r.store_id, { reason: 'استرداد ' + id.slice(0, 8), actor, now, tx: t });
     else if (action === 'stop_renewal') { try { await billing.requestCancel(db, r.store_id, { reason: 'استرداد', actor, now, tx: t }); } catch (e) { if (!(e instanceof billing.BillingError)) throw e; } }
     await t.run("UPDATE refund_requests SET status='approved',decided_by=?,decision_reason=?,refund_amount=?,refund_method=?,refund_ref=?,refunded_at=?,subscription_action=?,updated_at=? WHERE id=?", [actor, String(reason).slice(0, 300), amt, String(method).trim().slice(0, 40), String(ref).trim().slice(0, 80), now, action, now, id]);
-    await billing.logEvent(db, r.store_id, 'refund.approved', actor, `${amt} IQD / ${action}`, null, null, now, t); return refundView(db, id);
+    await billing.logEvent(db, r.store_id, 'refund.approved', actor, `${amt} IQD / ${action}`, null, null, now, t); return refundView(db, id, t);
   });
 }
 
@@ -224,9 +239,11 @@ registerProvider('manual', {
 });
 // تسوية طلب من مزوّد آلي: تتحقق من المبلغ ثم تستعمل دالة الاعتماد نفسها
 async function settleFromProvider(db, orderId, { provider, ref, paid_iqd, now = Date.now() }) {
-  const o = getOrder(db, orderId); need(o && o.provider === provider, 'BAD_PROVIDER', 'مزوّد غير مطابق للطلب', 400);
-  need(Number(paid_iqd) === o.amount_iqd, 'AMOUNT_MISMATCH', 'المبلغ المدفوع لا يطابق الطلب', 409);
-  db.prepare('UPDATE payment_orders SET provider_ref=? WHERE id=?').run(String(ref || '').slice(0, 80), orderId);
+  await clientOf(db).tx(async (t) => { // R5: فحص المزوّد والمبلغ ثم كتابة المرجع معاملة واحدة؛ الاعتماد بعدها في معاملته الخاصة كما كان
+    const o = await getOrder(db, orderId, t); need(o && o.provider === provider, 'BAD_PROVIDER', 'مزوّد غير مطابق للطلب', 400);
+    need(Number(paid_iqd) === o.amount_iqd, 'AMOUNT_MISMATCH', 'المبلغ المدفوع لا يطابق الطلب', 409);
+    await t.run('UPDATE payment_orders SET provider_ref=? WHERE id=?', [String(ref || '').slice(0, 80), orderId]);
+  });
   return await approveOrder(db, orderId, { actor: 'provider:' + provider, via: 'provider:' + provider, now, reason: String(ref || '') });
 }
 

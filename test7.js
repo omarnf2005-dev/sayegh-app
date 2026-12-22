@@ -84,7 +84,7 @@ test('طلبات الدفع: تجميد المبلغ، التكرار، الحد
   const o2 = await h.order(st, 'pro', 'quarter'); h.db.prepare('UPDATE payment_orders SET expires_at=? WHERE id=?').run(Date.now() - 1000, o2.id);
   const s = await h.submit(st, o2.id, h.db.prepare('SELECT id FROM payment_methods').get().id, { amount: o2.amount_iqd }); assert.equal(s.error, 'ORDER_EXPIRED'); assert.equal(h.db.prepare('SELECT status FROM payment_orders WHERE id=?').get(o2.id).status, 'expired');
   const list = await h.raw('GET', '/payments/orders', st.token); assert.ok(list.orders.length >= 3 && list.orders.every((o) => !('submission' in o) || o.submission === null || o.submission.flags === undefined)); assert.equal((await h.raw('GET', '/payments/orders', await (async () => (await h.raw('POST', '/auth/login', null, { store_id: st.id, name: 'مالك', password: 'password-1' })).token)())).orders.length, list.orders.length);
-  h.db.prepare("UPDATE payment_orders SET status='pending',expires_at=? WHERE id=?").run(Date.now() - 5, o1.id); assert.equal(P.expireOrders(h.db), 1); assert.equal(P.getOrder(h.db, o1.id).status, 'expired'); h.close();
+  h.db.prepare("UPDATE payment_orders SET status='pending',expires_at=? WHERE id=?").run(Date.now() - 5, o1.id); assert.equal(await P.expireOrders(h.db), 1); assert.equal((await P.getOrder(h.db, o1.id)).status, 'expired'); h.close();
 });
 
 test('تأكيد الدفع: كل قواعد التحقق من المدخلات والملف', async () => {
@@ -116,7 +116,7 @@ test('أعلام المراجعة والمراجع المكررة وتنظيف �
 test('الاعتماد: الاشتراك والتجديد والترقية، إيصالات متسلسلة، وذرّية', async () => {
   const h = await harness(); const owner = await h.mkAdmin('own1', 'owner'), fin = await h.mkAdmin('fin1', 'finance'), sup = await h.mkAdmin('sup1', 'support'), m = await h.method(owner); const st = await h.store(), other = await h.store();
   const year = new Date().getUTCFullYear(), act = (id, who = fin) => h.adm('POST', `/payments/${id}/approve`, who.token, { note: 'تمت المطابقة' });
-  const o1 = await h.paid(st, 'pro', 'month', undefined, m.id); assert.equal(P.getOrder(h.db, o1.id).status, 'submitted'); assert.equal((await act(o1.id, sup)).s, 403, 'support cannot approve'); assert.equal((await B.entitlement(h.db, st.id)).kind, 'trial', 'nothing changed');
+  const o1 = await h.paid(st, 'pro', 'month', undefined, m.id); assert.equal((await P.getOrder(h.db, o1.id)).status, 'submitted'); assert.equal((await act(o1.id, sup)).s, 403, 'support cannot approve'); assert.equal((await B.entitlement(h.db, st.id)).kind, 'trial', 'nothing changed');
   const r1 = await act(o1.id); assert.equal(r1.s, 200); assert.equal(r1.receipt_no, `SUB-${year}-0001`); const sub = await B.getSubscription(h.db, st.id); assert.equal(sub.kind, 'paid'); assert.equal(sub.plan_id, await h.pid('pro')); assert.ok(Math.abs(sub.period_end - B.addMonths(Date.now(), 1)) < 5000); assert.equal(sub.price_snapshot.price_iqd, 50000);
   assert.equal((await B.entitlement(h.db, st.id)).status, 'active'); assert.equal((await act(o1.id)).error, 'ALREADY_DECIDED'); assert.equal(h.db.prepare('SELECT COUNT(*) c FROM receipts').get().c, 1, 'no double activation / receipt');
   const o2 = await h.paid(st, 'pro', 'month', undefined, m.id), r2 = await act(o2.id); assert.equal(r2.receipt_no, `SUB-${year}-0002`); assert.equal((await B.getSubscription(h.db, st.id)).period_end, B.addMonths(sub.period_end, 1), 'early renewal extends from the old end');
@@ -125,7 +125,7 @@ test('الاعتماد: الاشتراك والتجديد والترقية، إ�
   assert.throws(() => h.db.prepare("UPDATE receipts SET amount_iqd=1").run(), /immutable/); assert.throws(() => h.db.prepare('DELETE FROM receipts').run(), /immutable/);
   // ذرّية: فشل منطق الاشتراك لا يترك أثراً ولا يستهلك رقم إيصال
   const bad = await h.store(); const ob = await h.paid(bad, 'pro', 'month', undefined, m.id); h.db.prepare("UPDATE plans SET max_users=1 WHERE id=?").run(await h.pid('pro')); await h.raw('POST', '/users', bad.token, { name: 'ب', role: 'seller', password: 'seller-pass-1' });
-  const fail = await act(ob.id); assert.equal(fail.s, 409); assert.equal(fail.error, 'LIMITS_EXCEEDED'); assert.equal(P.getOrder(h.db, ob.id).status, 'submitted'); assert.equal((await B.getSubscription(h.db, bad.id)).kind, 'trial'); assert.equal(h.db.prepare('SELECT COUNT(*) c FROM receipts').get().c, 3);
+  const fail = await act(ob.id); assert.equal(fail.s, 409); assert.equal(fail.error, 'LIMITS_EXCEEDED'); assert.equal((await P.getOrder(h.db, ob.id)).status, 'submitted'); assert.equal((await B.getSubscription(h.db, bad.id)).kind, 'trial'); assert.equal(h.db.prepare('SELECT COUNT(*) c FROM receipts').get().c, 3);
   h.db.prepare("UPDATE plans SET max_users=10 WHERE id=?").run(await h.pid('pro')); const okb = await act(ob.id); assert.equal(okb.receipt_no, `SUB-${year}-0004`, 'gapless numbering after a rolled-back attempt');
   // سباق: اعتمادان متوازيان
   const rc2 = await h.store(); const oc = await h.paid(rc2, 'basic', 'month', undefined, m.id); const both = await Promise.all([act(oc.id), act(oc.id)]); assert.deepEqual(both.map((x) => x.s).sort(), [200, 409]); assert.equal(h.db.prepare("SELECT COUNT(*) c FROM receipts WHERE order_id=?").get(oc.id).c, 1);
@@ -204,11 +204,11 @@ test('واجهة المزوّد: مزوّد وهمي يسوّي الطلب عب�
   assert.throws(() => P.registerProvider('bad', { createOrder() {} }), /must implement/); assert.throws(() => P.getProvider('nope'), (e) => e.code === 'NO_PROVIDER');
   const man = P.getProvider('manual'); assert.throws(() => man.verify({}), (e) => e.code === 'NO_CALLBACK'); assert.equal((await man.refund({}, 1)).status, 'manual_required');
   const calls = []; P.registerProvider('fake', { async createOrder(o) { calls.push(o.id); return { mode: 'redirect', url: 'https://pay.example/' + o.id }; }, verify(payload) { return { ok: payload.sig === 'good', ref: payload.ref }; }, async inquiry(o) { return { status: o.provider_ref ? 'paid' : 'pending' }; }, async refund() { return { status: 'ok' }; } });
-  const fake = P.getProvider('fake'); const o = await h.order(st, 'pro', 'month'); assert.equal((await fake.createOrder(o)).url, 'https://pay.example/' + o.id); assert.equal((await fake.inquiry(P.getOrder(h.db, o.id))).status, 'pending');
+  const fake = P.getProvider('fake'); const o = await h.order(st, 'pro', 'month'); assert.equal((await fake.createOrder(o)).url, 'https://pay.example/' + o.id); assert.equal((await fake.inquiry(await P.getOrder(h.db, o.id))).status, 'pending');
   await assert.rejects(() => P.settleFromProvider(h.db, o.id, { provider: 'fake', ref: 'TX9', paid_iqd: 50000 }), (e) => e.code === 'BAD_PROVIDER', 'order is still manual'); h.db.prepare("UPDATE payment_orders SET provider='fake' WHERE id=?").run(o.id);
-  await assert.rejects(() => P.settleFromProvider(h.db, o.id, { provider: 'fake', ref: 'TX9', paid_iqd: 49999 }), (e) => e.code === 'AMOUNT_MISMATCH' && e.status === 409); assert.equal(P.getOrder(h.db, o.id).status, 'pending');
+  await assert.rejects(() => P.settleFromProvider(h.db, o.id, { provider: 'fake', ref: 'TX9', paid_iqd: 49999 }), (e) => e.code === 'AMOUNT_MISMATCH' && e.status === 409); assert.equal((await P.getOrder(h.db, o.id)).status, 'pending');
   assert.equal(fake.verify({ sig: 'bad' }).ok, false); const r = await P.settleFromProvider(h.db, o.id, { provider: 'fake', ref: 'TX9', paid_iqd: 50000 });
-  assert.match(r.receipt_no, /^SUB-\d{4}-0001$/); assert.equal((await B.getSubscription(h.db, st.id)).kind, 'paid'); assert.equal(P.getOrder(h.db, o.id).provider_ref, 'TX9'); assert.equal((await fake.inquiry(P.getOrder(h.db, o.id))).status, 'paid');
+  assert.match(r.receipt_no, /^SUB-\d{4}-0001$/); assert.equal((await B.getSubscription(h.db, st.id)).kind, 'paid'); assert.equal((await P.getOrder(h.db, o.id)).provider_ref, 'TX9'); assert.equal((await fake.inquiry(await P.getOrder(h.db, o.id))).status, 'paid');
   assert.equal(JSON.parse(h.db.prepare('SELECT snapshot FROM receipts').get().snapshot).via, 'provider:fake'); await assert.rejects(() => P.settleFromProvider(h.db, o.id, { provider: 'fake', ref: 'TX9', paid_iqd: 50000 }), (e) => e.code === 'ALREADY_DECIDED'); h.close();
 });
 
@@ -236,7 +236,7 @@ test('توصيف decideRefund cancel_now حين يفشل cancelNow (NOT_PAID): �
   const before = snap();
   await assert.rejects(() => P.decideRefund(h.db, id, { actor: 'fin1', decision: 'approve', amount: 50000, method: 'زين كاش', ref: 'RF-CN', action: 'cancel_now' }), (e) => e instanceof B.BillingError && e.code === 'NOT_PAID');
   assert.deepEqual(snap(), before, 'كل الجداول كما كانت: طلب الاسترداد ما زال new، لا حدث ولا تعديل اشتراك (الكل أو لا شيء)');
-  assert.equal(P.refundView(h.db, id).status, 'new');
+  assert.equal((await P.refundView(h.db, id)).status, 'new');
   h.close();
 });
 
