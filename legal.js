@@ -67,7 +67,7 @@ async function pendingFor(db, store) {
   for (const k of SIGNUP_KINDS) { const d = await current(db, k); if (d && ((await last(d.kind)) === 0 || (d.requires_reacceptance && (await last(d.kind)) < d.version))) out.push(await view(db, d)); }
   return out;
 }
-async function record(db, store, userId, docs, ip = null, now = Date.now()) {
-  for (const d of docs) await clientOf(db).run('INSERT INTO legal_acceptances(store_id,user_id,kind,version,accepted_at,ip) VALUES(?,?,?,?,?,?)', [store, userId || null, d.kind, d.version, now, ip]);
+async function record(db, store, userId, docs, ip = null, now = Date.now(), tx) { // tx اختياري (3b PR 7، R3): من معاملة مقفلة للمتجر
+  for (const d of docs) await (tx || clientOf(db)).run('INSERT INTO legal_acceptances(store_id,user_id,kind,version,accepted_at,ip) VALUES(?,?,?,?,?,?)', [store, userId || null, d.kind, d.version, now, ip]);
 }
 module.exports = { KINDS, SIGNUP_KINDS, KIND_LABEL, seed, render, view, current, signupDocs, pendingFor, record };
