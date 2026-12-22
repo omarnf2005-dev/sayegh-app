@@ -4,7 +4,8 @@
 // database is touched here, so test-pg/run-on-pg-verdict.test.js can feed it synthetic input.
 //
 // A per-process report (written by test-pg/preload.cjs as p<pid>.json) looks like
-//   { pid, file, handles, calls, peak, evictions, overCap, skipped: { "<test name>": <times it was skipped> }, problems }
+//   { pid, file, handles, calls, peak, evictions, overCap, asApp, asDefiner, asOwner, skipped: { "<test name>": <times it was skipped> }, problems }
+// (asApp, asDefiner, asOwner: statements sent as dhahab_app, as dhahab_definer and as the owner, PR 4.9)
 // and a skip-list entry is { file, name, group, reason } (test-pg/bridge/skip.cjs).
 
 /** The counters of the final `# key value` block of node:test's TAP reporter; NaN for a line that is missing or not a number. */
@@ -36,6 +37,9 @@ function aggregateReports(reports) {
     peakPerProcess: reports.reduce((a, r) => Math.max(a, r.peak || 0), 0),
     evictions: sum('evictions'),
     overCap: sum('overCap'),
+    asApp: sum('asApp'),
+    asDefiner: sum('asDefiner'),
+    asOwner: sum('asOwner'),
   };
 }
 
@@ -67,7 +71,13 @@ function buildProblems({ totals, reports, skipList, exitCode }) {
   if (Number.isFinite(totals.skipped) && totals.skipped !== skipList.length) {
     problems.push(`${totals.skipped} tests were skipped, the skip list has ${skipList.length}`);
   }
-  if (aggregateReports(reports).handles === 0) problems.push('the bridge served no database handle: the preload was not active');
+  const agg = aggregateReports(reports);
+  if (agg.handles === 0) problems.push('the bridge served no database handle: the preload was not active');
+  // PR 4.9: the gate runs production code as dhahab_app under RLS, and the cross-store paths as dhahab_definer
+  else {
+    if (agg.asApp === 0) problems.push('no statement ran as dhahab_app: the roles of PR 4.9 were not applied');
+    if (agg.asDefiner === 0) problems.push('no statement ran as dhahab_definer: the cross-store paths were not recognised');
+  }
   if (exitCode !== 0) problems.push(`node --test exited with code ${exitCode}`);
   return problems;
 }

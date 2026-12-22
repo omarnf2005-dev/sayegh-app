@@ -76,7 +76,21 @@ function integrityProblems(all: MigrationFile[], applied: AppliedRow[]): { probl
   return { problems, outOfOrder };
 }
 
-// One migration step in one transaction, under the advisory lock. Verifies every applied checksum first.
+// M1.2b batch 4, PR 4.9 (condition (1) of the review of 4.7): the role that runs the migrations must own the tables, or be a member of
+// dhahab_migrator (the owner role of 0002 in production); any other role is refused before anything is changed. dhahab_app is neither,
+// so the application can never run them. A database with no table yet (the first migration) has no owner to compare with.
+export async function assertRunner(tx: Tx | Sql): Promise<void> {
+  const [r] = await tx<{ who: string; tables: number; foreign: number; migrator: boolean }[]>`
+    SELECT current_user::text AS who,
+      (SELECT count(*)::int FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')) AS tables,
+      (SELECT count(*)::int FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')
+        AND NOT pg_has_role(current_user, c.relowner, 'MEMBER')) AS foreign,
+      COALESCE((SELECT pg_has_role(current_user, r.oid, 'MEMBER') FROM pg_roles r WHERE r.rolname = 'dhahab_migrator'), false) AS migrator`;
+  if (!r || r.tables === 0 || r.foreign === 0 || r.migrator) return;
+  throw Object.assign(new Error(`migration runner role ${r.who} neither owns the tables nor is a member of dhahab_migrator: refusing to migrate`), { code: 'MIGRATION_ROLE' });
+}
+
+// One migration step in one transaction, under the advisory lock. Verifies the runner's role and every applied checksum first.
 async function step(tx: Tx, all: MigrationFile[], target: MigrationFile, now: number, lockWaitMs: number, lockTimeoutMs: number): Promise<'applied' | 'skipped'> {
   // lock_timeout also bounds the advisory lock wait (verified against PostgreSQL 16), so the wait gets its own budget.
   await tx.unsafe(`SET LOCAL lock_timeout = ${lockWaitMs}`);
@@ -90,6 +104,7 @@ async function step(tx: Tx, all: MigrationFile[], target: MigrationFile, now: nu
   }
   // From here on every statement of this migration, DDL included, fails fast instead of queueing behind a table lock.
   await tx.unsafe(`SET LOCAL lock_timeout = ${lockTimeoutMs}`);
+  await assertRunner(tx);
   try {
     await tx.unsafe(`CREATE TABLE IF NOT EXISTS schema_migrations(
       version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, applied_at BIGINT NOT NULL)`);

@@ -40,8 +40,12 @@ function createBridge(options = {}) {
     lockTimeoutMs: options.lockTimeoutMs ?? 5000,
     statementTimeoutMs: options.statementTimeoutMs ?? 30000,
   };
+  // PR 4.9: who runs each statement (`{ as: 'app', store } | { as: 'definer' } | { as: 'owner' }`), decided on this thread where the
+  // store context and the caller are known (test-pg/preload.cjs). Without it every statement runs as the connecting role, as before.
+  const whoOf = options.whoOf;
   let requestTimeoutMs = options.requestTimeoutMs ?? opts.statementTimeoutMs + 10000;
-  const stats = { calls: 0, handles: 0, peak: 0, live: 0, evictions: 0, overCap: 0, discarded: 0 };
+  const stats = { calls: 0, handles: 0, peak: 0, live: 0, evictions: 0, overCap: 0, discarded: 0, asApp: 0, asDefiner: 0, asOwner: 0 };
+  const AS = { app: 'asApp', definer: 'asDefiner', owner: 'asOwner' };
   let worker = null;
   let port = null;
   let flag = null;
@@ -61,6 +65,7 @@ function createBridge(options = {}) {
 
   function call(op, payload = {}) {
     if (!worker) start();
+    if (payload.who && AS[payload.who.as]) stats[AS[payload.who.as]]++; // PR 4.9: statements by role, for the run's verdict
     const id = ++seq;
     stats.calls++;
     Atomics.store(flag, 0, 0);
@@ -103,15 +108,15 @@ function createBridge(options = {}) {
       this.#sql = sql;
     }
     run(...params) {
-      const r = call('run', { h: this.#db[INTERNAL](), sql: this.#sql, params });
+      const r = call('run', { h: this.#db[INTERNAL](), sql: this.#sql, params, who: whoOf?.() });
       // The SQLite adapter copies lastInsertRowid eagerly (runOn), so it must be readable; PostgreSQL has none.
       return { changes: r.changes, lastInsertRowid: undefined };
     }
     get(...params) {
-      return nullProto(call('get', { h: this.#db[INTERNAL](), sql: this.#sql, params }) ?? undefined);
+      return nullProto(call('get', { h: this.#db[INTERNAL](), sql: this.#sql, params, who: whoOf?.() }) ?? undefined);
     }
     all(...params) {
-      return call('all', { h: this.#db[INTERNAL](), sql: this.#sql, params }).map(nullProto);
+      return call('all', { h: this.#db[INTERNAL](), sql: this.#sql, params, who: whoOf?.() }).map(nullProto);
     }
     iterate(...params) {
       return this.all(...params)[Symbol.iterator]();
@@ -169,7 +174,7 @@ function createBridge(options = {}) {
     exec(sql) {
       const h = this[INTERNAL]();
       if (typeof sql !== 'string') throw Object.assign(new TypeError('The "sql" argument must be a string.'), { code: 'ERR_INVALID_ARG_TYPE' });
-      call('exec', { h, sql });
+      call('exec', { h, sql, who: whoOf?.() });
     }
     /** Bridge-only diagnostics (tests of the bridge): { connected, inTx, database }. */
     bridgeState() {

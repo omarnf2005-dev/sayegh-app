@@ -112,13 +112,14 @@ try {
 
   const totals = parseTapSummary(fs.existsSync(tapFile) ? fs.readFileSync(tapFile, 'utf8') : '');
   const reports = fs.readdirSync(reportDir).filter((f) => /^p\d+\.json$/.test(f)).map((f) => JSON.parse(fs.readFileSync(path.join(reportDir, f), 'utf8')));
-  const { handles, calls, peakPerProcess, evictions, overCap } = aggregateReports(reports);
+  const { handles, calls, peakPerProcess, evictions, overCap, asApp, asDefiner, asOwner } = aggregateReports(reports);
   const list = loadSkipList(process.env.DHAHAB_PG_SKIP_LIST || undefined);
   problems = buildProblems({ totals, reports, skipList: list, exitCode: code });
 
   const lines = [
     `tests ${totals.tests} | pass ${totals.pass} | skipped ${totals.skipped} | fail ${totals.fail} | cancelled ${totals.cancelled} | duration ${(totals.durationMs / 1000).toFixed(1)} s (wall ${(wallMs / 1000).toFixed(1)} s)`,
     `bridge: ${handles} handles, ${calls} calls in ${reports.length} processes; peak connections ${peakOverall} overall (pg_stat_activity, budget ${CONNECTION_BUDGET}), ${peakPerProcess} per process (cap ${cap}); evictions ${evictions}, over cap ${overCap}`,
+    `roles: ${asApp} statements as dhahab_app (under RLS), ${asDefiner} as dhahab_definer (cross-store paths), ${asOwner} as the owner (the tests' own statements and db.js start-up)`,
   ];
   console.log('');
   for (const l of lines) console.log(`[test:on-pg] ${l}`);
