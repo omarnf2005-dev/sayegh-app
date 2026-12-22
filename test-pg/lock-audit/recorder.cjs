@@ -7,10 +7,11 @@
 //  - unlocked tx: a ROOT tx that writes a store-bound table (in any nested scope) and whose
 //    first statement is not the store lock (one `SELECT store_id FROM <t> WHERE id=?` may
 //    come before it: rule L2)                                                                    -> kind 'tx'
-// The site is the innermost production frame of the call (root *.js except test*.js, and bin/); a call made straight from a
+// The site is the innermost production frame of the call (root *.js except test*.js, bin/, and lib/domain/ since M1.4.0); a call made straight from a
 // test file has none and is ignored. Never imported by production code.
 const fs = require('node:fs');
 const path = require('node:path');
+const { isProductionFile, isLibInfra } = require('../lib/caller-site.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
 const LOCK = 'SELECT id FROM stores WHERE id=?'; // LOCK_SQL.sqlite in lib/db/store-lock.ts
@@ -35,17 +36,18 @@ function writtenTable(sql) {
 }
 
 /** Innermost production frame "file:line" of the current stack, or null. */
-function productionSite(root = ROOT) {
-  const stack = new Error().stack.split('\n').slice(1);
+function productionSite(root = ROOT, raw = new Error().stack) {
+  const stack = raw.split('\n').slice(1);
   for (const line of stack) {
     const m = /\(?((?:file:\/\/)?\/[^():]+):(\d+):\d+\)?$/.exec(line.trim());
     if (!m) continue;
     const file = m[1].replace(/^file:\/\//, '');
-    const rel = path.relative(root, file);
+    const rel = path.relative(root, file).split(path.sep).join('/');
     if (rel.startsWith('..') || rel.startsWith('node_modules')) continue;
-    if (rel.startsWith('lib' + path.sep) || rel.startsWith('test-pg' + path.sep) || rel.startsWith('e2e' + path.sep) || rel.startsWith('golden' + path.sep)) continue;
+    // M1.4.0: lib/domain/ is production (caller-site.cjs isLibInfra); the rest of lib/ is infrastructure, skipped
+    if (isLibInfra(rel) || rel.startsWith('test-pg/') || rel.startsWith('e2e/') || rel.startsWith('golden/')) continue;
     if (/^test\d*\.js$/.test(rel)) return null; // called straight from a test: not production
-    if (/\.js$/.test(rel)) return `${rel}:${m[2]}`;
+    if (/\.js$/.test(rel) || isProductionFile(rel)) return `${rel}:${m[2]}`; // as before (any other *.js), plus lib/domain/*.ts
   }
   return null;
 }

@@ -46,8 +46,10 @@ after(async () => {
 });
 
 const flat = (sql) => sql.replace(/\s+/g, ' ').trim();
-// Application statements only: lib/ holds the adapters and the migration runner, each written for one database.
-const appStatements = () => productionStatements().filter((s) => !s.file.startsWith('lib/'));
+// Application statements only: lib/ infrastructure (lib/db: the adapters and the migration runner, each written for one database) is
+// left out; lib/domain/ is application code (M1.4.0: the domain modules move there from the root), so its statements are in.
+const { isLibInfra } = require('./lib/caller-site.cjs');
+const appStatements = () => productionStatements().filter((s) => !isLibInfra(s.file));
 
 /** Result column names of one statement on both databases; the PostgreSQL names as the adapter returns them. */
 async function columnsOf(sql) {
