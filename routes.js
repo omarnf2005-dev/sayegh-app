@@ -7,22 +7,27 @@ const P = require('./prices');
 const { itemOut } = require('./ops');
 const { optInt, strictNum } = require('./validate');
 const { clientOf } = require('./lib/db/client-of.ts');
+const { withStoreTx } = require('./lib/db/store-lock.ts');
 
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const jp = (s, d) => { try { return JSON.parse(s); } catch { return d; } };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ===== الأرشفة الشهرية: ملف JSON لكل شهر مغلق مع بصمة SHA-256 للكشف عن أي تعديل =====
+// «أخّر الأرشفة» (موافقة المالك الصريحة 2026-12-22؛ المدة اختيار المدير الفني بتفويض المالك، M1.2b-3b PR 9): لا يُؤرشف شهر حتى تمضي
+// ARCHIVE_DELAY_DAYS بعد نهايته (UTC)، فبيع غير متصل بوقت داخل الشهر يصل في المهلة يدخل أرشيفه. والقراءات الثلاث معاملة مقفلة واحدة
+// لكل متجر وشهر (ح2-4)، فالأرشيف لقطة متسقة؛ والملف يُكتب بعد المعاملة، ولا معاملة حول الحلقة (L4).
+const ARCHIVE_DELAY_DAYS = 7;
 async function archiveMonths(db, dir, now = Date.now()) {
-  const c = clientOf(db), cur = new Date(now).toISOString().slice(0, 7), made = [];
+  const c = clientOf(db), made = [];
   for (const { id } of await c.all('SELECT id FROM stores ORDER BY created_at, id')) {
     const months = new Set((await c.all('SELECT t FROM invoices WHERE store_id=?', [id])).map((r) => new Date(r.t).toISOString().slice(0, 7)));
     for (const m of months) {
-      if (m >= cur) continue;
-      const f = path.join(dir, id, m + '.json'); if (fs.existsSync(f)) continue;
       const from = Date.parse(m + '-01T00:00:00Z'), to = Date.UTC(+m.slice(0, 4), +m.slice(5), 1);
-      const body = JSON.stringify({ store: id, month: m, invoices: await c.all('SELECT * FROM invoices WHERE store_id=? AND t>=? AND t<? ORDER BY t, no', [id, from, to]),
-        audit: await c.all('SELECT * FROM audit WHERE store_id=? AND t>=? AND t<? ORDER BY seq', [id, from, to]), prices: await c.all('SELECT * FROM price_history WHERE store_id=? AND t>=? AND t<? ORDER BY t, id', [id, from, to]) });
+      if (now < to + ARCHIVE_DELAY_DAYS * 864e5) continue; // الشهر الجاري، والمنتهي قبل أقل من المهلة
+      const f = path.join(dir, id, m + '.json'); if (fs.existsSync(f)) continue;
+      const body = await withStoreTx(db, id, null, async (t) => JSON.stringify({ store: id, month: m, invoices: await t.all('SELECT * FROM invoices WHERE store_id=? AND t>=? AND t<? ORDER BY t, no', [id, from, to]),
+        audit: await t.all('SELECT * FROM audit WHERE store_id=? AND t>=? AND t<? ORDER BY seq', [id, from, to]), prices: await t.all('SELECT * FROM price_history WHERE store_id=? AND t>=? AND t<? ORDER BY t, id', [id, from, to]) }));
       if (fs.existsSync(f)) continue; // فحص ثانٍ بلا await قبل الكتابة: تشغيلان متزامنان (المؤقّت و/archive/run) لا يكتبان الملف نفسه مرتين، كما كان حين كانت الدالة متزامنة
       fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, body); fs.writeFileSync(f + '.sha256', sha(body)); made.push(f);
     }
@@ -97,7 +102,7 @@ function register(R, { db, need, HttpErr, archiveDir }) {
 
   // ----- مصدر أسعار الذهب التلقائي (IQWealth) -----
   R('POST', '/prices/source', async (q, body, a) => {
-    const iv = await clientOf(db).tx(async (tx) => { // R5: قراءة المتجر ثم التحديث المعتمد عليها معاملة واحدة (كانا متزامنين بلا await بينهما)؛ التدقيق بعد التثبيت كما كان
+    await withStoreTx(db, a.store_id, null, async (tx) => { // 3b PR 9: معاملة مقفلة أولاً فيها القراءة والتحديث والتدقيق
       const st = await tx.one('SELECT * FROM stores WHERE id=?', [a.store_id]);
       need(['manual', 'iqwealth'].includes(body.source), 'مصدر غير صالح');
       let key = st.iqw_key;
@@ -111,9 +116,8 @@ function register(R, { db, need, HttpErr, archiveDir }) {
       need(Number.isInteger(iv) && iv >= 20 && iv <= 720, 'الفترة بين 20 و720 دقيقة (حصة الخطة المجانية 100 طلب/يوم)'); need(Number.isInteger(oh) && oh >= 1 && oh <= 48, 'مدة إيقاف الجلب بين 1 و48 ساعة');
       if (body.source === 'iqwealth') { need(key, 'أدخل مفتاح API أولاً'); need(ack, 'يجب الإقرار بشروط الاستخدام أولاً'); }
       await tx.run('UPDATE stores SET price_source=?,iqw_key=?,iqw_license=?,iqw_interval=?,iqw_override_h=?,iqw_pause_until=0 WHERE id=?', [body.source, key, ack, iv, oh, a.store_id]);
-      return iv;
+      await require('./ops').audit(db, a.store_id, a.name, 'مصدر الأسعار', `المصدر: ${body.source === 'iqwealth' ? 'IQWealth تلقائي' : 'يدوي'} · كل ${iv} دقيقة${typeof body.api_key === 'string' && body.api_key.trim() ? ' · تم تحديث المفتاح' : ''}`, Date.now(), tx);
     });
-    await require('./ops').audit(db, a.store_id, a.name, 'مصدر الأسعار', `المصدر: ${body.source === 'iqwealth' ? 'IQWealth تلقائي' : 'يدوي'} · كل ${iv} دقيقة${typeof body.api_key === 'string' && body.api_key.trim() ? ' · تم تحديث المفتاح' : ''}`);
     return { ok: true };
   }, ['owner']);
   R('POST', '/prices/test', async (q, body, a) => P.testConnection(db, a.store_id, typeof body.api_key === 'string' && body.api_key.trim() ? body.api_key.trim() : null), ['owner']);
@@ -129,10 +133,10 @@ function register(R, { db, need, HttpErr, archiveDir }) {
     const name = String(body.name || '').trim(); need(name && name.length <= 60, 'اسم المفتاح مطلوب');
     const scopes = ['read', 'pos', 'read,pos'].includes(body.scopes) ? body.scopes : 'read', sandbox = body.sandbox === true ? 1 : 0;
     const key = `dhs_${sandbox ? 'test' : 'live'}_${crypto.randomBytes(20).toString('hex')}`, id = crypto.randomUUID();
-    await clientOf(db).run('INSERT INTO api_keys(id,store_id,name,prefix,key_hash,sandbox,scopes,created_at) VALUES(?,?,?,?,?,?,?,?)', [id, a.store_id, name, key.slice(0, 13), sha(key), sandbox, scopes, Date.now()]);
+    await withStoreTx(db, a.store_id, null, (tx) => tx.run('INSERT INTO api_keys(id,store_id,name,prefix,key_hash,sandbox,scopes,created_at) VALUES(?,?,?,?,?,?,?,?)', [id, a.store_id, name, key.slice(0, 13), sha(key), sandbox, scopes, Date.now()]));
     return { id, key, note: 'احتفظ بالمفتاح الآن — لن يُعرض مرة أخرى.' };
   }, ['owner']);
-  R('POST', '/apikeys/revoke', async (q, body, a) => { const r = await clientOf(db).run('UPDATE api_keys SET active=0 WHERE id=? AND store_id=?', [String(body.id || ''), a.store_id]); need(r.changes, 'مفتاح غير موجود'); return { ok: true }; }, ['owner']);
+  R('POST', '/apikeys/revoke', async (q, body, a) => { const r = await withStoreTx(db, a.store_id, null, (tx) => tx.run('UPDATE api_keys SET active=0 WHERE id=? AND store_id=?', [String(body.id || ''), a.store_id])); need(r.changes, 'مفتاح غير موجود'); return { ok: true }; }, ['owner']);
 }
 
 // ===== الواجهات العامة: API v1 بمفتاح، إشعار POS، بوابتا الزبون والورشة =====
@@ -152,12 +156,12 @@ function publicHandler(db) {
   const html = (res, s, h) => { res.writeHead(s, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ذَهَب</title><style>body{font:16px/1.7 Tahoma,sans-serif;background:#0d0c09;color:#f4edda;margin:0;padding:18px}.c{max-width:560px;margin:auto}h1{color:#d8b440;font-size:22px}h2{color:#d8b440;font-size:16px}.card{background:#17140d;border:1px solid #2d2719;border-radius:14px;padding:14px;margin:12px 0}.k{color:#a89f87;font-size:13px}a.b,button{display:inline-block;background:#d8b440;color:#1c1912;border:0;border-radius:10px;padding:8px 14px;font:700 14px Tahoma;text-decoration:none;cursor:pointer}.t{border:1px solid #d8b440;color:#d8b440;border-radius:99px;padding:0 8px;font-size:12px}</style></head><body><div class="c">${h}</div></body></html>`); };
   const keyAuth = async (req) => {
     const k = String(req.headers['x-api-key'] || ''); if (!k) return null;
-    return clientOf(db).tx(async (tx) => { // R5: قراءة المفتاح ثم تحديث last_used المعتمد عليها معاملة واحدة (كانا متزامنين بلا await بينهما)
-      const row = await tx.one('SELECT * FROM api_keys WHERE key_hash=? AND active=1', [sha(k)]); if (!row) return null;
-      const now = Date.now(), r = rate.get(row.id) || { n: 0, reset: now + 60e3 }; if (now > r.reset) { r.n = 0; r.reset = now + 60e3; } r.n++; rate.set(row.id, r);
-      await tx.run('UPDATE api_keys SET last_used=? WHERE id=?', [now, row.id]);
-      return { ...row, limited: r.n > 120 };
-    });
+    // 3b PR 9 (L8-أ): قراءة ثم عبارة UPDATE واحدة بلا معاملة ولا قفل؛ last_used ختم وقت يكتبه كل طلب، وآخر كاتب يفوز ولا يُقرأ ليُبنى عليه،
+    // وقفل المتجر لكل طلب API يسلسل قراءات المتجر كلها بلا فائدة
+    const row = await clientOf(db).one('SELECT * FROM api_keys WHERE key_hash=? AND active=1', [sha(k)]); if (!row) return null;
+    const now = Date.now(), r = rate.get(row.id) || { n: 0, reset: now + 60e3 }; if (now > r.reset) { r.n = 0; r.reset = now + 60e3; } r.n++; rate.set(row.id, r);
+    await clientOf(db).run('UPDATE api_keys SET last_used=? WHERE id=?', [now, row.id]);
+    return { ...row, limited: r.n > 120 };
   };
   return async (req, res, url) => {
     const p = url.pathname;
@@ -174,7 +178,7 @@ function publicHandler(db) {
         if (req.method !== 'POST' || !scopes.includes('pos') || k.sandbox) { json(res, 403, { error: 'FORBIDDEN', message: 'المفتاح لا يملك صلاحية pos' }); return true; }
         let b; try { b = await readBody(req); } catch { json(res, 400, { error: 'INVALID' }); return true; }
         if (!/^[\w-]{4,60}$/.test(String(b.tx_id || '')) || !Number.isSafeInteger(b.amount) || b.amount <= 0) { json(res, 400, { error: 'INVALID', message: 'tx_id وamount (عدد صحيح) مطلوبان' }); return true; }
-        const inv = await clientOf(db).tx(async (tx) => { // R5: الإدراج ثم قراءة الفاتورة ثم الربط المعتمد عليها معاملة واحدة (كانت متزامنة بلا await بينها)
+        const inv = await withStoreTx(db, k.store_id, null, async (tx) => { // 3b PR 9: معاملة مقفلة أولاً فيها الإدراج ثم قراءة الفاتورة ثم الربط
           await tx.run('INSERT INTO pos_tx(store_id,tx_id,amount,t) VALUES(?,?,?,?) ON CONFLICT DO NOTHING', [k.store_id, String(b.tx_id), b.amount, Date.now()]);
           const inv = await tx.one('SELECT no FROM invoices WHERE store_id=? AND card_no=? AND total=?', [k.store_id, String(b.tx_id), b.amount]);
           if (inv) await tx.run('UPDATE pos_tx SET used_by=? WHERE store_id=? AND tx_id=? AND used_by IS NULL', [inv.no, k.store_id, String(b.tx_id)]);
@@ -211,13 +215,14 @@ function publicHandler(db) {
       if (m[2] && req.method === 'POST') {
         let b; try { b = await readBody(req); } catch { json(res, 400, { error: 'INVALID' }); return true; }
         if (!['in_production', 'ready'].includes(b.status)) { json(res, 400, { error: 'INVALID' }); return true; }
-        const o = await clientOf(db).tx(async (tx) => { // R5: قراءة أمر الشغل ثم تحديث حالته المعتمد عليها معاملة واحدة (كانا متزامنين بلا await بينهما)؛ التدقيق بعد التثبيت كما كان
+        const o = await withStoreTx(db, w.store_id, null, async (tx) => { // 3b PR 9: معاملة مقفلة أولاً فيها القراءة والتحديث المحروس والتدقيق
           const o = await tx.one("SELECT * FROM work_orders WHERE id=? AND store_id=? AND workshop_id=? AND status!='received'", [String(b.id || ''), w.store_id, w.id]); if (!o) return null;
-          await tx.run('UPDATE work_orders SET status=? WHERE id=? AND store_id=?', [b.status, o.id, w.store_id]);
+          const u = await tx.run("UPDATE work_orders SET status=? WHERE id=? AND store_id=? AND status!='received'", [b.status, o.id, w.store_id]);
+          if (!u.changes) return null; // الحارس (L6): أمر استُلم بعد القراءة يُرفض كأنه غير موجود، كما يرفضه الفحص
+          const { audit } = require('./ops'); await audit(db, w.store_id, 'ورشة ' + w.name, 'أمر شغل', `${o.no}: ${b.status === 'ready' ? 'جاهز للاستلام' : 'قيد التصنيع'} (من بوابة الورشة)`, Date.now(), tx);
           return o;
         });
         if (!o) { json(res, 404, { error: 'NOT_FOUND' }); return true; }
-        const { audit } = require('./ops'); await audit(db, w.store_id, 'ورشة ' + w.name, 'أمر شغل', `${o.no}: ${b.status === 'ready' ? 'جاهز للاستلام' : 'قيد التصنيع'} (من بوابة الورشة)`);
         json(res, 200, { ok: true }); return true;
       }
       const st = await clientOf(db).one('SELECT name FROM stores WHERE id=?', [w.store_id]), os = await clientOf(db).all("SELECT * FROM work_orders WHERE store_id=? AND workshop_id=? AND status!='received' ORDER BY due", [w.store_id, w.id]), L = { open: 'جديد', in_production: 'قيد التصنيع', ready: 'جاهز' };
