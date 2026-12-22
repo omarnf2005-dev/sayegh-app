@@ -514,6 +514,7 @@ export function createPostgresClient(connection: string | Sql, options?: Postgre
     });
 
   const scopedClient = (scope: Scope): PgTxClient => ({
+    dialect: 'postgres',
     query: (text, params = []) => statement(scope, (t) => queryOn(t.sql, text, params)),
     one: (text, params = []) => statement(scope, (t) => oneOn(t.sql, text, params)),
     all: (text, params = []) => statement(scope, (t) => allOn(t.sql, text, params)),
@@ -540,6 +541,7 @@ export function createPostgresClient(connection: string | Sql, options?: Postgre
   };
 
   return {
+    dialect: 'postgres',
     query: (text, params = []) => onRoot(() => queryOn(sql, text, params)),
     one: (text, params = []) => onRoot(() => oneOn(sql, text, params)),
     all: (text, params = []) => onRoot(() => allOn(sql, text, params)),

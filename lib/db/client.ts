@@ -33,8 +33,12 @@ export interface QueryResult extends RunResult {
   rows: Row[];
 }
 
+/** نوع القاعدة تحت المحوّل (M1.2b-3b PR 2): يختار به `lockStore` نص عبارة قفل المتجر. */
+export type Dialect = 'sqlite' | 'postgres';
+
 /** العميل المرتبط بمعاملة واحدة. يصلح للاستعمال فقط أثناء تنفيذ `fn` الذي استلمه. */
 export interface TxClient {
+  readonly dialect: Dialect;
   query(sql: string, params?: readonly Param[]): Promise<QueryResult>;
   /** أول صف أو undefined إن لم يوجد. */
   one(sql: string, params?: readonly Param[]): Promise<Row | undefined>;
@@ -46,6 +50,7 @@ export interface TxClient {
 
 /** العميل الجذري. في محوّل SQLite تنتظر كل عبارة منه دورها في طابور الاتصال الواحد؛ وفي محوّل PostgreSQL تذهب إلى المجمّع مباشرةً (M1.2b-3b PR 1). */
 export interface DbClient {
+  readonly dialect: Dialect;
   query(sql: string, params?: readonly Param[]): Promise<QueryResult>;
   one(sql: string, params?: readonly Param[]): Promise<Row | undefined>;
   all(sql: string, params?: readonly Param[]): Promise<Row[]>;

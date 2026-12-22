@@ -9,15 +9,37 @@ import type { SqliteHandle } from './adapters/sqlite.ts';
 import type { DbClient, TxClient } from './client.ts';
 
 const clients = new WeakMap<object, DbClient>();
+let wrapNew: ((client: DbClient) => DbClient) | null = null;
 
 /** العميل الوحيد المرتبط بالمقبض `db`؛ يُنشأ عند أول استدعاء ويُعاد نفسه بعد ذلك. */
 export function clientOf(db: SqliteHandle): DbClient {
   let client = clients.get(db);
   if (!client) {
     client = createSqliteClient(db);
+    if (wrapNew) client = wrapNew(client);
     clients.set(db, client);
   }
   return client;
+}
+
+/**
+ * منفذ للاختبارات فقط (M1.2b-3b PR 2): يربط المقبض `handle` بعميل معطى (مثلاً عميل PostgreSQL في test-pg، أو عميل
+ * مسجِّل فوق محوّل SQLite في حارس store-lock-ratchet)، فتعمل شيفرة الإنتاج نفسها عليه عبر `clientOf`. يرمي إن كان
+ * للمقبض عميل آخر، فلا يتبدّل العميل في منتصف الطريق. لا يستدعيه الإنتاج أبداً (يحرس ذلك test-pg/store-lock.test.js).
+ */
+export function bindClient(handle: object, client: DbClient): DbClient {
+  const cur = clients.get(handle);
+  if (cur && cur !== client) throw new Error('bindClient: للمقبض عميل آخر بالفعل');
+  clients.set(handle, client);
+  return client;
+}
+
+/**
+ * منفذ للاختبارات فقط (M1.2b-3b PR 2): كل عميل SQLite تُنشئه `clientOf` بعد هذا الاستدعاء يمرّ بـ `wrap` (حارس
+ * store-lock-ratchet يلفّه بمسجِّل لا يغيّر شيئاً). لا يستدعيه الإنتاج أبداً (يحرس ذلك test-pg/store-lock.test.js).
+ */
+export function wrapNewClients(wrap: ((client: DbClient) => DbClient) | null): void {
+  wrapNew = wrap;
 }
 
 /**
