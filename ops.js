@@ -3,6 +3,7 @@ const crypto = require('node:crypto');
 const E = require('./engine');
 const { Reject } = E;
 const { clientOf } = require('./lib/db/client-of.ts');
+const { withStoreTx } = require('./lib/db/store-lock.ts');
 const { dbErrorKind } = require('./lib/db/errors.ts');
 const { optInt } = require('./validate');
 
@@ -15,6 +16,7 @@ const COMPLIANCE = new Set(['RIBA_DEFERRED', 'NOT_RECEIVED', 'CARD_REF', 'ITEM_U
 const ID_RE = /^[\w-]{6,80}$/;
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const bad = (m) => new Reject('INVALID', m);
+const SOLD_RACE = Symbol('3b: حارس البيع'); // علامة داخلية لنطاق حارس البيع المتداخل (sale)، لا تخرج منه
 // M1.2b-H3: the existence checks of the handlers are scoped by store_id, and the SQLite schema still has a global PRIMARY KEY(id).
 // An id that another store already uses therefore passes the check and reaches the INSERT; a UNIQUE violation there is a clean
 // rejection (stored in ops, HTTP 200) instead of an error that makes /sync/push answer 500 and the outbox retry forever.
@@ -28,11 +30,13 @@ async function insertScoped(tx, sql, params, message = 'المعرّف مستخ�
 // ---- سجل التدقيق: سلسلة هاش للإضافة فقط (كشف أي عبث حتى لو تجاوز مشغّلات القاعدة)
 // M1.2.11-H1: الدوال المشتركة غير متزامنة وتقبل tx اختيارياً في آخرها (عميل المعاملة المفتوحة)؛ بدونه تُستعمل clientOf(db).
 // داخل معاملة مفتوحة، من ينسى tx يتلقى خطأ المحوّل الصريح (rejectInsideTx)، وهذا مقصود.
+// M1.2b-3b PR 3 (ح2-3): قراءة آخر hash ثم الإدراج يجب ألا يتخلّلهما تدقيق آخر للمتجر نفسه، وإلا يأخذ الاثنان prev نفسه فتنكسر
+// السلسلة. بلا tx: معاملة يقفل أولها صف المتجر (withStoreTx، القرار 23). مع tx: يفترض قفل المعاملة الجذرية للمستدعي (L3).
 async function audit(db, store, user, type, det, t = Date.now(), tx) {
-  const x = tx || clientOf(db);
-  const last = await x.one('SELECT hash FROM audit WHERE store_id=? ORDER BY seq DESC LIMIT 1', [store]);
+  if (!tx) return withStoreTx(db, store, null, (x) => audit(db, store, user, type, det, t, x));
+  const last = await tx.one('SELECT hash FROM audit WHERE store_id=? ORDER BY seq DESC LIMIT 1', [store]);
   const prev = last ? last.hash : 'GENESIS';
-  await x.run('INSERT INTO audit(store_id,t,type,user,det,prev,hash) VALUES(?,?,?,?,?,?,?)',
+  await tx.run('INSERT INTO audit(store_id,t,type,user,det,prev,hash) VALUES(?,?,?,?,?,?,?)',
     [store, t, type, user, det, prev, sha([prev, t, type, user, det].join('|'))]);
 }
 async function verifyAudit(db, store) {
@@ -150,7 +154,9 @@ const H = {
     if (!E.HOLD_STATUSES.includes(p.status)) throw bad('حالة غير صالحة');
     if (!E.HOLD_STATUSES.includes(it.status)) throw new Reject('ITEM_UNAVAILABLE', 'لا يمكن تغيير حالة هذه القطعة');
     const note = p.status === 'جديد' ? '' : String(p.note || '').slice(0, 120);
-    await c.tx.run('UPDATE items SET status=?,note=?,ver=ver+1,updated_at=? WHERE id=? AND store_id=?', [p.status, note, c.t, it.id, c.store]);
+    // 3b PR 3 (القرار 31-ب، L6): الحارس يكرّر الفحص السابق (الحالة الحالية من حالات الحجز)، والصفر يعطي الرفض نفسه
+    const up = await c.tx.run('UPDATE items SET status=?,note=?,ver=ver+1,updated_at=? WHERE id=? AND store_id=? AND status IN (?,?,?)', [p.status, note, c.t, it.id, c.store, ...E.HOLD_STATUSES]);
+    if (Number(up.changes) !== 1) throw new Reject('ITEM_UNAVAILABLE', 'لا يمكن تغيير حالة هذه القطعة');
     await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, it.id, c.tx)), c.tx);
     await audit(c.db, c.store, c.user, 'تغيير حالة', `${it.name}: ${it.status} ← ${p.status}${note ? ' · ' + note : ''}`, c.t, c.tx);
     return { status: 'applied' };
@@ -176,7 +182,8 @@ const H = {
   async 'amanah.return'(c, p) {
     const a = await c.tx.one('SELECT * FROM amanat WHERE store_id=? AND item_id=? AND returned_at IS NULL', [c.store, p.item_id]);
     if (!a) throw new Reject('NOT_FOUND', 'الأمانة غير موجودة أو سُلِّمت سابقاً');
-    await c.tx.run('UPDATE amanat SET returned_at=?,returned_by=? WHERE item_id=? AND store_id=?', [c.t, c.user, a.item_id, c.store]);
+    const up = await c.tx.run('UPDATE amanat SET returned_at=?,returned_by=? WHERE item_id=? AND store_id=? AND returned_at IS NULL', [c.t, c.user, a.item_id, c.store]);
+    if (Number(up.changes) !== 1) throw new Reject('NOT_FOUND', 'الأمانة غير موجودة أو سُلِّمت سابقاً'); // 3b PR 3 (L6): الرفض نفسه للفحص السابق
     await c.tx.run("UPDATE items SET status='مُسلَّمة',note=?,ver=ver+1,updated_at=? WHERE id=? AND store_id=?", ['سُلِّمت للزبون ' + a.customer, c.t, a.item_id, c.store]);
     await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, a.item_id, c.tx)), c.tx);
     await audit(c.db, c.store, c.user, 'تسليم أمانة', `${a.customer} · ${p.item_id}`, c.t, c.tx);
@@ -243,14 +250,24 @@ const H = {
     if (unsafeNum(total)) throw bad('الإجمالي يتجاوز الحد المسموح'); // M1.2b-H1b: سقف تقني على BIGINT. البنود غير سالبة فالمجموع ≥ أي بند، وهو يغطي البند الواحد غير الآمن (وزن×سعر) كما يغطي مجموع بنود آمنة منفردة؛ يتراجع كل شيء مع النطاق المتداخل
     const aml = E.checkAml(total, { amlUsd: st.aml_usd, usdRate: st.usd_rate, enforce: !!st.aml_enforce }, p.customer);
     const cid = p.cust_id && (await c.tx.one('SELECT 1 FROM customers WHERE id=? AND store_id=?', [p.cust_id, c.store])) ? p.cust_id : null;
+    // 3b PR 3 (القرار 31-ب، L6): تعليم القطع مباعةً بحارس يكرّر فحص «بيعت مسبقاً» أعلاه، قبل الترقيم وإدراج الفاتورة. التحديثات في نطاق
+    // متداخل: الصفر يرمي علامة خاصة فيتراجع النطاق (ومعه ما عُلّم قبلها)، ثم تُعاد نتيجة التعارض نفسها قبل أي كتابة. العلامة ليست خطأ
+    // قاعدة بيانات، والتقاطها بعد تراجع نطاقها لا يخالف (ش).
+    let lost = null;
+    try {
+      await c.tx.tx(async (g) => {
+        for (const r of rows) {
+          const up = await g.run("UPDATE items SET status='مباع',ver=ver+1,updated_at=? WHERE id=? AND store_id=? AND status!='مباع'", [c.t, r.id, c.store]);
+          if (Number(up.changes) !== 1) { lost = r; throw SOLD_RACE; }
+        }
+      });
+    } catch (e) { if (e !== SOLD_RACE) throw e; }
+    if (lost) return { status: 'conflict', reason: 'ITEM_ALREADY_SOLD', message: `بيعت مسبقاً: ${lost.name}` };
     const no = await nextNo(c.db, c.store, 'S', c.tx);
     await c.tx.run('INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,card_no,received,customer,ex_ref,device,cust_id,branch_id,aml_flag) VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?)',
       ['inv-' + c.op.op_id, c.store, no, 'sale', c.t, c.user, JSON.stringify(lines), total, p.pay, p.card_no || null, p.customer ? JSON.stringify(p.customer) : null, exNo ? exNo.no : null, c.op.device || null, cid, branch, aml.reason]);
     if (aml.flagged) await audit(c.db, c.store, c.user, 'تنبيه امتثال', `${no} · ${aml.reason} · ${total} ${st.currency} · بلا هوية الزبون (قاعدة الهوية معطّلة)`, c.t, c.tx);
-    for (const r of rows) {
-      await c.tx.run("UPDATE items SET status='مباع',ver=ver+1,updated_at=? WHERE id=? AND store_id=?", [c.t, r.id, c.store]);
-      await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, r.id, c.tx)), c.tx);
-    }
+    for (const r of rows) await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, r.id, c.tx)), c.tx);
     for (const l of lines.filter((l) => l.wage_override)) await audit(c.db, c.store, c.user, 'تعديل مصنعية', `${no} · ${l.item.name}: ← ${l.fee}`, c.t, c.tx);
     await chg(c.db, c.store, 'invoice', { no, type: 'sale', t: c.t, total, pay: p.pay, by: c.user }, c.tx);
     await audit(c.db, c.store, c.user, p.pay === 'cash' ? 'بيع نقدي' : 'بيع POS', `${no} · ${total} ${st.currency} · قبض مؤكد${exNo ? ' · استبدال ' + exNo.no : ''}`, c.t, c.tx);
@@ -258,8 +275,9 @@ const H = {
     if (p.pay === 'card' && st.pos_verify) {
       const tx = await c.tx.one('SELECT * FROM pos_tx WHERE store_id=? AND tx_id=?', [c.store, String(p.card_no)]); // tx هنا صف pos_tx، لا عميل المعاملة c.tx
       posVerified = !!(tx && !tx.used_by && tx.amount === total);
-      if (posVerified) await c.tx.run('UPDATE pos_tx SET used_by=? WHERE store_id=? AND tx_id=?', [no, c.store, String(p.card_no)]);
-      else await audit(c.db, c.store, c.user, 'قبض غير مؤكد', `POS غير مؤكد من المزوّد · ${no} · عملية ${p.card_no} · ${total}`, c.t, c.tx);
+      // 3b PR 3 (L6): الحارس يكرّر شرط «غير مستعملة»؛ الصفر يعطي ما يعطيه الفحص السابق: غير مؤكد ويُسجَّل للمراجعة
+      if (posVerified) posVerified = Number((await c.tx.run('UPDATE pos_tx SET used_by=? WHERE store_id=? AND tx_id=? AND used_by IS NULL', [no, c.store, String(p.card_no)])).changes) === 1;
+      if (!posVerified) await audit(c.db, c.store, c.user, 'قبض غير مؤكد', `POS غير مؤكد من المزوّد · ${no} · عملية ${p.card_no} · ${total}`, c.t, c.tx);
     }
     return { status: 'applied', invoice_no: no, total, lines, pos_verified: posVerified };
   },
@@ -291,8 +309,12 @@ const H = {
 // فقط، ويبقى سجل التدقيق وصف ops في المعاملة الخارجية).
 // M1.2.11-H1: المعالج يتلقى c.tx = عميل نقطة الحفظ المتداخلة (h)، وكل عبارة داخله تمرّ عليه. العميل الخارجي tx لا يُستعمل
 // إلا بعد انتهاء النطاق المتداخل (سجل الرفض، والتعارض، وصف ops)، فلا تتداخل عبارات نطاقين. guardOp (منذ H3) غير متزامن ويأخذ tx الخارجية، فتمرّ عبارته على المعاملة نفسها قبل فتح النطاق المتداخل.
-async function applyOp(db, ctx, op) {
-  return clientOf(db).tx(async (tx) => {
+// M1.2b-3b PR 3 (القرار 23، L2): أول عبارة قفل صف المتجر، قبل قراءة ops، فتتسلسل عمليات المتجر الواحد على PostgreSQL (op_id
+// المكرّر متوازياً، والقطعة نفسها، وسلسلة التدقيق، وترتيب changes.cursor: ح2-5). parent (R3): معاملة المستدعي وقد قفلت المتجر نفسه،
+// فتعمل العملية نقطة حفظ داخلها (لـ prices.js في PR 8)؛ وإلا يرمي withStoreTx قبل أي عبارة. خطأ القفل (55P03، 40P01) تقني يصل
+// كما هو ولا يُخزَّن في ops (القرار 18، L7).
+async function applyOp(db, ctx, op, parent) {
+  return withStoreTx(db, ctx.store, parent || null, async (tx) => {
     const done = await tx.one('SELECT result FROM ops WHERE store_id=? AND op_id=?', [ctx.store, op.op_id]);
     if (done) return { ...JSON.parse(done.result), duplicate: true };
     // H1 (القاعدة R): op.t الغائب يبقى `|| now`؛ الحاضر وغير الصحيح (كسر/NaN/نص/ضخم) يُرفض كنتيجة عملية عادية بدل أن يصل إلى BIGINT
