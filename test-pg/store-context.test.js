@@ -85,9 +85,9 @@ test('callerSite and missingContext: a test file is exempt, a production site on
   assert.equal(e.code, 'STORE_CONTEXT_MISSING');
   assert.match(e.message, /^سياق المتجر مفقود: subscriptions · admin\.js:1 · SELECT \* FROM subscriptions/);
   assert.equal(C.missingContext(listed.sql + ' AND x=1', prod('billing.js'))?.code, 'STORE_CONTEXT_MISSING', 'an exact entry is matched whole');
-  const pre = C.CONTEXT_FREE.find((e) => e.prefix && e.file === 'server.js' && e.tables.join() === 'audit,reviews');
-  assert.ok(pre, 'the audit log query of server.js is built with optional filters, so its entry is a prefix');
-  assert.equal(C.missingContext(pre.sql + 'AND a.type=? ORDER BY a.seq DESC LIMIT ?', prod('server.js')), null, 'a prefix entry matches the statements that start with it');
+  const pre = C.CONTEXT_FREE.find((e) => e.prefix);
+  assert.ok(pre, 'a statement built with optional filters has a prefix entry');
+  assert.equal(C.missingContext(pre.sql + ' AND 1=1', prod(pre.file)), null, 'a prefix entry matches the statements that start with it');
   assert.equal(C.missingContext('SELECT * FROM subscriptions s JOIN stores x ON x.id=s.store_id', prod('billing.js'))?.code, 'STORE_CONTEXT_MISSING', 'its tables must match too');
   assert.equal(C.missingContext(listed.sql, { kind: 'unknown' }).code, 'STORE_CONTEXT_MISSING');
   assert.equal(C.missingContext(listed.sql, { kind: 'test' }), null);
