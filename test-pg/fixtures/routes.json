@@ -1,0 +1,971 @@
+{
+  "store": [
+    {
+      "method": "GET",
+      "path": "/analytics",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/apikeys",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/archive/get",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/archive/list",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/audit",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/audit/verify",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/auth/config",
+      "open": true,
+      "anon": "200",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/conflicts",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/customers/image",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/customers/match",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/customers/profile",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/customers/stats",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/goaml",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/goaml/export",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "open": true,
+      "anon": "200",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/invoices",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/legal/current",
+      "open": true,
+      "anon": "400 INVALID نوع المستند غير صالح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/legal/status",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/ops/overview",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/payments/methods",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/payments/order",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/payments/orders",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/payments/quote",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/payments/receipt",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/pos/tx",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/prices/history",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/refunds",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/reports/attempts",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/reports/daily",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/reports/large",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/reports/unstamped",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/state",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/subscription/entitlement",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/sync/pull",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/users",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/apikeys",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/apikeys/revoke",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/archive/run",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/assistant",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "accountant"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/auth/google/link",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/auth/google/login",
+      "open": true,
+      "anon": "503 GOOGLE_OFF تسجيل Google غير مُفعَّل على الخادم (اضبط GOOGLE_CLIENT_ID)",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/auth/google/register",
+      "open": true,
+      "anon": "503 GOOGLE_OFF تسجيل Google غير مُفعَّل على الخادم (اضبط GOOGLE_CLIENT_ID)",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/auth/login",
+      "open": true,
+      "anon": "401 AUTH بيانات الدخول غير صحيحة — تأكد من اسم المتجر (أو رمزه) واسم المستخدم وكلمة المرور",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/auth/password",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/auth/register",
+      "open": true,
+      "anon": "400 INVALID اسم المتجر من 2 إلى 80 حرفاً",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/auth/totp/disable",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/auth/totp/enable",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/auth/totp/setup",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/conflicts/resolve",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/legal/accept",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/payments/orders",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/payments/orders/cancel",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/payments/orders/submit",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ],
+      "bodyLimit": 3200000
+    },
+    {
+      "method": "POST",
+      "path": "/prices/apply-pending",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/prices/source",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/prices/sync-now",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/prices/test",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/refunds",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/sync/push",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/users",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/users/update",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ],
+      "bodyLimit": 2000000
+    }
+  ],
+  "admin": [
+    {
+      "method": "GET",
+      "pattern": "/admins",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/audit",
+      "roles": [
+        "owner",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/legal",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/legal/:id",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/me",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/overview",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/payment-methods",
+      "roles": [
+        "owner",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/payments",
+      "roles": [
+        "owner",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/payments/:id",
+      "roles": [
+        "owner",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/payments/:id/proof",
+      "roles": [
+        "owner",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/plans",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/refunds",
+      "roles": [
+        "owner",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/refunds/:id",
+      "roles": [
+        "owner",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/settings",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/subscribers",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/subscribers.csv",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/subscribers/:id",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/admins",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/admins/:id",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/legal",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/legal/:id",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/legal/:id/publish",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/payment-methods",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/payment-methods/:id",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/payments/:id/approve",
+      "roles": [
+        "owner",
+        "finance"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/payments/:id/reject",
+      "roles": [
+        "owner",
+        "finance"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/plans",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/plans/:id",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/refunds/:id/decide",
+      "roles": [
+        "owner",
+        "finance"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/settings",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/subscribers/:id/extend",
+      "roles": [
+        "owner",
+        "support"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/subscribers/:id/meta",
+      "roles": [
+        "owner",
+        "support"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/subscribers/:id/plan",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/subscribers/:id/suspend",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/subscribers/:id/trial",
+      "roles": [
+        "owner"
+      ]
+    }
+  ],
+  "adminBody": {
+    "at": 401,
+    "above": 413
+  },
+  "public": [
+    {
+      "method": "GET",
+      "path": "/api/v1/inventory",
+      "nokey": 401,
+      "read": 200,
+      "pos": 403
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/openapi.json",
+      "nokey": 200,
+      "read": 200,
+      "pos": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/prices",
+      "nokey": 401,
+      "read": 200,
+      "pos": 403
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/reports/daily",
+      "nokey": 401,
+      "read": 200,
+      "pos": 403
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/sales",
+      "nokey": 401,
+      "read": 200,
+      "pos": 403
+    },
+    {
+      "method": "POST",
+      "path": "/pos/webhook",
+      "nokey": 401,
+      "read": 403,
+      "pos": 400
+    }
+  ],
+  "publicBody": {
+    "at": 200,
+    "above": 400
+  },
+  "portals": {
+    "customer": 404,
+    "workshop": 404,
+    "workshopStatus": 404
+  }
+}

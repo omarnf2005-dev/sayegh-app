@@ -34,7 +34,7 @@ const moved = (root, name) => fs.existsSync(path.join(root, MODULES[name].target
 /** Production source files, repository-relative: root *.js (not test*.js), bin/**, lib/domain/**, lib/auth/** (M1.5.0). */
 function productionFiles(root) {
   const out = fs.readdirSync(root).filter((f) => f.endsWith('.js') && isProductionFile(f));
-  for (const d of ['bin', 'lib/domain', 'lib/auth']) {
+  for (const d of ['bin', 'lib/domain', 'lib/auth', 'lib/api']) {
     if (!fs.existsSync(path.join(root, d))) continue;
     for (const f of fs.readdirSync(path.join(root, d), { recursive: true })) if (/\.(ts|js)$/.test(f)) out.push(d + '/' + f.split(path.sep).join('/'));
   }
@@ -144,6 +144,10 @@ test('stack guards: a frame in lib/domain/ is production, lib/db/ stays transpar
   assert.ok(isProductionFile('lib/auth/totp.ts') && isProductionFile('lib/auth/google.ts') && !isLibInfra('lib/auth/token.ts'));
   assert.deepEqual(callerSite(stack(['lib/db/client-of.ts', 1], ['lib/auth/google.ts', 9], ['server.js', 99])), { kind: 'production', file: 'lib/auth/google.ts', line: 9 });
   assert.equal(productionSite(ROOT, stack(['lib/db/adapters/sqlite.ts', 1], ['lib/auth/token.ts', 4], ['test.js', 3])), 'lib/auth/token.ts:4');
+  // M1.6.0: lib/api/ is production too, before the routes, the public handler and the console handler move there
+  assert.ok(isProductionFile('lib/api/router.ts') && isProductionFile('lib/api/routes/sync.ts') && !isLibInfra('lib/api/http.ts'));
+  assert.deepEqual(callerSite(stack(['lib/db/store-lock.ts', 1], ['lib/api/routes/sync.ts', 12], ['lib/api/router.ts', 40], ['server.js', 99])), { kind: 'production', file: 'lib/api/routes/sync.ts', line: 12 });
+  assert.equal(productionSite(ROOT, stack(['lib/db/adapters/sqlite.ts', 1], ['lib/api/public.ts', 8], ['test9.js', 3])), 'lib/api/public.ts:8');
 });
 
 test('statement guards: parity and ORDER BY keep lib/domain/ statements and leave out lib/db/ only', () => {

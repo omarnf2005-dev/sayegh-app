@@ -42,9 +42,16 @@ async function call(app, method, p, { token, body } = {}) {
   return { status, text: Buffer.isBuffer(out) ? out.toString('utf8') : String(out ?? '') };
 }
 
+// M1.6.0: the store routes move from server.js and routes.js to lib/api/ (M1.6.2 to M1.6.9), so they are read from all three; the console
+// routes (lib/domain/admin.ts, then lib/api/admin.ts) are not store routes and stay out
+const ROUTE_FILES = () => {
+  const api = path.join(__dirname, '..', 'lib', 'api');
+  const moved = fs.existsSync(api) ? fs.readdirSync(api, { recursive: true }).map((f) => 'lib/api/' + String(f).split(path.sep).join('/')).filter((f) => f.endsWith('.ts') && f !== 'lib/api/admin.ts') : [];
+  return ['server.js', 'routes.js', ...moved];
+};
 const ROUTES = () => {
   const out = [];
-  for (const f of ['server.js', 'routes.js']) {
+  for (const f of ROUTE_FILES()) {
     for (const m of fs.readFileSync(path.join(__dirname, '..', f), 'utf8').matchAll(/\bR\('(GET|POST)', '(\/[^']*)'/g)) out.push([m[1], m[2]]);
   }
   return out;
