@@ -40,6 +40,8 @@ async function backupOnce(db?: any, dir?: any, keep?: any) {
 async function run() {
   const noSecret = require('../auth/keys.ts').bootProblem(); // M1.5.8 (SEC-1): الإنتاج لا يُقلع بلا سر كافٍ، قبل فتح القاعدة
   if (noSecret) { console.error(noSecret); process.exit(1); }
+  const noProxy = require('./http.ts').proxyProblem(); // M2.4: الإنتاج لا يُقلع بلا TRUST_PROXY صريح، قبل فتح القاعدة
+  if (noProxy) { console.error(noProxy); process.exit(1); }
   if (!process.env.JWT_SECRET && !process.env.DATA_KEY) process.env.JWT_SECRET = loadSecret(path.join(path.dirname(path.resolve(process.env.DB_FILE || './dhahab.db')), '.dhahab-secret'));
   const db = await require('../../db.js').open(process.env.DB_FILE || './dhahab.db');
   const bdir = process.env.BACKUP_DIR || './backups', bk = async () => { try { await backup(db, bdir); } catch (e: any) { console.error('[نسخ احتياطي] فشل:', e.message); } }; // backup غير متزامنة (M1.2b-3a PR 8)

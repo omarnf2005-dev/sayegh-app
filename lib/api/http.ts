@@ -6,10 +6,27 @@ import crypto from 'node:crypto';
 // عنوان IP للطلب، يُحفظ مع كل موافقة على الشروط دليلاً عليها (موافقة المالك الصريحة 2026-12-23). الافتراضي عنوان الاتصال نفسه،
 // فلا يستطيع العميل تزويره. خلف وكيل موثوق (Caddy أو Cloudflare) يُضبط TRUST_PROXY=1 فيُؤخذ آخر عنوان في X-Forwarded-For، وهو
 // العنوان الذي رآه الوكيل الأقرب (ما قبله يكتبه العميل ولا يُوثق به). بلا عنوان صالح: null كما كان قبل هذا التغيير.
+// M2.4 (docs/migration-plan.md «M2: PR plan»، قرار المدير الفني بتفويض المالك 2026-12-23): خلف أكثر من وكيل يُضبط TRUST_PROXY_HOPS
+// (عدد صحيح من 1 إلى 3، والافتراضي 1 كما كان)، فيُؤخذ العنوان على بُعد HOPS من يمين X-Forwarded-For، وهو ما كتبه أبعد وكيل موثوق.
+// وإن قصرت السلسلة عن ذلك، أو كانت HOPS غير صالحة، يُؤخذ عنوان الاتصال نفسه ولا يُوثق بالترويسة. وفي الإنتاج يرفض الإقلاع
+// (proxyProblem أدناه) قيمةً غير صالحة، وغياب TRUST_PROXY الصريح، لأن الخطأ صامت في الاتجاهين.
+function proxyHops(v: any = process.env.TRUST_PROXY_HOPS): number | null {
+  if (v === undefined || v === '') return 1;
+  return /^[1-3]$/.test(String(v)) ? Number(v) : null;
+}
 function clientIp(req?: any) {
-  const xff = process.env.TRUST_PROXY === '1' ? String(req.headers['x-forwarded-for'] || '').split(',').map((s?: any) => s.trim()).filter(Boolean).pop() : '';
+  const hops = process.env.TRUST_PROXY === '1' ? proxyHops() : null;
+  const chain = hops ? String(req.headers['x-forwarded-for'] || '').split(',').map((s?: any) => s.trim()).filter(Boolean) : [];
+  const xff = hops && chain.length >= hops ? chain[chain.length - hops] : '';
   const ip = xff || (req.socket && req.socket.remoteAddress) || '';
   return ip ? ip.slice(0, 64) : null;
+}
+/** M2.4: سبب رفض الإقلاع لضبط الوكيل، أو null. TRUST_PROXY_HOPS غير الصالحة تُرفض في كل بيئة؛ وفي الإنتاج يلزم TRUST_PROXY صريح (0 أو 1). */
+function proxyProblem(env: any = process.env) {
+  if (proxyHops(env.TRUST_PROXY_HOPS) === null) return 'لا يُقلع الخادم: TRUST_PROXY_HOPS يجب أن يكون 1 أو 2 أو 3 (عدد الوكلاء الموثوقين أمام الخادم).';
+  if (env.NODE_ENV === 'production' && env.TRUST_PROXY !== '0' && env.TRUST_PROXY !== '1')
+    return `لا يُقلع الخادم في الإنتاج: TRUST_PROXY ${env.TRUST_PROXY === undefined || env.TRUST_PROXY === '' ? 'غير مضبوط' : 'غير صالح'}. اضبطه على 1 خلف وكيل موثوق (Caddy أو Cloudflare)، أو على 0 إن كان الخادم مكشوفاً مباشرة.`;
+  return null;
 }
 
 class HttpErr extends Error { declare s: any; declare code: any; constructor(s?: any, m?: any, code?: any) { super(m); this.s = s; this.code = code; } }
@@ -23,4 +40,4 @@ const jp = (s?: any, d?: any) => { try { return JSON.parse(s); } catch { return 
 // @ts-expect-error TS7053: فهرسة جدول الرموز بالحرف المطابَق كما في routes.js، بلا تغيير في النص المنفَّذ
 const esc = (s?: any) => String(s ?? '').replace(/[&<>"']/g, (c?: any) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export { HttpErr, need, REJECT_STATUS, dayRange, clientIp, sha, jp, esc };
+export { HttpErr, need, REJECT_STATUS, dayRange, clientIp, proxyHops, proxyProblem, sha, jp, esc };

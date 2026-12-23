@@ -7,7 +7,8 @@ services:
     build: { context: .., dockerfile: deploy/Dockerfile }
     restart: always
     env_file: ../.env
-    environment: { DB_FILE: /data/dhahab.db, BACKUP_DIR: /data/backups, ARCHIVE_DIR: /data/archives }
+    # TRUST_PROXY=1: الخادم خلف Caddy أدناه، فيُحفظ عنوان الزائر الذي يكتبه Caddy (M2.4). وخلف Cloudflare أيضاً انظر docs/user-guide.md (٦-د).
+    environment: { DB_FILE: /data/dhahab.db, BACKUP_DIR: /data/backups, ARCHIVE_DIR: /data/archives, TRUST_PROXY: "1" }
     volumes: [ "dhahab-data:/data" ]
   caddy:
     image: caddy:2

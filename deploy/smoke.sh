@@ -7,7 +7,7 @@ img="${1:?image}"; port="${SMOKE_PORT:-18787}"; name="dhahab-smoke-$$"
 secret="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
 cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
-docker run -d --name "$name" -p "127.0.0.1:$port:8787" -e JWT_SECRET="$secret" "$img" >/dev/null
+docker run -d --name "$name" -p "127.0.0.1:$port:8787" -e JWT_SECRET="$secret" -e TRUST_PROXY=0 "$img" >/dev/null # M2.4: الإنتاج يطلب TRUST_PROXY صريحاً
 base="http://127.0.0.1:$port"; i=0
 until [ "$(curl -s -o /dev/null -w '%{http_code}' "$base/health" || true)" = 200 ]; do
   i=$((i + 1)); if [ "$i" -gt 60 ]; then docker logs "$name"; echo "FAIL: /health did not answer"; exit 1; fi; sleep 0.5
