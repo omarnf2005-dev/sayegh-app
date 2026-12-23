@@ -44,11 +44,7 @@ async function call(app, method, p, { token, body } = {}) {
 
 // M1.6.0: the store routes move from server.js and routes.js to lib/api/ (M1.6.2 to M1.6.9), so they are read from all three; the console
 // routes (lib/domain/admin.ts, then lib/api/admin.ts) are not store routes and stay out
-const ROUTE_FILES = () => {
-  const api = path.join(__dirname, '..', 'lib', 'api');
-  const moved = fs.existsSync(api) ? fs.readdirSync(api, { recursive: true }).map((f) => 'lib/api/' + String(f).split(path.sep).join('/')).filter((f) => f.endsWith('.ts') && f !== 'lib/api/admin.ts') : [];
-  return ['server.js', 'routes.js', ...moved];
-};
+const ROUTE_FILES = () => require('./lib/route-table.cjs').sources().store; // M1.6.2: one list for the four sweeps (test-pg/lib/route-table.cjs)
 const ROUTES = () => {
   const out = [];
   for (const f of ROUTE_FILES()) {
