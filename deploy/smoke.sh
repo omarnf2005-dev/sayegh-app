@@ -1,0 +1,31 @@
+#!/bin/sh
+# M2.2 (docs/migration-plan.md «M2: PR plan»): فحص صورة Docker المبنية. يشغّلها بحجم بيانات جديد وسر عشوائي، وينتظر /health، ثم يطلب
+# الواجهة القديمة والجديدة ولوحة المنصة، ويتأكد أن ملفات public/ غير المخدومة تبقى 404، وأن العملية تعمل بالمستخدم node وتكتب القاعدة
+# في /data. لا نشر ولا شبكة خارجية. الاستعمال: sh deploy/smoke.sh <image>
+set -eu
+img="${1:?image}"; port="${SMOKE_PORT:-18787}"; name="dhahab-smoke-$$"
+secret="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
+cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+docker run -d --name "$name" -p "127.0.0.1:$port:8787" -e JWT_SECRET="$secret" "$img" >/dev/null
+base="http://127.0.0.1:$port"; i=0
+until [ "$(curl -s -o /dev/null -w '%{http_code}' "$base/health" || true)" = 200 ]; do
+  i=$((i + 1)); if [ "$i" -gt 60 ]; then docker logs "$name"; echo "FAIL: /health did not answer"; exit 1; fi; sleep 0.5
+done
+check() { # path expected-status expected-content-type-prefix
+  got="$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "$base$1")"
+  case "$got" in "$2 $3"*) echo "ok   $1 -> $got" ;; *) echo "FAIL $1 -> $got (want $2 $3)"; docker logs "$name"; exit 1 ;; esac
+}
+check /health 200 application/json
+check / 200 text/html
+check /app/ 200 text/html
+check /admin 200 text/html
+check /sw.js 200 text/javascript
+check /core.js 404 application/json
+check /app/assets/missing.js 404 application/json
+asset="$(curl -s "$base/app/" | grep -o '/app/assets/index-[A-Za-z0-9_-]*\.js' | head -n 1)"
+[ -n "$asset" ] || { echo "FAIL: no script in /app/"; exit 1; }
+check "$asset" 200 text/javascript
+[ "$(docker exec "$name" id -un)" = node ] || { echo "FAIL: not running as node"; exit 1; }
+docker exec "$name" test -s /data/dhahab.db || { echo "FAIL: no database in /data"; exit 1; }
+echo "SMOKE OK $img"
