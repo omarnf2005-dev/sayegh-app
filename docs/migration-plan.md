@@ -2196,7 +2196,13 @@ tests/
     2. **M1.6.1: `lib/api/http.ts`** من `server.js`: ‏`HttpErr` و`need` و`REJECT_STATUS` و`dayRange` و`clientIp`. و`server.js` يستوردها.
        - **M1.6.1 كما نُفّذ:** `lib/api/http.ts` فيه `clientIp` بتعليقه، و`HttpErr` و`need` و`REJECT_STATUS` و`dayRange`، كما كانت في `server.js` حرفاً بحرف بعد محو الأنواع (`HttpErr` يعلن حقليه بـ `declare`، فلا حقل جديد). و`server.js` يستوردها بسطر واحد في موضع `clientIp`، ويمرّر `HttpErr` و`need` إلى `register` في `routes.js` كما كان. لا تغيير في أي اختبار ولا في جدول المسارات، و`npm test` بقي 412 و`test:pg` بقي 542.
     3. **M1.6.2: مسارات `routes.js`** إلى `lib/api/routes/{customers,ops,reports,archive,prices,apikeys}.ts`. ويبقى `register()` في `routes.js` يستدعيها بالترتيب نفسه حتى M1.6.9. والاستيراد الكسول (`require('./lib/domain/ops.ts').audit` في `/prices/source`) يبقى كسولاً عبر `createRequire`.
-    4. **M1.6.3: `legal` و`payments`** من `server.js`.
+       - **M1.6.2 كما نُفّذ:** أقسام `register()` الستة صارت ستة ملفات في `lib/api/routes/`، كلٌّ يصدّر `register(R, ctx)`:
+         - `customers.ts` (الإحصاءات والملف والصورة والمطابقة)، و`ops.ts` (`/ops/overview`)، و`reports.ts` (التحليلات والمساعد و`/reports/large` وGoAML)، و`archive.ts` (الأرشيف الشهري، و`/pos/tx` الذي يليه، فيبقى ترتيب التسجيل كما كان)، و`prices.ts` (مصدر IQWealth)، و`apikeys.ts`.
+         - `register()` في `routes.js` يبني `ctx` (`db` و`need` و`HttpErr` و`archiveDir` و`PRIV` و`jp` و`sha`) ويستدعي الملفات الستة بترتيب أقسامها. و`jp` و`sha` و`esc` تبقى في `routes.js` لأن `publicHandler` يستعملها حتى M1.6.7. والمتغير الميت `dt` والاستيرادات التي لم يعد يستعملها `routes.js` تبقى، فلا حذف سطر ولا تغيير في ترتيب التحميل.
+         - **فرق التجريد:** جسم الملفات الستة بعد محو الأنواع وتعليقات `@ts-expect-error` يطابق الأسطر 23 إلى 114 من `routes.js` القديم إذا أُهملت المسافات، عدا مسار الاستيراد الكسول في `/prices/source` (`'./lib/domain/ops.ts'` صار `'../../domain/ops.ts'` عبر `createRequire`).
+         - **الأنواع:** `?: any` لكل معامل، و`: any` على `catch` وعلى الصف المقروء قبل `need` (تسعة مواضع)، و30 تعليق `@ts-expect-error TS6133` على معاملات المعالجات غير المستعملة، كما في قاعدة #140.
+         - **الحراس:** المسحات الأربع للمسارات (`cross-store-matrix` و`context-cross-sqlite` و`context-cross-pg` وجدول المسارات) تقرأ قائمة ملفات واحدة من `test-pg/lib/route-table.cjs`، وكانت اثنتان منها ستفقدان المسارات المنقولة بصمت. ومداخل `order-by-guard` و`parity` و`store-scope-guard` للعبارات المنقولة صارت على ملفاتها الجديدة.
+         - لا تغيير في أي اختبار من الـ 412 ولا في `routes.json`، و`npm test` بقي 412 و`test:pg` بقي 542.    4. **M1.6.3: `legal` و`payments`** من `server.js`.
     5. **M1.6.4: `auth` و`users`** من `server.js`. و`google.ts` يبقى محمَّلاً داخل `register` كما يُحمَّل اليوم داخل `createApp`.
     6. **M1.6.5: `sync`** من `server.js`.
     7. **M1.6.6: `reports`** من `server.js` (يكمل الملف الذي بدأه M1.6.2).

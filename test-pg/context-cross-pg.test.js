@@ -87,9 +87,11 @@ test('POST /archive/run with a closed month in each store: 200, and only the cal
   });
 });
 
+// M1.6.2: the store routes are read from every file that registers them (server.js, routes.js and lib/api/**, test-pg/lib/route-table.cjs),
+// so that a route moved to lib/api/ stays in the sweep
 const ROUTES = () => {
   const out = [];
-  for (const f of ['server.js', 'routes.js']) {
+  for (const f of require('./lib/route-table.cjs').sources().store) {
     for (const m of fs.readFileSync(path.join(__dirname, '..', f), 'utf8').matchAll(/\bR\('(GET|POST)', '(\/[^']*)'/g)) out.push([m[1], m[2]]);
   }
   return out;

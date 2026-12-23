@@ -68,9 +68,11 @@ test('POST /archive/run with two stores: 200, and only the caller\'s closed mont
 // Every route of server.js and routes.js (read from their source), called by store A's owner with an empty query and body while
 // store B has data of its own. A 4xx answer is fine (missing input), and so is 503 (service not configured); a 500 means a route broke, e.g. by touching another store
 // from inside the request's store context. The list is read from the source so that a new route is covered without editing here.
+// M1.6.2: the store routes are read from every file that registers them (server.js, routes.js and lib/api/**, test-pg/lib/route-table.cjs),
+// so that a route moved to lib/api/ stays in the sweep
 const ROUTES = () => {
   const out = [];
-  for (const f of ['server.js', 'routes.js']) {
+  for (const f of require('./lib/route-table.cjs').sources().store) {
     for (const m of fs.readFileSync(path.join(__dirname, '..', f), 'utf8').matchAll(/\bR\('(GET|POST)', '(\/[^']*)'/g)) out.push([m[1], m[2]]);
   }
   return out;

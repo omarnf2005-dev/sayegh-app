@@ -196,7 +196,7 @@ test('store scope (PostgreSQL, two stores with the same ids): items statements o
 test('store scope (PostgreSQL, two stores with the same ids): customers, workshops and suppliers lookups and updates touch only the caller store', async () => {
   await readScoped('lib/domain/ext.ts', 'SELECT * FROM customers WHERE id=?', ['c1', A], ['only-b', A], 'name');
   await writeScoped('lib/domain/ext.ts', 'UPDATE customers SET name=?', 'customers', ['n', 'p', 'i', 'x', null, 1, 'c1', A]);
-  await readScoped('routes.js', 'SELECT name,phone,id_no FROM customers WHERE id=?', ['c1', A], ['only-b', A], 'name');
+  await readScoped('lib/api/routes/reports.ts', 'SELECT name,phone,id_no FROM customers WHERE id=?', ['c1', A], ['only-b', A], 'name');
   await readScoped('lib/domain/ext.ts', 'SELECT * FROM workshops WHERE id=?', ['ws1', A], ['only-b', A], 'name');
   await writeScoped('lib/domain/ext.ts', 'UPDATE workshops SET name=?', 'workshops', ['n', 'p', 1, 'ws1', A]);
   await readScoped('lib/domain/ext.ts', 'SELECT * FROM suppliers WHERE id=?', ['sp1', A], ['only-b', A], 'name');

@@ -146,7 +146,7 @@ const ALLOW = [
   ['lib/domain/archive.ts', 'SELECT t FROM invoices WHERE store_id=?', 'only the distinct months are used (a Set)'],
   ['lib/domain/latest-price.ts', 'SELECT p.k,p.price,p.t FROM price_history p WHERE p.store_id=? AND p.id IN (SELECT (SELECT', 'constant LATEST_SQL (PERF-3, M1.4.10), run with .all in latestPrices: it ends with a top-level ORDER BY p.k and has one row per carat, so the order is total; the rows are folded into an object keyed by k'],
   ['lib/domain/latest-price.ts', 'SELECT p.k,p.price,p.t FROM price_history p WHERE p.store_id=? AND p.id IN (SELECT COALESCE(', 'constant AT_SQL (PERF-3, M1.4.10), run with .all in pricesAt: it ends with a top-level ORDER BY p.k and has one row per carat, so the order is total; the rows are folded into an object keyed by k'],
-  ['routes.js', 'SELECT invoice_no,status,ref FROM goaml', 'folded into an object keyed by invoice_no (lookup, order unused)'],
+  ['lib/api/routes/reports.ts', 'SELECT invoice_no,status,ref FROM goaml', 'folded into an object keyed by invoice_no (lookup, order unused)'],
   ['routes.js', 'SELECT total,lines FROM invoices WHERE store_id=?', 'daily API report: only sums and per-carat totals (order unused)'],
 ];
 
@@ -239,7 +239,7 @@ test('order-by guard: every ORDER BY term on a nullable column (also in concaten
 test('order-by guard: the new list orders agree on SQLite and PostgreSQL with NULL and tied keys (items by added_at NULLS FIRST, id; users by rowid; suppliers by name, id)', async () => {
   const find = (file, re) => allSelects().find((s) => s.file === file && re.test(flat(s.sql))).sql;
   const sqlItems = find('server.js', /^SELECT \* FROM items WHERE store_id=\? AND stamped=0/), sqlUsers = find('lib/domain/users.ts', /^SELECT id,name,role,active,branch_id,totp_on FROM users/); // M1.5.2: from users.js
-  const sqlSup = find('routes.js', /^SELECT id,name,phone,notes,active FROM suppliers/);
+  const sqlSup = find('lib/api/routes/ops.ts', /^SELECT id,name,phone,notes,active FROM suppliers/);
   for (const sid of ['s_h2']) {
     await client.run("INSERT INTO stores(id,name,created_at) VALUES(?,?,1)", [sid, 'h2']);
     lite.prepare("INSERT INTO stores(id,name,created_at) VALUES(?,?,1)").run(sid, 'h2');

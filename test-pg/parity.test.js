@@ -66,8 +66,8 @@ const NOT_DESCRIBED = [
   ['lib/domain/admin.ts', 'SELECT id,t,admin_name,role,action,store_id,target,before,after,reason,ip FROM platform_audit'], // WHERE built from `where`
   ['db.js', "SELECT sql FROM sqlite_master WHERE type='table' AND name='items'"], // SQLite-only legacy migration
   ['db.js', 'INSERT INTO items('], // legacy migration, column list built at run time
-  ['routes.js', 'SELECT id,name,phone FROM customers WHERE store_id=? AND active=1 AND id IN('], // IN list built at run time
-  ['routes.js', 'SELECT id,name,phone,active'], // `+ (owner ? ',token' : '') +` joined at run time
+  ['lib/api/routes/customers.ts', 'SELECT id,name,phone FROM customers WHERE store_id=? AND active=1 AND id IN('], // IN list built at run time
+  ['lib/api/routes/ops.ts', 'SELECT id,name,phone,active'], // `+ (owner ? ',token' : '') +` joined at run time
   ['routes.js', 'SELECT * FROM items WHERE store_id=? AND status'], // items has no seq column
   ['server.js', 'SELECT id,name,phone,id_no,notes,active,created_at,(id_image IS NOT NULL) AS has_img'], // `,token` joined at run time
 ];
