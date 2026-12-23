@@ -23,14 +23,8 @@ const { b32enc, totp, verifyTotp } = users; // تُعاد تصديرها أدن�
 // M1.5.4: رمز الجلسة وسرّه في lib/auth/token.ts (نُقلت الأسطر بلا تغيير منطق)، وsecretKey ما زال مزوّد سر billing هنا كما كان
 const { secretKey, loadSecret, makeToken, readToken } = require('./lib/auth/token.ts');
 billing.setSecretProvider(() => secretKey());
-// عنوان IP للطلب، يُحفظ مع كل موافقة على الشروط دليلاً عليها (موافقة المالك الصريحة 2026-12-23). الافتراضي عنوان الاتصال نفسه،
-// فلا يستطيع العميل تزويره. خلف وكيل موثوق (Caddy أو Cloudflare) يُضبط TRUST_PROXY=1 فيُؤخذ آخر عنوان في X-Forwarded-For، وهو
-// العنوان الذي رآه الوكيل الأقرب (ما قبله يكتبه العميل ولا يُوثق به). بلا عنوان صالح: null كما كان قبل هذا التغيير.
-function clientIp(req) {
-  const xff = process.env.TRUST_PROXY === '1' ? String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean).pop() : '';
-  const ip = xff || (req.socket && req.socket.remoteAddress) || '';
-  return ip ? ip.slice(0, 64) : null;
-}
+// M1.6.1: أخطاء HTTP وneed وREJECT_STATUS وdayRange وclientIp في lib/api/http.ts (نُقلت الأسطر بلا تغيير منطق)
+const { HttpErr, need, REJECT_STATUS, dayRange, clientIp } = require('./lib/api/http.ts');
 
 const PARTS = ['core.js', 'mods1.js', 'mods2.js', 'mods3.js', 'mods4.js', 'boot.js'];
 // الصفحة الرئيسية = القالب + شيفرة الواجهة (نواة + وحدات) مدمجة في صفحة واحدة ليعمل التخزين المؤقت للأوفلاين
@@ -60,12 +54,6 @@ async function backupOnce(db, dir, keep) {
   for (const x of all.slice(0, Math.max(0, all.length - keep))) fs.unlinkSync(path.join(dir, x));
   return f;
 }
-
-class HttpErr extends Error { constructor(s, m, code) { super(m); this.s = s; this.code = code; } }
-const need = (c, m) => { if (!c) throw new HttpErr(400, m, 'INVALID'); };
-// الحالة HTTP لكل رمز Reject من users.js (هذا الجدول هو الوحيد الذي يعرف الحالات لتلك الرموز)
-const REJECT_STATUS = { INVALID: 400, LEGAL_REQUIRED: 400, AUTH: 401, TOTP_REQUIRED: 401, FORBIDDEN: 403, NO_ACCOUNT: 404, NAME_TAKEN: 409, EXISTS: 409, LOCKED: 429 };
-const dayRange = (d) => { const a = new Date(d || Date.now()); a.setHours(0, 0, 0, 0); return [a.getTime(), a.getTime() + 864e5]; }; // تاريخ غير صالح → [NaN, NaN]، والمستدعي يرفضه
 
 function createApp(db, opts = {}) {
   const archiveDir = opts.archiveDir || process.env.ARCHIVE_DIR || './archives';

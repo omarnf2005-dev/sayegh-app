@@ -2194,6 +2194,7 @@ tests/
          - **تهيئة الحراس:** `caller-site.cjs` يعدّ `lib/api/` إنتاجاً (فيتبعه `order-by-guard` و`parity` ومسجّلا القفل والسياق والجسر)، و`domain-ts` يفحص ذلك ويضيف `lib/api` إلى ملفات الإنتاج، و`cross-store-matrix` يقرأ المسارات من `lib/api/**` أيضاً عدا `lib/api/admin.ts`. وماسحات `prepare-ratchet` و`pg-adapter-scan` و`store-scope-guard` تمشي `lib/` كله أصلاً، فلا تحتاج تغييراً.
          - **العدّ:** `test:pg` من 520 إلى 542 (اختباران في `routes-table` و20 في `router-rules`)، و`npm test` بقي 412.
     2. **M1.6.1: `lib/api/http.ts`** من `server.js`: ‏`HttpErr` و`need` و`REJECT_STATUS` و`dayRange` و`clientIp`. و`server.js` يستوردها.
+       - **M1.6.1 كما نُفّذ:** `lib/api/http.ts` فيه `clientIp` بتعليقه، و`HttpErr` و`need` و`REJECT_STATUS` و`dayRange`، كما كانت في `server.js` حرفاً بحرف بعد محو الأنواع (`HttpErr` يعلن حقليه بـ `declare`، فلا حقل جديد). و`server.js` يستوردها بسطر واحد في موضع `clientIp`، ويمرّر `HttpErr` و`need` إلى `register` في `routes.js` كما كان. لا تغيير في أي اختبار ولا في جدول المسارات، و`npm test` بقي 412 و`test:pg` بقي 542.
     3. **M1.6.2: مسارات `routes.js`** إلى `lib/api/routes/{customers,ops,reports,archive,prices,apikeys}.ts`. ويبقى `register()` في `routes.js` يستدعيها بالترتيب نفسه حتى M1.6.9. والاستيراد الكسول (`require('./lib/domain/ops.ts').audit` في `/prices/source`) يبقى كسولاً عبر `createRequire`.
     4. **M1.6.3: `legal` و`payments`** من `server.js`.
     5. **M1.6.4: `auth` و`users`** من `server.js`. و`google.ts` يبقى محمَّلاً داخل `register` كما يُحمَّل اليوم داخل `createApp`.
