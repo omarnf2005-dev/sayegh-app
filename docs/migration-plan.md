@@ -2215,6 +2215,11 @@ tests/
          - **الأنواع:** `?: any` لكل معامل، و`: any` على `catch` في `gverify` و`POST /users`، و12 تعليق `@ts-expect-error TS6133`.
          - لا تغيير في أي اختبار ولا في `routes.json`، و`npm test` بقي 412 و`test:pg` بقي 542.
     6. **M1.6.5: `sync`** من `server.js`.
+       - **M1.6.5 كما نُفّذ:** `lib/api/routes/sync.ts` فيه `/state` و`/sync/push` و`/subscription/entitlement` و`/sync/pull`، ويصدّر `register(R, ctx)`، و`createApp` يستدعيه في موضع المسارات نفسه.
+         - **فرق التجريد:** صفر إذا أُهملت المسافات وتعليقات `@ts-expect-error` (أربعة، TS6133).
+         - **الأنواع:** `?: any` لكل معامل، و`: any` على `wages` و`prices` و`prices_t`، و`as any` على الصف الذي يُقرأ منه `cursor` في `/sync/push`، و`any[]` على صفوف `/sync/pull`.
+         - **الحراس:** مدخلا `parity` (عمود `has_img` للزبائن، وعبارة `changes` في `/sync/pull`) ومدخلا `pg-adapter-scan` (`origins` و`branches` بـ `rowid`) صارت على `lib/api/routes/sync.ts`.
+         - لا تغيير في أي اختبار ولا في `routes.json`، و`npm test` بقي 412 و`test:pg` بقي 542.
     7. **M1.6.6: `reports`** من `server.js` (يكمل الملف الذي بدأه M1.6.2).
     8. **M1.6.7: `publicHandler`** إلى `lib/api/public.ts`، ومعه `OPENAPI` و`SANDBOX` و`keyAuth`. وموضع القاعدة L8-a في `store-lock-ratchet` (ختم `keyAuth`) ينتقل بالمسار الجديد في الـ PR نفسه.
     9. **M1.6.8: `/admin/api`:** جدول `ROUTES` والمعالج إلى `lib/api/admin.ts`، ورمز جلسة المدير إلى `lib/auth/admin-token.ts`. ويبقى منطق اللوحة في `lib/domain/admin.ts`، ويبقى `admin.handler` مصدَّراً منه باسمه (جدول الصادرات كما هو).
