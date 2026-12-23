@@ -143,7 +143,7 @@ const ALLOW = [
   ['lib/domain/analytics.ts', 'SELECT cat,AVG(accepted) a,COUNT(*) n FROM rec_feedback', 'folded into an object keyed by cat (lookup, order unused)'],
   ['lib/domain/billing.ts', 'SELECT key,value FROM platform_settings', 'folded into an object keyed by key (lookup, order unused)'],
   ['lib/domain/billing.ts', 'SELECT * FROM subscriptions', 'billing.js:375 tick() (lib/domain/billing.ts since M1.4.2): each subscription is computed and updated independently (computeStatus, UPDATE by store_id); only the returned list and subscription_events ids follow the row order, and test5.js:170 (fails mid-way, expects the store before the failing one committed) relies on creation order while subscriptions has no seq and its PK store_id is random; docs/migration-plan.md M1.2b-H2'],
-  ['routes.js', 'SELECT t FROM invoices WHERE store_id=?', 'only the distinct months are used (a Set)'],
+  ['lib/domain/archive.ts', 'SELECT t FROM invoices WHERE store_id=?', 'only the distinct months are used (a Set)'],
   ['routes.js', 'SELECT invoice_no,status,ref FROM goaml', 'folded into an object keyed by invoice_no (lookup, order unused)'],
   ['routes.js', 'SELECT total,lines FROM invoices WHERE store_id=?', 'daily API report: only sums and per-carat totals (order unused)'],
 ];

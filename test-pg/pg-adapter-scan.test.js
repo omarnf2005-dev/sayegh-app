@@ -16,7 +16,7 @@ const statements = productionStatements();
 const KNOWN = [
   ['lib/domain/ops.ts', 'INSERT INTO audit(store_id,t,type,user,det,prev,hash)'],
   ['lib/domain/ops.ts', 'SELECT * FROM audit WHERE store_id=? ORDER BY seq'],
-  ['routes.js', 'SELECT * FROM audit WHERE store_id=? AND t>=? AND t<?'],
+  ['lib/domain/archive.ts', 'SELECT * FROM audit WHERE store_id=? AND t>=? AND t<?'],
   ['server.js', 'SELECT a.seq,a.t,a.type,a.user,a.det'],
   ['server.js', 'AND a.user=?'], // the fragment pushed into `w` and joined into the statement above
   ['server.js', 'SELECT t,user,det FROM audit'],
@@ -29,7 +29,7 @@ const KNOWN = [
 
 test('scan: production files are found, tests and node_modules are not, and hundreds of statements are extracted', () => {
   const files = productionFiles().map((f) => path.relative(ROOT, f));
-  for (const f of ['server.js', 'routes.js', 'lib/domain/ops.ts', 'lib/domain/ext.ts', 'db.js', 'lib/domain/billing.ts', 'lib/domain/payments.ts', 'admin.js', 'users.js', 'lib/domain/analytics.ts', 'lib/domain/prices.ts']) assert.ok(files.includes(f), f);
+  for (const f of ['server.js', 'routes.js', 'lib/domain/ops.ts', 'lib/domain/ext.ts', 'db.js', 'lib/domain/billing.ts', 'lib/domain/payments.ts', 'admin.js', 'users.js', 'lib/domain/analytics.ts', 'lib/domain/prices.ts', 'lib/domain/archive.ts']) assert.ok(files.includes(f), f);
   assert.ok(!files.some((f) => /^test\d*\.js$|node_modules|^test-pg\/|^e2e\/|^golden\//.test(f)), files.join(' '));
   assert.ok(statements.length > 300, `only ${statements.length} statements found`);
 });
