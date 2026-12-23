@@ -63,8 +63,23 @@ function assembleIndex() {
 const STATIC: any = {
   '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], '/icon.svg': ['icon.svg', 'image/svg+xml'] };
 
+// M2.1 (docs/migration-plan.md «M2: PR plan»): الواجهة الجديدة (Vite + React) مبنية في web/dist/ وتُخدم تحت /app/ بجانب القديمة.
+// /app و/app/ تعطيان index.html بلا تخزين، والأصول ذات البصمة تحت /app/assets/ تُخزَّن سنة. لا يُخدم إلا اسم بسيط (حروف وأرقام و_ و. و-،
+// لا يبدأ بنقطة) بامتداد معروف موجود ملفاً داخل web/dist/assets/، فلا عبور مسارات، و.vite/manifest.json لا يُخدم. GET وHEAD وحدهما،
+// وما سوى ذلك (ومنه /app/ بلا بناء) يبقى 404 كما كان.
+const WEB_TYPES: any = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2' };
+function webFile(webDir: string, pathname: string): [string, string, string] | null {
+  if (pathname === '/app' || pathname === '/app/') return [path.join(webDir, 'index.html'), 'text/html; charset=utf-8', 'no-cache'];
+  const m = pathname.match(/^\/app\/assets\/([\w-][\w.-]*)$/), type = m ? WEB_TYPES[path.extname(m[1] as string)] : null;
+  return m && type ? [path.join(webDir, 'assets', m[1] as string), type, 'public, max-age=31536000, immutable'] : null;
+}
+function readWebFile(f: string): Buffer | null {
+  try { return fs.statSync(f).isFile() ? fs.readFileSync(f) : null; } catch { return null; } // غائب أو مجلد: 404 كما كان
+}
+
 function createApp(db?: any, opts: any = {}) {
   const archiveDir = opts.archiveDir || process.env.ARCHIVE_DIR || './archives';
+  const webDir = opts.webDir || path.join(__dirname, 'web', 'dist'); // M2.1: ناتج vite build
   const fails = new Map(); // حماية بسيطة من تخمين كلمات المرور
   const route: any = {};
   const R = (m?: any, p?: any, fn?: any, roles?: any) => (route[m + ' ' + p] = { fn, roles });
@@ -98,6 +113,12 @@ function createApp(db?: any, opts: any = {}) {
       if (asset) {
         res.writeHead(200, { 'content-type': asset[1], 'cache-control': 'no-cache' });
         return res.end(fs.readFileSync(path.join(__dirname, 'public', asset[0])));
+      }
+      const web = (req.method === 'GET' || req.method === 'HEAD') && webFile(webDir, url.pathname); // M2.1: الواجهة الجديدة تحت /app/
+      const webBody = web ? readWebFile(web[0]) : null; // يُقرأ الملف قبل الترويسات، فلا جواب نصفي إن غاب بين الفحص والقراءة
+      if (web && webBody) {
+        res.writeHead(200, { 'content-type': web[1], 'cache-control': web[2], 'x-content-type-options': 'nosniff' });
+        return res.end(webBody); // خادم node:http لا يرسل الجسم لـ HEAD
       }
       const r = route[req.method + ' ' + url.pathname];
       if (!r) throw new HttpErr(404, 'غير موجود', 'NOT_FOUND');

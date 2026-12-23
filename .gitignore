@@ -8,3 +8,4 @@ archives
 uploads/
 .dhahab-secret
 .ctx-probe-*/
+web/dist/
