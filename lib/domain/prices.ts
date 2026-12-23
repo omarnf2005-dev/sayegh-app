@@ -6,6 +6,7 @@ import { applyOp, audit } from './ops.ts';
 import { clientOf, withTx } from '../db/client-of.ts';
 import { withStoreTx } from '../db/store-lock.ts';
 import { cross } from '../db/cross-store.ts';
+import { latestPrices } from './latest-price.ts';
 
 type Rec = Record<string, any>;
 
@@ -128,7 +129,7 @@ async function syncStore(db?: any, id?: any, opts: any = {}) {
         if (err) throw err;
         const p = parseGold(json), bad = validate(p.prices);
         if (bad) throw new Error(bad);
-        const last: Rec = {}; for (const k of [18, 21, 24, 22]) { const x = await b.one('SELECT price,t FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1', [id, k]); if (x) last[k] = x; }
+        const last: Rec = {}, latest = await latestPrices(b, id); for (const k of [18, 21, 24, 22]) { const x = latest[k]; if (x) last[k] = x; } // PERF-3 (M1.4.10)
         const jump = [18, 21, 24].find((k?: any) => last[k] && Math.abs(p.prices[k] - last[k].price) / last[k].price > 0.15);
         if (jump) { // قفزة مفاجئة >15%: لا تُطبَّق تلقائياً، ينتظر اعتماد المالك
           await note(db, id, cur, false, 'تغيّر مفاجئ في السعر', now, b);

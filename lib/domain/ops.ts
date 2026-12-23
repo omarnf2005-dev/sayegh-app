@@ -10,6 +10,7 @@ import { withStore } from '../db/store-context.ts';
 import { dbErrorKind } from '../db/errors.ts';
 import { optInt } from '../../validate.js';
 import registerExt from './ext.ts';
+import { pricesAt } from './latest-price.ts';
 const { Reject } = E;
 const require = createRequire(import.meta.url);
 
@@ -261,11 +262,15 @@ const H: Rec = {
     if (sold.length) return { status: 'conflict', reason: 'ITEM_ALREADY_SOLD', message: `بيعت مسبقاً: ${sold.map((r) => r.name).join('، ')}` };
     const st = await c.tx.one('SELECT * FROM stores WHERE id=?', [c.store]), ov = p.wage_overrides || {};
     const lines = [];
+    // PERF-3 (M1.4.10): جلب مسبق في المعاملة المقفلة نفسها بدل عبارتين لكل بند: السعر لكل عيار في وقت البيع أو قبله، وإلا آخر سعر (رجوع priceRow
+    // نفسه داخل العبارة)، والأجور كلها. لا سعر للعيار ⇒ { price: 0, t: 0 } ولا أجرة ⇒ 0، كما في priceRow وwageFee.
+    const at = await pricesAt(c.tx, c.store, c.t), fees = new Map();
+    for (const w of await c.tx.all('SELECT origin,k,fee FROM wages WHERE store_id=? ORDER BY origin, k', [c.store])) fees.set(w.origin + '|' + w.k, w.fee);
     for (const r of rows) {
-      const pr = await priceRow(c.db, c.store, r.k, c.t, c.tx), gp = pr.price;
+      const pr = at[r.k] || { price: 0, t: 0 }, gp = pr.price;
       const o = ov[r.id] !== undefined;
       if (o && !(Number.isSafeInteger(ov[r.id]) && ov[r.id] >= 0)) throw bad('أجرة معدّلة غير صالحة');
-      const fee = o ? ov[r.id] : await wageFee(c.db, c.store, r.origin, r.k, c.tx), cost = jparse(r.cost);
+      const fee = o ? ov[r.id] : fees.get(r.origin + '|' + r.k) || 0, cost = jparse(r.cost);
       lines.push({ item: itemOut(r), gp, gp_t: pr.t, wage_override: o, fee, cost: cost ? cost.total : null, ...E.priceItem(r, gp, fee, st.stamp_fee, st.mithqal_g) });
     }
     const total = lines.reduce((a?: any, l?: any) => a + l.total, 0);
