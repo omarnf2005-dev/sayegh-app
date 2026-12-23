@@ -76,7 +76,7 @@ async function getPrice(db?: any, planId?: any, period?: any, tx?: any) {
 }
 async function listPlans(db?: any, { visibleOnly = false, includeInternal = true }: any = {}) {
   const out = [];
-  for (const p of (await clientOf(db).all('SELECT * FROM plans ORDER BY sort,created_at')).map(planRow)
+  for (const p of (await clientOf(db).all('SELECT * FROM plans ORDER BY sort,created_at,id')).map(planRow)
     .filter((p?: any) => (!visibleOnly || (p.visible && p.active)) && (includeInternal || !p.internal))) {
     const prices: Rec = {};
     for (const k of Object.keys(PERIODS)) prices[k] = ((await getPrice(db, p.id, k)) || {}).price_iqd ?? null;

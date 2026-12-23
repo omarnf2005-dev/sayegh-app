@@ -980,6 +980,11 @@
       "name": "listMethods",
       "length": 1
     },
+    "listMethodsPage": {
+      "type": "function",
+      "name": "listMethodsPage",
+      "length": 1
+    },
     "mask": {
       "type": "function",
       "name": "mask",

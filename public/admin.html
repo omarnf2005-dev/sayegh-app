@@ -46,9 +46,12 @@ function toast(m,bad){const t=$('#toast');t.textContent=m;t.style.borderColor=ba
 async function api(method,path,body){
   const r=await fetch('/admin/api'+path,{method,headers:{'content-type':'application/json',...(S.token?{authorization:'Bearer '+S.token}:{})},body:body?JSON.stringify(body):undefined});
   let j={};try{j=await r.json()}catch(e){}
+  if(j&&typeof j==='object')Object.defineProperty(j,'_next',{value:r.headers.get('x-next-cursor'),enumerable:false}); // M1.6.12 (PERF-6)
   if(r.status===401&&path!=='/login'){logout(true);throw Object.assign(new Error(j.message||'انتهت الجلسة'),{status:401})}
   if(!r.ok)throw Object.assign(new Error(j.message||'خطأ'),{status:r.status,code:j.error,details:j.details});
   return j}
+// M1.6.12 (PERF-6): قوائم اللوحة محدودة بصفحات ومؤشّر في x-next-cursor؛ تجلب الواجهة الصفحات كلها وتجمعها (القوائم قصيرة: مديرون وباقات ومستندات وطرق استلام)
+async function apiAll(path,fields){const r=await api('GET',path);let next=r._next;for(let i=0;next&&i<100;i++){const n=await api('GET',path+(path.includes('?')?'&':'?')+'after='+encodeURIComponent(next));for(const f of fields)r[f]=(r[f]||[]).concat(n[f]||[]);next=n._next}return r}
 const run=async(fn)=>{try{return await fn()}catch(e){toast(e.message,true);return null}};
 function logout(expired){S.token='';S.admin=null;sessionStorage.clear();if(expired)toast('انتهت الجلسة — سجّل الدخول من جديد',true);render()}
 const can=(...roles)=>S.admin&&roles.includes(S.admin.role);
@@ -98,7 +101,7 @@ function pg(n){S.sub.page=n;render()}
 async function exportCsv(){await run(async()=>{const p=new URLSearchParams(subQuery());p.delete('page');const r=await fetch('/admin/api/subscribers.csv?'+p,{headers:{authorization:'Bearer '+S.token}});if(!r.ok)throw new Error('تعذّر التصدير');const b=await r.blob(),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='subscribers.csv';a.click()})}
 async function openSub(id){
   const d=await run(()=>api('GET','/subscribers/'+id));if(!d)return;const s=d.subscription,en=d.entitlement,pl=(window._plans||[]);
-  const plans=(await run(()=>api('GET','/plans'))||{plans:[]}).plans;
+  const plans=(await run(()=>apiAll('/plans',['plans']))||{plans:[]}).plans;
   modal(`<div style="display:flex;justify-content:space-between;align-items:center"><h3>${E(d.store.name)}</h3><button class="btn" onclick="closeM()">إغلاق</button></div>
   <div class="grid"><div class="stat"><span class="chip s-${en.status}">${SL[en.status]}</span><div class="k">${E(en.plan?en.plan.name:'')}</div></div><div class="stat"><b>${en.days_left==null?'∞':en.days_left}</b><span class="k">يوم متبقٍ</span></div><div class="stat"><b>${d.usage.branches}</b><span class="k">فروع</span></div><div class="stat"><b>${d.usage.users}</b><span class="k">مستخدمون</span></div><div class="stat"><b>${d.usage.invoices_30d}</b><span class="k">فواتير 30 يوماً</span></div><div class="stat"><b>${d.usage.items}</b><span class="k">قطع</span></div></div>
   <div class="k" style="margin:8px 0">يُعرض هنا عدّادات الاستخدام فقط — لا أرقام مالية ولا بيانات زبائن. تسجيل: ${dd(d.store.created_at)} · آخر نشاط: ${dt(d.usage.last_activity)} · البريد: ${E(d.contact.owner_email||'—')} · واتساب المدير: ${E(d.contact.manager_wa||'—')}</div>
@@ -117,7 +120,7 @@ async function doMeta(id){await run(async()=>{await api('POST','/subscribers/'+i
 
 /* ---------- الباقات ---------- */
 async function plansView(){
-  const r=await api('GET','/plans');window._plans=r.plans;
+  const r=await apiAll('/plans',['plans']);window._plans=r.plans;
   $('#main').innerHTML=`<h2>الباقات</h2>${can('owner')?'<button class="btn g" onclick="planForm()">+ باقة جديدة</button>':''}<div class="card tw" style="margin-top:10px"><table><tr><th>الاسم</th><th>الرمز</th><th>شهري</th><th>3 أشهر</th><th>سنوي</th><th>فروع</th><th>مستخدمون</th><th>الميزات</th><th>مشتركون</th><th>حالة</th></tr>
   ${r.plans.map((p)=>`<tr class="${can('owner')?'click':''}" ${can('owner')?`onclick="planForm('${p.id}')"`:''}><td>${E(p.name)}${p.internal?' <span class="k">(داخلية)</span>':''}</td><td>${E(p.code)}</td><td>${money(p.prices.month)}</td><td>${money(p.prices.quarter)}</td><td>${money(p.prices.year)}</td><td>${p.max_branches==null?'∞':p.max_branches}</td><td>${p.max_users==null?'∞':p.max_users}</td><td class="k">${Object.keys(p.features).filter((f)=>p.features[f]).map((f)=>FL[f]).join('، ')||'—'}</td><td>${p.subscribers}</td><td>${p.active?'<span class="chip s-active">مفعّلة</span>':'<span class="chip s-readonly">معطّلة</span>'}${p.visible?'':' <span class="k">مخفية</span>'}</td></tr>`).join('')}</table></div>
   <div class="k">تغيير السعر يسري على الاشتراكات الجديدة فقط؛ المشتركون الحاليون يبقون على سعرهم. لا يمكن حذف باقة، يمكن تعطيلها فقط.</div>`}
@@ -149,7 +152,7 @@ async function saveSettings(){const b={};for(const [k] of SF)b[k]=Number($('#st_
 /* ---------- المستندات القانونية ---------- */
 const DS={draft:'مسودة',published:'منشور',archived:'مؤرشف'};
 async function legalView(){
-  const r=await api('GET','/legal');
+  const r=await apiAll('/legal',['docs']);
   $('#main').innerHTML=`<h2>المستندات القانونية</h2><div class="k">الشروط والخصوصية يُشترط الموافقة عليهما عند التسجيل متى نُشرا. النص المنشور لا يُعدَّل؛ أنشئ إصداراً جديداً. المتغيرات المتاحة: {trial_days} {outage_hours} {review_days_min} {review_days_max} {payout_days_min} {payout_days_max} {last_updated}</div>
   ${r.kinds.map((k)=>`<div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h3>${k.label}</h3>${can('owner')?`<button class="btn g" onclick="legalForm('${k.kind}')">+ إصدار جديد</button>`:''}</div>
   <div class="tw"><table><tr><th>الإصدار</th><th>العنوان</th><th>الحالة</th><th>نُشر</th><th>إعادة موافقة</th></tr>${r.docs.filter((d)=>d.kind===k.kind).map((d)=>`<tr class="click" onclick="legalOpen('${d.id}')"><td>v${d.version}</td><td>${E(d.title)}</td><td><span class="chip ${d.status==='published'?'s-active':d.status==='draft'?'s-trial':'s-readonly'}">${DS[d.status]}</span></td><td>${dt(d.published_at)}</td><td>${d.requires_reacceptance?'نعم':'—'}</td></tr>`).join('')||'<tr><td colspan="5" class="k">لا مستندات بعد</td></tr>'}</table></div></div>`).join('')}`}
@@ -164,7 +167,7 @@ async function legalPublish(id){if(!confirm('نشر هذا الإصدار؟ لن
 
 /* ---------- المديرون ---------- */
 async function adminsView(){
-  const r=await api('GET','/admins');
+  const r=await apiAll('/admins',['admins']);
   $('#main').innerHTML=`<h2>المديرون</h2><div class="card"><h3>إضافة مدير</h3><div class="row"><div><label>الاسم</label><input id="an"></div><div><label>كلمة المرور (10+)</label><input id="ap" type="password"></div><div><label>الدور</label><select id="ar"><option value="support">دعم</option><option value="finance">مالية</option><option value="owner">مالك</option></select></div></div><button class="btn g" style="margin-top:8px" onclick="addAdmin()">إضافة</button></div>
   <div class="card tw"><table><tr><th>الاسم</th><th>الدور</th><th>الحالة</th><th>آخر دخول</th><th></th></tr>${r.admins.map((a)=>`<tr><td>${E(a.name)}</td><td>${RL[a.role]}</td><td>${a.active?'فعّال':'معطّل'}</td><td>${dt(a.last_login)}</td><td><button class="btn" onclick="toggleAdmin('${a.id}',${!a.active})">${a.active?'تعطيل':'تفعيل'}</button> <button class="btn" onclick="resetTotp('${a.id}')">تصفير التحقق الثنائي</button></td></tr>`).join('')}</table></div>`}
 async function addAdmin(){await run(async()=>{const r=await api('POST','/admins',{name:$('#an').value,password:$('#ap').value,role:$('#ar').value});modal(`<h3>تم إنشاء المدير</h3><div class="al in">${E(r.note)}</div><label>سر التحقق الثنائي</label><pre>${E(r.totp_secret)}</pre><label>رابط otpauth</label><pre>${E(r.otpauth)}</pre><button class="btn g" onclick="closeM();render()">تم</button>`)})}
@@ -226,7 +229,7 @@ async function refundDecide(id,decision){
   const b={decision,reason:$('#rn').value};if(decision==='approve')Object.assign(b,{amount:Number($('#ra').value),method:$('#rm').value,ref:$('#rr').value,action:$('#rx').value});
   await run(async()=>{await api('POST','/refunds/'+id+'/decide',b);closeM();toast(decision==='approve'?'اعتُمد الاسترداد':'رُفض الطلب');render()})}
 async function payMethods(){
-  const r=await api('GET','/payment-methods');window._pm=r;
+  const r=await apiAll('/payment-methods',['methods']);window._pm=r;
   $('#ptab').innerHTML=`${can('owner')?'<button class="btn g" onclick="methodForm()">+ طريقة استلام</button>':''}<div class="al in" style="margin-top:10px">رقم البطاقة/المحفظة يُخزَّن مشفّراً، ويظهر للوحة كآخر 4 أرقام فقط، ويراه مالك المحل كاملاً داخل شاشة الدفع عنده فقط. <b>لا تُدخل أي رقم سري (PIN) ولا رمز CVV في أي حقل.</b></div>
   <div class="card tw"><table><tr><th>الاسم</th><th>النوع</th><th>الحساب</th><th>المستفيد</th><th>الحالة</th></tr>${r.methods.map((m)=>`<tr class="${can('owner')?'click':''}" ${can('owner')?`onclick="methodForm('${m.id}')"`:''}><td>${E(m.label)}</td><td>${E(m.kind_label)}</td><td dir="ltr" style="text-align:right">${E(m.account_hint||'—')}</td><td>${E(m.account_holder)}</td><td>${m.active?'<span class="chip s-active">فعّالة</span>':'<span class="chip s-readonly">معطّلة</span>'}</td></tr>`).join('')||'<tr><td colspan="5" class="k">لم تُضَف طرق استلام بعد — لن يتمكن التجار من الدفع</td></tr>'}</table></div>`}
 function methodForm(id){

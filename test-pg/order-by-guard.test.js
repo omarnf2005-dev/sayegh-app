@@ -237,7 +237,20 @@ test('order-by guard: every ORDER BY term on a nullable column (also in concaten
 });
 
 test('order-by guard: the new list orders agree on SQLite and PostgreSQL with NULL and tied keys (items by added_at NULLS FIRST, id; users by rowid; suppliers by name, id)', async () => {
-  const find = (file, re) => allSelects().find((s) => s.file === file && re.test(flat(s.sql))).sql;
+  // M1.6.12 (PERF-6): the list statements carry an optional cursor clause (`AND (... >? ...)`, kept in the scanned text); the first page
+  // is the statement without it, so every such balanced group is cut out here
+  const firstPage = (sql) => {
+    let out = sql, i;
+    while ((i = out.search(/\s+AND \(/)) >= 0) {
+      const open = out.indexOf('(', i); let d = 0, j = open;
+      for (; j < out.length; j++) { if (out[j] === '(') d++; else if (out[j] === ')' && --d === 0) break; }
+      const group = out.slice(open, j + 1);
+      if (!/>\?/.test(group)) { out = out.slice(0, j + 1) + '\u0002' + out.slice(j + 1); continue; } // not a cursor clause: keep it
+      out = out.slice(0, i) + out.slice(j + 1);
+    }
+    return out.replace(/\u0002/g, '');
+  };
+  const find = (file, re) => firstPage(allSelects().find((s) => s.file === file && re.test(flat(s.sql))).sql.replace(/\u0001\d+\u0001/g, ''));
   const sqlItems = find('lib/api/routes/reports.ts', /^SELECT \* FROM items WHERE store_id=\? AND stamped=0/), sqlUsers = find('lib/domain/users.ts', /^SELECT id,name,role,active,branch_id,totp_on FROM users/); // M1.5.2: from users.js
   const sqlSup = find('lib/api/routes/ops.ts', /^SELECT id,name,phone,notes,active FROM suppliers/);
   for (const sid of ['s_h2']) {

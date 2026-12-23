@@ -67,7 +67,7 @@ const NOT_DESCRIBED = [
   ['db.js', "SELECT sql FROM sqlite_master WHERE type='table' AND name='items'"], // SQLite-only legacy migration
   ['db.js', 'INSERT INTO items('], // legacy migration, column list built at run time
   ['lib/api/routes/customers.ts', 'SELECT id,name,phone FROM customers WHERE store_id=? AND active=1 AND id IN('], // IN list built at run time
-  ['lib/api/routes/ops.ts', 'SELECT id,name,phone,active'], // `+ (owner ? ',token' : '') +` joined at run time
+  ['lib/api/routes/customers.ts', 'SELECT COUNT(*) n FROM customers WHERE store_id=? AND active=1 AND id IN('], // M1.6.12: the same IN list; one column n
   ['lib/api/public.ts', 'SELECT * FROM items WHERE store_id=? AND status'], // items has no seq column
   ['lib/api/routes/sync.ts', 'SELECT id,name,phone,id_no,notes,active,created_at,(id_image IS NOT NULL) AS has_img'], // `,token` joined at run time
 ];

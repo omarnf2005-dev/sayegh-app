@@ -223,5 +223,6 @@ test('store scope (PostgreSQL, two stores with the same ids): WhatsApp queue, am
   await writeScoped('lib/domain/ext.ts', 'UPDATE wa_queue SET status=?', 'wa_queue', ['sent', 5, 'wq1', A]);
   await writeScoped('lib/domain/ops.ts', 'UPDATE amanat SET returned_at=?', 'amanat', [5, 'u', 'i1', A]);
   // customer portal: the join of amanat with items must stay inside the amanat row's store (the same item id exists in both)
-  await readScoped('lib/api/public.ts', 'SELECT a.reason,a.due,i.name,i.w,i.k FROM amanat a JOIN items i', [A, 'c1'], null, 'name');
+  // M1.6.12 (PERF-6): the portal page reads a.item_id for its cursor, and the scanned text carries the cursor clause (three '' : every row)
+  await readScoped('lib/api/public.ts', 'SELECT a.item_id,a.reason,a.due,i.name,i.w,i.k FROM amanat a JOIN items i', [A, 'c1', '', '', ''], null, 'name');
 });
