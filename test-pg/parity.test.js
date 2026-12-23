@@ -69,7 +69,7 @@ const NOT_DESCRIBED = [
   ['lib/api/routes/customers.ts', 'SELECT id,name,phone FROM customers WHERE store_id=? AND active=1 AND id IN('], // IN list built at run time
   ['lib/api/routes/ops.ts', 'SELECT id,name,phone,active'], // `+ (owner ? ',token' : '') +` joined at run time
   ['routes.js', 'SELECT * FROM items WHERE store_id=? AND status'], // items has no seq column
-  ['server.js', 'SELECT id,name,phone,id_no,notes,active,created_at,(id_image IS NOT NULL) AS has_img'], // `,token` joined at run time
+  ['lib/api/routes/sync.ts', 'SELECT id,name,phone,id_no,notes,active,created_at,(id_image IS NOT NULL) AS has_img'], // `,token` joined at run time
 ];
 
 test('parity: every production statement returns the same column names on SQLite and PostgreSQL (no extra seq key)', async (t) => {
@@ -198,7 +198,7 @@ test('parity: a non-integer amount bound to a BIGINT column fails closed on Post
 });
 
 test('parity: a non-integer bound to a BIGINT comparison or LIMIT fails on PostgreSQL too (read paths, recorded not fixed)', async () => {
-  const sql = appStatements().find((s) => s.file === 'server.js' && flat(s.sql).startsWith('SELECT cursor,entity,data FROM changes')).sql;
+  const sql = appStatements().find((s) => s.file === 'lib/api/routes/sync.ts' && flat(s.sql).startsWith('SELECT cursor,entity,data FROM changes')).sql;
   const err = await client.all(sql, ['s_amt', 1.5]).then(() => null, (e) => e);
   assert.equal(err && err.code, '22P02', err && err.message);
   const lim = await client.all('SELECT id FROM suppliers LIMIT ?', [2.5]).then(() => null, (e) => e);

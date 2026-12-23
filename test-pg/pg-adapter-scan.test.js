@@ -22,8 +22,8 @@ const KNOWN = [
   ['server.js', 'SELECT t,user,det FROM audit'],
   ['lib/domain/analytics.ts', "SELECT user,COUNT(*) n FROM audit WHERE store_id=? AND type='محاولة منع'"], // analytics.js until M1.4.1
   ['lib/domain/analytics.ts', "SELECT user,COUNT(*) n FROM audit WHERE store_id=? AND type IN('تغيير حالة','نقل مخزون')"],
-  ['server.js', 'SELECT name,active FROM origins WHERE store_id=? ORDER BY rowid'],
-  ['server.js', 'SELECT id,name,active FROM branches WHERE store_id=? ORDER BY rowid'],
+  ['lib/api/routes/sync.ts', 'SELECT name,active FROM origins WHERE store_id=? ORDER BY rowid'],
+  ['lib/api/routes/sync.ts', 'SELECT id,name,active FROM branches WHERE store_id=? ORDER BY rowid'],
   ['lib/domain/admin.ts', "SELECT name,email FROM users WHERE store_id=? AND role='owner' AND active=1 ORDER BY rowid LIMIT 1"],
 ];
 
