@@ -2244,6 +2244,13 @@ tests/
          - **الحراس:** `admin-audit-await` يقرأ `lib/api/admin.ts` (فيه نداءات `c.audit(`)، ومداخل `order-by-guard` و`parity` و`pg-adapter-scan` و`prepare-ratchet` للعبارات المنقولة صارت عليه. وتشمل `routes-table` مسارات اللوحة من `lib/api/admin.ts`، و`router-rules` يأخذ المعالج من `admin.js`.
          - العدّ: `test:pg` من 542 إلى 543 (اختبار صادرات `admin.js` في `domain-ts`)، و`npm test` بقي 412، ولا فرق في `routes.json`.
     10. **M1.6.9: `lib/api/router.ts`:** ‏`createApp` كلها، و`__dirname` لملفات `public/` من `import.meta.url` كما في `admin.ts`. و`server.js` يستوردها ويعيد تصديرها، و`routes.js` غلاف.
+       - **M1.6.9 كما نُفّذ:** صار في `lib/api/router.ts` كلٌّ من `createApp` و`PARTS` و`assembleIndex` و`STATIC` من `server.js`، و`register()` من `routes.js`. و`__dirname` فيه جذر المستودع من `import.meta.url` كما في `lib/api/admin.ts`.
+         - **الاستيرادات:** ترتيبها ترتيب التحميل الذي كان: ما كان `routes.js` يحمّله، ثم ما كان `server.js` يحمّله بعده. وما لا يستعمل اسمه منها استيراد بلا أسماء.
+         - **معالج `/admin/api`:** يبقى كسولاً عبر `createRequire`، يُحمَّل عند استدعاء `createApp` كما كان.
+         - **`server.js`:** يستورد `createApp` ويعيد تصديرها، وبقي فيه `backup` والإقلاع وأسطر `require` كما هي.
+         - **`routes.js`:** غلاف يعيد تصدير `register` و`publicHandler` ودوال الأرشفة الثلاث.
+         - **فرق التجريد:** يطابق الأسطر القديمة عدا ثلاثة أسطر جديدة (`require` من `createRequire`، و`__dirname`، و`routes = { register, publicHandler }` الذي يُبقي نداءي `routes.register` و`routes.publicHandler` كما هما)، ومسار `require('./admin.ts')` النسبي الجديد، والقيمة الافتراضية `= {}` لمعاملات `register`، كما في كل ملفات `lib/api/routes/`.
+         - **الحراس:** لم يحتج أي حارس إلى تعديل، لأن `lib/api/` إنتاج للحراس منذ M1.6.0، و`sources().store` يشمل الملف الجديد. ولا فرق في `routes.json`، والعدد كما هو (`npm test` 412، و`test:pg` 543).
     11. **M1.6.10: طفرات M1.6.0 على مواضعها الجديدة،** ثم PR اختبارات إن نجت طفرة. والناتج يُسجَّل هنا.
     12. **M1.6.11: PERF-6، الجرد والتوصيف (اختبارات فقط).**
         - جدول بكل نقطة تعيد قائمة، من المسارات الثلاثة و`/api/v1`، وما تفعله اليوم: `LIMIT` ثابت، أو `limit` من الطلب، أو cursor، أو بلا حد.
