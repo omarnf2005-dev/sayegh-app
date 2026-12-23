@@ -1,8 +1,8 @@
 // M3.1.0: حقل بتسمية حقيقية (label for) وارتفاع 46 بكسل على الأقل، ومعه سطر مساعدة أو خطأ مربوط بـ aria-describedby.
-import type { InputHTMLAttributes } from 'react';
+import type { InputHTMLAttributes, Ref } from 'react';
 
 export function Field({ id, label, hint, error, className = '', ...rest }: InputHTMLAttributes<HTMLInputElement> & {
-  id: string; label: string; hint?: string; error?: string;
+  id: string; label: string; hint?: string; error?: string; ref?: Ref<HTMLInputElement>;
 }) {
   const note = error || hint;
   return (
