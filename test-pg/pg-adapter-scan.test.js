@@ -29,7 +29,7 @@ const KNOWN = [
 
 test('scan: production files are found, tests and node_modules are not, and hundreds of statements are extracted', () => {
   const files = productionFiles().map((f) => path.relative(ROOT, f));
-  for (const f of ['server.js', 'routes.js', 'lib/domain/ops.ts', 'lib/domain/ext.ts', 'db.js', 'lib/domain/billing.ts', 'lib/domain/payments.ts', 'lib/domain/admin.ts', 'users.js', 'lib/domain/analytics.ts', 'lib/domain/prices.ts', 'lib/domain/archive.ts']) assert.ok(files.includes(f), f);
+  for (const f of ['server.js', 'routes.js', 'lib/domain/ops.ts', 'lib/domain/ext.ts', 'db.js', 'lib/domain/billing.ts', 'lib/domain/payments.ts', 'lib/domain/admin.ts', 'lib/domain/users.ts', 'lib/domain/analytics.ts', 'lib/domain/prices.ts', 'lib/domain/archive.ts']) assert.ok(files.includes(f), f);
   assert.ok(!files.some((f) => /^test\d*\.js$|node_modules|^test-pg\/|^e2e\/|^golden\//.test(f)), files.join(' '));
   assert.ok(statements.length > 300, `only ${statements.length} statements found`);
 });

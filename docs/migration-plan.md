@@ -1939,6 +1939,21 @@ tests/
          - **ملاحظة للتوصيف (M1.5.6):** تخزين مفاتيح Google يقرأ الساعة (`Date.now`)، لا `now` الذي يُفحص به الرمز.
     2. **M1.5.1: `google.js` إلى `lib/auth/google.ts`.** ورقة، فهو أولاً. `google.js` غلاف من سطر لـ `test4.js`. واستيراد `server.js` له داخل `createApp` يبقى داخلها بالمسار `.ts`، فيُحمَّل في اللحظة نفسها. و`cache` نسخة واحدة لأن المسارين يحلّان إلى الرابط نفسه.
     3. **M1.5.2: `users.js` إلى `lib/domain/users.ts`** كما هو، بما فيه كتلتا كلمة المرور وTOTP، بلا تغيير منطق ولا حذف سطر. هو منطق مجال (المتاجر والحسابات)، فمكانه `lib/domain/`. `users.js` غلاف من سطر، و`server.js` يستورد `.ts`. والأسماء السبعة والعشرون كما هي، ومنها أغلفة `inStore`.
+       - **كما نُفّذ:**
+         - `lib/domain/users.ts` فيه `users.js` كما كان، بلا تغيير منطق ولا حذف سطر، وسطور الاستيراد في مواضعها. و`users.js` غلاف من سطر لـ `test12.js` و`test-pg`، و`server.js` يستورد `.ts`.
+         - **الفرق بعد تجريد الأنواع:** سطر `import crypto`، وسطور الاستيراد الثمانية (من `require` إلى `import` بمسارات نسبية)، وسطور التصدير.
+         - **التصدير:** كل غلاف `inStore` صار ثابتاً محلياً (`googleLinkX` وأمثاله) يُصدَّر بالاسم القديم، كما في قواعد M1.4، والأسماء السبعة والعشرون تطابق `domain-exports.json`.
+         - **الأنواع:**
+           - `?: any` لكل معامل بلا نوع، و`: any` للمعاملات ذات القيمة الافتراضية، و`declare code` في `Reject`.
+           - و`: any` على `h` في `totp` و`pick` و`u` في الموضعين اللذين يُقرأ فيهما الصف بعد `need`.
+           - و`as any[]` على نتيجة `cross` في `login`، بلا أقواس مضافة.
+           - و`@ts-expect-error TS6133` على `db` غير المستعمل في دالة المتجر لـ `listUsers`، كما كان.
+         - **الحراس:** صارت على `lib/domain/users.ts`:
+           - مدخل L8-c في `store-lock-ratchet`.
+           - عبارة `listUsers` في `order-by-guard`.
+           - قائمة ملفات `pg-adapter-scan`.
+           - قائمة مستوردي `engine` في `domain-ts`.
+           - وبقي وسم `'users.js resolveSession بلا st'` في `SQLITE_ONLY` بحرفه، لأنه نص وسم لا مسار.
     4. **M1.5.3: فصل `lib/auth/totp.ts` و`lib/auth/password.ts` من `users.ts`.** تُنقل الأسطر نقلاً، لا تُحذف:
        - `B32` و`b32enc` و`b32dec` و`totp` و`verifyTotp` إلى `totp.ts`.
        - `hashPw` و`passwordMatches` إلى `password.ts`.
