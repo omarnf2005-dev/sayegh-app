@@ -1,0 +1,108 @@
+'use strict';
+// M2.1 (docs/migration-plan.md «M2: PR plan»): the new interface (Vite + React) is built into web/dist/ and the store router serves it
+// under /app/, beside the old one. These tests use a build folder of their own (createApp's webDir), so no real build is needed:
+// /app and /app/ give index.html, never cached; the fingerprinted files under /app/assets/ are cached for a year, with their type and
+// nosniff; only a plain name with a known extension that is a file in assets/ is served, so no path escapes the folder and the Vite
+// manifest is not served; GET and HEAD only; and without a build (or for any other path) the answer is the 404 of today.
+// No database server is needed (SQLite in memory): run with test:pg (separate from the 412).
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const dbjs = require('../db.js');
+const { createApp } = require('../server.js');
+
+const NOT_FOUND = { error: 'NOT_FOUND', message: 'غير موجود' };
+const INDEX = '<!doctype html><html lang="ar" dir="rtl"><body><div id="root"></div><script type="module" src="/app/assets/index-AbC123.js"></script></body></html>';
+const JS = 'console.log("app");', CSS = '.p-4{padding:1rem}';
+
+let db, dir, web, empty;
+const servers = [];
+async function serve(webDir) {
+  const srv = http.createServer(createApp(db, { archiveDir: path.join(dir, 'archives'), uploadDir: path.join(dir, 'uploads'), webDir }));
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  servers.push(srv);
+  return `http://127.0.0.1:${srv.address().port}`;
+}
+const call = async (base, method, p) => {
+  const r = await fetch(base + p, { method });
+  const text = await r.text(); let j = null; try { j = JSON.parse(text); } catch { /* not JSON */ }
+  return { s: r.status, h: Object.fromEntries(r.headers), text, j };
+};
+
+before(async () => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'web-static-'));
+  db = await dbjs.open(':memory:');
+  const d = path.join(dir, 'dist');
+  fs.mkdirSync(path.join(d, 'assets'), { recursive: true });
+  fs.mkdirSync(path.join(d, '.vite'), { recursive: true });
+  fs.writeFileSync(path.join(d, 'index.html'), INDEX);
+  fs.writeFileSync(path.join(d, 'assets', 'index-AbC123.js'), JS);
+  fs.writeFileSync(path.join(d, 'assets', 'index-Def456.css'), CSS);
+  fs.writeFileSync(path.join(d, 'assets', 'notes.txt'), 'not a web type');
+  fs.writeFileSync(path.join(d, 'assets', '.hidden.js'), 'hidden');
+  fs.mkdirSync(path.join(d, 'assets', 'sub.js'));
+  fs.writeFileSync(path.join(d, '.vite', 'manifest.json'), '{}');
+  fs.writeFileSync(path.join(dir, 'secret.js'), 'outside the build');
+  web = await serve(d);
+  empty = await serve(path.join(dir, 'no-build'));
+});
+after(async () => {
+  for (const s of servers) await new Promise((r) => s.close(r));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('/app and /app/ give the built index.html, never cached; HEAD gives the headers and no body', async () => {
+  for (const p of ['/app', '/app/']) {
+    const r = await call(web, 'GET', p);
+    assert.equal(r.s, 200, p);
+    assert.equal(r.text, INDEX, p);
+    assert.equal(r.h['content-type'], 'text/html; charset=utf-8', p);
+    assert.equal(r.h['cache-control'], 'no-cache', p);
+    assert.equal(r.h['x-content-type-options'], 'nosniff', p);
+  }
+  const h = await call(web, 'HEAD', '/app/');
+  assert.equal(h.s, 200);
+  assert.equal(h.h['content-type'], 'text/html; charset=utf-8');
+  assert.equal(h.text, '');
+});
+
+test('the fingerprinted assets: their type, cached a year as immutable, nosniff', async () => {
+  const js = await call(web, 'GET', '/app/assets/index-AbC123.js');
+  assert.deepEqual([js.s, js.text, js.h['content-type'], js.h['cache-control'], js.h['x-content-type-options']],
+    [200, JS, 'text/javascript; charset=utf-8', 'public, max-age=31536000, immutable', 'nosniff']);
+  const css = await call(web, 'GET', '/app/assets/index-Def456.css');
+  assert.deepEqual([css.s, css.text, css.h['content-type']], [200, CSS, 'text/css; charset=utf-8']);
+});
+
+test('nothing outside web/dist/assets/ is served: traversal, encoded slashes, hidden files, the manifest, other types, folders', async () => {
+  for (const p of ['/app/../secret.js', '/app/assets/../../secret.js', '/app/assets/..%2f..%2fsecret.js', '/app/assets/%2e%2e%2fsecret.js',
+    '/app/assets/.hidden.js', '/app/.vite/manifest.json', '/app/assets/.vite/manifest.json', '/app/assets/notes.txt', '/app/assets/sub.js',
+    '/app/assets/missing.js', '/app/index.html', '/app/assets/', '/app/secret.js', '/app/x/y', '/appx', '/app/assets/index-AbC123.js/']) {
+    const r = await call(web, 'GET', p);
+    assert.equal(r.s, 404, p);
+    assert.deepEqual(r.j, NOT_FOUND, p);
+  }
+});
+
+test('only GET and HEAD: POST and PUT on /app/ and an asset are the 404 of today', async () => {
+  for (const m of ['POST', 'PUT', 'DELETE']) for (const p of ['/app/', '/app/assets/index-AbC123.js']) {
+    const r = await call(web, m, p);
+    assert.equal(r.s, 404, m + ' ' + p);
+    assert.deepEqual(r.j, NOT_FOUND, m + ' ' + p);
+  }
+});
+
+test('without a build, /app/ and its assets are the 404 of today, and the old interface at / is unchanged', async () => {
+  for (const p of ['/app', '/app/', '/app/assets/index-AbC123.js']) {
+    const r = await call(empty, 'GET', p);
+    assert.equal(r.s, 404, p);
+    assert.deepEqual(r.j, NOT_FOUND, p);
+  }
+  const [a, b] = [await call(web, 'GET', '/'), await call(empty, 'GET', '/')];
+  assert.equal(a.s, 200);
+  assert.equal(a.text, b.text, 'the old shell does not depend on the new build');
+  assert.match(a.text, /<html/);
+});
