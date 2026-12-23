@@ -24,12 +24,12 @@ const KNOWN = [
   ['lib/domain/analytics.ts', "SELECT user,COUNT(*) n FROM audit WHERE store_id=? AND type IN('تغيير حالة','نقل مخزون')"],
   ['server.js', 'SELECT name,active FROM origins WHERE store_id=? ORDER BY rowid'],
   ['server.js', 'SELECT id,name,active FROM branches WHERE store_id=? ORDER BY rowid'],
-  ['admin.js', "SELECT name,email FROM users WHERE store_id=? AND role='owner' AND active=1 ORDER BY rowid LIMIT 1"],
+  ['lib/domain/admin.ts', "SELECT name,email FROM users WHERE store_id=? AND role='owner' AND active=1 ORDER BY rowid LIMIT 1"],
 ];
 
 test('scan: production files are found, tests and node_modules are not, and hundreds of statements are extracted', () => {
   const files = productionFiles().map((f) => path.relative(ROOT, f));
-  for (const f of ['server.js', 'routes.js', 'lib/domain/ops.ts', 'lib/domain/ext.ts', 'db.js', 'lib/domain/billing.ts', 'lib/domain/payments.ts', 'admin.js', 'users.js', 'lib/domain/analytics.ts', 'lib/domain/prices.ts', 'lib/domain/archive.ts']) assert.ok(files.includes(f), f);
+  for (const f of ['server.js', 'routes.js', 'lib/domain/ops.ts', 'lib/domain/ext.ts', 'db.js', 'lib/domain/billing.ts', 'lib/domain/payments.ts', 'lib/domain/admin.ts', 'users.js', 'lib/domain/analytics.ts', 'lib/domain/prices.ts', 'lib/domain/archive.ts']) assert.ok(files.includes(f), f);
   assert.ok(!files.some((f) => /^test\d*\.js$|node_modules|^test-pg\/|^e2e\/|^golden\//.test(f)), files.join(' '));
   assert.ok(statements.length > 300, `only ${statements.length} statements found`);
 });
@@ -44,7 +44,7 @@ test('scan: before translation the known sites do contain bare user/rowid (so th
   const user = statements.filter((s) => hasBareWord(s.sql, 'user')).map((s) => s.file);
   const rowid = statements.filter((s) => hasBareWord(s.sql, 'rowid')).map((s) => s.file);
   assert.ok(user.length >= 5 && user.includes('lib/domain/ops.ts') && user.includes('lib/domain/analytics.ts') && user.includes('server.js'), user.join(' '));
-  assert.ok(rowid.length >= 3 && rowid.includes('admin.js'), rowid.join(' '));
+  assert.ok(rowid.length >= 3 && rowid.includes('lib/domain/admin.ts'), rowid.join(' '));
 });
 
 test('scan: after translation no production statement keeps a bare user or rowid identifier', () => {
