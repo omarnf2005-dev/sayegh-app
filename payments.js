@@ -181,7 +181,7 @@ async function submitProof(db, store, userId, body, { uploadDir, now = Date.now(
       const up = await t.run("UPDATE payment_orders SET status='submitted',submitted_at=? WHERE id=? AND status='pending'", [now, o.id]);
       need(Number(up.changes) === 1, 'BAD_STATE', 'هذا الطلب لا يقبل تأكيد دفع في حالته الحالية', 409);
       await billing.logEvent(db, store, 'payment.submitted', 'owner', `${method.kind} ${ref}`, null, null, now, t);
-      if (actor) await require('./ops').audit(db, store, actor, 'اشتراك', 'تأكيد دفع بانتظار المراجعة', now, t);
+      if (actor) await require('./lib/domain/ops.ts').audit(db, store, actor, 'اشتراك', 'تأكيد دفع بانتظار المراجعة', now, t);
     });
   } catch (e) { try { fs.unlinkSync(file); } catch { /* */ } throw e; }
   return { order: await getOrder(db, o.id), flags };

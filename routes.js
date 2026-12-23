@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const A = require('./lib/domain/analytics.ts');
 const P = require('./prices');
-const { itemOut } = require('./ops');
+const { itemOut } = require('./lib/domain/ops.ts');
 const { optInt, strictNum } = require('./validate');
 const { clientOf } = require('./lib/db/client-of.ts');
 const { withStoreTx } = require('./lib/db/store-lock.ts');
@@ -120,7 +120,7 @@ function register(R, { db, need, HttpErr, archiveDir }) {
       need(Number.isInteger(iv) && iv >= 20 && iv <= 720, 'الفترة بين 20 و720 دقيقة (حصة الخطة المجانية 100 طلب/يوم)'); need(Number.isInteger(oh) && oh >= 1 && oh <= 48, 'مدة إيقاف الجلب بين 1 و48 ساعة');
       if (body.source === 'iqwealth') { need(key, 'أدخل مفتاح API أولاً'); need(ack, 'يجب الإقرار بشروط الاستخدام أولاً'); }
       await tx.run('UPDATE stores SET price_source=?,iqw_key=?,iqw_license=?,iqw_interval=?,iqw_override_h=?,iqw_pause_until=0 WHERE id=?', [body.source, key, ack, iv, oh, a.store_id]);
-      await require('./ops').audit(db, a.store_id, a.name, 'مصدر الأسعار', `المصدر: ${body.source === 'iqwealth' ? 'IQWealth تلقائي' : 'يدوي'} · كل ${iv} دقيقة${typeof body.api_key === 'string' && body.api_key.trim() ? ' · تم تحديث المفتاح' : ''}`, Date.now(), tx);
+      await require('./lib/domain/ops.ts').audit(db, a.store_id, a.name, 'مصدر الأسعار', `المصدر: ${body.source === 'iqwealth' ? 'IQWealth تلقائي' : 'يدوي'} · كل ${iv} دقيقة${typeof body.api_key === 'string' && body.api_key.trim() ? ' · تم تحديث المفتاح' : ''}`, Date.now(), tx);
     });
     return { ok: true };
   }, ['owner']);
@@ -229,7 +229,7 @@ function publicHandler(db) {
           const o = await tx.one("SELECT * FROM work_orders WHERE id=? AND store_id=? AND workshop_id=? AND status!='received'", [String(b.id || ''), w.store_id, w.id]); if (!o) return null;
           const u = await tx.run("UPDATE work_orders SET status=? WHERE id=? AND store_id=? AND status!='received'", [b.status, o.id, w.store_id]);
           if (!u.changes) return null; // الحارس (L6): أمر استُلم بعد القراءة يُرفض كأنه غير موجود، كما يرفضه الفحص
-          const { audit } = require('./ops'); await audit(db, w.store_id, 'ورشة ' + w.name, 'أمر شغل', `${o.no}: ${b.status === 'ready' ? 'جاهز للاستلام' : 'قيد التصنيع'} (من بوابة الورشة)`, Date.now(), tx);
+          const { audit } = require('./lib/domain/ops.ts'); await audit(db, w.store_id, 'ورشة ' + w.name, 'أمر شغل', `${o.no}: ${b.status === 'ready' ? 'جاهز للاستلام' : 'قيد التصنيع'} (من بوابة الورشة)`, Date.now(), tx);
           return o;
         });
         if (!o) { json(res, 404, { error: 'NOT_FOUND' }); return true; }

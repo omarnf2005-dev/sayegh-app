@@ -184,12 +184,12 @@ test('store scope (PostgreSQL, two stores with the same ids): items statements o
   await writeScoped('lib/domain/ext.ts', 'UPDATE items SET branch_id=?', 'items', ['b2', 5, 'i1', A]);
   await writeScoped('lib/domain/ext.ts', 'UPDATE items SET pub=?', 'items', [1, 'i1', A]);
   await writeScoped('lib/domain/ext.ts', "UPDATE items SET status='',note=?", 'items', ['n', 5, 'i1', A]); // sent to the workshop, and consumed on receipt
-  await writeScoped('ops.js', 'UPDATE items SET stamped=1', 'items', ['S1', 5, 'i1', A]);
-  await writeScoped('ops.js', 'UPDATE items SET status=?,note=?', 'items', ['كسر', 'n', 5, 'i1', A, 'جديد', 'محجوزة', 'عند الورشة']); // item.setstatus: guard on the hold statuses (3b PR 3)
-  await writeScoped('ops.js', "UPDATE items SET status='',note=?", 'items', ['n', 5, 'i1', A]); // amanah.return
-  await writeScoped('ops.js', "UPDATE items SET status='',ver=ver+1", 'items', [5, 'i1', A]); // sale
-  await readScoped('ops.js', 'SELECT store_id FROM items WHERE id=?', ['i1', A], ['only-b', A], 'store_id');
-  await readScoped('ops.js', 'SELECT 1 FROM items WHERE id=?', ['i1', A], ['only-b', A]);
+  await writeScoped('lib/domain/ops.ts', 'UPDATE items SET stamped=1', 'items', ['S1', 5, 'i1', A]);
+  await writeScoped('lib/domain/ops.ts', 'UPDATE items SET status=?,note=?', 'items', ['كسر', 'n', 5, 'i1', A, 'جديد', 'محجوزة', 'عند الورشة']); // item.setstatus: guard on the hold statuses (3b PR 3)
+  await writeScoped('lib/domain/ops.ts', "UPDATE items SET status='',note=?", 'items', ['n', 5, 'i1', A]); // amanah.return
+  await writeScoped('lib/domain/ops.ts', "UPDATE items SET status='',ver=ver+1", 'items', [5, 'i1', A]); // sale
+  await readScoped('lib/domain/ops.ts', 'SELECT store_id FROM items WHERE id=?', ['i1', A], ['only-b', A], 'store_id');
+  await readScoped('lib/domain/ops.ts', 'SELECT 1 FROM items WHERE id=?', ['i1', A], ['only-b', A]);
   await readScoped('lib/domain/ext.ts', 'SELECT 1 FROM items WHERE id=?', ['i1', A], ['only-b', A]);
 });
 
@@ -221,7 +221,7 @@ test('store scope (PostgreSQL, two stores with the same ids): purchase orders, r
 test('store scope (PostgreSQL, two stores with the same ids): WhatsApp queue, amanat and the amanat-items join touch and return only the caller store', async () => {
   await readScoped('lib/domain/ext.ts', 'SELECT 1 FROM wa_queue WHERE id=?', ['wq1', A], ['only-b', A]);
   await writeScoped('lib/domain/ext.ts', 'UPDATE wa_queue SET status=?', 'wa_queue', ['sent', 5, 'wq1', A]);
-  await writeScoped('ops.js', 'UPDATE amanat SET returned_at=?', 'amanat', [5, 'u', 'i1', A]);
+  await writeScoped('lib/domain/ops.ts', 'UPDATE amanat SET returned_at=?', 'amanat', [5, 'u', 'i1', A]);
   // customer portal: the join of amanat with items must stay inside the amanat row's store (the same item id exists in both)
   await readScoped('routes.js', 'SELECT a.reason,a.due,i.name,i.w,i.k FROM amanat a JOIN items i', [A, 'c1'], null, 'name');
 });
