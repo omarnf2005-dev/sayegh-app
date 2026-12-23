@@ -33,6 +33,8 @@ const apiAuth = require('./lib/api/routes/auth.ts');
 const apiUsers = require('./lib/api/routes/users.ts');
 // M1.6.5: مسارات اللقطة والمزامنة
 const apiSync = require('./lib/api/routes/sync.ts');
+// M1.6.6: مسارات التدقيق والتقارير (الملف نفسه الذي يستدعيه routes.js لمساراته منذ M1.6.2)
+const apiReports = require('./lib/api/routes/reports.ts');
 
 const PARTS = ['core.js', 'mods1.js', 'mods2.js', 'mods3.js', 'mods4.js', 'boot.js'];
 // الصفحة الرئيسية = القالب + شيفرة الواجهة (نواة + وحدات) مدمجة في صفحة واحدة ليعمل التخزين المؤقت للأوفلاين
@@ -76,53 +78,7 @@ function createApp(db, opts = {}) {
 
   apiSync.register(R, { db, need }); // M1.6.5: مسارات اللقطة والمزامنة في lib/api/routes/sync.ts (نُقلت بلا تغيير منطق)
 
-  R('GET', '/audit', async (q, b, a) => {
-    const w = ['a.store_id=?'], p = [a.store_id];
-    if (q.type) { w.push('a.type=?'); p.push(q.type); }
-    if (q.user) { w.push('a.user=?'); p.push(q.user); }
-    const from = optInt(q.from), to = optInt(q.to); need(!Number.isNaN(from) && !Number.isNaN(to), 'from/to عدد صحيح'); // القاعدة R (H1)
-    if (from !== undefined) { w.push('a.t>=?'); p.push(from); }
-    if (to !== undefined) { w.push('a.t<?'); p.push(to); }
-    const lim = optInt(q.limit); need(lim === undefined || lim >= 1, 'limit عدد صحيح من 1 إلى 500'); // NaN >= 1 خطأ فيُرفض؛ وLIMIT السالب كان يتجاوز السقف في SQLite
-    const rows = await clientOf(db).all(`SELECT a.seq,a.t,a.type,a.user,a.det,(r.seq IS NOT NULL) AS reviewed FROM audit a LEFT JOIN reviews r ON r.store_id=a.store_id AND r.seq=a.seq WHERE ${w.join(' AND ')} ORDER BY a.seq DESC LIMIT ?`, [...p, Math.min(lim ?? 100, 500)]);
-    return { rows: rows.map((r) => ({ ...r, reviewed: !!r.reviewed })) };
-  }, ['owner', 'accountant']);
-  R('GET', '/audit/verify', async (q, b, a) => verifyAudit(db, a.store_id), ['owner', 'accountant']);
-
-  R('GET', '/reports/daily', async (q, b, a) => {
-    const [from, to] = dayRange(q.date); need(Number.isFinite(from), 'تاريخ غير صالح');
-    const inv = await clientOf(db).all('SELECT * FROM invoices WHERE store_id=? AND t>=? AND t<? ORDER BY t', [a.store_id, from, to]);
-    const sales = inv.filter((i) => i.type === 'sale'), by = { k: {}, origin: {}, pay: { cash: 0, card: 0 } };
-    for (const i of sales) { by.pay[i.pay] += i.total; for (const l of JSON.parse(i.lines)) for (const [key, v] of [['k', l.item.k], ['origin', l.item.origin]]) { const x = (by[key][v] ||= { grams: 0, total: 0 }); x.grams += l.item.w; x.total += l.total; } }
-    const sc = inv.filter((i) => i.type === 'scrap');
-    return { date: new Date(from).toISOString().slice(0, 10), invoices: sales.length, total: sales.reduce((s, i) => s + i.total, 0), grams: Object.values(by.k).reduce((s, x) => s + x.grams, 0), by_carat: by.k, by_origin: by.origin, by_payment: by.pay, scrap: { count: sc.length, paid: sc.reduce((s, i) => s + i.total, 0) } };
-  }, ['owner', 'accountant']);
-  R('GET', '/reports/unstamped', async (q, b, a) => { const rows = await clientOf(db).all("SELECT * FROM items WHERE store_id=? AND stamped=0 AND status NOT IN('مباع','مُسلَّمة') ORDER BY added_at NULLS FIRST, id", [a.store_id]); return { items: rows.map(itemOut) }; }, ['owner', 'accountant']);
-  R('GET', '/reports/attempts', async (q, b, a) => { const rows = await clientOf(db).all("SELECT t,user,det FROM audit WHERE store_id=? AND type='محاولة منع' ORDER BY seq DESC LIMIT 200", [a.store_id]); return { rows }; }, ['owner', 'accountant']);
-
-  R('GET', '/invoices', async (q, b, a) => {
-    const fromIn = optInt(q.from), toIn = optInt(q.to); need(!Number.isNaN(fromIn) && !Number.isNaN(toIn), 'from/to عدد صحيح'); // القاعدة R (M1.2b-H1b، N4): قبل حساب Math.max
-    const own = a.role === 'seller', to = toIn || Date.now() + 1, from = Math.max(fromIn || to - 7 * 864e5, to - (own ? 62 : 366) * 864e5);
-    const rows = await clientOf(db).all(`SELECT no,type,t,by,lines,total,pay,card_no,customer,cust_id,branch_id,ex_ref FROM invoices WHERE store_id=? AND t>=? AND t<? ${own ? 'AND by=?' : ''} ORDER BY t DESC LIMIT 1000`, [a.store_id, from, to, ...(own ? [a.name] : [])]);
-    return { rows: rows.map((r) => ({ ...r, lines: JSON.parse(r.lines).map((l) => (own ? (({ cost, ...x }) => x)(l) : l)), customer: r.customer ? JSON.parse(r.customer) : null })) };
-  });
-  R('GET', '/prices/history', async (q, b, a) => {
-    const days = Number(q.days ?? ''); need(Number.isFinite(days), 'days يجب أن يكون رقماً'); // القاعدة R (H1): الكسر مسموح (0.5 قانوني)، لكن غير الرقم مرفوض
-    const since = Math.floor(Date.now() - Math.min(Math.max(days, 0) || 30, 365) * 864e5), m = new Map(); // الحد صحيح دائماً (BIGINT)
-    for (const r of await clientOf(db).all('SELECT t,k,price,by,source FROM price_history WHERE store_id=? AND t>=? ORDER BY t DESC,id DESC LIMIT 3000', [a.store_id, since])) {
-      const key = r.t + '|' + r.by; if (!m.has(key)) m.set(key, { t: r.t, by: r.by, source: r.source, prices: {} }); m.get(key).prices[r.k] = r.price;
-    }
-    return { rows: [...m.values()] };
-  });
-  R('GET', '/conflicts', async (q, b, a) => { const rows = await clientOf(db).all("SELECT id,op_id,reason,op,t,status FROM conflicts WHERE store_id=? AND status='open' ORDER BY id", [a.store_id]); return { rows: rows.map((r) => ({ ...r, op: JSON.parse(r.op) })) }; }, ['owner']);
-  R('POST', '/conflicts/resolve', async (q, body, a) => {
-    need(typeof body.id === 'number' && Number.isSafeInteger(body.id), 'معرّف التعارض غير صالح'); // H1: الكسر يصل إلى عمود BIGINT فيعطي 22P02
-    await withStoreTx(db, a.store_id, null, async (t) => { // 3b PR 10: التحديث المحروس وتدقيقه معاملة مقفلة واحدة
-      const r = await t.run("UPDATE conflicts SET status='resolved',resolved_by=?,note=? WHERE id=? AND store_id=? AND status='open'", [a.name, String(body.note || ''), body.id, a.store_id]);
-      need(r.changes, 'تعارض غير موجود'); await audit(db, a.store_id, a.name, 'حل تعارض', `#${body.id} ${body.note || ''}`, Date.now(), t);
-    });
-    return { ok: true };
-  }, ['owner']);
+  apiReports.registerCore(R, { db, need }); // M1.6.6: مسارات التدقيق والتقارير والفواتير وسجل الأسعار والتعارضات في lib/api/routes/reports.ts (نُقلت بلا تغيير منطق)
 
   apiUsers.register(R, { db, HttpErr, fails }); // M1.6.4: مسارات المستخدمين وTOTP وكلمة المرور في lib/api/routes/users.ts (نُقلت بلا تغيير منطق)
 
