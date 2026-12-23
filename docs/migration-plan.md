@@ -2235,6 +2235,14 @@ tests/
          - **الحراس:** موضع L8-a في `store-lock-ratchet` (ختم `keyAuth`)، ومدخلا البوابتين في `prepare-ratchet`، ومداخل `order-by-guard` و`parity` و`store-scope-guard` للعبارات المنقولة، صارت على `lib/api/public.ts`.
          - لا تغيير في أي اختبار من الـ 412 ولا في `routes.json`، و`npm test` بقي 412 و`test:pg` بقي 542.
     9. **M1.6.8: `/admin/api`:** جدول `ROUTES` والمعالج إلى `lib/api/admin.ts`، ورمز جلسة المدير إلى `lib/auth/admin-token.ts`. ويبقى منطق اللوحة في `lib/domain/admin.ts`، ويبقى `admin.handler` مصدَّراً منه باسمه (جدول الصادرات كما هو).
+       - **M1.6.8 كما نُفّذ (قرار المدير الفني بتفويض المالك 2026-12-23: لا حلقة استيراد):** بندا الخطة تعارضا، فإبقاء `handler` مصدَّراً من `lib/domain/admin.ts` يحتاج أن يستورد `lib/domain/` من `lib/api/`، وقاعدة «المخاطر» تمنع ذلك. فبقيت القاعدة، وتغيّر بند الصادرات:
+         - `lib/api/admin.ts` فيه جدول `ROUTES` (بمساعداته `sub` و`PAY` و`payRow` و`PAY_SQL`) والمعالج و`fails` و`__dirname` لصفحة `public/admin.html`، و`MAX_BODY`. ويستورد منطق اللوحة من `lib/domain/admin.ts`.
+         - `lib/auth/admin-token.ts` فيه `b64` و`makeToken` و`readToken` و`SESSION_MS`. وكان `SESSION_MS` و`MAX_BODY` في سطر واحد فقُسم السطر. و`lib/domain/admin.ts` يعيد تصدير `makeToken` و`readToken` بالاسمين نفسيهما.
+         - `lib/domain/admin.ts` لم يعد يصدّر `handler`، وصار يصدّر 16 دالة وثابتاً تحتاجها المسارات (`bad` و`need` و`jp` و`hashPw` و`pwOk` و`DUMMY_ADMIN` و`newTotpSecret` و`otpauth` و`paginate` و`csvCell` و`isoD` و`subscriberRows` و`filterSubs` و`validatePlan` و`writePrices` و`planView`)، فتغيّر مدخله في `test-pg/fixtures/domain-exports.json`. والاستيرادات التي صارت للمسارات وحدها بقيت استيرادات بلا أسماء، فترتيب تحميل الوحدات كما كان.
+         - `admin.js` يصدّر الأسماء الخمسة نفسها كما كانت (`AdminError` و`createAdmin` و`makeToken` و`readToken` من `lib/domain/admin.ts`، و`handler` من `lib/api/admin.ts`)، فلم يتغيّر أي مستدعٍ له، لا من الـ 412 ولا الستة في `test-pg`. ويثبت ذلك اختبار جديد في `domain-ts`، ومعه أن `lib/domain/admin.ts` لا يستورد شيئاً من `lib/api/`. و`server.js` يأخذ المعالج من `lib/api/admin.ts`.
+         - **فرق التجريد:** مجموع الملفات الثلاثة بعد محو الأنواع يطابق `lib/domain/admin.ts` القديم إذا أُهملت المسافات والتعليقات وأسطر الاستيراد والتصدير، عدا السطر المقسوم، وسطر `const { DAY, PERIODS, FEATURES } = billing;` الذي صار في الملفين لأن كليهما يستعمل الثوابت الثلاثة.
+         - **الحراس:** `admin-audit-await` يقرأ `lib/api/admin.ts` (فيه نداءات `c.audit(`)، ومداخل `order-by-guard` و`parity` و`pg-adapter-scan` و`prepare-ratchet` للعبارات المنقولة صارت عليه. وتشمل `routes-table` مسارات اللوحة من `lib/api/admin.ts`، و`router-rules` يأخذ المعالج من `admin.js`.
+         - العدّ: `test:pg` من 542 إلى 543 (اختبار صادرات `admin.js` في `domain-ts`)، و`npm test` بقي 412، ولا فرق في `routes.json`.
     10. **M1.6.9: `lib/api/router.ts`:** ‏`createApp` كلها، و`__dirname` لملفات `public/` من `import.meta.url` كما في `admin.ts`. و`server.js` يستوردها ويعيد تصديرها، و`routes.js` غلاف.
     11. **M1.6.10: طفرات M1.6.0 على مواضعها الجديدة،** ثم PR اختبارات إن نجت طفرة. والناتج يُسجَّل هنا.
     12. **M1.6.11: PERF-6، الجرد والتوصيف (اختبارات فقط).**
@@ -2259,7 +2267,7 @@ tests/
     - PR الاختبارات والوثائق (M1.6.0 وM1.6.10 وM1.6.11 وM1.6.13) تُدمج بعد نجاح CI.
     - PR الإنتاج (M1.6.1 إلى M1.6.9، وM1.6.12) يراجعها المنسّق، ثم تُدمج بعد CI بتفويض المالك العام (2026-12-23).
   - **المخاطر:**
-    - **حلقات التحميل:** `lib/api/` يستورد `lib/domain/` ولا عكس. وأي `ERR_REQUIRE_CYCLE_MODULE` يظهر في الـ 412 عند التحميل.
+    - **حلقات التحميل:** `lib/api/` يستورد `lib/domain/` ولا عكس. وأي `ERR_REQUIRE_CYCLE_MODULE` يظهر في الـ 412 عند التحميل. وبهذه القاعدة حُسم تعارض M1.6.8 (قرار المدير الفني بتفويض المالك 2026-12-23): `lib/domain/admin.ts` لا يصدّر `handler`، و`admin.js` يجمع الأسماء الخمسة القديمة من الملفين.
     - **مسارات الملفات:** `public/` ومجلدات الرفع والأرشيف تُحسب اليوم من `__dirname` لـ `server.js`، وتُحسب في `lib/api/` من جذر المستودع صراحةً.
     - **حراس تقرأ أسماء الملفات:** `store-lock-ratchet` (L8-a)، و`cross-store-matrix`، و`context-routes`، و`routes-lock`. يُحدَّث كلٌّ منها في PR نقل ملفه، لا قبله ولا بعده.
     - **PERF-6 يغيّر ما تعيده نقاط قائمة:** واجهة تتوقع القائمة كاملة قد تُخفي صفوفاً. لذلك الجرد والتوصيف قبله، وإصلاح الواجهة معه.

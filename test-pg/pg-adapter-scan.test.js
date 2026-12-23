@@ -24,7 +24,7 @@ const KNOWN = [
   ['lib/domain/analytics.ts', "SELECT user,COUNT(*) n FROM audit WHERE store_id=? AND type IN('تغيير حالة','نقل مخزون')"],
   ['lib/api/routes/sync.ts', 'SELECT name,active FROM origins WHERE store_id=? ORDER BY rowid'],
   ['lib/api/routes/sync.ts', 'SELECT id,name,active FROM branches WHERE store_id=? ORDER BY rowid'],
-  ['lib/domain/admin.ts', "SELECT name,email FROM users WHERE store_id=? AND role='owner' AND active=1 ORDER BY rowid LIMIT 1"],
+  ['lib/api/admin.ts', "SELECT name,email FROM users WHERE store_id=? AND role='owner' AND active=1 ORDER BY rowid LIMIT 1"],
 ];
 
 test('scan: production files are found, tests and node_modules are not, and hundreds of statements are extracted', () => {
@@ -44,7 +44,7 @@ test('scan: before translation the known sites do contain bare user/rowid (so th
   const user = statements.filter((s) => hasBareWord(s.sql, 'user')).map((s) => s.file);
   const rowid = statements.filter((s) => hasBareWord(s.sql, 'rowid')).map((s) => s.file);
   assert.ok(user.length >= 5 && user.includes('lib/domain/ops.ts') && user.includes('lib/domain/analytics.ts') && user.includes('lib/api/routes/reports.ts'), user.join(' '));
-  assert.ok(rowid.length >= 3 && rowid.includes('lib/domain/admin.ts'), rowid.join(' '));
+  assert.ok(rowid.length >= 3 && rowid.includes('lib/api/admin.ts'), rowid.join(' '));
 });
 
 test('scan: after translation no production statement keeps a bare user or rowid identifier', () => {

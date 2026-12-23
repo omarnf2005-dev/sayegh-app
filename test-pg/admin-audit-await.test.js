@@ -10,7 +10,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { mask } = require('./lib/raw-call-scan.js');
 
-const ADMIN = path.join(__dirname, '..', 'lib', 'domain', 'admin.ts'); // M1.4.9: moved from admin.js, which is now a one-line shim
+const ADMIN = path.join(__dirname, '..', 'lib', 'api', 'admin.ts'); // M1.4.9: moved from admin.js; M1.6.8: the routes and their c.audit( calls are in lib/api/admin.ts
 
 /** Every `c.audit(` call site of `src`: [{ line, awaited }]. */
 function auditCalls(src) {
@@ -28,7 +28,7 @@ function auditCalls(src) {
 test('admin.js: every c.audit( call is preceded by await (the audit closure is async since 3a PR 6a)', () => {
   const calls = auditCalls(fs.readFileSync(ADMIN, 'utf8'));
   assert.ok(calls.length >= 18, `not vacuous (${calls.length} c.audit( calls found, the plan counts 18)`);
-  assert.deepEqual(calls.filter((c) => !c.awaited).map((c) => `lib/domain/admin.ts:${c.line}`), [], 'c.audit( without await');
+  assert.deepEqual(calls.filter((c) => !c.awaited).map((c) => `lib/api/admin.ts:${c.line}`), [], 'c.audit( without await');
 });
 
 test('admin.js audit guard: the scanner itself (missing await fails, comments and strings are ignored)', () => {

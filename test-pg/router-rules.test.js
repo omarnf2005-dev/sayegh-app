@@ -1,6 +1,6 @@
 'use strict';
 // M1.6.0 (docs/migration-plan.md «M1.6: PR plan»): the dispatch rules of the store router (server.js createApp), the public handler
-// (lib/api/public.ts publicHandler, routes.js until M1.6.7) and the platform console handler (lib/domain/admin.ts handler) that no other test pins: each test here kills
+// (lib/api/public.ts publicHandler, routes.js until M1.6.7) and the platform console handler (lib/api/admin.ts handler, lib/domain/admin.ts until M1.6.8) that no other test pins: each test here kills
 // a mutation of those rules that the 412, test:pg and test-pg/routes-table.test.js let through (the list is in the plan, «M1.6.0 كما نُفّذ»).
 // So a move of the routing to lib/api/ (M1.6.1 to M1.6.9) that changes one of them fails here. Behaviour as it is today, not as it should be.
 // No database server is needed (SQLite in memory): run with test:pg (separate from the 412).
@@ -14,7 +14,7 @@ const crypto = require('node:crypto');
 const dbjs = require('../db.js');
 const { createApp } = require('../server.js');
 const tokenMod = require('../lib/auth/token.ts');
-const A = require('../lib/domain/admin.ts');
+const A = require('../admin.js'); // the console handler (lib/api/admin.ts since M1.6.8) and its token, through the shim
 
 let db, srv, base, dir, owner;
 const call = async (method, p, { token, body, raw, headers = {} } = {}) => {

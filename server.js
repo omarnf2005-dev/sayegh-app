@@ -83,7 +83,7 @@ function createApp(db, opts = {}) {
   apiUsers.register(R, { db, HttpErr, fails }); // M1.6.4: مسارات المستخدمين وTOTP وكلمة المرور في lib/api/routes/users.ts (نُقلت بلا تغيير منطق)
 
   routes.register(R, { db, need, HttpErr, archiveDir });
-  const pub = routes.publicHandler(db), adm = require('./lib/domain/admin.ts').handler(db, { uploadDir });
+  const pub = routes.publicHandler(db), adm = require('./lib/api/admin.ts').handler(db, { uploadDir }); // M1.6.8: معالج /admin/api في lib/api/admin.ts
   const open_ = new Set(['/auth/register', '/auth/login', '/health', '/auth/config', '/auth/google/register', '/auth/google/login', '/legal/current']);
   return async (req, res) => {
     const send = (s, o) => { res.writeHead(s, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'GET,POST,OPTIONS' }); res.end(JSON.stringify(o)); };

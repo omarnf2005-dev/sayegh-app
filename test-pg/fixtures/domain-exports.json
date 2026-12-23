@@ -1079,25 +1079,108 @@
       "name": "AdminError",
       "length": 4
     },
+    "DUMMY_ADMIN": {
+      "type": "object",
+      "entries": {
+        "hash": {
+          "type": "string",
+          "value": "a7af5c487a5d757fb71d1add9f724cd4bdb99ab36658b9a330502105fa8e2a2d5c2f8f567490b16471f1a126ba4545ab7bc39660b563ab8fd1d9b32f001f8452"
+        },
+        "salt": {
+          "type": "string",
+          "value": "00112233445566778899aabbccddeeff"
+        }
+      }
+    },
+    "bad": {
+      "type": "function",
+      "name": "bad",
+      "length": 1
+    },
     "createAdmin": {
       "type": "function",
       "name": "createAdmin",
       "length": 2
     },
-    "handler": {
+    "csvCell": {
       "type": "function",
-      "name": "handler",
+      "name": "csvCell",
       "length": 1
+    },
+    "filterSubs": {
+      "type": "function",
+      "name": "filterSubs",
+      "length": 3
+    },
+    "hashPw": {
+      "type": "function",
+      "name": "hashPw",
+      "length": 2
+    },
+    "isoD": {
+      "type": "function",
+      "name": "isoD",
+      "length": 1
+    },
+    "jp": {
+      "type": "function",
+      "name": "jp",
+      "length": 2
     },
     "makeToken": {
       "type": "function",
       "name": "makeToken",
       "length": 1
     },
+    "need": {
+      "type": "function",
+      "name": "need",
+      "length": 3
+    },
+    "newTotpSecret": {
+      "type": "function",
+      "name": "newTotpSecret",
+      "length": 0
+    },
+    "otpauth": {
+      "type": "function",
+      "name": "otpauth",
+      "length": 2
+    },
+    "paginate": {
+      "type": "function",
+      "name": "paginate",
+      "length": 2
+    },
+    "planView": {
+      "type": "function",
+      "name": "planView",
+      "length": 2
+    },
+    "pwOk": {
+      "type": "function",
+      "name": "pwOk",
+      "length": 2
+    },
     "readToken": {
       "type": "function",
       "name": "readToken",
       "length": 1
+    },
+    "subscriberRows": {
+      "type": "function",
+      "name": "subscriberRows",
+      "length": 2
+    },
+    "validatePlan": {
+      "type": "function",
+      "name": "validatePlan",
+      "length": 3
+    },
+    "writePrices": {
+      "type": "function",
+      "name": "writePrices",
+      "length": 5
     }
   },
   "users": {
