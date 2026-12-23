@@ -26,6 +26,16 @@ check /app/assets/missing.js 404 application/json
 asset="$(curl -s "$base/app/" | grep -o '/app/assets/index-[A-Za-z0-9_-]*\.js' | head -n 1)"
 [ -n "$asset" ] || { echo "FAIL: no script in /app/"; exit 1; }
 check "$asset" 200 text/javascript
+# M2.3: عامل الخدمة يخزّن الواجهة الجديدة وأصلها، وباسم ذاكرة من معرّف البناء إن مُرّر (SMOKE_BUILD_ID)
+sw="$(curl -s "$base/sw.js")"
+printf '%s' "$sw" | grep -q '"/app/"' || { echo "FAIL: /app/ not in the service worker shell"; exit 1; }
+printf '%s' "$sw" | grep -qF "\"$asset\"" || { echo "FAIL: $asset not in the service worker shell"; exit 1; }
+if [ -n "${SMOKE_BUILD_ID:-}" ]; then
+  printf '%s' "$sw" | grep -qF "'dhahab-shell-$SMOKE_BUILD_ID'" || { echo "FAIL: build id not in the service worker"; exit 1; }
+else
+  printf '%s' "$sw" | grep -q "'dhahab-shell-w[0-9a-f]\{12\}'" || { echo "FAIL: no build id in the service worker"; exit 1; }
+fi
+echo "ok   /sw.js -> shell with /app/ and $asset"
 [ "$(docker exec "$name" id -un)" = node ] || { echo "FAIL: not running as node"; exit 1; }
 docker exec "$name" test -s /data/dhahab.db || { echo "FAIL: no database in /data"; exit 1; }
 echo "SMOKE OK $img"

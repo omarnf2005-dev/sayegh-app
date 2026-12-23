@@ -20,6 +20,9 @@ COPY lib ./lib
 COPY public ./public
 COPY --from=web /app/web/dist ./web/dist
 ENV NODE_ENV=production PORT=8787 DB_FILE=/data/dhahab.db BACKUP_DIR=/data/backups ARCHIVE_DIR=/data/archives
+# M2.3: معرّف البناء لاسم ذاكرة عامل الخدمة (dhahab-shell-<id>)، يمرّره CI من commit البناء. وبلا قيمة يُشتق من بصمة manifest الواجهة.
+ARG DHAHAB_BUILD_ID=
+ENV DHAHAB_BUILD_ID=$DHAHAB_BUILD_ID
 # /data يملكه node قبل VOLUME، فيرث المجلد المُنشأ للحجم ملكيته (كانت الصورة القديمة لا تُقلع: «unable to open database file»)
 RUN mkdir -p /data && chown node:node /data
 VOLUME /data

@@ -37,8 +37,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - run: docker build -f deploy/Dockerfile -t dhahab:ci .
-      - run: sh deploy/smoke.sh dhahab:ci
+      - run: docker build -f deploy/Dockerfile --build-arg DHAHAB_BUILD_ID="$GITHUB_SHA" -t dhahab:ci .
+      - run: SMOKE_BUILD_ID="$GITHUB_SHA" sh deploy/smoke.sh dhahab:ci
 
   secrets:
     runs-on: ubuntu-latest
