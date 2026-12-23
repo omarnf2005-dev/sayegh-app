@@ -1,13 +1,14 @@
 'use strict';
 // M1.4.10 (docs/migration-plan.md, M1.4, «PERF-3 في M1.4.10»), part 1 of 2: the proof the plan asks for before the N+1 price reads
 // become one statement, and the statement counts before the change.
-//  1. The coordinator's condition on the plan (#138): before ROW_NUMBER() replaces the per-carat statement, a test shows that the row
+//  1. The coordinator's condition on the plan (#138): before one statement replaces the per-carat statement, a test shows that the row
 //     it picks when two or more rows of one carat share the same t is the row the current statement picks, on SQLite and on
 //     PostgreSQL, with data that has such ties. The current statement is
 //       SELECT price,t FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1
 //     (the six places: /state, /api/v1/prices, the customer portal, analytics.compute and answer, prices.syncStore), and in the sale
 //     loop the same with AND t<=?, falling back to the statement without it (ops.priceRow). The candidate set statements are
-//     LATEST and LATEST_AT below; part 2 moves them into lib/domain/prices.ts and this test then reads them from there.
+//     LATEST and LATEST_AT below (why not ROW_NUMBER(): see there); part 2 moves them into production and this test then reads them
+//     from there.
 //  2. The number of statements on price_history and wages that /state, a sale of five items and analytics.compute send today, on
 //     SQLite (counted at the handle's prepare). Part 2 lowers each ceiling to its new number.
 // Needs DATABASE_URL for the PostgreSQL half (npm run test:pg). Separate from `npm test` (the 412 stay untouched).
@@ -28,9 +29,14 @@ const { ctx, withDb } = require('./lib/ops-pg.js');
 const KS = [9, 14, 18, 21, 22, 24];
 const ONE = 'SELECT price,t FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1';
 const ONE_AT = 'SELECT price,t FROM price_history WHERE store_id=? AND k=? AND t<=? ORDER BY t DESC,id DESC LIMIT 1';
-const inList = (n) => Array(n).fill('?').join(',');
-const LATEST = (n) => `SELECT k,price,t FROM (SELECT k,price,t,ROW_NUMBER() OVER (PARTITION BY k ORDER BY t DESC,id DESC) AS rn FROM price_history WHERE store_id=? AND k IN (${inList(n)})) x WHERE rn=1 ORDER BY k`;
-const LATEST_AT = (n) => `SELECT k,price,t FROM (SELECT k,price,t,ROW_NUMBER() OVER (PARTITION BY k ORDER BY t DESC,id DESC) AS rn FROM price_history WHERE store_id=? AND k IN (${inList(n)}) AND t<=?) x WHERE rn=1 ORDER BY k`;
+// One statement for all carats: for each carat of a fixed list, the current per-carat statement as a correlated subquery that picks the
+// row's id (so the tie rule is the current one by construction), then the rows by id. LATEST_AT keeps priceRow's fallback in SQL:
+// the price at or before t, else the latest price. Chosen over ROW_NUMBER() (the plan's first idea) because a window function reads
+// every price row of the store, while this reads one index entry per carat: on PostgreSQL 16 locally, 0.22 ms against 8.99 ms at
+// 20,000 rows per store, and 0.50 ms against 0.42 ms at 600 (six statements: 0.75 ms and 0.87 ms, before any network round trip).
+const CARAT_LIST = "(SELECT column1 AS k FROM (VALUES (9),(14),(18),(21),(22),(24)) v) c";
+const LATEST = `SELECT p.k,p.price,p.t FROM price_history p WHERE p.store_id=? AND p.id IN (SELECT (SELECT h.id FROM price_history h WHERE h.store_id=? AND h.k=c.k ORDER BY h.t DESC,h.id DESC LIMIT 1) FROM ${CARAT_LIST}) ORDER BY p.k`;
+const LATEST_AT = `SELECT p.k,p.price,p.t FROM price_history p WHERE p.store_id=? AND p.id IN (SELECT COALESCE((SELECT h.id FROM price_history h WHERE h.store_id=? AND h.k=c.k AND h.t<=? ORDER BY h.t DESC,h.id DESC LIMIT 1),(SELECT h.id FROM price_history h WHERE h.store_id=? AND h.k=c.k ORDER BY h.t DESC,h.id DESC LIMIT 1)) FROM ${CARAT_LIST}) ORDER BY p.k`;
 
 // Rows in insertion order (so the id grows down the list). Ties: several rows of one carat at the same t, a later row with an earlier
 // t, a lower id with a later t, another store's later rows, and a carat with no row (9).
@@ -48,7 +54,7 @@ async function compare(client) {
   const byOne = {};
   for (const k of KS) { const r = await client.one(ONE, ['S1', k]); if (r) byOne[k] = { price: r.price, t: r.t }; }
   const bySet = {};
-  for (const r of await client.all(LATEST(KS.length), ['S1', ...KS])) bySet[r.k] = { price: r.price, t: r.t };
+  for (const r of await client.all(LATEST, ['S1', 'S1'])) bySet[r.k] = { price: r.price, t: r.t };
   assert.deepEqual(bySet, byOne, 'latest price per carat');
   assert.deepEqual(Object.keys(byOne).map(Number), [14, 18, 21, 22, 24], 'not vacuous: five carats have a price, 9 has none');
   assert.deepEqual([byOne[21].price, byOne[24].price, byOne[18].price, byOne[14].price], [3003, 5000, 2502, 7002], 'the tie rule picks the larger id at the same t');
@@ -58,8 +64,7 @@ async function compare(client) {
       const r = (await client.one(ONE_AT, ['S1', k, cut])) || (await client.one(ONE, ['S1', k]));
       if (r) one[k] = { price: r.price, t: r.t };
     }
-    for (const r of await client.all(LATEST_AT(KS.length), ['S1', ...KS, cut])) set[r.k] = { price: r.price, t: r.t };
-    for (const k of KS) if (!set[k] && bySet[k]) set[k] = bySet[k]; // the fallback of priceRow: the latest price when none is at or before t
+    for (const r of await client.all(LATEST_AT, ['S1', 'S1', cut, 'S1'])) set[r.k] = { price: r.price, t: r.t };
     assert.deepEqual(set, one, 'price at t=' + cut);
   }
 }
