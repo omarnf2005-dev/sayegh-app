@@ -200,7 +200,8 @@ test('engine.js is the one-line shim; no production file requires ./engine', () 
   // M1.4.4: ext.js moved to lib/domain/ext.ts, which imports the engine as an ES module (import * as E from './engine.ts')
   const direct = ENGINE_PROD.filter((f) => readE(f).includes("require('./lib/domain/engine.ts')") || readE(f).includes("from './engine.ts'")).sort();
   // M1.4.5: ops.js moved to lib/domain/ops.ts, which imports the engine the same way
-  assert.deepEqual(direct, ['lib/domain/ext.ts', 'lib/domain/ops.ts', 'server.js', 'users.js']);
+  // M1.5.2: users.js moved to lib/domain/users.ts, which imports the engine the same way
+  assert.deepEqual(direct, ['lib/domain/ext.ts', 'lib/domain/ops.ts', 'lib/domain/users.ts', 'server.js']);
 });
 
 test('lib/domain/engine.ts is pure: no import or require, no clock, no randomness, no process', () => {

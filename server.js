@@ -16,7 +16,7 @@ const billing = require('./lib/domain/billing.ts');
 const legal = require('./lib/domain/legal.ts');
 const payments = require('./lib/domain/payments.ts');
 const pricesMod = require('./lib/domain/prices.ts');
-const users = require('./users');
+const users = require('./lib/domain/users.ts'); // M1.5.2: من users.js
 const { optInt } = require('./validate');
 const { b32enc, totp, verifyTotp } = users; // تُعاد تصديرها أدناه (تستوردها الاختبارات و admin.js من ./server)
 
