@@ -77,6 +77,36 @@ function readWebFile(f: string): Buffer | null {
   try { return fs.statSync(f).isFile() ? fs.readFileSync(f) : null; } catch { return null; } // غائب أو مجلد: 404 كما كان
 }
 
+// M2.3 (docs/migration-plan.md «M2: PR plan»): /sw.js بمعرّف بناء وبأصول الواجهة الجديدة. اسم الذاكرة dhahab-shell-<id>: من DHAHAB_BUILD_ID
+// (تضبطه مرحلة بناء Docker من commit البناء) إن كان حروفاً وأرقاماً و. و_ و- حتى 64، وإلا من بصمة manifest البناء (w ثم 12 خانة) إن وُجد
+// بناء. وتُضاف إلى SHELL صفحة /app/ وكل ملف يذكره manifest ويخدمه webFile فعلاً (موجود، باسم بسيط وامتداد معروف)، فلا يفشل install بملف
+// غائب. وبلا معرّف صالح وبلا بناء يبقى /sw.js كما هو حرفياً. و activate يحذف كل ذاكرة dhahab- غير الحالية، فتغيّر الاسم يكفي لإعادة التخزين.
+const SW_NAME = "'dhahab-shell-v1'", SW_SHELL = "SHELL = ['/', '/icon.svg', '/manifest.webmanifest']", SW_BASE = ['/', '/icon.svg', '/manifest.webmanifest'];
+function webShell(webDir: string): { files: string[], hash: string } | null {
+  let raw: string, m: any;
+  try { raw = fs.readFileSync(path.join(webDir, '.vite', 'manifest.json'), 'utf8'); m = JSON.parse(raw); } catch { return null; }
+  if (!m || typeof m !== 'object' || !readWebFile(path.join(webDir, 'index.html'))) return null;
+  const files = new Set(['/app/']);
+  for (const e of Object.values(m) as any[]) {
+    for (const f of [e && e.file, ...(Array.isArray(e && e.css) ? e.css : []), ...(Array.isArray(e && e.assets) ? e.assets : [])]) {
+      const w = typeof f === 'string' ? webFile(webDir, '/app/' + f) : null;
+      if (w && fs.statSync(w[0], { throwIfNoEntry: false })?.isFile()) files.add('/app/' + f);
+    }
+  }
+  return { files: [...files].sort(), hash: sha(raw).slice(0, 12) };
+}
+function swBody(webDir: string): Buffer {
+  const src = fs.readFileSync(path.join(__dirname, 'public', 'sw.js'));
+  const env = process.env.DHAHAB_BUILD_ID, shell = webShell(webDir);
+  const id = typeof env === 'string' && /^[A-Za-z0-9._-]{1,64}$/.test(env) ? env : shell ? 'w' + shell.hash : null;
+  if (!id) return src;
+  let text = src.toString('utf8');
+  if (!text.includes(SW_NAME) || !text.includes(SW_SHELL)) throw new Error('public/sw.js: سطر V وSHELL تغيّر، فلا يُبنى المعرّف');
+  text = text.replace(SW_NAME, () => `'dhahab-shell-${id}'`);
+  if (shell) text = text.replace(SW_SHELL, () => 'SHELL = ' + JSON.stringify([...SW_BASE, ...shell.files]).replace(/,/g, ', '));
+  return Buffer.from(text, 'utf8');
+}
+
 function createApp(db?: any, opts: any = {}) {
   const archiveDir = opts.archiveDir || process.env.ARCHIVE_DIR || './archives';
   const webDir = opts.webDir || path.join(__dirname, 'web', 'dist'); // M2.1: ناتج vite build
@@ -111,8 +141,9 @@ function createApp(db?: any, opts: any = {}) {
       }
       const asset = req.method === 'GET' && STATIC[url.pathname];
       if (asset) {
+        const body = url.pathname === '/sw.js' ? swBody(webDir) : fs.readFileSync(path.join(__dirname, 'public', asset[0])); // M2.3
         res.writeHead(200, { 'content-type': asset[1], 'cache-control': 'no-cache' });
-        return res.end(fs.readFileSync(path.join(__dirname, 'public', asset[0])));
+        return res.end(body);
       }
       const web = (req.method === 'GET' || req.method === 'HEAD') && webFile(webDir, url.pathname); // M2.1: الواجهة الجديدة تحت /app/
       const webBody = web ? readWebFile(web[0]) : null; // يُقرأ الملف قبل الترويسات، فلا جواب نصفي إن غاب بين الفحص والقراءة

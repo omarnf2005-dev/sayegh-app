@@ -29,7 +29,8 @@ const call = async (method, p, { token, body, raw, headers = {} } = {}) => {
 before(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'router-rules-'));
   db = await dbjs.open(':memory:');
-  srv = http.createServer(createApp(db, { archiveDir: path.join(dir, 'archives'), uploadDir: path.join(dir, 'uploads'), googleClientId: '' }));
+  // M2.3: webDir بلا بناء صراحةً، فلا يغيّر بناءٌ محلي في web/dist/ جواب /sw.js (حالته مع البناء في test-pg/sw-build.test.js)
+  srv = http.createServer(createApp(db, { archiveDir: path.join(dir, 'archives'), uploadDir: path.join(dir, 'uploads'), googleClientId: '', webDir: path.join(dir, 'no-build') }));
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${srv.address().port}`;
   const reg = (await call('POST', '/auth/register', { body: { store_name: 'متجر التوجيه', name: 'المالك', password: 'owner-pass-1', password_confirm: 'owner-pass-1', accept_legal: true } })).j;
