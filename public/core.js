@@ -5,7 +5,17 @@ const LBL={'item.add':'إضافة مخزون','item.stamp':'وسم قطعة','pr
 const K='dhahab_client_v1';
 let D;try{D=JSON.parse(localStorage.getItem(K))}catch(e){}
 D=Object.assign({auth:null,dev:uid(),items:[],wages:{},prices:{},pt:0,ptk:{},st:{name:'',stamp_fee:2000,aml_usd:4000,usd_rate:1310,scrap_pct:93},orgs:[],am:[],ph:[],sl:[],cu:[],br:[],brSel:'',wa:[],ops:null,an:null,cst:null,pinh:'',outbox:[],invS:[],invL:[],au:[],auL:[],rej:[],cf:[],sid:'',dig:0,hc:0},D||{});
-const save=()=>{try{localStorage.setItem(K,JSON.stringify(D))}catch(e){}};
+// قبل M3.1 (قرار المدير الفني بتفويض المالك 2026-12-23): الواجهة الجديدة (/app/) تكتب التخزين نفسه، فقد تكون مفتوحة في تبويب آخر.
+// لذلك يضمّ save() إلى الطابور كل عملية في التخزين لا يعرفها هذا التبويب، بترتيب وقتها، ومعها فاتورتها المحلية إن كانت لمتجره، قبل أن
+// يكتب، فلا يمحو عملية كتبتها الواجهة الأخرى. وما أرسله هذا التبويب أو حذفه (GONE) لا يُعاد أبداً. وعملية أرسلتها الأخرى وما زالت في
+// ذاكرة هذا التبويب قد تُرسل مرة ثانية، وذلك آمن: الخادم يعيد نتيجة op_id المحفوظة ولا يطبّقها مرتين. والسجلات (sl وrej وauL) لا تُضمّ.
+const GONE=new Set();
+const save=()=>{try{let s=null;try{s=JSON.parse(localStorage.getItem(K))}catch(e){}
+ if(s&&Array.isArray(s.outbox)){const have=new Set(D.outbox.map(o=>o.op_id)),add=s.outbox.filter(o=>o&&o.op_id&&!have.has(o.op_id)&&!GONE.has(o.op_id));
+  if(add.length){D.outbox=D.outbox.concat(add).sort((a,b)=>(a.t||0)-(b.t||0));
+   const cur=(D.auth&&D.auth.store_id)||D.sid||'',ids=new Set(add.filter(o=>!o.sid||o.sid===cur).map(o=>o.op_id));
+   if(Array.isArray(s.invL))D.invL=D.invL.concat(s.invL.filter(v=>v&&ids.has(v.op_id))).sort((a,b)=>(b.t||0)-(a.t||0))}}
+ localStorage.setItem(K,JSON.stringify(D))}catch(e){}};
 let view='home',online=true,sim=false,netChecking=false,syncing=false,okMsg=0,lastView=null;
 const P0=()=>({ids:[],pay:'cash',ok:0,card:'',wg:{},q:'',exOp:null,exNo:'',later:0,cn:'',ci:'',cu:''});
 let P_=P0(),I_={q:'',k:'',o:'',s:'',add:0},AU_={t:'',u:'',a:'',b:''},AF_='',PC_=21,AM_={open:0},IV_=[],IVF={q:'',t:'',d:''};
@@ -64,7 +74,7 @@ async function sync(){
   try{
     let b;
     while((b=mine().slice(0,50)).length){
-      const r=await api('POST','/sync/push',{device:D.dev,ops:b}),done=new Set(b.map(o=>o.op_id));
+      const r=await api('POST','/sync/push',{device:D.dev,ops:b}),done=new Set(b.map(o=>o.op_id));done.forEach(id=>GONE.add(id));
       r.results.forEach((x,i)=>{const op=b[i],ix=D.invL.findIndex(v=>v.op_id===op.op_id);
         D.sl.unshift({t:Date.now(),type:LBL[op.type]||op.type,status:x.status,msg:x.message||x.code||''});
         if(x.status==='applied'){if(ix>=0){const e=D.invL.splice(ix,1)[0];e.no=x.invoice_no;D.invS.unshift(e)}}
@@ -103,7 +113,7 @@ V.login=()=>{loadCfg();loadLegal();setTimeout(gButtons,0);const reg=AX_.tab==='r
  return `<div class="card lg"><div class="logo" style="text-align:center;font-size:44px">ذَهَب</div><div class="k" style="text-align:center">إدارة متاجر المصوغات الذهبية</div>
  <div style="display:flex;gap:6px;margin:14px 0 4px"><button class="btn ${reg?'':'g'}" style="flex:1" onclick="AX_.tab='in';render()">تسجيل الدخول</button><button class="btn ${reg?'g':''}" style="flex:1" onclick="AX_.tab='reg';render()">حساب جديد</button></div>
  ${D.expired?'<div class="al warn">انتهت جلستك — سجّل الدخول من جديد.</div>':''}${reg?regForm():loginForm()}<div id="lerr" class="al bad" style="display:none"></div>${googleBlock()}${pendBox()}</div>`};
-function discardPending(){const n=D.outbox.length;if(!n)return;if(!confirm('سيتم حذف '+n+' عملية معلّقة نهائياً ولن تُرسل للخادم. هل أنت متأكد؟'))return;D.outbox=[];D.invL=[];D.auL=[];save();toast('حُذفت العمليات المعلّقة','ok');render()}
+function discardPending(){const n=D.outbox.length;if(!n)return;if(!confirm('سيتم حذف '+n+' عملية معلّقة نهائياً ولن تُرسل للخادم. هل أنت متأكد؟'))return;D.outbox.forEach(o=>GONE.add(o.op_id));D.outbox=[];D.invL=[];D.auL=[];save();toast('حُذفت العمليات المعلّقة','ok');render()}
 function chooseStore(list,cb){window._pick=cb;modal(`<h3>اختر المتجر</h3><div class="k">وُجد أكثر من متجر بنفس الاسم وكلمة المرور:</div>${list.map(s=>`<div class="it"><div><b>${E(s.store_name)}</b><div class="k">${s.created_at?'أُنشئ '+dt(s.created_at):''} · ${RL[s.role]||''}</div></div><button class="btn g" onclick="closeM();_pick('${E(s.store_id)}')">دخول</button></div>`).join('')}<button class="btn" style="margin-top:8px" onclick="closeM()">إلغاء</button>`)}
 async function finishLogin(r){
   D.outbox.forEach(o=>{if(!o.sid)o.sid=D.sid||r.store_id});
