@@ -1,0 +1,8 @@
+// M3.0: طبقة العميل للواجهة الجديدة (الحالة، والطابور، والمزامنة)، متوافقة مع تخزين public/core.js. لا شاشة هنا: الشاشات في M3.1 وما بعده.
+export { KEY, defaults, load, save, update, uid } from './store.ts';
+export type { State, Op, Auth, Storage } from './store.ts';
+export { enqueue, mine, parked } from './outbox.ts';
+export { ApiError, createApi } from './api.ts';
+export type { Api, Fetch } from './api.ts';
+export { pushAll } from './sync.ts';
+export type { PushSummary, OpResult } from './sync.ts';

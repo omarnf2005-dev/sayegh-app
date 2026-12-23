@@ -1,0 +1,40 @@
+// M3.0: طلبات الخادم كما api() في core.js: JSON، ورمز الجلسة في authorization، ومؤشّر الصفحة التالية من x-next-cursor (M1.6.12)،
+// وخطأ بالحالة والرمز ورسالة الخادم، وانقطاع الشبكة خطأ net. ولا يحفظ شيئاً.
+
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  net: boolean;
+  constructor(message: string, status = 0, code = '', net = false) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.net = net;
+  }
+}
+export type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{
+  ok: boolean; status: number; headers: { get(k: string): string | null }; json(): Promise<unknown>;
+}>;
+export type ApiResult = { body: Record<string, unknown>; next: string | null };
+export type Api = (method: string, path: string, body?: unknown) => Promise<ApiResult>;
+
+export function createApi(fetchFn: Fetch, token: () => string | null, base = ''): Api {
+  return async (method, path, body) => {
+    const t = token();
+    let r;
+    try {
+      r = await fetchFn(base + path, {
+        method,
+        headers: { 'content-type': 'application/json', ...(t ? { authorization: 'Bearer ' + t } : {}) },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+    } catch {
+      throw new ApiError('net', 0, '', true);
+    }
+    let j: unknown = {};
+    try { j = await r.json(); } catch { j = {}; }
+    const obj = (j && typeof j === 'object' ? j : {}) as Record<string, unknown>;
+    if (!r.ok) throw new ApiError(typeof obj.message === 'string' ? obj.message : 'خطأ', r.status, typeof obj.error === 'string' ? obj.error : '');
+    return { body: obj, next: r.headers.get('x-next-cursor') };
+  };
+}

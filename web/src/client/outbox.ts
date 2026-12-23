@@ -1,0 +1,17 @@
+// M3.0: طابور العمليات (outbox) بشكل core.js نفسه: { op_id, type, payload, t, sid }، وsid متجر من كتبها، فلا تُرسل إلى متجر آخر.
+import { type Op, type State, type Storage, uid, update } from './store.ts';
+
+/** يضيف عملية إلى الطابور كما يفعل enq في core.js (ومعها سطر في سجل الجهاز auL)، ويعيدها. */
+export function enqueue(storage: Storage, type: string, payload: unknown, label: string = type, detail = ''): Op {
+  return update(storage, (s) => {
+    const op: Op = { op_id: uid(), type, payload, t: Date.now(), sid: (s.auth && s.auth.store_id) || s.sid || '' };
+    s.outbox.push(op);
+    s.auL.unshift({ t: op.t, type: label, user: s.auth ? s.auth.user.name : '', det: detail });
+    return op;
+  });
+}
+
+/** عمليات المتجر الذي دخله المستخدم (وما لا متجر له)، كما mine() في core.js. وبلا دخول لا شيء. */
+export const mine = (s: State): Op[] => (s.auth ? s.outbox.filter((o) => !o.sid || o.sid === s.auth!.store_id) : []);
+/** عمليات متاجر أخرى تنتظر الدخول إليها، كما parked() في core.js. */
+export const parked = (s: State): Op[] => (s.auth ? s.outbox.filter((o) => o.sid && o.sid !== s.auth!.store_id) : s.outbox);
