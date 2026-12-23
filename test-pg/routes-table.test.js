@@ -1,0 +1,32 @@
+'use strict';
+// M1.6.0 (docs/migration-plan.md «M1.6: PR plan»): the route table of the live server, against test-pg/fixtures/routes.json.
+// It is read by probing the running server (test-pg/lib/route-table.cjs): for every route registered in the sources, its answer
+// without a token, the roles it refuses with 403 FORBIDDEN, and its body size limit; for /admin/api, the roles of every route and the
+// body limit; for the public handler, the answer with no key, a read key and a pos key, and its body limit; and the two portals.
+// So a move of the routes (M1.6.1 to M1.6.9) that adds, drops or changes a route, a role, an open route or a body limit fails here.
+// The fixture is written only on purpose: UPDATE_ROUTES=1 node --test test-pg/routes-table.test.js, then review git diff.
+// No database server is needed (SQLite in memory): run with test:pg (separate from the 412).
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { buildTable } = require('./lib/route-table.cjs');
+
+const FIXTURE = path.join(__dirname, 'fixtures', 'routes.json');
+
+test('the live route table is the recorded one (store routes, /admin/api, public handler, portals)', async () => {
+  const table = await buildTable();
+  if (process.env.UPDATE_ROUTES === '1') fs.writeFileSync(FIXTURE, JSON.stringify(table, null, 2) + '\n');
+  const want = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
+  assert.deepEqual(table, want);
+});
+
+test('the table is not empty by accident: every source of routes was read', async () => {
+  const want = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
+  assert.equal(want.store.length, 61, 'store routes of server.js (40) and routes.js (21)');
+  assert.equal(want.admin.length, 35, 'routes of /admin/api');
+  assert.equal(want.public.length, 6, 'paths of the public handler');
+  assert.deepEqual([...new Set(want.store.filter((r) => r.method === 'POST').map((r) => r.bodyLimit))].sort(), [2e6, 3.2e6]);
+  assert.deepEqual(want.adminBody, { at: 401, above: 413 }, '/admin/api reads 1e6 bytes at most');
+  assert.deepEqual(want.publicBody, { at: 200, above: 400 }, '/pos/webhook reads 1e5 characters at most');
+});
