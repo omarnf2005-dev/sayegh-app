@@ -22,7 +22,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { MODULES, ROOT, describe, snapshot, load } = require('./lib/domain-exports.cjs');
+const { MODULES, ROOT, describe, snapshot, load, exportsOf } = require('./lib/domain-exports.cjs');
 const { callerSite, isProductionFile, isLibInfra } = require('./lib/caller-site.cjs');
 const { productionSite } = require('./lock-audit/recorder.cjs');
 
@@ -48,6 +48,9 @@ function shimProblems(root, name) {
   const target = './' + m.target;
   if (name === 'archive') { // routes.js stays CommonJS until M1.6 and re-exports the three functions from lib/domain/archive.ts
     if (!read(root, 'routes.js').includes(`require('${target}')`)) out.push('routes.js does not take the archive from ' + target);
+  } else if (name === 'admin' && fs.existsSync(path.join(root, 'lib/api/admin.ts'))) { // M1.6.8: the handler moved to lib/api/admin.ts
+    const want = ["'use strict';", `const D = require('${target}');`, "module.exports = { AdminError: D.AdminError, createAdmin: D.createAdmin, handler: require('./lib/api/admin.ts').handler, makeToken: D.makeToken, readToken: D.readToken };"];
+    if (JSON.stringify(lines(read(root, m.source))) !== JSON.stringify(want)) out.push(m.source + ' is not the shim of the five names');
   } else if (fs.existsSync(path.join(root, m.source))) {
     const want = ["'use strict';", `module.exports = require('${target}');`];
     if (JSON.stringify(lines(read(root, m.source))) !== JSON.stringify(want)) out.push(m.source + ' is not the one-line shim');
@@ -102,9 +105,32 @@ test('moved modules: the shim and nothing else, no production file requires it, 
     const m = MODULES[name], direct = require(path.join(ROOT, m.target));
     assert.equal(Object.isExtensible(direct), false, `${name}: a module namespace object`);
     if (name === 'archive') { const R = require(path.join(ROOT, 'routes.js')); for (const k of m.names) assert.equal(R[k], direct[k], `routes.${k}`); }
+    else if (name === 'admin') { // M1.6.8: five names, four from lib/domain/admin.ts and the handler from lib/api/admin.ts
+      const shim = require(path.join(ROOT, m.source));
+      for (const k of ['AdminError', 'createAdmin', 'makeToken', 'readToken']) assert.equal(shim[k], direct[k], `admin.${k}`);
+      assert.equal(shim.handler, require(path.join(ROOT, 'lib/api/admin.ts')).handler, 'admin.handler is the handler of lib/api/admin.ts');
+    }
     else assert.equal(require(path.join(ROOT, m.source)), direct, `${name}: the shim gives the same module object`);
     assert.equal(load(name), name === 'ext' ? direct.default : direct);
   }
+});
+
+// M1.6.8 (decision of the technical lead under the owner's delegation, 2026-12-23): lib/domain/admin.ts no longer exports the handler
+// (lib/api/ imports lib/domain/ and never the reverse); admin.js, which the 412, test-pg/ and e2e/ require, keeps the export surface
+// it had at M1.4.9 exactly: the five names with the shapes of the fixture of main at 28fbc97 (handler included).
+const ADMIN_JS_SURFACE = {
+  AdminError: { type: 'class', name: 'AdminError', length: 4 }, createAdmin: { type: 'function', name: 'createAdmin', length: 2 },
+  handler: { type: 'function', name: 'handler', length: 1 }, makeToken: { type: 'function', name: 'makeToken', length: 1 },
+  readToken: { type: 'function', name: 'readToken', length: 1 },
+};
+test('admin.js keeps its export surface: the same five names and shapes, the handler from lib/api/admin.ts', () => {
+  const shim = require(path.join(ROOT, 'admin.js'));
+  assert.deepEqual(exportsOf(shim), ADMIN_JS_SURFACE);
+  assert.equal('handler' in require(path.join(ROOT, 'lib/domain/admin.ts')), false, 'lib/domain/admin.ts does not export the handler');
+  const code = (f) => read(ROOT, f).split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n'), api = code('lib/api/admin.ts'), domain = code('lib/domain/admin.ts');
+  assert.match(api, /from '\.\.\/domain\/admin\.ts'/, 'lib/api/admin.ts imports the domain module');
+  const imports = domain.split('\n').filter((l) => /^import\b|require\(/.test(l)).map((l) => l.replace(/\/\/.*$/, ''));
+  assert.ok(imports.length >= 10 && !imports.some((l) => /\/api\//.test(l)), 'lib/domain/admin.ts imports nothing from lib/api/ (no cycle): ' + imports.join(' | '));
 });
 
 test('moved modules: the check catches a module moved without its shim, and a production file that still requires the shim', () => {
