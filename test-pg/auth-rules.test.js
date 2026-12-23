@@ -317,3 +317,48 @@ test('node server.js with DATA_KEY and no JWT_SECRET: no secret file is written 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// ---- M1.5.3: the store sign-in and the platform sign-in use the same verifyTotp (lib/auth/totp.ts) ----
+// lib/domain/admin.ts took b32enc and verifyTotp from server.js lazily until M1.5.3, and imports them from lib/auth/totp.ts since.
+// Each mutation of verifyTotp in lib/auth/totp.ts (a window of one step; a code of more than six digits whose first six match)
+// must fail both tests below, which shows that both sign-ins go through that one function (the coordinator's review of the plan).
+const A = require('../admin.js');
+async function adminCall(handler, body) {
+  const payload = Buffer.from(JSON.stringify(body));
+  const req = { method: 'POST', headers: {}, socket: { remoteAddress: '127.0.0.1' }, async *[Symbol.asyncIterator]() { yield payload; } };
+  let status;
+  const res = { writeHead(s) { status = s; }, end() {} };
+  assert.equal(await handler(req, res, new URL('http://local/admin/api/login')), true);
+  return status;
+}
+
+test('store sign-in with TOTP: the code of the step before is accepted; two steps before, and seven digits, are refused', async () => {
+  await both(async ({ db, run, one, name }) => {
+    const sid = await register(db, 'متجر الرمز ' + name), a = await ownerOf(one, sid), T = 1234567890 * 1000 + 15000;
+    await run('UPDATE users SET totp_on=1, totp_secret=? WHERE id=?', [RFC_SECRET, a.id]);
+    const login = (code) => U.login(db, new Map(), { store_id: sid, name: 'المالك', password: PW, code });
+    at(T);
+    assert.equal((await login(U.totp(RFC_SECRET, T - 30000))).user.name, 'المالك', `${name}: the step before`);
+    assert.equal((await rejectOf(() => login(U.totp(RFC_SECRET, T - 60000)))).code, 'AUTH', `${name}: two steps before`);
+    assert.equal((await rejectOf(() => login(U.totp(RFC_SECRET, T) + '0'))).code, 'AUTH', `${name}: seven digits`);
+  });
+});
+
+test('platform sign-in with TOTP: the same rule, through the admin handler', async () => {
+  const saved = process.env.JWT_SECRET;
+  process.env.JWT_SECRET = crypto.randomBytes(24).toString('hex');
+  try {
+    const run = async (h, name) => {
+      const admin = await A.createAdmin(h, { name: 'adm-' + crypto.randomUUID().slice(0, 8), password: 'admin-pass-123', role: 'owner' });
+      const handler = A.handler(h, { uploadDir: os.tmpdir() }), T = 1234567890 * 1000 + 15000;
+      const login = (code) => adminCall(handler, { name: admin.name, password: 'admin-pass-123', code });
+      at(T);
+      assert.equal(await login(U.totp(admin.totp_secret, T - 30000)), 200, `${name}: the step before`);
+      assert.equal(await login(U.totp(admin.totp_secret, T - 60000)), 401, `${name}: two steps before`);
+      assert.equal(await login(U.totp(admin.totp_secret, T) + '0'), 401, `${name}: seven digits`);
+      Date.now = realNow;
+    };
+    await run(await dbjs.open(':memory:'), 'SQLite');
+    await withDb(({ ha }) => run(ha, 'PostgreSQL'), { items: [] });
+  } finally { if (saved === undefined) delete process.env.JWT_SECRET; else process.env.JWT_SECRET = saved; }
+});
