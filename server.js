@@ -18,27 +18,11 @@ const payments = require('./lib/domain/payments.ts');
 const pricesMod = require('./lib/domain/prices.ts');
 const users = require('./lib/domain/users.ts'); // M1.5.2: من users.js
 const { optInt } = require('./validate');
-const { b32enc, totp, verifyTotp } = users; // تُعاد تصديرها أدناه (تستوردها الاختبارات و admin.js من ./server)
+const { b32enc, totp, verifyTotp } = users; // تُعاد تصديرها أدناه (تستوردها الاختبارات من ./server؛ ولوحة المنصة من lib/auth/totp.ts منذ M1.5.3)
 
-const RANDOM_SECRET = crypto.randomBytes(32).toString('hex');
-let cachedSecret = null; // (billing يستعمل المزوّد نفسه) // يُثبَّت عند أول استخدام كي لا تتغير توقيعات الجلسات أثناء التشغيل
-const secretKey = () => cachedSecret || (cachedSecret = process.env.JWT_SECRET || process.env.DATA_KEY || RANDOM_SECRET);
-// سر الجلسات يُحفظ في ملف بجانب قاعدة البيانات إن لم يُضبط JWT_SECRET، فلا تسقط الجلسات عند كل إعادة تشغيل
+// M1.5.4: رمز الجلسة وسرّه في lib/auth/token.ts (نُقلت الأسطر بلا تغيير منطق)، وsecretKey ما زال مزوّد سر billing هنا كما كان
+const { secretKey, loadSecret, makeToken, readToken } = require('./lib/auth/token.ts');
 billing.setSecretProvider(() => secretKey());
-function loadSecret(file) {
-  try { const s = fs.readFileSync(file, 'utf8').trim(); if (s.length >= 32) return s; } catch { /* سيُنشأ */ }
-  const s = crypto.randomBytes(48).toString('hex'); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, s, { mode: 0o600 }); return s;
-}
-const b64 = (o) => Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString('base64url');
-const sign = (d) => crypto.createHmac('sha256', secretKey()).update(d).digest('base64url');
-function makeToken(u) { const h = b64({ alg: 'HS256' }) + '.' + b64({ sub: u.id, st: u.store_id, exp: Date.now() + 12 * 3600e3 }); return h + '.' + sign(h); }
-function readToken(t) {
-  const [h, p, s] = String(t || '').split('.');
-  if (!s) return null;
-  const a = Buffer.from(sign(h + '.' + p)), b = Buffer.from(s);
-  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
-  const d = JSON.parse(Buffer.from(p, 'base64url')); return d.exp > Date.now() ? d : null;
-}
 // عنوان IP للطلب، يُحفظ مع كل موافقة على الشروط دليلاً عليها (موافقة المالك الصريحة 2026-12-23). الافتراضي عنوان الاتصال نفسه،
 // فلا يستطيع العميل تزويره. خلف وكيل موثوق (Caddy أو Cloudflare) يُضبط TRUST_PROXY=1 فيُؤخذ آخر عنوان في X-Forwarded-For، وهو
 // العنوان الذي رآه الوكيل الأقرب (ما قبله يكتبه العميل ولا يُوثق به). بلا عنوان صالح: null كما كان قبل هذا التغيير.
