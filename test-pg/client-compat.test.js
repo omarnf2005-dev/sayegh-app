@@ -195,3 +195,54 @@ test('createApi: the session token, JSON, x-next-cursor, the server error as sta
   assert.deepEqual(await paged('POST', '/p', { a: 1 }), { body: { x: 1 }, next: 'abc' });
   assert.deepEqual(seen, [['http://h/p', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer t0' }, body: '{"a":1}' }]]);
 });
+
+// M3.1.1: the new login writes into the shared storage exactly what finishLogin in core.js writes. Proved against the real old
+// function in jsdom (its sync and render stubbed, since they are not part of what it writes), from the same seed, both into another
+// store (the previous store's data is cleared, the queue is not, a queued operation with no store takes the device's store) and into
+// the same store (nothing is cleared). And the list of cleared fields is the one in core.js, value for value.
+test('applyLogin writes what finishLogin writes: into another store and into the same store', async () => {
+  const seedOf = (sid) => JSON.stringify({
+    ...C.defaults(), dev: 'dev-1', sid, lastStore: 'قديم', lastUser: 'قديم', expired: 1,
+    items: [{ id: 'i1' }], prices: { 21: 1 }, invL: [{ op_id: 'x' }], sl: [{ t: 1 }], rej: [{ t: 1 }], cf: [{ t: 1 }], brSel: 'b1',
+    outbox: [{ op_id: 'o1', type: 'sale', payload: {}, t: 1, sid: '' }, { op_id: 'o2', type: 'sale', payload: {}, t: 2, sid: 'S-other' }],
+    extra: { kept: true },
+  });
+  const r = { token: 'tok', user: { name: 'أحمد', role: 'owner' }, store_id: 'S-new', store_name: 'مجوهرات النور' };
+  for (const sid of ['S-old', 'S-new', '']) {
+    const dom = await oldApp(seedOf(sid));
+    ev(dom, 'sync=async()=>{};render=()=>{}');
+    await ev(dom, `finishLogin(${JSON.stringify(r)})`);
+    const oldWrote = JSON.parse(dom.window.localStorage.getItem(C.KEY));
+    const storage = memStorage({ [C.KEY]: seedOf(sid) });
+    C.applyLogin(storage, r);
+    assert.deepEqual(C.load(storage), oldWrote, 'the same state as finishLogin, from sid ' + JSON.stringify(sid));
+  }
+  // and the parts that matter, spelled out
+  const s = memStorage({ [C.KEY]: seedOf('S-old') });
+  C.applyLogin(s, r);
+  const st = C.load(s);
+  assert.deepEqual([st.sid, st.lastStore, st.lastUser, st.expired], ['S-new', 'مجوهرات النور', 'أحمد', 0]);
+  assert.deepEqual(st.auth, { token: 'tok', user: { name: 'أحمد', role: 'owner' }, store_id: 'S-new' });
+  assert.deepEqual([st.items, st.invL, st.brSel], [[], [], ''], 'the previous store\'s data is cleared');
+  assert.deepEqual(st.outbox.map((o) => o.sid), ['S-old', 'S-other'], 'the queue stays; an operation with no store takes the device\'s store');
+  assert.deepEqual(st.extra, { kept: true });
+  const same = memStorage({ [C.KEY]: seedOf('S-new') });
+  C.applyLogin(same, { ...r, store_name: undefined });
+  assert.deepEqual([C.load(same).items, C.load(same).lastStore], [[{ id: 'i1' }], 'قديم'], 'same store: nothing cleared, and no store name keeps the last one');
+});
+
+test('the fields cleared on a store change are the ones in finishLogin, with the same values', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'core.js'), 'utf8');
+  const body = src.slice(src.indexOf('async function finishLogin'));
+  const m = body.match(/Object\.assign\(D,(\{[^}]*(?:\{\}[^}]*)*\})\)/);
+  assert.ok(m, 'finishLogin clears with Object.assign(D,{...})');
+  assert.deepEqual(C.storeData(), new Function('return ' + m[1])());
+});
+
+test('enqueue refuses an operation with no store and writes nothing', () => {
+  const storage = memStorage();
+  assert.throws(() => C.enqueue(storage, 'sale', {}), /لا متجر لهذه العملية/);
+  assert.equal(storage.getItem(C.KEY), null, 'nothing was written');
+  C.update(storage, (s) => { s.sid = 'S1'; });
+  assert.equal(C.enqueue(storage, 'sale', {}).sid, 'S1', 'with a store on the device, as core.js');
+});
