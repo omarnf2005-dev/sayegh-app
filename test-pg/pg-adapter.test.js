@@ -689,7 +689,7 @@ for (const { label, prepare } of MODES) {
       assert.ok(s, `${file}: ${start}`);
       return s.sql;
     };
-    const insert = find('ops.js', 'INSERT INTO audit(');
+    const insert = find('lib/domain/ops.ts', 'INSERT INTO audit(');
     await db(async (c, raw) => {
       await c.run("INSERT INTO stores(id,name,created_at) VALUES('s1','a',1)");
       await c.tx(async (tx) => {
@@ -697,7 +697,7 @@ for (const { label, prepare } of MODES) {
         await tx.run(insert, ['s1', 20, 'تغيير حالة', 'سارة', 'd2', 'h1', 'h2']);
       });
       assert.deepEqual((await raw`SELECT actor FROM audit ORDER BY seq`).map((r) => r.actor), ['أحمد', 'سارة'], 'stored in actor');
-      const all = await c.all(find('ops.js', 'SELECT * FROM audit'), ['s1']);
+      const all = await c.all(find('lib/domain/ops.ts', 'SELECT * FROM audit'), ['s1']);
       assert.deepEqual(Object.keys(all[0]).sort(), ['det', 'hash', 'prev', 'seq', 'store_id', 't', 'type', 'user']);
       assert.deepEqual(all.map((r) => r.user), ['أحمد', 'سارة']);
       assert.deepEqual((await c.all(find('routes.js', 'SELECT * FROM audit'), ['s1', 0, 100])).map((r) => r.user), ['أحمد', 'سارة']);

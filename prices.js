@@ -1,7 +1,7 @@
 'use strict';
 // مصدر أسعار الذهب التلقائي: IQWealth (https://iraqsm.com/api/v1/gold) — طبقة محوّل قابلة لإضافة مصدر ثانٍ
 const crypto = require('node:crypto');
-const { applyOp, audit } = require('./ops');
+const { applyOp, audit } = require('./lib/domain/ops.ts');
 const { clientOf, withTx } = require('./lib/db/client-of.ts');
 const { withStoreTx } = require('./lib/db/store-lock.ts');
 const { cross } = require('./lib/db/cross-store.ts');
