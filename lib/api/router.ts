@@ -1,0 +1,134 @@
+// M1.6.9 (docs/migration-plan.md «M1.6: PR plan»): الموجّه createApp وملفات public/ من server.js، وregister() لمسارات routes.js، بلا تغيير
+// منطق ولا حذف سطر؛ الأنواع وحدها مضافة وتُمحى عند التجريد. server.js يستورد createApp ويعيد تصديرها، وroutes.js غلاف يعيد تصدير register.
+// ترتيب الاستيرادات أدناه ترتيب تحميل الوحدات نفسه: ما كان routes.js يحمّله، ثم ما كان server.js يحمّله بعده. ومعالج /admin/api يبقى
+// كسولاً عبر createRequire كما كان يُحمَّل داخل createApp.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import '../domain/analytics.ts';
+import '../domain/prices.ts';
+import '../domain/ops.ts';
+import '../../validate.js';
+import '../db/client-of.ts';
+import '../db/store-lock.ts';
+import { withStore } from '../db/store-context.ts';
+import '../db/cross-store.ts';
+import '../domain/latest-price.ts';
+import { sha, jp, HttpErr, need, REJECT_STATUS, clientIp } from './http.ts';
+import '../domain/archive.ts';
+import * as apiCustomers from './routes/customers.ts';
+import * as apiOps from './routes/ops.ts';
+import * as apiReports from './routes/reports.ts';
+import * as apiArchive from './routes/archive.ts';
+import * as apiPrices from './routes/prices.ts';
+import * as apiKeys from './routes/apikeys.ts';
+import { publicHandler } from './public.ts';
+import * as billing from '../domain/billing.ts';
+import '../domain/legal.ts';
+import '../domain/payments.ts';
+import * as users from '../domain/users.ts';
+import { readToken } from '../auth/token.ts';
+import * as apiLegal from './routes/legal.ts';
+import * as apiPayments from './routes/payments.ts';
+import * as apiAuth from './routes/auth.ts';
+import * as apiUsers from './routes/users.ts';
+import * as apiSync from './routes/sync.ts';
+
+const require = createRequire(import.meta.url);
+const __dirname = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'); // جذر المستودع، كما كان __dirname لـ server.js
+const routes = { register, publicHandler }; // createApp كانت تستدعي routes.register وroutes.publicHandler من routes.js
+
+function register(R?: any, { db, need, HttpErr, archiveDir }: any = {}) {
+  // @ts-expect-error TS6133: dt غير مستعمل، كما كان في routes.js (لا تغيير في النقل)
+  const PRIV = ['owner', 'accountant'], dt = (d?: any) => new Date(d || Date.now());
+
+  // M1.6.2: أقسام المسارات في lib/api/routes/*.ts (نُقلت بلا تغيير منطق)، تُستدعى بترتيبها الذي كانت عليه هنا، فترتيب التسجيل كما كان
+  const ctx = { db, need, HttpErr, archiveDir, PRIV, jp, sha };
+  apiCustomers.register(R, ctx);
+  apiOps.register(R, ctx);
+  apiReports.register(R, ctx);
+  apiArchive.register(R, ctx);
+  apiPrices.register(R, ctx);
+  apiKeys.register(R, ctx);
+}
+
+const PARTS = ['core.js', 'mods1.js', 'mods2.js', 'mods3.js', 'mods4.js', 'boot.js'];
+// الصفحة الرئيسية = القالب + شيفرة الواجهة (نواة + وحدات) مدمجة في صفحة واحدة ليعمل التخزين المؤقت للأوفلاين
+function assembleIndex() {
+  const dir = path.join(__dirname, 'public'), shell = fs.readFileSync(path.join(dir, 'shell.html'), 'utf8');
+  return shell.replace('<!--SCRIPTS-->', () => '<script>\n' + PARTS.map((p?: any) => fs.readFileSync(path.join(dir, p), 'utf8')).join('\n') + '\n</script>');
+}
+const STATIC: any = {
+  '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], '/icon.svg': ['icon.svg', 'image/svg+xml'] };
+
+function createApp(db?: any, opts: any = {}) {
+  const archiveDir = opts.archiveDir || process.env.ARCHIVE_DIR || './archives';
+  const fails = new Map(); // حماية بسيطة من تخمين كلمات المرور
+  const route: any = {};
+  const R = (m?: any, p?: any, fn?: any, roles?: any) => (route[m + ' ' + p] = { fn, roles });
+
+  apiLegal.register(R, { db, need, HttpErr }); // M1.6.3: مسارات المستندات القانونية في lib/api/routes/legal.ts (نُقلت بلا تغيير منطق)
+  const uploadDir = opts.uploadDir || process.env.UPLOAD_DIR || path.join(path.dirname(path.resolve(process.env.DB_FILE || './dhahab.db')), 'uploads');
+  apiPayments.register(R, { db, HttpErr, uploadDir }); // M1.6.3: مسارات المدفوعات والاسترداد في lib/api/routes/payments.ts (نُقلت بلا تغيير منطق)
+  apiAuth.register(R, { db, HttpErr, opts, fails }); // M1.6.4: مسارات الدخول وGoogle ومساعداتها في lib/api/routes/auth.ts (نُقلت بلا تغيير منطق)
+
+  apiSync.register(R, { db, need }); // M1.6.5: مسارات اللقطة والمزامنة في lib/api/routes/sync.ts (نُقلت بلا تغيير منطق)
+
+  apiReports.registerCore(R, { db, need }); // M1.6.6: مسارات التدقيق والتقارير والفواتير وسجل الأسعار والتعارضات في lib/api/routes/reports.ts (نُقلت بلا تغيير منطق)
+
+  apiUsers.register(R, { db, HttpErr, fails }); // M1.6.4: مسارات المستخدمين وTOTP وكلمة المرور في lib/api/routes/users.ts (نُقلت بلا تغيير منطق)
+
+  routes.register(R, { db, need, HttpErr, archiveDir });
+  const pub = routes.publicHandler(db), adm = require('./admin.ts').handler(db, { uploadDir }); // M1.6.8: معالج /admin/api في lib/api/admin.ts
+  const open_ = new Set(['/auth/register', '/auth/login', '/health', '/auth/config', '/auth/google/register', '/auth/google/login', '/legal/current']);
+  return async (req?: any, res?: any) => {
+    const send = (s?: any, o?: any) => { res.writeHead(s, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'GET,POST,OPTIONS' }); res.end(JSON.stringify(o)); };
+    if (req.method === 'OPTIONS') return send(204, {});
+    try {
+      const url = new URL(req.url, 'http://x');
+      if (await adm(req, res, url)) return;
+      if (await pub(req, res, url)) return;
+      if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
+        return res.end(assembleIndex());
+      }
+      const asset = req.method === 'GET' && STATIC[url.pathname];
+      if (asset) {
+        res.writeHead(200, { 'content-type': asset[1], 'cache-control': 'no-cache' });
+        return res.end(fs.readFileSync(path.join(__dirname, 'public', asset[0])));
+      }
+      const r = route[req.method + ' ' + url.pathname];
+      if (!r) throw new HttpErr(404, 'غير موجود', 'NOT_FOUND');
+      let a: any = null;
+      if (!open_.has(url.pathname)) {
+        const t = readToken((req.headers.authorization || '').replace(/^Bearer /, ''));
+        // الدفعة 4 PR 4.8 (ملاحظة مراجعة 4.4): makeToken يضع st دائماً، فرمز بلا st لا يُقبل في مسار الخادم (لا قراءة عابرة بالمعرّف)
+        a = await users.resolveSession(db, t && typeof t.st === 'string' && t.st ? t : null); // يرمي Reject('AUTH') إن لم يوجد مستخدم نشط
+        users.assertRole(r.roles, a.role); // يرمي Reject('FORBIDDEN') إن لم يكن الدور مسموحاً
+      }
+      // الدفعة 4 PR 4.4 ((س1)): بقية الطلب المصادَق (فحص الاشتراك والمعالج) في سياق متجر المستخدم
+      const rest = async () => {
+        if (a) {
+          const gr = await billing.guardRoute(db, a.store_id, req.method, url.pathname);
+          if (gr) throw new HttpErr(gr.status, gr.message, gr.code);
+        }
+        let body: any = {};
+        if (req.method === 'POST') {
+          let raw = ''; for await (const c of req) { raw += c; if (raw.length > (url.pathname === '/payments/orders/submit' ? 3.2e6 : 2e6)) throw new HttpErr(413, 'الطلب كبير', 'TOO_BIG'); }
+          try { body = raw ? JSON.parse(raw) : {}; } catch { throw new HttpErr(400, 'JSON غير صالح', 'INVALID'); }
+        }
+        send(200, await r.fn(Object.fromEntries(url.searchParams), body, a, { ip: clientIp(req) }));
+      };
+      await (a ? withStore(a.store_id, rest) : rest());
+    } catch (err: any) {
+      // رموز Reject من users.js تُحوَّل هنا إلى الحالة نفسها التي كانت تُرسل قبل النقل
+      const e = err instanceof users.Reject ? new HttpErr(REJECT_STATUS[err.code] || 500, err.message, err.code) : err;
+      if (e instanceof HttpErr) return send(e.s, { error: e.code, message: e.message });
+      if (e instanceof billing.BillingError) return send(e.status, { error: e.code, message: e.message, details: e.details });
+      console.error(e); send(500, { error: 'SERVER', message: 'خطأ داخلي' });
+    }
+  };
+}
+
+export { createApp, register };
