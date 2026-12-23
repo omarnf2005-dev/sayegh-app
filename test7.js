@@ -1,6 +1,6 @@
 'use strict';
 // المرحلة 2: المدفوعات اليدوية والإيصالات والاسترداد وواجهة المزوّد
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const crypto = require('node:crypto');
@@ -20,6 +20,10 @@ const WEBP = (n = 200) => Buffer.concat([Buffer.from('RIFF'), crypto.randomBytes
 const PDF = (n = 200) => Buffer.concat([Buffer.from('%PDF-1.4\n'), crypto.randomBytes(n)]);
 const proof = (buf) => ({ name: 'receipt', data: buf.toString('base64') });
 let refSeq = 0; const ref = () => 'TX' + Date.now().toString(36).toUpperCase() + (++refSeq);
+// كل خادم اختبار يُغلق في النهاية حتى إن فشل تأكيد قبل h.close() في اختباره، فيفشل الملف بوضوح بدل أن تبقى العملية معلّقة
+// بخادم مفتوح (قرار المنسّق بعد M1.4.7، PR #152). الإغلاق المكرر لا يضر: srv.close بلا رد نداء لا يرمي، وrmSync بـ force.
+const HARNESSES = [];
+after(() => { for (const c of HARNESSES) if (c.srv.listening) c.close(); });
 
 async function harness() {
   const db = await open(':memory:'), uploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-up-')), srv = http.createServer(createApp(db, { uploadDir })); await new Promise((r) => srv.listen(0, r)); const base = 'http://localhost:' + srv.address().port;
@@ -29,6 +33,7 @@ async function harness() {
   const store = async (name = 'متجر ' + crypto.randomUUID().slice(0, 5)) => { const reg = await raw('POST', '/auth/register', null, { store_name: name, name: 'مالك', password: 'password-1', password_confirm: 'password-1' }); const lg = await raw('POST', '/auth/login', null, { store_id: reg.store_id, name: 'مالك', password: 'password-1' }); return { id: reg.store_id, name, token: lg.token }; };
   const pid = async (code) => (await B.getPlanByCode(db, code)).id;
   const ctx = { db, srv, base, uploadDir, raw, adm, mkAdmin, store, pid, close: () => { srv.close(); fs.rmSync(uploadDir, { recursive: true, force: true }); } };
+  HARNESSES.push(ctx);
   ctx.method = async (owner, b = {}) => (await adm('POST', '/payment-methods', owner.token, { kind: 'visa', label: 'بطاقة فيزا', instructions: 'حوّل المبلغ ثم أرسل الإيصال', account_holder: 'المالك', account_ref: '4111 1111 1111 1234', ...b })).method;
   ctx.order = async (st, plan = 'pro', period = 'month', kind) => { const r = await raw('POST', '/payments/orders', st.token, { plan_id: await pid(plan), period, kind }); assert.equal(r.s, 200, JSON.stringify(r)); return r.order; };
   ctx.submit = (st, orderId, methodId, o = {}) => raw('POST', '/payments/orders/submit', st.token, { order_id: orderId, method_id: methodId, reference_no: ref(), paid_at: Date.now(), amount: o.amount, proof: proof(PNG()), ack_refund_policy: true, ...o });
