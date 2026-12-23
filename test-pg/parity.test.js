@@ -63,7 +63,7 @@ async function columnsOf(sql) {
 // Statements the scanner cannot rebuild into valid SQL (a template fragment it does not see) or that exist for one
 // database only. Their columns were checked by reading the code (PR F audit): none returns `seq`.
 const NOT_DESCRIBED = [
-  ['admin.js', 'SELECT id,t,admin_name,role,action,store_id,target,before,after,reason,ip FROM platform_audit'], // WHERE built from `where`
+  ['lib/domain/admin.ts', 'SELECT id,t,admin_name,role,action,store_id,target,before,after,reason,ip FROM platform_audit'], // WHERE built from `where`
   ['db.js', "SELECT sql FROM sqlite_master WHERE type='table' AND name='items'"], // SQLite-only legacy migration
   ['db.js', 'INSERT INTO items('], // legacy migration, column list built at run time
   ['routes.js', 'SELECT id,name,phone FROM customers WHERE store_id=? AND active=1 AND id IN('], // IN list built at run time

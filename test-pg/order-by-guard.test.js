@@ -132,13 +132,13 @@ const allSelects = () => productionFiles().filter((f) => !isLibInfra(relOf(f))).
 
 // Multi-row SELECTs that need no ORDER BY, or that the scanner cannot classify. Every entry needs a written reason.
 const ALLOW = [
-  ['admin.js', 'SELECT store_id k, COUNT(*) c FROM branches', 'one row per store, read only into a Map keyed by store_id (lookup, order unused)'],
-  ['admin.js', 'SELECT store_id k, COUNT(*) c FROM users', 'one row per store, read only into a Map keyed by store_id (lookup, order unused)'],
-  ['admin.js', 'SELECT store_id k, COUNT(*) c FROM invoices', 'one row per store, read only into a Map keyed by store_id (lookup, order unused)'],
-  ['admin.js', 'SELECT store_id k, MAX(t) c FROM audit', 'one row per store, read only into a Map keyed by store_id (lookup, order unused)'],
-  ['admin.js', 'SELECT * FROM store_meta', 'read only into a Map keyed by store_id (lookup, order unused)'],
-  ['admin.js', 'SELECT status, COUNT(*) c FROM payment_orders GROUP BY status', 'folded into an object keyed by status (lookup, order unused)'],
-  ['admin.js', 'SELECT o.*, s.name store_name, p.code plan_code', 'constant PAY_SQL: every use appends either WHERE o.id=? (one row) or an ORDER BY at the call'],
+  ['lib/domain/admin.ts', 'SELECT store_id k, COUNT(*) c FROM branches', 'one row per store, read only into a Map keyed by store_id (lookup, order unused)'],
+  ['lib/domain/admin.ts', 'SELECT store_id k, COUNT(*) c FROM users', 'one row per store, read only into a Map keyed by store_id (lookup, order unused)'],
+  ['lib/domain/admin.ts', 'SELECT store_id k, COUNT(*) c FROM invoices', 'one row per store, read only into a Map keyed by store_id (lookup, order unused)'],
+  ['lib/domain/admin.ts', 'SELECT store_id k, MAX(t) c FROM audit', 'one row per store, read only into a Map keyed by store_id (lookup, order unused)'],
+  ['lib/domain/admin.ts', 'SELECT * FROM store_meta', 'read only into a Map keyed by store_id (lookup, order unused)'],
+  ['lib/domain/admin.ts', 'SELECT status, COUNT(*) c FROM payment_orders GROUP BY status', 'folded into an object keyed by status (lookup, order unused)'],
+  ['lib/domain/admin.ts', 'SELECT o.*, s.name store_name, p.code plan_code', 'constant PAY_SQL: every use appends either WHERE o.id=? (one row) or an ORDER BY at the call'],
   ['lib/domain/analytics.ts', 'SELECT * FROM items WHERE store_id=? AND status IN(\'جديد\',\'كسر\')', 'analytics.js:50 load() (lib/domain/analytics.ts since M1.4.1): the rows are summed as floats (a.g += it.w, scrapStock) and rounded to 0.1 g, so the row order moves stock_g by 0.1 g (88.1 to 88.2, 24.9 to 24.8) in 4 golden/fixtures/analytics.json cases (compute/half, compute/full, compute/full/branch=main, answer/full/كم تغطية المخزون؟); ordering needs a golden update with owner approval (docs/migration-plan.md M1.2b-H2)'],
   ['lib/domain/analytics.ts', 'SELECT cat,AVG(accepted) a,COUNT(*) n FROM rec_feedback', 'folded into an object keyed by cat (lookup, order unused)'],
   ['lib/domain/billing.ts', 'SELECT key,value FROM platform_settings', 'folded into an object keyed by key (lookup, order unused)'],

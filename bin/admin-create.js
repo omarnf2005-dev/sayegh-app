@@ -6,7 +6,7 @@
 // مسار قاعدة البيانات: DB_FILE كما في server.js (الافتراضي ./dhahab.db).
 const path = require('node:path');
 const { open } = require('../db');
-const { createAdmin, AdminError } = require('../admin');
+const { createAdmin, AdminError } = require('../lib/domain/admin.ts');
 
 // يقرأ سطراً من stdin بلا صدى؛ يتطلب طرفية تفاعلية (TTY).
 function promptHidden(label, stdin = process.stdin, out = process.stderr) {
