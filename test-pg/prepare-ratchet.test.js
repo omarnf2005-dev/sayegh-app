@@ -28,7 +28,7 @@ const EXCLUDED = [
   ['lib/db/adapters/postgres.ts', 'receiver declared as a regex literal', 'DOLLAR_TAG', 1],
   ['lib/db/migrate.ts', 'receiver declared as a regex literal', 'FILE_RE', 1],
   ['lib/domain/prices.ts', 'regex literal', null, 1], //                             karat key parser (M1.4.6: moved from prices.js)
-  ['routes.js', 'regex literal', null, 2], //                                        /c/<token> and /w/<token> portal paths
+  ['lib/api/public.ts', 'regex literal', null, 2], //                                        /c/<token> and /w/<token> portal paths
 ];
 
 test('prepare ratchet: raw synchronous handle calls per production file equal the written table (lower it when a file is converted)', () => {

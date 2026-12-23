@@ -61,8 +61,8 @@ const ALLOW = [
   ['lib/domain/admin.ts', 'SELECT store_id k, COUNT(*) c FROM invoices', 'platform dashboard: counts invoices per store with GROUP BY store_id, read only into a Map for the owner of the platform, so it must span all stores'],
   ['db.js', 'UPDATE items SET added_at=updated_at WHERE added_at IS NULL', 'one-off startup backfill of the SQLite database (addCols migration): it must repair the rows of every store'],
   ['db.js', 'INSERT INTO origins(store_id,name,active) SELECT DISTINCT store_id, origin, 1 FROM wages', 'one-off startup backfill of the SQLite database: it copies the wage origins of every store into origins'],
-  ['routes.js', 'SELECT * FROM customers WHERE token=? AND active=1', 'customer portal: the 32-hex token (UNIQUE index ux_cust_token) identifies the customer and therefore the store; the store is derived from the row, not given'],
-  ['routes.js', 'SELECT * FROM workshops WHERE token=? AND active=1', 'workshop portal: the 32-hex token (UNIQUE index ux_ws_token) identifies the workshop and therefore the store; the store is derived from the row, not given'],
+  ['lib/api/public.ts', 'SELECT * FROM customers WHERE token=? AND active=1', 'customer portal: the 32-hex token (UNIQUE index ux_cust_token) identifies the customer and therefore the store; the store is derived from the row, not given'],
+  ['lib/api/public.ts', 'SELECT * FROM workshops WHERE token=? AND active=1', 'workshop portal: the 32-hex token (UNIQUE index ux_ws_token) identifies the workshop and therefore the store; the store is derived from the row, not given'],
 ];
 const allowed = (s) => ALLOW.find(([file, prefix]) => s.file === file && flat(s.sql).startsWith(flat(prefix)));
 
@@ -207,8 +207,8 @@ test('store scope (PostgreSQL, two stores with the same ids): work orders, inclu
   await readScoped('lib/domain/ext.ts', 'SELECT 1 FROM work_orders WHERE id=?', ['wo1', A], ['only-b', A]);
   await writeScoped('lib/domain/ext.ts', 'UPDATE work_orders SET status=? WHERE id=?', 'work_orders', ['ready', 'wo1', A]);
   await writeScoped('lib/domain/ext.ts', "UPDATE work_orders SET status='received'", 'work_orders', [9, 1, 0, 0, 0, 0, 0, 'n', 'wo1', A]);
-  await readScoped('routes.js', 'SELECT * FROM work_orders WHERE id=?', ['wo1', A, 'ws1'], ['only-b', A, 'ws1'], 'store_id');
-  await writeScoped('routes.js', 'UPDATE work_orders SET status=? WHERE id=?', 'work_orders', ['ready', 'wo1', A]);
+  await readScoped('lib/api/public.ts', 'SELECT * FROM work_orders WHERE id=?', ['wo1', A, 'ws1'], ['only-b', A, 'ws1'], 'store_id');
+  await writeScoped('lib/api/public.ts', 'UPDATE work_orders SET status=? WHERE id=?', 'work_orders', ['ready', 'wo1', A]);
 });
 
 test('store scope (PostgreSQL, two stores with the same ids): purchase orders, receipts and supplier payments touch and return only the caller store', async () => {
@@ -223,5 +223,5 @@ test('store scope (PostgreSQL, two stores with the same ids): WhatsApp queue, am
   await writeScoped('lib/domain/ext.ts', 'UPDATE wa_queue SET status=?', 'wa_queue', ['sent', 5, 'wq1', A]);
   await writeScoped('lib/domain/ops.ts', 'UPDATE amanat SET returned_at=?', 'amanat', [5, 'u', 'i1', A]);
   // customer portal: the join of amanat with items must stay inside the amanat row's store (the same item id exists in both)
-  await readScoped('routes.js', 'SELECT a.reason,a.due,i.name,i.w,i.k FROM amanat a JOIN items i', [A, 'c1'], null, 'name');
+  await readScoped('lib/api/public.ts', 'SELECT a.reason,a.due,i.name,i.w,i.k FROM amanat a JOIN items i', [A, 'c1'], null, 'name');
 });

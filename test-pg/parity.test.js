@@ -68,7 +68,7 @@ const NOT_DESCRIBED = [
   ['db.js', 'INSERT INTO items('], // legacy migration, column list built at run time
   ['lib/api/routes/customers.ts', 'SELECT id,name,phone FROM customers WHERE store_id=? AND active=1 AND id IN('], // IN list built at run time
   ['lib/api/routes/ops.ts', 'SELECT id,name,phone,active'], // `+ (owner ? ',token' : '') +` joined at run time
-  ['routes.js', 'SELECT * FROM items WHERE store_id=? AND status'], // items has no seq column
+  ['lib/api/public.ts', 'SELECT * FROM items WHERE store_id=? AND status'], // items has no seq column
   ['lib/api/routes/sync.ts', 'SELECT id,name,phone,id_no,notes,active,created_at,(id_image IS NOT NULL) AS has_img'], // `,token` joined at run time
 ];
 
@@ -158,11 +158,11 @@ test('parity: every production ORDER BY on a nullable column says NULLS FIRST (a
   for (const c of covered) t.diagnostic(c);
   assert.deepEqual(odd, [], 'an ORDER BY term that is not a plain column must be checked by hand');
   assert.deepEqual(offenders, []);
-  assert.ok(covered.some((c) => c.startsWith('routes.js:') && c.includes('items.added_at DESC NULLS LAST')), 'not vacuous');
+  assert.ok(covered.some((c) => c.split(':')[0] === 'lib/api/public.ts' && c.includes('items.added_at DESC NULLS LAST')), 'not vacuous');
 });
 
 test('parity: the public catalogue (routes.js, items by added_at DESC) returns the SQLite order on PostgreSQL with NULL and tied rows', async () => {
-  const sql = appStatements().find((s) => s.file === 'routes.js' && /FROM items WHERE store_id=\? AND pub=1/.test(flat(s.sql))).sql;
+  const sql = appStatements().find((s) => s.file === 'lib/api/public.ts' && /FROM items WHERE store_id=\? AND pub=1/.test(flat(s.sql))).sql;
   const added = [null, 5, 9, null, 5, 1];
   await client.run("INSERT INTO stores(id,name,created_at) VALUES('s_ord','ord',1)");
   lite.prepare("INSERT INTO stores(id,name,created_at) VALUES('s_ord','ord',1)").run();
