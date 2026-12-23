@@ -11,7 +11,7 @@
 // complete list; this table keeps the count honest while 3b PRs 3 to 11 lock the paths.
 // Like prepare-ratchet.test.js the comparison is exact equality: a new unlocked site fails, and so does a fixed one that was not
 // written down here. Every 3b PR LOWERS its file's row. PR 12 (close-out) leaves only the closed list of rule L8:
-//   routes.js  keyAuth: one UPDATE of api_keys.last_used, one row, no multi-row invariant        (L8-a)
+//   lib/api/public.ts (routes.js until M1.6.7)  keyAuth: one UPDATE of api_keys.last_used, one row, no multi-row invariant  (L8-a)
 //   (L8-b, the global expireOrders sweep, is no longer needed since 3b PR 6: it runs one locked transaction per store)
 //   lib/domain/users.ts (users.js before M1.5.2)   createStore: the new store row is invisible to others before commit               (L8-c)
 //   lib/domain/billing.ts (billing.js until M1.4.2) bootstrap at start-up, before the server listens (L8-d)
@@ -34,7 +34,7 @@ const ROOT = path.join(__dirname, '..');
 // the 412 reach must match one entry, every entry must be reached, and each entry stands for exactly one distinct site, so a
 // second unlocked writer in the same file fails as well. A new exception needs an owner-approved change to L8 first.
 const L8 = [
-  { rule: 'L8-a', file: 'routes.js', kind: 'root', sql: 'UPDATE api_keys SET last_used=?', why: 'keyAuth: one statement on one row, no multi-row invariant' },
+  { rule: 'L8-a', file: 'lib/api/public.ts', kind: 'root', sql: 'UPDATE api_keys SET last_used=?', why: 'keyAuth: one statement on one row, no multi-row invariant' },
   { rule: 'L8-c', file: 'lib/domain/users.ts', kind: 'tx', sql: 'INSERT INTO stores(', why: 'createStore: the new store row is invisible to others before commit (locked right after its insert, not first)' },
   { rule: 'L8-d', file: 'lib/domain/billing.ts', kind: 'tx', sql: 'SELECT COUNT(*) c FROM plans', why: 'bootstrap at start-up, before the server listens' },
 ];

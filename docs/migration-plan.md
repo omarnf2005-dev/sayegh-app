@@ -2228,6 +2228,12 @@ tests/
          - **ما بقي في `createApp`:** المصادقة والتوجيه وإرسال الجواب، ومعالجا المنصة والعام، والملفات الثابتة، و`uploadDir` و`fails`. ولم يبقَ فيه أي `R(` لمسار.
          - لا تغيير في أي اختبار ولا في `routes.json`، و`npm test` بقي 412 و`test:pg` بقي 542.
     8. **M1.6.7: `publicHandler`** إلى `lib/api/public.ts`، ومعه `OPENAPI` و`SANDBOX` و`keyAuth`. وموضع القاعدة L8-a في `store-lock-ratchet` (ختم `keyAuth`) ينتقل بالمسار الجديد في الـ PR نفسه.
+       - **M1.6.7 كما نُفّذ:** `lib/api/public.ts` فيه `OPENAPI` و`SANDBOX` و`publicHandler` (ومعه `keyAuth` و`readBody` و`json` و`html`)، و`routes.js` يعيد تصدير `publicHandler` فيستورده `server.js` والاختبارات كما كانوا.
+         - **`sha` و`jp` و`esc`:** انتقلت من `routes.js` إلى `lib/api/http.ts`، لأن `routes.js` (لـ `ctx`) و`public.ts` يستعملانها، فيبقى لكلٍّ منها تعريف واحد.
+         - **فرق التجريد:** يطابق الأسطر المنقولة إذا أُهملت المسافات وتعليقات `@ts-expect-error`، عدا مساري الاستيرادين الكسولين (`billing` في طلب المفتاح و`ops` في بوابة الورشة)، وهما يبقيان كسولين عبر `createRequire`.
+         - **الأنواع:** `?: any` لكل معامل، و`: any` على صفوف `cross` الثلاثة وعلى `m` والمتجر والقطع والأسعار، و`as any` على صف العملة، وثلاثة تعليقات `@ts-expect-error TS7053` على فهرسة جداول ثابتة بمفتاح متغيّر (رموز `esc`، واستجابات sandbox، ونصوص حالة أمر الشغل)، كما في `ext.ts`.
+         - **الحراس:** موضع L8-a في `store-lock-ratchet` (ختم `keyAuth`)، ومدخلا البوابتين في `prepare-ratchet`، ومداخل `order-by-guard` و`parity` و`store-scope-guard` للعبارات المنقولة، صارت على `lib/api/public.ts`.
+         - لا تغيير في أي اختبار من الـ 412 ولا في `routes.json`، و`npm test` بقي 412 و`test:pg` بقي 542.
     9. **M1.6.8: `/admin/api`:** جدول `ROUTES` والمعالج إلى `lib/api/admin.ts`، ورمز جلسة المدير إلى `lib/auth/admin-token.ts`. ويبقى منطق اللوحة في `lib/domain/admin.ts`، ويبقى `admin.handler` مصدَّراً منه باسمه (جدول الصادرات كما هو).
     10. **M1.6.9: `lib/api/router.ts`:** ‏`createApp` كلها، و`__dirname` لملفات `public/` من `import.meta.url` كما في `admin.ts`. و`server.js` يستوردها ويعيد تصديرها، و`routes.js` غلاف.
     11. **M1.6.10: طفرات M1.6.0 على مواضعها الجديدة،** ثم PR اختبارات إن نجت طفرة. والناتج يُسجَّل هنا.

@@ -1,6 +1,6 @@
 'use strict';
 // M1.6.0 (docs/migration-plan.md «M1.6: PR plan»): the dispatch rules of the store router (server.js createApp), the public handler
-// (routes.js publicHandler) and the platform console handler (lib/domain/admin.ts handler) that no other test pins: each test here kills
+// (lib/api/public.ts publicHandler, routes.js until M1.6.7) and the platform console handler (lib/domain/admin.ts handler) that no other test pins: each test here kills
 // a mutation of those rules that the 412, test:pg and test-pg/routes-table.test.js let through (the list is in the plan, «M1.6.0 كما نُفّذ»).
 // So a move of the routing to lib/api/ (M1.6.1 to M1.6.9) that changes one of them fails here. Behaviour as it is today, not as it should be.
 // No database server is needed (SQLite in memory): run with test:pg (separate from the 412).
@@ -94,7 +94,7 @@ test('store router: an unexpected error is 500 { error: SERVER, message } (a JSO
   } finally { console.error = log; }
 });
 
-// ---------- the public handler (routes.js publicHandler) ----------
+// ---------- the public handler (lib/api/public.ts publicHandler) ----------
 const keyOf = async (body) => (await call('POST', '/apikeys', { token: owner.token, body: { name: 'مفتاح', ...body } })).j;
 const api = (method, p, key, o = {}) => call(method, p, { ...o, headers: { 'x-api-key': key, ...(o.headers || {}) } });
 
