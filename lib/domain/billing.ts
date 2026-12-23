@@ -175,8 +175,7 @@ async function purchasable(db?: any, planId?: any, tx?: any) {
 // ---------- التفعيل والتجديد ----------
 async function activate(db?: any, store?: any, { planId, period, now = Date.now(), actor = 'system', reason = '', via = 'manual', force = false, tx }: any = {}) {
   return storeTx(db, store, tx, async (t?: any) => {
-    // @ts-expect-error TS6133: st لا يُقرأ منذ billing.js؛ لا يُحذف سطر في نقل M1.4 (مراجعة المنسّق لـ #140)، وتنظيفه في PR لاحق
-    const S = await getSettings(db, t), sub = await ensureSubscription(db, store, now, t), st = computeStatus(sub, S, now);
+    const S = await getSettings(db, t), sub = await ensureSubscription(db, store, now, t);
     const early = sub.kind === 'paid' && sub.period_end > now && !sub.suspended;
     const pid = planId || (sub.pending_plan_id && !early ? sub.pending_plan_id : sub.plan_id), per = period || (sub.pending_period && !early ? sub.pending_period : sub.period) || 'month';
     need(PERIODS[per], 'BAD_PERIOD', 'مدة غير صالحة');

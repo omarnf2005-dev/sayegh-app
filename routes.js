@@ -1,7 +1,5 @@
 'use strict';
 const crypto = require('node:crypto');
-const fs = require('node:fs');
-const path = require('node:path');
 const A = require('./lib/domain/analytics.ts');
 const P = require('./lib/domain/prices.ts');
 const { itemOut } = require('./lib/domain/ops.ts');
