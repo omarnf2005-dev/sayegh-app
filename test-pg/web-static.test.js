@@ -4,6 +4,8 @@
 // /app and /app/ give index.html, never cached; the fingerprinted files under /app/assets/ are cached for a year, with their type and
 // nosniff; only a plain name with a known extension that is a file in assets/ is served, so no path escapes the folder and the Vite
 // manifest is not served; GET and HEAD only; and without a build (or for any other path) the answer is the 404 of today.
+// M3.1.0 (History API): any other path under /app/ that is not under /app/assets and has no dot in its last part is a screen, so it
+// gives index.html (never cached) and the router in the page picks the screen; a missing asset or a path with a dot stays 404.
 // No database server is needed (SQLite in memory): run with test:pg (separate from the 412).
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
@@ -80,11 +82,22 @@ test('the fingerprinted assets: their type, cached a year as immutable, nosniff'
 test('nothing outside web/dist/assets/ is served: traversal, encoded slashes, hidden files, the manifest, other types, folders', async () => {
   for (const p of ['/app/../secret.js', '/app/assets/../../secret.js', '/app/assets/..%2f..%2fsecret.js', '/app/assets/%2e%2e%2fsecret.js',
     '/app/assets/.hidden.js', '/app/.vite/manifest.json', '/app/assets/.vite/manifest.json', '/app/assets/notes.txt', '/app/assets/sub.js',
-    '/app/assets/missing.js', '/app/index.html', '/app/assets/', '/app/secret.js', '/app/x/y', '/appx', '/app/assets/index-AbC123.js/']) {
+    '/app/assets/missing.js', '/app/index.html', '/app/assets/', '/app/assets', '/app/assets/x', '/app/secret.js', '/app/x/y.js', '/appx', '/app/assets/index-AbC123.js/']) {
     const r = await call(web, 'GET', p);
     assert.equal(r.s, 404, p);
     assert.deepEqual(r.j, NOT_FOUND, p);
   }
+});
+
+test('M3.1.0 (History API): a screen path under /app/ gives index.html, never cached; with no build it stays 404', async () => {
+  for (const p of ['/app/login', '/app/x/y', '/app/settings/2fa/', '/app/%D8%AF%D8%AE%D9%88%D9%84']) {
+    const r = await call(web, 'GET', p);
+    assert.deepEqual([r.s, r.text, r.h['content-type'], r.h['cache-control'], r.h['x-content-type-options']],
+      [200, INDEX, 'text/html; charset=utf-8', 'no-cache', 'nosniff'], p);
+    const n = await call(empty, 'GET', p);
+    assert.deepEqual([n.s, n.j], [404, NOT_FOUND], 'no build: ' + p);
+  }
+  for (const m of ['POST', 'PUT']) assert.equal((await call(web, m, '/app/login')).s, 404, m);
 });
 
 test('only GET and HEAD: POST and PUT on /app/ and an asset are the 404 of today', async () => {
