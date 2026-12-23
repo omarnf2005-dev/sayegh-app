@@ -1,0 +1,103 @@
+// SEC-1 (M1.5.7, docs/migration-plan.md «M1.5: PR plan»): مفتاح لكل غرض مشتق من جذر واحد، ومعرّف مفتاح kid في كل رمز ونص مشفَّر جديد.
+// - الجذر: JWT_SECRET ثم DATA_KEY (بترتيب الجلسات منذ البداية)، ثم سر عشوائي للعملية إن لم يُضبط أيهما. يُثبَّت عند أول استعمال كي لا
+//   تتغيّر توقيعات الجلسات أثناء التشغيل (نُقل من lib/auth/token.ts، وكان فيه منذ M1.5.4). ومفتاح IQWealth وحده يقرأ المتغيّرين عند كل
+//   استدعاء ولا يقبل السر العشوائي، كما كان prices.ts يفعل، لكن بالترتيب نفسه (إصلاح الملاحظة (أ) من M1.5.6).
+// - المفتاح: HKDF-SHA256 من الجذر بوسم الغرض ورقم جيله. ووسم dhahab/totp-secret محجوز لـ SEC-6 ولا يُستعمل هنا.
+// - kid: من الجذر والغرض والجيل بـ HKDF بوسم مستقل، 12 حرفاً base64url، فلا يكشف السر ولا المفتاح.
+// - التدوير: جيل لكل غرض (KEY_GEN_SESSION، KEY_GEN_ENTITLEMENT، KEY_GEN_ADMIN_SESSION، KEY_GEN_PAYMENT_METHOD، KEY_GEN_IQWEALTH_KEY؛
+//   الافتراضي 1)، وجذور سابقة في JWT_SECRET_PREVIOUS (مفصولة بفواصل) للتحقق وفكّ التشفير فقط، لا للتوقيع ولا للتشفير.
+//   الرمز يُقبل بجيل غرضه الحالي وحده (فرفع الجيل يبطل رموزه)، والنص المشفَّر يُفكّ بأي جيل من 1 إلى الحالي (فلا تُفقد بيانات).
+// ورقة لا تستورد إلا node:crypto، فلا حلقة تحميل.
+import crypto from 'node:crypto';
+
+const LABELS: Record<string, string> = {
+  session: 'dhahab/session', entitlement: 'dhahab/entitlement', 'admin-session': 'dhahab/admin-session',
+  'payment-method': 'dhahab/payment-method', 'iqwealth-key': 'dhahab/iqwealth-key',
+};
+const RESERVED = ['dhahab/totp-secret']; // SEC-6
+
+const RANDOM_SECRET = crypto.randomBytes(32).toString('hex');
+let cachedSecret: string | null = null;
+const root = () => cachedSecret || (cachedSecret = process.env.JWT_SECRET || process.env.DATA_KEY || RANDOM_SECRET);
+const envRoot = () => process.env.JWT_SECRET || process.env.DATA_KEY || '';
+const rootOf = (purpose: string) => (purpose === 'iqwealth-key' ? envRoot() : root());
+const previousRoots = () => String(process.env.JWT_SECRET_PREVIOUS || '').split(',').map((s) => s.trim()).filter(Boolean);
+
+function label(purpose: string) {
+  const l = LABELS[purpose];
+  if (!l) throw new Error('غرض مفتاح غير معروف: ' + purpose);
+  return l;
+}
+function genOf(purpose: string) {
+  const name = 'KEY_GEN_' + purpose.toUpperCase().replace(/-/g, '_'), v = process.env[name];
+  if (v === undefined || v === '') return 1;
+  const n = Number(v);
+  if (!/^\d+$/.test(v) || !Number.isSafeInteger(n) || n < 1) throw new Error(`${name} يجب أن يكون عدداً صحيحاً موجباً`);
+  return n;
+}
+
+const derived = new Map<string, { kid: string; key: Buffer }>();
+function derive(r: string, purpose: string, gen: number) {
+  const id = purpose + '\u0000' + gen + '\u0000' + r;
+  let d = derived.get(id);
+  if (!d) {
+    const info = label(purpose) + '|' + gen;
+    d = {
+      key: Buffer.from(crypto.hkdfSync('sha256', r, 'dhahab', info, 32)),
+      kid: Buffer.from(crypto.hkdfSync('sha256', r, 'dhahab', 'dhahab/kid|' + info, 9)).toString('base64url'),
+    };
+    derived.set(id, d);
+  }
+  return d;
+}
+
+/** مفتاح التوقيع أو التشفير الحالي لغرض: الجذر الحالي وجيل الغرض الحالي. */
+const current = (purpose: string) => derive(rootOf(purpose), purpose, genOf(purpose));
+const currentKid = (purpose: string) => current(purpose).kid;
+
+/** مفتاح التحقق من رمز: الجيل الحالي وحده، بالجذر الحالي أو بجذر سابق. null إن لم يطابق kid شيئاً. */
+function forVerify(purpose: string, kid: any) {
+  if (typeof kid !== 'string' || !kid) return null;
+  const g = genOf(purpose);
+  for (const r of [rootOf(purpose), ...previousRoots()]) if (r) { const d = derive(r, purpose, g); if (d.kid === kid) return d.key; }
+  return null;
+}
+
+/** مفتاح فكّ نص مشفَّر: أي جيل من الحالي نزولاً إلى 1، بالجذر الحالي أو بجذر سابق. null إن لم يطابق kid شيئاً. */
+function forDecrypt(purpose: string, kid: any) {
+  if (typeof kid !== 'string' || !kid) return null;
+  for (let g = genOf(purpose); g >= 1; g--)
+    for (const r of [rootOf(purpose), ...previousRoots()]) if (r) { const d = derive(r, purpose, g); if (d.kid === kid) return d.key; }
+  return null;
+}
+
+/** v2:<kid>:base64(iv 12 | tag 16 | ciphertext)، AES-256-GCM بالمفتاح الحالي للغرض. */
+function seal(purpose: string, text: string) {
+  const { kid, key } = current(purpose), iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const ct = Buffer.concat([c.update(String(text), 'utf8'), c.final()]);
+  return 'v2:' + kid + ':' + Buffer.concat([iv, c.getAuthTag(), ct]).toString('base64');
+}
+/** يفكّ نصاً v2؛ '' إن لم يكن v2 أو لم يُعرف kid أو فشل التحقق. */
+function open(purpose: string, s: any) {
+  const m = String(s || '').match(/^v2:([A-Za-z0-9_-]+):(.*)$/s);
+  if (!m) return '';
+  const key = forDecrypt(purpose, m[1]);
+  if (!key) return '';
+  try {
+    const b = Buffer.from(m[2]!, 'base64'), d = crypto.createDecipheriv('aes-256-gcm', key, b.subarray(0, 12));
+    d.setAuthTag(b.subarray(12, 28)); return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8');
+  } catch { return ''; }
+}
+
+/** HMAC-SHA256 بمفتاح، base64url، ومقارنة بزمن ثابت. */
+const mac = (key: Buffer | string, data: string) => crypto.createHmac('sha256', key).update(data).digest('base64url');
+function macOk(key: Buffer | string, data: string, sig: any) {
+  const a = Buffer.from(mac(key, data)), b = Buffer.from(String(sig || ''));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+/** يقرأ JSON من base64url بلا رمي؛ null عند الخطأ. */
+function jsonOf(b64: any) {
+  try { const v = JSON.parse(Buffer.from(String(b64 || ''), 'base64url').toString('utf8')); return v && typeof v === 'object' ? v : null; } catch { return null; }
+}
+
+export { LABELS, RESERVED, root, envRoot, current, currentKid, forVerify, forDecrypt, seal, open, mac, macOk, jsonOf };

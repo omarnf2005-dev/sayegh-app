@@ -58,7 +58,7 @@ test('الحفظ: يتطلب سراً للتشفير، مفتاحاً، وإقر
   assert.equal((await call('POST', '/prices/source', owner, { source: 'manual', api_key: KEY })).ok, true);
   assert.equal((await call('POST', '/prices/source', owner, { source: 'iqwealth' })).s, 400, 'acknowledgement required');
   assert.equal((await call('POST', '/prices/source', owner, { source: 'iqwealth', license: true })).ok, true);
-  const raw = stRow().iqw_key; assert.ok(raw.startsWith('v1:') && !raw.includes(KEY), 'key encrypted at rest');
+  const raw = stRow().iqw_key; assert.ok(raw.startsWith('v2:' + require('./lib/auth/keys.ts').currentKid('iqwealth-key') + ':') && !raw.includes(KEY), 'key encrypted at rest'); // M1.5.7 (SEC-1): v2:<kid>: (موافقة المالك الصريحة 2026-12-23)
   const state = await call('GET', '/state', owner), js = JSON.stringify(state);
   assert.equal(state.store.iqw_has_key, true); assert.equal(state.store.price_source, 'iqwealth'); assert.ok(!js.includes(KEY) && !js.includes(raw), 'key never returned to clients');
   assert.equal(P.dec(raw), KEY);

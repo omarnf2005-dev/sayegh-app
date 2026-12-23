@@ -2,6 +2,7 @@
 // M1.4.6 (docs/migration-plan.md, M1.4): نُقل من prices.js بلا تغيير منطق ولا حذف سطر. prices.js غلاف من سطر للاختبارات و`golden/`،
 // والإنتاج يستورد هذا الملف. الأنواع تصف ولا تغيّر: معاملات الدوال وصفوف القاعدة من النوع any.
 import crypto from 'node:crypto';
+import * as keys from '../auth/keys.ts';
 import { applyOp, audit } from './ops.ts';
 import { clientOf, withTx } from '../db/client-of.ts';
 import { withStoreTx } from '../db/store-lock.ts';
@@ -13,19 +14,21 @@ type Rec = Record<string, any>;
 const BASE = () => process.env.IQW_BASE || 'https://iraqsm.com/api/v1';
 const DAILY_LIMIT = 90; // الخطة المجانية = 100 طلب/يوم؛ نتوقف قبلها بهامش أمان
 const secret = () => process.env.DATA_KEY || process.env.JWT_SECRET || '';
-const kdf = () => crypto.createHash('sha256').update('dhahab-key|' + secret()).digest();
+const kdf = () => crypto.createHash('sha256').update('dhahab-key|' + secret()).digest(); // v1، للقراءة فقط (بترتيبه القديم: DATA_KEY أولاً)
 const jp = (s?: any, d?: any) => { try { return JSON.parse(s); } catch { return d; } };
 const today = (t?: any) => new Date(t).toISOString().slice(0, 10);
 // M1.2b-3b PR 8: حُذف withStoreLock (قفل JavaScript داخل العملية الواحدة، M1.2.11c). صار قفل صف المتجر في القاعدة (القرار 23) أول
 // عبارة في كل معاملة هنا، فيسلسل الكتلتين وtestConnection وapplyPending بين العمليات والخوادم أيضاً، وapplyOp تعمل داخلها نقطة حفظ.
 
 // ---- تشفير مفتاح API في قاعدة البيانات (AES-256-GCM) بمفتاح مشتق من JWT_SECRET أو DATA_KEY
+// M1.5.7 (SEC-1): كل نص جديد v2:<kid>: بمفتاح IQWealth المشتق من الجذر JWT_SECRET ثم DATA_KEY (الترتيب نفسه لبقية الأغراض، إصلاح
+// الملاحظة (أ) من M1.5.6). والنص v1: يُقرأ بالاشتقاق القديم للقراءة فقط، ويُعاد تشفيره عند أول كتابة لإعدادات المصدر (routes.js).
 function enc(plain?: any) {
   if (!secret()) throw Object.assign(new Error('اضبط JWT_SECRET (أو DATA_KEY) قبل حفظ مفتاح API بأمان'), { code: 'NO_SECRET' });
-  const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', kdf(), iv), ct = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
-  return 'v1:' + Buffer.concat([iv, c.getAuthTag(), ct]).toString('base64');
+  return keys.seal('iqwealth-key', plain);
 }
 function dec(s?: any) {
+  if (s && s.startsWith('v2:')) return secret() ? keys.open('iqwealth-key', s) : '';
   if (!s || !s.startsWith('v1:') || !secret()) return '';
   try { const b = Buffer.from(s.slice(3), 'base64'), d = crypto.createDecipheriv('aes-256-gcm', kdf(), b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8'); } catch { return ''; }
 }

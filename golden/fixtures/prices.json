@@ -974,9 +974,9 @@
       "output": {
         "ok": true,
         "value": {
-          "length": 55,
+          "length": 68,
           "plain": "API-KEY-123",
-          "prefix": true
+          "prefix": false
         }
       }
     },
@@ -987,7 +987,7 @@
       "output": {
         "ok": true,
         "value": {
-          "length": 63,
+          "length": 76,
           "plain": "مفتاح-٣٢"
         }
       }
@@ -999,7 +999,7 @@
       "output": {
         "ok": true,
         "value": {
-          "length": 43,
+          "length": 56,
           "plain": ""
         }
       }

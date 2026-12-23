@@ -47,7 +47,7 @@ test('طرق الاستلام: التشفير والإخفاء والصلاحي�
   const bad = (b, code) => h.adm('POST', '/payment-methods', owner.token, b).then((r) => assert.equal(r.error, code, code));
   await bad({ kind: 'crypto', label: 'x' }, 'BAD_KIND'); await bad({ kind: 'visa', label: 'ب' }, 'BAD_LABEL'); await bad({ kind: 'visa', label: 'بطاقة', account_ref: '12' }, 'BAD_ACCOUNT'); await bad({ kind: 'visa', label: 'بطاقة', account_ref: '4111; DROP TABLE' }, 'BAD_ACCOUNT');
   const m = await h.method(owner); assert.equal(m.account_hint, '•••• 1234'); assert.equal(m.account_ref, undefined, 'console never reveals the full number');
-  const dbRow = h.db.prepare('SELECT account_ref FROM payment_methods').get().account_ref; assert.ok(dbRow.startsWith('v1:') && !dbRow.includes('4111') && !dbRow.includes('1234'), 'encrypted at rest');
+  const dbRow = h.db.prepare('SELECT account_ref FROM payment_methods').get().account_ref; assert.ok(dbRow.startsWith('v2:' + require('./lib/auth/keys.ts').currentKid('payment-method') + ':') && !dbRow.includes('4111') && !dbRow.includes('1234'), 'encrypted at rest');
   const sm = await h.raw('GET', '/payments/methods', st.token); assert.equal(sm.methods[0].account_ref, '4111 1111 1111 1234'); assert.equal(sm.methods[0].label, 'بطاقة فيزا');
   await h.raw('POST', '/users', st.token, { name: 'بائع', role: 'seller', password: 'seller-pass-1' }); const sl = (await h.raw('POST', '/auth/login', null, { store_id: st.id, name: 'بائع', password: 'seller-pass-1' })).token;
   assert.equal((await h.raw('GET', '/payments/methods', sl)).s, 403, 'sellers never see the payee card'); assert.equal((await h.raw('GET', '/payments/methods')).s, 401);
