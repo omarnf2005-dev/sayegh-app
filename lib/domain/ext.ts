@@ -52,7 +52,6 @@ export default (A?: any) => {
     const img = p.id_image ? String(p.id_image) : null;
     if (img && (!img.startsWith('data:image/') || img.length > 250000)) throw bad('صورة الهوية غير صالحة أو كبيرة');
     const ex = await c.tx.one('SELECT * FROM customers WHERE id=? AND store_id=?', [p.id, c.store]);
-    if (ex && ex.store_id !== c.store) throw bad('المعرّف مستخدم');
     if (!ex) await insertScoped(c.tx, 'INSERT INTO customers(id,store_id,name,phone,id_no,notes,token,id_image,created_at,active) VALUES(?,?,?,?,?,?,?,?,?,1)', [p.id, c.store, name, phone, idn, notes, tok(), img, c.t]);
     else await c.tx.run('UPDATE customers SET name=?,phone=?,id_no=?,notes=?,id_image=COALESCE(?,id_image),active=? WHERE id=? AND store_id=?', [name, phone, idn, notes, img, p.active === false ? 0 : 1, p.id, c.store]);
     await chg(c.db, c.store, 'customer', { id: p.id, name, phone }, c.tx);
@@ -122,7 +121,6 @@ export default (A?: any) => {
     const name = String(p.name || '').trim(); if (!name || name.length > 80) throw bad('اسم الورشة مطلوب');
     const phone = digits(p.phone); if (!phoneOk(phone)) throw bad('رقم الهاتف غير صالح');
     const ex = await c.tx.one('SELECT * FROM workshops WHERE id=? AND store_id=?', [p.id, c.store]);
-    if (ex && ex.store_id !== c.store) throw bad('المعرّف مستخدم');
     if (!ex) await insertScoped(c.tx, 'INSERT INTO workshops(id,store_id,name,phone,token,active) VALUES(?,?,?,?,?,1)', [p.id, c.store, name, phone, tok()]);
     else await c.tx.run('UPDATE workshops SET name=?,phone=?,active=? WHERE id=? AND store_id=?', [name, phone, p.active === false ? 0 : 1, p.id, c.store]);
     await chg(c.db, c.store, 'workshop', { id: p.id, name }, c.tx);
@@ -212,7 +210,6 @@ export default (A?: any) => {
     const name = String(p.name || '').trim(); if (!name || name.length > 80) throw bad('اسم المورد مطلوب');
     const phone = digits(p.phone); if (!phoneOk(phone)) throw bad('رقم الهاتف غير صالح');
     const ex = await c.tx.one('SELECT * FROM suppliers WHERE id=? AND store_id=?', [p.id, c.store]);
-    if (ex && ex.store_id !== c.store) throw bad('المعرّف مستخدم');
     if (!ex) await insertScoped(c.tx, 'INSERT INTO suppliers(id,store_id,name,phone,notes,active) VALUES(?,?,?,?,?,1)', [p.id, c.store, name, phone, String(p.notes || '').slice(0, 300)]);
     else await c.tx.run('UPDATE suppliers SET name=?,phone=?,notes=?,active=? WHERE id=? AND store_id=?', [name, phone, String(p.notes || '').slice(0, 300), p.active === false ? 0 : 1, p.id, c.store]);
     await audit(c.db, c.store, c.user, 'مورد', `${ex ? 'تعديل' : 'إضافة'} ${name}`, c.t, c.tx);

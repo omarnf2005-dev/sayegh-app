@@ -201,8 +201,7 @@ async function submitProof(db?: any, store?: any, userId?: any, body?: any, { up
 // الليل والثالثة فجراً في 1 يناير بتوقيت بغداد يأخذ السنة الجديدة. الوقت المرجعي المخزَّن يبقى UTC (now)، والسنة تُشتق منه فقط.
 const BAGHDAD_YEAR = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Baghdad', year: 'numeric' });
 const receiptYear = (now?: any) => Number(BAGHDAD_YEAR.format(now));
-// @ts-expect-error TS6133: db غير مستعمل في receiptNo منذ ما قبل النقل، ويبقى المعامل كما هو (لا حذف لسطر قبل PR التنظيف)
-async function receiptNo(db?: any, now?: any, tx?: any) {
+async function receiptNo(now?: any, tx?: any) {
   if (!tx) throw new Error('receiptNo: يُستدعى داخل معاملة الاعتماد فقط (tx إلزامي)');
   const c = tx, y = receiptYear(now);
   await c.run('INSERT INTO receipt_counters(year,last) VALUES(?,1) ON CONFLICT(year) DO UPDATE SET last=receipt_counters.last+1', [y]);
@@ -219,7 +218,7 @@ async function approveOrder(db?: any, id?: any, { actor = 'admin', via = 'manual
     const up = await t.run("UPDATE payment_orders SET status='approved',decided_at=?,decided_by=?,decision_reason=? WHERE id=? AND status=?", [now, actor, reason, o.id, o.status]);
     if (Number(up.changes) !== 1) throw notApprovable((await getOrder(db, id, t)).status); // الحارس (L6): الرفض نفسه بالحالة الحالية
     const sub = o.kind === 'upgrade' ? (await billing.applyUpgrade(db, store, o.plan_id, { now, actor, via: tag, tx: t })).subscription : await billing.activate(db, store, { planId: o.plan_id, period: o.period, now, actor, via: tag, reason: tag, tx: t });
-    const sb = (await t.one('SELECT * FROM payment_submissions WHERE order_id=?', [o.id])) || {}, st = (await t.one('SELECT name FROM stores WHERE id=?', [store])) || {}, no = await receiptNo(db, now, t);
+    const sb = (await t.one('SELECT * FROM payment_submissions WHERE order_id=?', [o.id])) || {}, st = (await t.one('SELECT name FROM stores WHERE id=?', [store])) || {}, no = await receiptNo(now, t);
     const snap = { store_name: st.name, plan_name: o.price_snapshot.plan_name, plan_code: o.price_snapshot.plan_code, period: o.period, kind: o.kind, amount_iqd: o.amount_iqd, method: sb.method || via, reference_no: sb.reference_no || null, paid_at: sb.paid_at || null, period_start: sub.period_start, period_end: sub.period_end, approved_by: actor, via };
     await t.run('INSERT INTO receipts(no,store_id,order_id,issued_at,amount_iqd,snapshot) VALUES(?,?,?,?,?,?)', [no, store, o.id, now, o.amount_iqd, JSON.stringify(snap)]);
     await t.run('UPDATE payment_orders SET receipt_no=? WHERE id=?', [no, o.id]);
