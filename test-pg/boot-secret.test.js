@@ -4,6 +4,8 @@
 // code and an Arabic message that names the variable and never prints its value, before it opens the database, so no .dhahab-secret
 // and no database file is written. Outside production nothing changes (test17.js and the .dhahab-secret file). Each case starts the
 // real server in a temporary folder. No database server is needed: run with test:pg (separate from the 412).
+// The upgrade of a running install (review of the coordinator): its root today is the .dhahab-secret file (or DATA_KEY), so JWT_SECRET
+// set to that file's content reads what was written before, and a newly generated secret reads none of it.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -102,4 +104,32 @@ test('bootProblem is the same rule as a pure function, and the root refuses the 
   assert.match(r.stderr, /لا سر للخادم في الإنتاج/);
   delete env.NODE_ENV;
   assert.equal(require('node:child_process').spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', "require('./lib/auth/keys.ts').root()"], { cwd: path.dirname(SERVER), env }).status, 0);
+});
+
+test('upgrade of a running install: JWT_SECRET set to the content of .dhahab-secret reads what was written before; a new secret does not', () => {
+  const { spawnSync } = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-up-')), file = path.join(dir, '.dhahab-secret');
+  const run = (env, src) => {
+    const e = { ...process.env, ...env, UP_FILE: file }; for (const k of ['JWT_SECRET', 'DATA_KEY', 'NODE_ENV', 'JWT_SECRET_PREVIOUS']) if (!(k in env)) delete e[k];
+    const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '-e', src], { cwd: path.dirname(SERVER), env: e, encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout);
+  };
+  try {
+    // before the upgrade: no secret set, the server's start-up takes it from .dhahab-secret (as server.js does), and writes v2 data
+    const before = run({}, `
+      const s = require('./server.js'); process.env.JWT_SECRET = s.loadSecret(process.env.UP_FILE);
+      const P = require('./lib/domain/payments.ts'), Q = require('./lib/domain/prices.ts'), T = require('./lib/auth/token.ts');
+      process.stdout.write(JSON.stringify({ pm: P.seal('ref-' + '5555'), iqw: Q.enc('iqw-' + 'abcdefgh123'), tok: T.makeToken({ id: 'u1', store_id: 's1' }) }));`);
+    assert.ok(before.pm.startsWith('v2:') && before.iqw.startsWith('v2:'));
+    const read = `
+      const K = require('./lib/auth/keys.ts'), P = require('./lib/domain/payments.ts'), Q = require('./lib/domain/prices.ts'), T = require('./lib/auth/token.ts');
+      const b = JSON.parse(process.env.UP_BEFORE), t = T.readToken(b.tok);
+      process.stdout.write(JSON.stringify({ problem: K.bootProblem(), pm: P.unseal(b.pm), iqw: Q.dec(b.iqw), sub: t && t.sub }));`;
+    const content = fs.readFileSync(file, 'utf8').trim();
+    assert.equal(content.length, 96, 'the file holds a 96-character secret, long enough for production');
+    const after = run({ NODE_ENV: 'production', JWT_SECRET: content, UP_BEFORE: JSON.stringify(before) }, read);
+    assert.deepEqual(after, { problem: null, pm: 'ref-5555', iqw: 'iqw-abcdefgh123', sub: 'u1' });
+    const fresh = run({ NODE_ENV: 'production', JWT_SECRET: require('node:crypto').randomBytes(48).toString('hex'), UP_BEFORE: JSON.stringify(before) }, read);
+    assert.deepEqual(fresh, { problem: null, pm: '', iqw: '', sub: null }, 'a newly generated secret reads nothing written before');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
