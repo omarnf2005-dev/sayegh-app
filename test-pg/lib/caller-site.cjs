@@ -16,12 +16,14 @@ const TRANSPARENT = ['test-pg/lib', 'test-pg/lock-audit', 'test-pg/context-audit
 const under = (rel, dirs) => dirs.some((d) => rel === d || rel.startsWith(d + '/'));
 // M1.4.0 (docs/migration-plan.md, M1.4): the domain modules move from the root to lib/domain/ one by one, so lib/domain/ is production
 // code like the root *.js; the rest of lib/ (lib/db: adapters, context, lock, cross-store, migrations) stays infrastructure, transparent.
-const PRODUCTION_LIB = ['lib/domain'];
-/** A repository-relative path (forward slashes) that is a production source file: root *.js, bin/**.js, lib/domain/**.{ts,js}. */
+// M1.5.0 (docs/migration-plan.md, M1.5): google.js, the TOTP and password code of users.js and the session token of server.js move to
+// lib/auth/, which is production code too (before any move, so no guard goes silent on them).
+const PRODUCTION_LIB = ['lib/domain', 'lib/auth'];
+/** A repository-relative path (forward slashes) that is a production source file: root *.js, bin/**.js, lib/domain/** and lib/auth/** (.ts, .js). */
 const isProductionFile = (rel) => /^test\d*\.js$/.test(rel) ? false
   : under(rel, PRODUCTION_LIB) ? /\.(ts|js)$/.test(rel)
     : (!rel.includes('/') || rel.startsWith('bin/')) && rel.endsWith('.js');
-/** lib/ outside lib/domain/: infrastructure frames, skipped. */
+/** lib/ outside lib/domain/ and lib/auth/: infrastructure frames, skipped. */
 const isLibInfra = (rel) => rel.startsWith('lib/') && !under(rel, PRODUCTION_LIB);
 
 function callerSite(stack = new Error().stack || '', root = ROOT) {

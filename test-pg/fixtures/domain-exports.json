@@ -1099,5 +1099,154 @@
       "name": "readToken",
       "length": 1
     }
+  },
+  "users": {
+    "Reject": {
+      "type": "class",
+      "name": "Reject",
+      "length": 2
+    },
+    "assertRole": {
+      "type": "function",
+      "name": "assertRole",
+      "length": 2
+    },
+    "b32dec": {
+      "type": "function",
+      "name": "b32dec",
+      "length": 1
+    },
+    "b32enc": {
+      "type": "function",
+      "name": "b32enc",
+      "length": 1
+    },
+    "changePassword": {
+      "type": "function",
+      "name": "",
+      "length": 0
+    },
+    "createStore": {
+      "type": "function",
+      "name": "createStore",
+      "length": 4
+    },
+    "googleLink": {
+      "type": "function",
+      "name": "",
+      "length": 0
+    },
+    "googleLogin": {
+      "type": "function",
+      "name": "googleLogin",
+      "length": 3
+    },
+    "googleRegister": {
+      "type": "function",
+      "name": "googleRegister",
+      "length": 4
+    },
+    "hashPw": {
+      "type": "function",
+      "name": "hashPw",
+      "length": 2
+    },
+    "insertUser": {
+      "type": "function",
+      "name": "",
+      "length": 0
+    },
+    "listUsers": {
+      "type": "function",
+      "name": "",
+      "length": 0
+    },
+    "login": {
+      "type": "function",
+      "name": "login",
+      "length": 3
+    },
+    "mkUser": {
+      "type": "function",
+      "name": "mkUser",
+      "length": 5
+    },
+    "nameTaken": {
+      "type": "function",
+      "name": "nameTaken",
+      "length": 2
+    },
+    "need": {
+      "type": "function",
+      "name": "need",
+      "length": 2
+    },
+    "normName": {
+      "type": "function",
+      "name": "normName",
+      "length": 1
+    },
+    "passwordMatches": {
+      "type": "function",
+      "name": "passwordMatches",
+      "length": 2
+    },
+    "register": {
+      "type": "function",
+      "name": "register",
+      "length": 2
+    },
+    "resolveSession": {
+      "type": "function",
+      "name": "resolveSession",
+      "length": 2
+    },
+    "totp": {
+      "type": "function",
+      "name": "totp",
+      "length": 1
+    },
+    "totpDisable": {
+      "type": "function",
+      "name": "",
+      "length": 0
+    },
+    "totpEnable": {
+      "type": "function",
+      "name": "",
+      "length": 0
+    },
+    "totpSetup": {
+      "type": "function",
+      "name": "",
+      "length": 0
+    },
+    "updateUser": {
+      "type": "function",
+      "name": "",
+      "length": 0
+    },
+    "validateNewUser": {
+      "type": "function",
+      "name": "validateNewUser",
+      "length": 4
+    },
+    "verifyTotp": {
+      "type": "function",
+      "name": "verifyTotp",
+      "length": 2
+    }
+  },
+  "google": {
+    "_resetCache": {
+      "type": "function",
+      "name": "_resetCache",
+      "length": 0
+    },
+    "verifyIdToken": {
+      "type": "function",
+      "name": "verifyIdToken",
+      "length": 1
+    }
   }
 }

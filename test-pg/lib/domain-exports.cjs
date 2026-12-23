@@ -20,6 +20,9 @@ const MODULES = {
   payments: { source: 'payments.js', target: 'lib/domain/payments.ts' },
   archive: { source: 'routes.js', target: 'lib/domain/archive.ts', names: ['archiveMonths', 'listArchives', 'readArchive'] },
   admin: { source: 'admin.js', target: 'lib/domain/admin.ts' },
+  // M1.5.0 (docs/migration-plan.md, M1.5): written from the CommonJS modules of main at 75a082a, before M1.5.1 and M1.5.2
+  users: { source: 'users.js', target: 'lib/domain/users.ts' },
+  google: { source: 'google.js', target: 'lib/auth/google.ts' },
 };
 
 // the inStore wrapper of analytics.js and billing.js: (db, store, ...rest) => withStore(store, () => fn(db, store, ...rest)), read with

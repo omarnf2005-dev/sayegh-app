@@ -72,7 +72,8 @@ test('missingContext (PR 4.10): any statement on store data without a context is
   const prodFiles = [
     ...fs.readdirSync(ROOT).filter((f) => f.endsWith('.js')).map((f) => path.join(ROOT, f)),
     ...fs.readdirSync(path.join(ROOT, 'bin')).filter((f) => f.endsWith('.js')).map((f) => path.join(ROOT, 'bin', f)),
-    ...fs.readdirSync(path.join(ROOT, 'lib', 'db'), { recursive: true }).filter((f) => /\.(ts|js)$/.test(f)).map((f) => path.join(ROOT, 'lib', 'db', f)),
+    // M1.5.0: the whole of lib/ (lib/db, and lib/domain and lib/auth, production since M1.4.0 and M1.5.0); before, lib/db only
+    ...fs.readdirSync(path.join(ROOT, 'lib'), { recursive: true }).filter((f) => /\.(ts|js)$/.test(f)).map((f) => path.join(ROOT, 'lib', f)),
   ];
   const adapter = path.join(ROOT, 'lib', 'db', 'adapters', 'postgres.ts');
   const offenders = prodFiles.filter((f) => f !== adapter && fs.readFileSync(f, 'utf8').includes('allowContextFree')).map((f) => path.relative(ROOT, f));

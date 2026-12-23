@@ -31,10 +31,10 @@ const read = (root, f) => fs.readFileSync(path.join(root, f), 'utf8');
 const lines = (text) => text.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('//'));
 const moved = (root, name) => fs.existsSync(path.join(root, MODULES[name].target));
 
-/** Production source files, repository-relative: root *.js (not test*.js), bin/**, lib/domain/**. */
+/** Production source files, repository-relative: root *.js (not test*.js), bin/**, lib/domain/**, lib/auth/** (M1.5.0). */
 function productionFiles(root) {
   const out = fs.readdirSync(root).filter((f) => f.endsWith('.js') && isProductionFile(f));
-  for (const d of ['bin', 'lib/domain']) {
+  for (const d of ['bin', 'lib/domain', 'lib/auth']) {
     if (!fs.existsSync(path.join(root, d))) continue;
     for (const f of fs.readdirSync(path.join(root, d), { recursive: true })) if (/\.(ts|js)$/.test(f)) out.push(d + '/' + f.split(path.sep).join('/'));
   }
@@ -140,6 +140,10 @@ test('stack guards: a frame in lib/domain/ is production, lib/db/ stays transpar
   assert.equal(productionSite(ROOT, stack(['lib/db/store-lock.ts', 1], ['ops.js', 5])), 'ops.js:5');
   assert.ok(isProductionFile('lib/domain/engine.ts') && isProductionFile('ops.js') && isProductionFile('bin/admin-create.js'));
   assert.ok(!isProductionFile('test12.js') && !isProductionFile('lib/db/migrate.ts') && isLibInfra('lib/db/migrate.ts') && !isLibInfra('lib/domain/ops.ts'));
+  // M1.5.0: lib/auth/ is production like lib/domain/, before google.js, the TOTP and password code and the session token move there
+  assert.ok(isProductionFile('lib/auth/totp.ts') && isProductionFile('lib/auth/google.ts') && !isLibInfra('lib/auth/token.ts'));
+  assert.deepEqual(callerSite(stack(['lib/db/client-of.ts', 1], ['lib/auth/google.ts', 9], ['server.js', 99])), { kind: 'production', file: 'lib/auth/google.ts', line: 9 });
+  assert.equal(productionSite(ROOT, stack(['lib/db/adapters/sqlite.ts', 1], ['lib/auth/token.ts', 4], ['test.js', 3])), 'lib/auth/token.ts:4');
 });
 
 test('statement guards: parity and ORDER BY keep lib/domain/ statements and leave out lib/db/ only', () => {
