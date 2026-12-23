@@ -1,0 +1,39 @@
+// M1.6.4 (docs/migration-plan.md «M1.6: PR plan»): مسارات الصحة والإعداد والتسجيل والدخول وGoogle، ومعها مساعدات Google من createApp في server.js بلا تغيير منطق ولا حذف سطر؛
+// الأنواع وحدها مضافة وتُمحى عند التجريد. createApp يستدعي هذا الملف في موضع المسارات نفسه، فترتيب التسجيل كما كان.
+import { createRequire } from 'node:module';
+import * as users from '../../domain/users.ts';
+import { makeToken } from '../../auth/token.ts';
+
+const require = createRequire(import.meta.url); // google.ts يُحمَّل داخل register كما كان يُحمَّل داخل createApp
+
+function register(R?: any, { db, HttpErr, opts, fails }: any = {}) {
+  const google = require('../../auth/google.ts'); // M1.5.1: من google.js، وما زال يُحمَّل داخل register كما كان يُحمَّل داخل createApp (M1.6.4)
+  const issue = (u?: any, storeName?: any) => ({ token: makeToken(u), user: { name: u.name, role: u.role }, store_id: u.store_id, store_name: storeName });
+  const gclient = () => (opts.googleClientId !== undefined ? opts.googleClientId : process.env.GOOGLE_CLIENT_ID || '');
+  const gverify = async (cred?: any) => {
+    if (!gclient()) throw new HttpErr(503, 'تسجيل Google غير مُفعَّل على الخادم (اضبط GOOGLE_CLIENT_ID)', 'GOOGLE_OFF');
+    try { return await google.verifyIdToken(cred, { clientId: gclient(), fetchImpl: opts.googleFetch || fetch }); }
+    catch (e: any) { throw new HttpErr(401, 'تعذّر التحقق من حساب Google: ' + e.message, 'GOOGLE'); }
+  };
+
+  R('GET', '/health', async () => ({ ok: true, t: Date.now() }));
+  R('GET', '/auth/config', async () => ({ google_client_id: gclient() || null }));
+  // @ts-expect-error TS6133: q وa غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
+  R('POST', '/auth/register', async (q?: any, body?: any, a?: any, rq?: any) => users.register(db, body, rq.ip));
+  // @ts-expect-error TS6133: q غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
+  R('POST', '/auth/login', async (q?: any, body?: any) => { const r = await users.login(db, fails, body); return 'choose' in r ? r : issue(r.user, r.storeName); });
+  // @ts-expect-error TS6133: q وa غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
+  R('POST', '/auth/google/register', async (q?: any, body?: any, a?: any, rq?: any) => {
+    const g = await gverify(body.credential), r = await users.googleRegister(db, g, body.store_name, body, rq.ip);
+    return issue(r.user, r.storeName);
+  });
+  // @ts-expect-error TS6133: q غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
+  R('POST', '/auth/google/login', async (q?: any, body?: any) => {
+    const g = await gverify(body.credential), r = await users.googleLogin(db, g.sub, String(body.store_id || ''));
+    return 'choose' in r ? r : issue(r.user, r.storeName);
+  });
+  // @ts-expect-error TS6133: q غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
+  R('POST', '/auth/google/link', async (q?: any, body?: any, a?: any) => users.googleLink(db, a, await gverify(body.credential)));
+}
+
+export { register };

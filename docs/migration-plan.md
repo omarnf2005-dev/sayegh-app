@@ -2209,6 +2209,11 @@ tests/
          - **الأنواع:** `?: any` لكل معامل، و`any[]` على `docs` في `/legal/accept`، و12 تعليق `@ts-expect-error TS6133` على معاملات غير مستعملة.
          - لا حارس يشير إلى عبارة منقولة، ولا تغيير في أي اختبار ولا في `routes.json`، و`npm test` بقي 412 و`test:pg` بقي 542.
     5. **M1.6.4: `auth` و`users`** من `server.js`. و`google.ts` يبقى محمَّلاً داخل `register` كما يُحمَّل اليوم داخل `createApp`.
+       - **M1.6.4 كما نُفّذ:** `lib/api/routes/auth.ts` (مساعدات Google الأربعة `google` و`issue` و`gclient` و`gverify`، ثم `/health` و`/auth/config` والتسجيل والدخول ومسارات Google الثلاثة) و`lib/api/routes/users.ts` (مسارات المستخدمين الثلاثة وTOTP الثلاثة و`/auth/password`)، كلٌّ يصدّر `register(R, ctx)`. و`createApp` يستدعيهما في موضع المسارات نفسه، فترتيب التسجيل كما كان، ويبقى `fails` في `createApp` ويُمرَّر إلى الملفين.
+         - **`google.ts`:** يُحمَّل داخل `register` في `auth.ts` عبر `createRequire`، كما كان يُحمَّل داخل `createApp`. وصار تحميله بعد تسجيل مسارات المستندات والمدفوعات بدل قبله، وهي لا تحمّل شيئاً، فترتيب تحميل الوحدات كما كان.
+         - **فرق التجريد:** يطابق الأسطر المنقولة إذا أُهملت المسافات، عدا سطر `require` لـ `google.ts` (المسار النسبي وتعليقه).
+         - **الأنواع:** `?: any` لكل معامل، و`: any` على `catch` في `gverify` و`POST /users`، و12 تعليق `@ts-expect-error TS6133`.
+         - لا تغيير في أي اختبار ولا في `routes.json`، و`npm test` بقي 412 و`test:pg` بقي 542.
     6. **M1.6.5: `sync`** من `server.js`.
     7. **M1.6.6: `reports`** من `server.js` (يكمل الملف الذي بدأه M1.6.2).
     8. **M1.6.7: `publicHandler`** إلى `lib/api/public.ts`، ومعه `OPENAPI` و`SANDBOX` و`keyAuth`. وموضع القاعدة L8-a في `store-lock-ratchet` (ختم `keyAuth`) ينتقل بالمسار الجديد في الـ PR نفسه.

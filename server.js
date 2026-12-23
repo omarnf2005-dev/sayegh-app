@@ -28,6 +28,9 @@ const { HttpErr, need, REJECT_STATUS, dayRange, clientIp } = require('./lib/api/
 // M1.6.3: مسارات المستندات القانونية والمدفوعات (تُحمَّل بعد الوحدات التي تستوردها، فترتيب التحميل كما كان)
 const apiLegal = require('./lib/api/routes/legal.ts');
 const apiPayments = require('./lib/api/routes/payments.ts');
+// M1.6.4: مسارات الدخول والمستخدمين
+const apiAuth = require('./lib/api/routes/auth.ts');
+const apiUsers = require('./lib/api/routes/users.ts');
 
 const PARTS = ['core.js', 'mods1.js', 'mods2.js', 'mods3.js', 'mods4.js', 'boot.js'];
 // الصفحة الرئيسية = القالب + شيفرة الواجهة (نواة + وحدات) مدمجة في صفحة واحدة ليعمل التخزين المؤقت للأوفلاين
@@ -64,31 +67,10 @@ function createApp(db, opts = {}) {
   const route = {};
   const R = (m, p, fn, roles) => (route[m + ' ' + p] = { fn, roles });
 
-  const google = require('./lib/auth/google.ts'); // M1.5.1: من google.js، وما زال يُحمَّل هنا داخل createApp كما كان
-  const issue = (u, storeName) => ({ token: makeToken(u), user: { name: u.name, role: u.role }, store_id: u.store_id, store_name: storeName });
-  const gclient = () => (opts.googleClientId !== undefined ? opts.googleClientId : process.env.GOOGLE_CLIENT_ID || '');
-  const gverify = async (cred) => {
-    if (!gclient()) throw new HttpErr(503, 'تسجيل Google غير مُفعَّل على الخادم (اضبط GOOGLE_CLIENT_ID)', 'GOOGLE_OFF');
-    try { return await google.verifyIdToken(cred, { clientId: gclient(), fetchImpl: opts.googleFetch || fetch }); }
-    catch (e) { throw new HttpErr(401, 'تعذّر التحقق من حساب Google: ' + e.message, 'GOOGLE'); }
-  };
-
   apiLegal.register(R, { db, need, HttpErr }); // M1.6.3: مسارات المستندات القانونية في lib/api/routes/legal.ts (نُقلت بلا تغيير منطق)
   const uploadDir = opts.uploadDir || process.env.UPLOAD_DIR || path.join(path.dirname(path.resolve(process.env.DB_FILE || './dhahab.db')), 'uploads');
   apiPayments.register(R, { db, HttpErr, uploadDir }); // M1.6.3: مسارات المدفوعات والاسترداد في lib/api/routes/payments.ts (نُقلت بلا تغيير منطق)
-  R('GET', '/health', async () => ({ ok: true, t: Date.now() }));
-  R('GET', '/auth/config', async () => ({ google_client_id: gclient() || null }));
-  R('POST', '/auth/register', async (q, body, a, rq) => users.register(db, body, rq.ip));
-  R('POST', '/auth/login', async (q, body) => { const r = await users.login(db, fails, body); return 'choose' in r ? r : issue(r.user, r.storeName); });
-  R('POST', '/auth/google/register', async (q, body, a, rq) => {
-    const g = await gverify(body.credential), r = await users.googleRegister(db, g, body.store_name, body, rq.ip);
-    return issue(r.user, r.storeName);
-  });
-  R('POST', '/auth/google/login', async (q, body) => {
-    const g = await gverify(body.credential), r = await users.googleLogin(db, g.sub, String(body.store_id || ''));
-    return 'choose' in r ? r : issue(r.user, r.storeName);
-  });
-  R('POST', '/auth/google/link', async (q, body, a) => users.googleLink(db, a, await gverify(body.credential)));
+  apiAuth.register(R, { db, HttpErr, opts, fails }); // M1.6.4: مسارات الدخول وGoogle ومساعداتها في lib/api/routes/auth.ts (نُقلت بلا تغيير منطق)
 
   R('GET', '/state', async (q, b, a) => {
     const s = a.store_id, priv = a.role !== 'seller';
@@ -177,17 +159,7 @@ function createApp(db, opts = {}) {
     return { ok: true };
   }, ['owner']);
 
-  R('GET', '/users', async (q, b, a) => ({ users: await users.listUsers(db, a.store_id) }), ['owner']);
-  R('POST', '/users', async (q, body, a) => {
-    const br = await users.validateNewUser(db, a.store_id, body);
-    try { return await users.insertUser(db, a, body, br); }
-    catch (e) { if (dbErrorKind(e) === 'unique') throw new HttpErr(409, 'الاسم مستخدم', 'EXISTS'); throw e; }
-  }, ['owner']);
-  R('POST', '/users/update', async (q, body, a) => users.updateUser(db, a, body), ['owner']);
-  R('POST', '/auth/totp/setup', async (q, body, a) => users.totpSetup(db, fails, a, body));
-  R('POST', '/auth/totp/enable', async (q, body, a) => users.totpEnable(db, a, body));
-  R('POST', '/auth/totp/disable', async (q, body, a) => users.totpDisable(db, a, body));
-  R('POST', '/auth/password', async (q, body, a) => users.changePassword(db, fails, a, body));
+  apiUsers.register(R, { db, HttpErr, fails }); // M1.6.4: مسارات المستخدمين وTOTP وكلمة المرور في lib/api/routes/users.ts (نُقلت بلا تغيير منطق)
 
   routes.register(R, { db, need, HttpErr, archiveDir });
   const pub = routes.publicHandler(db), adm = require('./lib/domain/admin.ts').handler(db, { uploadDir });
