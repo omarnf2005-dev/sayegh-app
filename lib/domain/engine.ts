@@ -2,7 +2,7 @@
 // M1.3.1 (docs/migration-plan.md، بند M1.3): نُقل من engine.js بلا تغيير منطق. السلوك حرفاً بحرف، ومنه التحويلات الضمنية
 // (Number(total) وString(card || '') و!(gramPrice > 0)) والتقريب Math.round. الأنواع تصف ما يصل اليوم ولا تضيف تحققاً:
 // المدخلات تأتي من حمولة العمليات ومن حالات golden/cases-engine.js الشاذة، فتُقبل كما هي.
-// لا import ولا require هنا، ولا وقت ولا عشوائية ولا قاعدة بيانات (قاعدة checkAml في CLAUDE.md؛ يفحصها test-pg/engine-ts.test.js).
+// لا import ولا require هنا، ولا وقت ولا عشوائية ولا قاعدة بيانات (قاعدة checkAml في CLAUDE.md؛ يفحصها test-pg/domain-ts.test.js).
 // engine.js غلاف من سطر يعيد تصدير هذه الوحدة للاختبارات والذهبية؛ والإنتاج يستوردها مباشرة.
 
 export const CARATS: readonly number[] = [9, 14, 18, 21, 22, 24];
