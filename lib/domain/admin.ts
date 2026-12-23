@@ -1,15 +1,16 @@
 // لوحة مالك المنصة: واجهة برمجية منفصلة تماماً (/admin/api) بمصادقة وصلاحيات وتدقيق خاصة بها
 // M1.4.9 (docs/migration-plan.md, M1.4): نُقل من admin.js بلا تغيير منطق ولا حذف سطر. admin.js غلاف من سطر للاختبارات، والإنتاج
 // (server.js وbin/admin-create.js) يستورد هذا الملف. استيراد server الكسول لـ b32enc وverifyTotp يبقى كسولاً عبر createRequire حتى
-// M1.5، فلا حلقة عند التحميل. و__dirname لصفحة public/admin.html صار مجلد جذر المستودع من import.meta.url. الأنواع تصف ولا تغيّر.
+// M1.5، فلا حلقة عند التحميل (ومنذ M1.5.3 يستوردهما ثابتاً من lib/auth/totp.ts، ورقة بلا استيراد داخلي). و__dirname لصفحة public/admin.html صار مجلد جذر المستودع من import.meta.url. الأنواع تصف ولا تغيّر.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import * as billing from './billing.ts';
 import * as legal from './legal.ts';
 import * as payments from './payments.ts';
+// M1.5.3: b32enc وverifyTotp من lib/auth/totp.ts استيراداً ثابتاً، بدل الاستيراد الكسول من server.js (وهي الدالتان نفسهما)
+import { b32enc, verifyTotp } from '../auth/totp.ts';
 import { clientOf, withTx } from '../db/client-of.ts';
 import { withStoreTx, lockRows } from '../db/store-lock.ts';
 import { withStore, withoutStore } from '../db/store-context.ts';
@@ -19,7 +20,6 @@ import { strictNum } from '../../validate.js';
 
 type Rec = Record<string, any>;
 
-const require = createRequire(import.meta.url);
 const __dirname = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'); // جذر المستودع، كما كان __dirname لـ admin.js
 
 const { DAY, PERIODS, FEATURES } = billing;
@@ -42,7 +42,7 @@ function readToken(tok?: any, now: any = Date.now()) {
 }
 
 // ---------- إنشاء المديرين (يُستعمل من CLI ومن لوحة المالك) ----------
-function newTotpSecret() { const { b32enc } = require('../../server.js'); return b32enc(crypto.randomBytes(20)); }
+function newTotpSecret() { return b32enc(crypto.randomBytes(20)); }
 const otpauth = (name?: any, secret?: any) => `otpauth://totp/Dhahab-Admin:${encodeURIComponent(name)}?secret=${secret}&issuer=Dhahab-Admin`;
 async function createAdmin(db: any, { name, password, role = 'owner' }: any, now: any = Date.now(), tx?: any) { // tx اختياري (داخل معاملة مفتوحة يُمرَّر)
   name = String(name || '').trim(); need(name.length >= 3 && name.length <= 40, 'اسم المدير من 3 إلى 40 حرفاً', 'BAD_NAME');
@@ -367,7 +367,7 @@ function handler(db?: any, opts: any = {}) {
       if (sub === '/login' && req.method === 'POST') {
         const name = String(body.name || '').trim(), key = name.toLowerCase();
         if ((fails.get(key) || { n: 0, until: 0 }).until > now) throw new AdminError(429, 'LOCKED', 'محاولات كثيرة، انتظر دقيقة'); // رفض مبكر رخيص؛ القرار الحاسم أدناه بعد القراءة
-        const a: any = await clientOf(db).one('SELECT * FROM platform_admins WHERE name=? AND active=1', [name]), { verifyTotp } = require('../../server.js');
+        const a: any = await clientOf(db).one('SELECT * FROM platform_admins WHERE name=? AND active=1', [name]);
         // بعد القراءة (await) مقطع متزامن واحد بلا await: قراءة f والتحقق من القفل والمطابقة وتحديث العدّاد، كما في users.login،
         // فلا تضيع زيادات العدّاد ولا يمرّ تدفّق متوازٍ من القفل (قبل التحويل كان المقطع كله متزامناً)
         const f = fails.get(key) || { n: 0, until: 0 };

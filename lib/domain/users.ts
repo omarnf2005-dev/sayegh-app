@@ -11,20 +11,10 @@ class Reject extends Error {
 }
 const need = (c?: any, m?: any) => { if (!c) throw new Reject('INVALID', m); };
 
-const hashPw = (pw?: any, salt?: any) => crypto.scryptSync(pw, salt, 64).toString('hex');
-// مطابقة كلمة المرور بالمقارنة الثابتة زمنياً (السلوك نفسه قبل النقل، بما فيه الرمي عند اختلاف طول hash)
-const passwordMatches = (u?: any, pw?: any) => crypto.timingSafeEqual(Buffer.from(hashPw(String(pw || ''), u.salt), 'hex'), Buffer.from(u.hash, 'hex'));
-
-// ===== التحقق الثنائي (TOTP — RFC 6238) متوافق مع Google/Microsoft Authenticator =====
-const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-const b32enc = (buf?: any) => { let bits = 0, val = 0, out = ''; for (const b of buf) { val = (val << 8) | b; bits += 8; while (bits >= 5) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; } } if (bits > 0) out += B32[(val << (5 - bits)) & 31]; return out; };
-const b32dec = (s?: any) => { let bits = 0, val = 0; const out = []; for (const c of String(s).replace(/=+$/, '').toUpperCase()) { const i = B32.indexOf(c); if (i < 0) continue; val = (val << 5) | i; bits += 5; if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; } } return Buffer.from(out); };
-function totp(secret?: any, t: any = Date.now()) {
-  const ctr = Buffer.alloc(8); ctr.writeBigUInt64BE(BigInt(Math.floor(t / 30000)));
-  const h: any = crypto.createHmac('sha1', b32dec(secret)).update(ctr).digest(), o = h[19] & 15;
-  return String((((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3]) % 1e6).padStart(6, '0');
-}
-const verifyTotp = (secret?: any, code?: any, t: any = Date.now()) => /^\d{6}$/.test(String(code).trim()) && [-1, 0, 1].some((d?: any) => totp(secret, t + d * 30000) === String(code).trim());
+// M1.5.3: hashPw وpasswordMatches نُقلتا إلى lib/auth/password.ts، وB32 وb32enc وb32dec وtotp وverifyTotp إلى lib/auth/totp.ts
+// (نقلاً لا حذفاً)، ويستوردها هذا الملف ويعيد تصديرها بالأسماء نفسها
+import { hashPw, passwordMatches } from '../auth/password.ts';
+import { b32enc, b32dec, totp, verifyTotp } from '../auth/totp.ts';
 
 // ===== قفل الدخول =====
 // الـ Map (fails) يبقى في server.js داخل createApp ويُمرَّر إلى الدوال؛ هنا قواعد العدّ والقفل فقط (5 محاولات ثم 60 ثانية)
