@@ -66,12 +66,17 @@ const STATIC: any = {
 // M2.1 (docs/migration-plan.md «M2: PR plan»): الواجهة الجديدة (Vite + React) مبنية في web/dist/ وتُخدم تحت /app/ بجانب القديمة.
 // /app و/app/ تعطيان index.html بلا تخزين، والأصول ذات البصمة تحت /app/assets/ تُخزَّن سنة. لا يُخدم إلا اسم بسيط (حروف وأرقام و_ و. و-،
 // لا يبدأ بنقطة) بامتداد معروف موجود ملفاً داخل web/dist/assets/، فلا عبور مسارات، و.vite/manifest.json لا يُخدم. GET وHEAD وحدهما،
-// وما سوى ذلك (ومنه /app/ بلا بناء) يبقى 404 كما كان.
+// وما سوى ذلك (ومنه /app/ بلا بناء) يبقى 404 كما كان. ومنذ M3.1.0 تعطي مسارات الشاشات تحت /app/ الصفحة نفسها (أدناه).
 const WEB_TYPES: any = { '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2' };
 function webFile(webDir: string, pathname: string): [string, string, string] | null {
   if (pathname === '/app' || pathname === '/app/') return [path.join(webDir, 'index.html'), 'text/html; charset=utf-8', 'no-cache'];
   const m = pathname.match(/^\/app\/assets\/([\w-][\w.-]*)$/), type = m ? WEB_TYPES[path.extname(m[1] as string)] : null;
-  return m && type ? [path.join(webDir, 'assets', m[1] as string), type, 'public, max-age=31536000, immutable'] : null;
+  if (m) return type ? [path.join(webDir, 'assets', m[1] as string), type, 'public, max-age=31536000, immutable'] : null;
+  // M3.1.0 (قرار المدير الفني بتفويض المالك 2026-12-23، History API): أي مسار آخر تحت /app/ ليس تحت /app/assets ولا نقطة في آخر جزء
+  // منه شاشةٌ في التطبيق، فيُعاد index.html بلا تخزين ويختار الموجّه في الواجهة الشاشة. والأصل المفقود وما فيه نقطة يبقيان 404.
+  const last = pathname.slice(pathname.lastIndexOf('/') + 1);
+  if (pathname.startsWith('/app/') && !/^\/app\/assets(\/|$)/.test(pathname) && !last.includes('.')) return [path.join(webDir, 'index.html'), 'text/html; charset=utf-8', 'no-cache'];
+  return null;
 }
 function readWebFile(f: string): Buffer | null {
   try { return fs.statSync(f).isFile() ? fs.readFileSync(f) : null; } catch { return null; } // غائب أو مجلد: 404 كما كان

@@ -1,1 +1,41 @@
+/* M3.1.0: رموز التصميم المعتمد (قاعدة M3 في docs/migration-plan.md) في Tailwind. كل لون يُستعمل باسمه (bg-bg وtext-ink وغيرهما)، والوضع
+   الليلي يبدّل القيم نفسها، فلا تحتاج المكوّنات صنفاً لكل وضع. والخطوط من Google Fonts في index.html كما في الواجهة القديمة. */
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "Tajawal", Tahoma, sans-serif;
+  --font-brand: "Amiri", serif;
+  --color-bg: #f6f1e4;
+  --color-card: #fffdf7;
+  --color-ink: #1c1912;
+  --color-muted: #6b6250;
+  --color-gold: #c9a24b;
+  --color-gold-ink: #7a5c0a;
+  --color-ok: #1d7a4b;
+  --color-warn: #a35f00;
+  --color-bad: #b3261e;
+  --color-line: #e2d6b8;
+  --text-screen: 28px;
+  --text-card: 18px;
+  --text-body: 15px;
+  --radius-ctl: 12px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #0d0c09;
+    --color-card: #17140d;
+    --color-ink: #f4edda;
+    --color-muted: #a89f87;
+    --color-gold: #d8b440;
+    --color-gold-ink: #ecc96a;
+    --color-ok: #4cc38a;
+    --color-warn: #e8b552;
+    --color-bad: #ff6f62;
+    --color-line: #2d2719;
+  }
+}
+
+html { color-scheme: light dark; }
+body { margin: 0; background: var(--color-bg); color: var(--color-ink); font-family: var(--font-sans); font-size: var(--text-body); line-height: 1.6; }
+.num { font-variant-numeric: tabular-nums; }

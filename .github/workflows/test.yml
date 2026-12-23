@@ -26,6 +26,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run build:web
       - run: npm test
+      - run: npm run build:web:e2e
       - run: npm run e2e
 
   # M2.2: الصورة متعددة المراحل تُبنى وتُشغَّل ويُطلب منها /health و/ و/app/ و/admin (deploy/smoke.sh). بلا نشر ولا سر حقيقي.
