@@ -1,5 +1,7 @@
 # تشغيل على خادم/VPS مع HTTPS تلقائي عبر Caddy.
 # 1) ضع اسم نطاقك في Caddyfile  2) أنشئ .env بجانب هذا الملف  3) docker compose up -d
+# في .env يلزم JWT_SECRET بطول 32 حرفاً على الأقل، وإلا لا يُقلع الخادم (NODE_ENV=production في Dockerfile). ولّده بالأمر:
+#   node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 services:
   dhahab:
     build: { context: .., dockerfile: deploy/Dockerfile }

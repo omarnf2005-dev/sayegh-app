@@ -18,7 +18,12 @@ const RESERVED = ['dhahab/totp-secret']; // SEC-6
 
 const RANDOM_SECRET = crypto.randomBytes(32).toString('hex');
 let cachedSecret: string | null = null;
-const root = () => cachedSecret || (cachedSecret = process.env.JWT_SECRET || process.env.DATA_KEY || RANDOM_SECRET);
+// M1.5.8: في الإنتاج لا سر عشوائي أبداً (يمنعه bootProblem عند الإقلاع، وهذا حارس ثانٍ لأي استعمال بلا إقلاع الخادم)
+const root = () => cachedSecret || (cachedSecret = process.env.JWT_SECRET || process.env.DATA_KEY || randomRoot());
+function randomRoot() {
+  if (process.env.NODE_ENV === 'production') throw new Error('لا سر للخادم في الإنتاج: اضبط JWT_SECRET (32 حرفاً على الأقل)');
+  return RANDOM_SECRET;
+}
 const envRoot = () => process.env.JWT_SECRET || process.env.DATA_KEY || '';
 const rootOf = (purpose: string) => (purpose === 'iqwealth-key' ? envRoot() : root());
 const previousRoots = () => String(process.env.JWT_SECRET_PREVIOUS || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -91,6 +96,21 @@ function open(purpose: string, s: any) {
   } catch { return ''; }
 }
 
+// M1.5.8 (SEC-1): مع NODE_ENV=production لا يُقلع الخادم بلا JWT_SECRET بطول 32 حرفاً على الأقل، ولا مع DATA_KEY مضبوط وأقصر من ذلك
+// أو فارغ (فهو جذر التشفير إن لم يُضبط JWT_SECRET، وجذر القراءة القديمة لمفتاح IQWealth). الرسالة تسمّي المتغير ولا تطبع قيمته.
+// وخارج الإنتاج لا شيء يتغيّر: يُولَّد السر في .dhahab-secret بجانب القاعدة كما كان (server.js).
+const MIN_ROOT = 32;
+const GEN_CMD = `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`;
+function bootProblem(env: any = process.env) {
+  if (env.NODE_ENV !== 'production') return null;
+  const why = (v: any) => (v === undefined || v === '' ? 'غير مضبوط' : 'أقصر من 32 حرفاً');
+  if (typeof env.JWT_SECRET !== 'string' || env.JWT_SECRET.length < MIN_ROOT)
+    return `لا يُقلع الخادم في الإنتاج: JWT_SECRET ${why(env.JWT_SECRET)}. ولّد سراً بطول 96 حرفاً بالأمر: ${GEN_CMD}`;
+  if (env.DATA_KEY !== undefined && env.DATA_KEY.length < MIN_ROOT)
+    return `لا يُقلع الخادم في الإنتاج: DATA_KEY مضبوط لكنه ${env.DATA_KEY === '' ? 'فارغ' : 'أقصر من 32 حرفاً'}. احذفه أو ولّد له سراً بالأمر: ${GEN_CMD}`;
+  return null;
+}
+
 /** HMAC-SHA256 بمفتاح، base64url، ومقارنة بزمن ثابت. */
 const mac = (key: Buffer | string, data: string) => crypto.createHmac('sha256', key).update(data).digest('base64url');
 function macOk(key: Buffer | string, data: string, sig: any) {
@@ -102,4 +122,4 @@ function jsonOf(b64: any) {
   try { const v = JSON.parse(Buffer.from(String(b64 || ''), 'base64url').toString('utf8')); return v && typeof v === 'object' ? v : null; } catch { return null; }
 }
 
-export { LABELS, RESERVED, root, envRoot, current, currentKid, forVerify, forDecrypt, seal, open, mac, macOk, jsonOf };
+export { LABELS, RESERVED, MIN_ROOT, bootProblem, root, envRoot, current, currentKid, forVerify, forDecrypt, seal, open, mac, macOk, jsonOf };

@@ -272,6 +272,8 @@ function createApp(db, opts = {}) {
 
 if (require.main === module) {
   (async () => {
+    const noSecret = require('./lib/auth/keys.ts').bootProblem(); // M1.5.8 (SEC-1): الإنتاج لا يُقلع بلا سر كافٍ، قبل فتح القاعدة
+    if (noSecret) { console.error(noSecret); process.exit(1); }
     if (!process.env.JWT_SECRET && !process.env.DATA_KEY) process.env.JWT_SECRET = loadSecret(path.join(path.dirname(path.resolve(process.env.DB_FILE || './dhahab.db')), '.dhahab-secret'));
     const db = await open(process.env.DB_FILE || './dhahab.db'), port = process.env.PORT || 8787;
     const bdir = process.env.BACKUP_DIR || './backups', bk = async () => { try { await backup(db, bdir); } catch (e) { console.error('[نسخ احتياطي] فشل:', e.message); } }; // backup غير متزامنة (M1.2b-3a PR 8)
