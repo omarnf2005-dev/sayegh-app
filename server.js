@@ -10,6 +10,7 @@ const { withStoreTx } = require('./lib/db/store-lock.ts');
 const { withStore } = require('./lib/db/store-context.ts');
 const { applyOp, audit, verifyAudit, itemOut, itemFull } = require('./lib/domain/ops.ts');
 const { CARATS } = require('./lib/domain/engine.ts');
+const { latestPrices } = require('./lib/domain/latest-price.ts');
 const routes = require('./routes');
 const billing = require('./lib/domain/billing.ts');
 const legal = require('./lib/domain/legal.ts');
@@ -142,7 +143,8 @@ function createApp(db, opts = {}) {
       const items = rowsI.map(priv ? itemFull : itemOut);
       const wages = {}; (await tx.all('SELECT origin,k,fee FROM wages WHERE store_id=? ORDER BY origin, k', [s])).forEach((r) => ((wages[r.origin] ||= {})[r.k] = r.fee));
       const prices = {}, prices_t = {}; let pt = 0;
-      for (const k of CARATS) { const r = await tx.one('SELECT price,t FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1', [s, k]); if (r) { prices[k] = r.price; prices_t[k] = r.t; pt = Math.max(pt, r.t); } }
+      const latest = await latestPrices(tx, s); // PERF-3 (M1.4.10): عبارة واحدة لكل العيارات بدل عبارة لكل عيار، والاختيار عند التساوي نفسه
+      for (const k of CARATS) { const r = latest[k]; if (r) { prices[k] = r.price; prices_t[k] = r.t; pt = Math.max(pt, r.t); } }
       const cursor = (await tx.one('SELECT COALESCE(MAX(cursor),0) c FROM changes WHERE store_id=?', [s])).c;
       const row = await tx.one('SELECT name,stamp_fee,aml_usd,usd_rate,scrap_pct,mithqal_g,currency,dial_code,manager_wa,waste_max_pct,po_tol_pct,lead_days,conc_pct,pos_verify,tpl,price_source,iqw_key,iqw_license,iqw_interval,iqw_status,iqw_pause_until,iqw_override_h,aml_enforce FROM stores WHERE id=?', [s]);
       const { iqw_key, iqw_status, ...rest } = row, st = { ...rest, iqw_has_key: !!iqw_key, iqw_status: JSON.parse(iqw_status || '{}') }; // المفتاح لا يغادر الخادم أبداً

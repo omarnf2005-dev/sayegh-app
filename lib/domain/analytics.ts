@@ -3,6 +3,7 @@
 // الملف. الأنواع تصف ولا تغيّر: صفوف القاعدة وأسطر الفواتير (JSON) أشكال مفتوحة، فنوعها Rec (سجلّ بقيم any) لا واجهة مغلقة.
 import { clientOf } from '../db/client-of.ts';
 import { withStore } from '../db/store-context.ts';
+import { latestPrices } from './latest-price.ts';
 import type { SqliteHandle } from '../db/adapters/sqlite.ts';
 
 type Rec = Record<string, any>;
@@ -54,7 +55,7 @@ async function load(db: Db, store: string, now: number, branch?: string | null):
   const q = async (sql: string, ...a: any[]): Promise<Rec[]> => clientOf(db).all(sql, a);
   const invoices = (await q(`SELECT no,type,t,by,lines,total,pay,cust_id,branch_id,ex_ref FROM invoices WHERE store_id=? AND t>=?${branch ? ' AND branch_id=?' : ''} ORDER BY t`, ...[store, now - 800 * DAY, ...(branch ? [branch] : [])])).map((r: any) => ({ ...r, lines: jp(r.lines, []).filter((l: any) => l && l.item) }));
   const items = await q(`SELECT * FROM items WHERE store_id=? AND status IN('جديد','كسر')${branch ? ' AND branch_id=?' : ''}`, ...[store, ...(branch ? [branch] : [])]);
-  const prices: Rec = {}; for (const k of [9, 14, 18, 21, 22, 24]) { const r = await clientOf(db).one('SELECT price FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1', [store, k]); if (r) prices[k] = r.price; }
+  const prices: Rec = {}, latest = await latestPrices(clientOf(db), store); for (const k of [9, 14, 18, 21, 22, 24]) { const r = latest[k]; if (r) prices[k] = r.price; } // PERF-3 (M1.4.10)
   const pos = (await q('SELECT * FROM purchase_orders WHERE store_id=? ORDER BY created_t, id', store)).map((r: any) => ({ ...r, lines: jp(r.lines, []) }));
   const receipts = (await q('SELECT * FROM po_receipts WHERE store_id=? ORDER BY t, id', store)).map((r: any) => ({ ...r, detail: jp(r.detail, {}) }));
   const orders = await q('SELECT * FROM work_orders WHERE store_id=? ORDER BY t_sent, id', store);
@@ -238,7 +239,7 @@ async function answer(db: Db, store: string, question: unknown, now = Date.now()
     if (/تغطيه|يكفي|ينفد|نفاد/.test(q)) { const a = (await compute(db, store, { now })).turnover.filter((t: any) => (!org || t.origin === org) && (!k || t.k === k)); return { text: a.length ? a.slice(0, 6).map((t: any) => `${t.origin} عيار ${t.k}: ${t.cover_days === null ? 'بلا مبيعات حديثة' : 'يكفي ' + t.cover_days + ' يوماً'} (${t.stock_g} غ)`).join('\n') : 'لا توجد أصناف مطابقة.' }; }
     if (/ربح|هامش/.test(q)) { const a = (await compute(db, store, { now })).margins.filter((m: any) => !org || m.origin === org); return { text: a.length ? a.map((m: any) => `${m.origin}: صافي ${f(m.net_g)} ${st}/غرام (هامش ${m.margin_pct}%)${m.est ? ' — تقديري' : ''}`).join('\n') : 'لا مبيعات كافية لحساب الهامش.' }; }
     if (/امانات|امانه/.test(q)) { const n = (await clientOf(db).one('SELECT COUNT(*) c FROM amanat WHERE store_id=? AND returned_at IS NULL', [store]) as Rec).c, due = (await clientOf(db).one('SELECT COUNT(*) c FROM amanat WHERE store_id=? AND returned_at IS NULL AND due<=?', [store, new Date(now).toISOString().slice(0, 10)]) as Rec).c; return { text: `لديك ${n} أمانة مفتوحة، منها ${due} مستحقة أو متأخرة.` }; }
-    if (/سعر/.test(q)) { const kk: any[] = []; for (const c of [24, 21, 18, 22, 14, 9]) { if (k && c !== k) continue; const r = await clientOf(db).one('SELECT price FROM price_history WHERE store_id=? AND k=? ORDER BY t DESC,id DESC LIMIT 1', [store, c]); if (r) kk.push([c, r]); } return { text: kk.length ? kk.map(([c, r]: any) => `عيار ${c}: ${f(r.price)} ${st}`).join('\n') : 'لم تُدخَل أسعار.' }; }
+    if (/سعر/.test(q)) { const kk: any[] = [], latest = await latestPrices(clientOf(db), store); for (const c of [24, 21, 18, 22, 14, 9]) { if (k && c !== k) continue; const r = latest[c]; if (r) kk.push([c, { price: r.price }]); } return { text: kk.length ? kk.map(([c, r]: any) => `عيار ${c}: ${f(r.price)} ${st}`).join('\n') : 'لم تُدخَل أسعار.' }; }
     if (/زبائن|عملاء|زبون/.test(q)) { const n = (await clientOf(db).one('SELECT COUNT(*) c FROM customers WHERE store_id=? AND active=1', [store]) as Rec).c; return { text: `لديك ${n} زبوناً مسجَّلاً.` }; }
     if (/فواتير|فاتوره/.test(q)) { const s = await inv('sale'); return { text: `${P.label}: ${s.length} فاتورة بيع بإجمالي ${f(sum(s, (x: any) => x.total))} ${st}.` }; }
     if (/اشتريت|شراء|كسر/.test(q) && !/مخزون/.test(q)) { const s = await inv('scrap'); const g = sum(s, (x: any) => sum(x.lines.filter((l: any) => filt(l.item) || true), (l: any) => l.item.w)); return { text: `${P.label}: اشتريت كسراً ${r1(g)} غرام في ${s.length} عملية بمبلغ ${f(sum(s, (x: any) => x.total))} ${st}.` }; }
