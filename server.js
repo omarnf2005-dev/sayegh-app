@@ -25,6 +25,9 @@ const { secretKey, loadSecret, makeToken, readToken } = require('./lib/auth/toke
 billing.setSecretProvider(() => secretKey());
 // M1.6.1: أخطاء HTTP وneed وREJECT_STATUS وdayRange وclientIp في lib/api/http.ts (نُقلت الأسطر بلا تغيير منطق)
 const { HttpErr, need, REJECT_STATUS, dayRange, clientIp } = require('./lib/api/http.ts');
+// M1.6.3: مسارات المستندات القانونية والمدفوعات (تُحمَّل بعد الوحدات التي تستوردها، فترتيب التحميل كما كان)
+const apiLegal = require('./lib/api/routes/legal.ts');
+const apiPayments = require('./lib/api/routes/payments.ts');
 
 const PARTS = ['core.js', 'mods1.js', 'mods2.js', 'mods3.js', 'mods4.js', 'boot.js'];
 // الصفحة الرئيسية = القالب + شيفرة الواجهة (نواة + وحدات) مدمجة في صفحة واحدة ليعمل التخزين المؤقت للأوفلاين
@@ -70,29 +73,9 @@ function createApp(db, opts = {}) {
     catch (e) { throw new HttpErr(401, 'تعذّر التحقق من حساب Google: ' + e.message, 'GOOGLE'); }
   };
 
-  R('GET', '/legal/current', async (q) => { need(legal.KINDS.includes(q.kind), 'نوع المستند غير صالح'); const d = await legal.current(db, q.kind); if (!d) throw new HttpErr(404, 'لا يوجد مستند منشور', 'NOT_FOUND'); return legal.view(db, d); });
-  R('GET', '/legal/status', async (q, b, a) => ({ pending: await legal.pendingFor(db, a.store_id), signup_kinds: legal.SIGNUP_KINDS }));
-  R('POST', '/legal/accept', async (q, body, a, rq) => {
-    const docs = []; for (const x of (Array.isArray(body.docs) ? body.docs : [])) { const d = await legal.current(db, String(x && x.kind)); need(d && d.version === Number(x.version), 'إصدار المستند غير حالي — حدّث الصفحة'); docs.push(d); }
-    need(docs.length, 'لا مستندات للموافقة');
-    await withStoreTx(db, a.store_id, null, async (t) => { // 3b PR 10: الموافقات وتدقيقها معاملة مقفلة واحدة
-      const now = Date.now();
-      await legal.record(db, a.store_id, a.id, docs, rq.ip, now, t); await audit(db, a.store_id, a.name, 'قانوني', 'موافقة على ' + docs.map((d) => `${legal.KIND_LABEL[d.kind]} v${d.version}`).join('، '), now, t);
-    });
-    return { ok: true };
-  }, ['owner']);
+  apiLegal.register(R, { db, need, HttpErr }); // M1.6.3: مسارات المستندات القانونية في lib/api/routes/legal.ts (نُقلت بلا تغيير منطق)
   const uploadDir = opts.uploadDir || process.env.UPLOAD_DIR || path.join(path.dirname(path.resolve(process.env.DB_FILE || './dhahab.db')), 'uploads');
-  // ----- المدفوعات (مالك المحل فقط؛ تعمل حتى في وضع القراءة فقط) -----
-  R('GET', '/payments/methods', async (q, b, a) => ({ methods: await payments.listMethods(db, { reveal: true, onlyActive: true }) }), ['owner']);
-  R('GET', '/payments/quote', async (q, b, a) => payments.quote(db, a.store_id, { kind: q.kind, plan_id: q.plan_id, period: q.period }), ['owner']);
-  R('POST', '/payments/orders', async (q, body, a) => ({ order: await payments.orderView(db, await payments.createOrder(db, a.store_id, a.id, body)) }), ['owner']);
-  R('GET', '/payments/orders', async (q, b, a) => ({ orders: await payments.ordersFor(db, a.store_id) }), ['owner']);
-  R('GET', '/payments/order', async (q, b, a) => { const o = await payments.getOrder(db, String(q.id || '')); if (!o || o.store_id !== a.store_id) throw new HttpErr(404, 'الطلب غير موجود', 'NOT_FOUND'); return { order: await payments.orderView(db, o) }; }, ['owner']);
-  R('POST', '/payments/orders/cancel', async (q, body, a) => ({ order: await payments.orderView(db, await payments.cancelOrder(db, a.store_id, String(body.id || ''))) }), ['owner']);
-  R('POST', '/payments/orders/submit', async (q, body, a) => { const r = await payments.submitProof(db, a.store_id, a.id, body, { uploadDir, actor: a.name }); return { order: await payments.orderView(db, r.order) }; }, ['owner']);
-  R('GET', '/payments/receipt', async (q, b, a) => { const r = await payments.receiptFor(db, String(q.no || ''), a.store_id); if (!r) throw new HttpErr(404, 'الإيصال غير موجود', 'NOT_FOUND'); return { receipt: r }; }, ['owner']);
-  R('POST', '/refunds', async (q, body, a) => { const r = await payments.createRefund(db, a.store_id, a.id, body); return { refund: { id: r.id, status: r.status, reason: r.reason, created_at: r.created_at } }; }, ['owner']);
-  R('GET', '/refunds', async (q, b, a) => { const refunds = await clientOf(db).all('SELECT id,order_id,reason,details,status,decision_reason,refund_amount,refunded_at,created_at FROM refund_requests WHERE store_id=? ORDER BY created_at DESC', [a.store_id]); return { refunds }; }, ['owner']);
+  apiPayments.register(R, { db, HttpErr, uploadDir }); // M1.6.3: مسارات المدفوعات والاسترداد في lib/api/routes/payments.ts (نُقلت بلا تغيير منطق)
   R('GET', '/health', async () => ({ ok: true, t: Date.now() }));
   R('GET', '/auth/config', async () => ({ google_client_id: gclient() || null }));
   R('POST', '/auth/register', async (q, body, a, rq) => users.register(db, body, rq.ip));
