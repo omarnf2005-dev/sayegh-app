@@ -11,6 +11,9 @@
 //  6. a stored v1: ciphertext is read, then becomes v2:<kid>: at its first write, with the same value: the payment-method ref
 //     (saveMethod, SQLite and PostgreSQL) and the IQWealth key (POST /prices/source, through the server);
 //  7. KEY_GEN_<PURPOSE> must be a positive integer.
+//  8. AES-GCM requires the full 16-byte tag on the three decryption paths (keys.open for v2, and v1 in payments.ts and prices.ts):
+//     Node accepts a tag cut to 4 bytes unless authTagLength is given, so each passes authTagLength 16 and refuses a text shorter
+//     than iv + tag before deciphering.
 // Needs DATABASE_URL for the PostgreSQL half (npm run test:pg). Separate from `npm test` (the 412 stay untouched).
 if (!process.env.DATABASE_URL) {
   console.error('test:pg needs DATABASE_URL, e.g. DATABASE_URL=postgres://postgres@localhost:5432/postgres npm run test:pg');
@@ -215,4 +218,29 @@ test('7. KEY_GEN_<PURPOSE> must be a positive integer', () => {
   }
   process.env.KEY_GEN_SESSION = '1';
   assert.equal(keys.currentKid('session').length, 12);
+});
+
+test('8. GCM: a tag cut to 4 bytes is refused, and every decryption path asks for the full 16-byte tag before deciphering', () => {
+  // A text of iv + the first 4 bytes of the genuine tag of the empty plaintext: Node accepts such a tag when authTagLength is not set.
+  const cut = (purpose) => {
+    const { kid, key } = keys.current(purpose), iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', key, iv); c.final();
+    return 'v2:' + kid + ':' + Buffer.concat([iv, c.getAuthTag().subarray(0, 4)]).toString('base64');
+  };
+  const short = 'v1:' + crypto.randomBytes(16).toString('base64');
+  assert.equal(payments.unseal(cut('payment-method')), '');
+  assert.equal(prices.dec(cut('iqwealth-key')), '');
+  // The cut text deciphers to the empty plaintext, which is also what a refusal returns, so the guards are seen at createDecipheriv.
+  const real = crypto.createDecipheriv, seen = [];
+  crypto.createDecipheriv = (...a) => { seen.push(a[3]); return real.apply(crypto, a); };
+  try {
+    const KEY = 'iqw-' + 'abcdefgh123';
+    assert.equal(payments.unseal(payments.seal(REF)), REF); assert.equal(payments.unseal(v1(REF, 'pm|')), REF);
+    assert.equal(prices.dec(prices.enc(KEY)), KEY); assert.equal(prices.dec(v1(KEY, 'dhahab-key|')), KEY);
+    assert.equal(seen.length, 4);
+    for (const o of seen) assert.equal(o && o.authTagLength, 16, 'authTagLength 16 on every path');
+    seen.length = 0;
+    for (const t of [cut('payment-method'), short]) assert.equal(payments.unseal(t), '');
+    for (const t of [cut('iqwealth-key'), short]) assert.equal(prices.dec(t), '');
+    assert.equal(seen.length, 0, 'a text shorter than iv + tag is refused before deciphering');
+  } finally { crypto.createDecipheriv = real; }
 });

@@ -37,7 +37,7 @@ function seal(text?: any) { if (!text) return ''; return keys.seal('payment-meth
 function unseal(s?: any) {
   if (s && s.startsWith('v2:')) return keys.open('payment-method', s);
   if (!s || !s.startsWith('v1:')) return '';
-  try { const b = Buffer.from(s.slice(3), 'base64'), d = crypto.createDecipheriv('aes-256-gcm', key(), b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8'); } catch { return ''; }
+  try { const b = Buffer.from(s.slice(3), 'base64'); if (b.length < 28) return ''; const d = crypto.createDecipheriv('aes-256-gcm', key(), b.subarray(0, 12), { authTagLength: 16 }); d.setAuthTag(b.subarray(12, 28)); return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8'); } catch { return ''; }
 }
 const mask = (ref?: any) => (ref ? '•••• ' + String(ref).replace(/\s/g, '').slice(-4) : '');
 

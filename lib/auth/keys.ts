@@ -84,7 +84,9 @@ function open(purpose: string, s: any) {
   const key = forDecrypt(purpose, m[1]);
   if (!key) return '';
   try {
-    const b = Buffer.from(m[2]!, 'base64'), d = crypto.createDecipheriv('aes-256-gcm', key, b.subarray(0, 12));
+    // وسم GCM بطوله الكامل 16 بايتاً: بلا authTagLength يقبل Node وسماً مقصوصاً حتى 4 بايتات، فيُرفض كل نص أقصر من iv مع الوسم
+    const b = Buffer.from(m[2]!, 'base64'); if (b.length < 28) return '';
+    const d = crypto.createDecipheriv('aes-256-gcm', key, b.subarray(0, 12), { authTagLength: 16 });
     d.setAuthTag(b.subarray(12, 28)); return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8');
   } catch { return ''; }
 }

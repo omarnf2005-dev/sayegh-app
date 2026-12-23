@@ -30,7 +30,7 @@ function enc(plain?: any) {
 function dec(s?: any) {
   if (s && s.startsWith('v2:')) return secret() ? keys.open('iqwealth-key', s) : '';
   if (!s || !s.startsWith('v1:') || !secret()) return '';
-  try { const b = Buffer.from(s.slice(3), 'base64'), d = crypto.createDecipheriv('aes-256-gcm', kdf(), b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8'); } catch { return ''; }
+  try { const b = Buffer.from(s.slice(3), 'base64'); if (b.length < 28) return ''; const d = crypto.createDecipheriv('aes-256-gcm', kdf(), b.subarray(0, 12), { authTagLength: 16 }); d.setAuthTag(b.subarray(12, 28)); return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8'); } catch { return ''; }
 }
 
 // ---- قارئ مرن: الصيغة الفعلية لـ IQWealth هي data.gramByCarat = [{karat,iqd,usd,mithqalIqd}] (+ previous/history/iraqi لا تُقرأ كأسعار حالية)
