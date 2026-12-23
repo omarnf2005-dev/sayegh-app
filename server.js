@@ -89,7 +89,7 @@ function createApp(db, opts = {}) {
   const route = {};
   const R = (m, p, fn, roles) => (route[m + ' ' + p] = { fn, roles });
 
-  const google = require('./google');
+  const google = require('./lib/auth/google.ts'); // M1.5.1: من google.js، وما زال يُحمَّل هنا داخل createApp كما كان
   const issue = (u, storeName) => ({ token: makeToken(u), user: { name: u.name, role: u.role }, store_id: u.store_id, store_name: storeName });
   const gclient = () => (opts.googleClientId !== undefined ? opts.googleClientId : process.env.GOOGLE_CLIENT_ID || '');
   const gverify = async (cred) => {

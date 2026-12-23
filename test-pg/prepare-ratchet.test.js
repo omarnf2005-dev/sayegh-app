@@ -24,7 +24,7 @@ const ZERO = { prepare: 0, exec: 0, transaction: 0 };
 // RegExp.exec hits that are NOT database calls and are therefore not counted (rules in raw-call-scan.js). [file, reason, receiver, count].
 const EXCLUDED = [
   ['lib/domain/admin.ts', 'regex-named receiver', 're', 1], //                     r.re.exec(sub) in the admin router (M1.4.9: moved from admin.js)
-  ['google.js', 'regex literal', null, 1], //                                        /max-age=(\d+)/.exec(cache-control)
+  ['lib/auth/google.ts', 'regex literal', null, 1], // M1.5.1: from google.js //                                        /max-age=(\d+)/.exec(cache-control)
   ['lib/db/adapters/postgres.ts', 'receiver declared as a regex literal', 'DOLLAR_TAG', 1],
   ['lib/db/migrate.ts', 'receiver declared as a regex literal', 'FILE_RE', 1],
   ['lib/domain/prices.ts', 'regex literal', null, 1], //                             karat key parser (M1.4.6: moved from prices.js)
