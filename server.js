@@ -38,6 +38,15 @@ function readToken(t) {
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
   const d = JSON.parse(Buffer.from(p, 'base64url')); return d.exp > Date.now() ? d : null;
 }
+// عنوان IP للطلب، يُحفظ مع كل موافقة على الشروط دليلاً عليها (موافقة المالك الصريحة 2026-12-23). الافتراضي عنوان الاتصال نفسه،
+// فلا يستطيع العميل تزويره. خلف وكيل موثوق (Caddy أو Cloudflare) يُضبط TRUST_PROXY=1 فيُؤخذ آخر عنوان في X-Forwarded-For، وهو
+// العنوان الذي رآه الوكيل الأقرب (ما قبله يكتبه العميل ولا يُوثق به). بلا عنوان صالح: null كما كان قبل هذا التغيير.
+function clientIp(req) {
+  const xff = process.env.TRUST_PROXY === '1' ? String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean).pop() : '';
+  const ip = xff || (req.socket && req.socket.remoteAddress) || '';
+  return ip ? ip.slice(0, 64) : null;
+}
+
 const PARTS = ['core.js', 'mods1.js', 'mods2.js', 'mods3.js', 'mods4.js', 'boot.js'];
 // الصفحة الرئيسية = القالب + شيفرة الواجهة (نواة + وحدات) مدمجة في صفحة واحدة ليعمل التخزين المؤقت للأوفلاين
 function assembleIndex() {
@@ -90,12 +99,12 @@ function createApp(db, opts = {}) {
 
   R('GET', '/legal/current', async (q) => { need(legal.KINDS.includes(q.kind), 'نوع المستند غير صالح'); const d = await legal.current(db, q.kind); if (!d) throw new HttpErr(404, 'لا يوجد مستند منشور', 'NOT_FOUND'); return legal.view(db, d); });
   R('GET', '/legal/status', async (q, b, a) => ({ pending: await legal.pendingFor(db, a.store_id), signup_kinds: legal.SIGNUP_KINDS }));
-  R('POST', '/legal/accept', async (q, body, a) => {
+  R('POST', '/legal/accept', async (q, body, a, rq) => {
     const docs = []; for (const x of (Array.isArray(body.docs) ? body.docs : [])) { const d = await legal.current(db, String(x && x.kind)); need(d && d.version === Number(x.version), 'إصدار المستند غير حالي — حدّث الصفحة'); docs.push(d); }
     need(docs.length, 'لا مستندات للموافقة');
     await withStoreTx(db, a.store_id, null, async (t) => { // 3b PR 10: الموافقات وتدقيقها معاملة مقفلة واحدة
       const now = Date.now();
-      await legal.record(db, a.store_id, a.id, docs, null, now, t); await audit(db, a.store_id, a.name, 'قانوني', 'موافقة على ' + docs.map((d) => `${legal.KIND_LABEL[d.kind]} v${d.version}`).join('، '), now, t);
+      await legal.record(db, a.store_id, a.id, docs, rq.ip, now, t); await audit(db, a.store_id, a.name, 'قانوني', 'موافقة على ' + docs.map((d) => `${legal.KIND_LABEL[d.kind]} v${d.version}`).join('، '), now, t);
     });
     return { ok: true };
   }, ['owner']);
@@ -113,10 +122,10 @@ function createApp(db, opts = {}) {
   R('GET', '/refunds', async (q, b, a) => { const refunds = await clientOf(db).all('SELECT id,order_id,reason,details,status,decision_reason,refund_amount,refunded_at,created_at FROM refund_requests WHERE store_id=? ORDER BY created_at DESC', [a.store_id]); return { refunds }; }, ['owner']);
   R('GET', '/health', async () => ({ ok: true, t: Date.now() }));
   R('GET', '/auth/config', async () => ({ google_client_id: gclient() || null }));
-  R('POST', '/auth/register', async (q, body) => users.register(db, body));
+  R('POST', '/auth/register', async (q, body, a, rq) => users.register(db, body, rq.ip));
   R('POST', '/auth/login', async (q, body) => { const r = await users.login(db, fails, body); return 'choose' in r ? r : issue(r.user, r.storeName); });
-  R('POST', '/auth/google/register', async (q, body) => {
-    const g = await gverify(body.credential), r = await users.googleRegister(db, g, body.store_name, body);
+  R('POST', '/auth/google/register', async (q, body, a, rq) => {
+    const g = await gverify(body.credential), r = await users.googleRegister(db, g, body.store_name, body, rq.ip);
     return issue(r.user, r.storeName);
   });
   R('POST', '/auth/google/login', async (q, body) => {
@@ -262,7 +271,7 @@ function createApp(db, opts = {}) {
           let raw = ''; for await (const c of req) { raw += c; if (raw.length > (url.pathname === '/payments/orders/submit' ? 3.2e6 : 2e6)) throw new HttpErr(413, 'الطلب كبير', 'TOO_BIG'); }
           try { body = raw ? JSON.parse(raw) : {}; } catch { throw new HttpErr(400, 'JSON غير صالح', 'INVALID'); }
         }
-        send(200, await r.fn(Object.fromEntries(url.searchParams), body, a));
+        send(200, await r.fn(Object.fromEntries(url.searchParams), body, a, { ip: clientIp(req) }));
       };
       await (a ? withStore(a.store_id, rest) : rest());
     } catch (err) {

@@ -72,10 +72,11 @@ const legalRequired = async (db, body) => { // الموافقة على الشر�
 };
 // M1.2b-3b PR 7 (القرار 23، L2): كل عملية حساب معاملة واحدة يقفل أولها صف المتجر، فيها الفحص والكتابة والتدقيق. createStore وحده مستثنى
 // (L8-ج: صف المتجر الجديد غير مرئي لغيره قبل التثبيت)؛ وما بعده (قبول الشروط وتدقيق Google) معاملة مقفلة.
-const recordLegal = async (db, sid, docs, t) => { if (docs.length) await legal.record(db, sid, ((await t.one("SELECT id FROM users WHERE store_id=? AND role='owner'", [sid])) || {}).id, docs, null, Date.now(), t); };
+// ip (موافقة المالك الصريحة 2026-12-23): عنوان IP الطلب يُحفظ مع كل موافقة على الشروط؛ يمرّره server.js، وبلا مستدعٍ يمرّره يبقى null
+const recordLegal = async (db, sid, docs, t, ip = null) => { if (docs.length) await legal.record(db, sid, ((await t.one("SELECT id FROM users WHERE store_id=? AND role='owner'", [sid])) || {}).id, docs, ip, Date.now(), t); };
 
 // تسجيل متجر جديد بكلمة مرور (المالك)
-async function register(db, body) {
+async function register(db, body, ip = null) {
   const store = normName(body.store_name), name = String(body.name || '').trim(), pw = String(body.password || ''), email = String(body.email || '').trim().toLowerCase();
   need(store.length >= 2 && store.length <= 80, 'اسم المتجر من 2 إلى 80 حرفاً');
   need(name.length >= 2 && name.length <= 60, 'اسم المستخدم من 2 إلى 60 حرفاً');
@@ -84,7 +85,7 @@ async function register(db, body) {
   need(!email || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email), 'البريد الإلكتروني غير صالح');
   if (await nameTaken(db, store)) throw new Reject('NAME_TAKEN', 'اسم المتجر مستخدم بالفعل — اختر اسماً مختلفاً، أو سجّل الدخول إن كان متجرك');
   const docs = await legalRequired(db, body), sid = await createStore(db, store, name, pw, { email: email || null });
-  if (docs.length) await withStoreTx(db, sid, null, (t) => recordLegal(db, sid, docs, t));
+  if (docs.length) await withStoreTx(db, sid, null, (t) => recordLegal(db, sid, docs, t, ip));
   return { store_id: sid };
 }
 
@@ -120,12 +121,12 @@ async function login(db, fails, body) {
 }
 
 // Google: تسجيل متجر جديد بعد التحقق من الرمز (التحقق نفسه يبقى في server.js لأنه غير متزامن)
-async function googleRegister(db, g, rawStoreName, body) {
+async function googleRegister(db, g, rawStoreName, body, ip = null) {
   const store = normName(rawStoreName);
   need(store.length >= 2 && store.length <= 80, 'اسم المتجر من 2 إلى 80 حرفاً');
   if (await nameTaken(db, store)) throw new Reject('NAME_TAKEN', 'اسم المتجر مستخدم بالفعل — اختر اسماً مختلفاً، أو سجّل الدخول إن كان متجرك');
   const docs = await legalRequired(db, body), owner = (g.name || g.email.split('@')[0]).slice(0, 60), sid = await createStore(db, store, owner, null, { email: g.email, google_sub: g.sub });
-  await withStoreTx(db, sid, null, async (t) => { await recordLegal(db, sid, docs, t); await audit(db, sid, owner, 'مستخدم', 'إنشاء الحساب عبر Google (' + g.email + ')', undefined, t); });
+  await withStoreTx(db, sid, null, async (t) => { await recordLegal(db, sid, docs, t, ip); await audit(db, sid, owner, 'مستخدم', 'إنشاء الحساب عبر Google (' + g.email + ')', undefined, t); });
   return { user: await withStore(sid, () => clientOf(db).one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE store_id=? AND google_sub=?', [sid, g.sub])), storeName: store };
 }
 // Google: دخول بحساب مرتبط. تُرجع { choose } أو { user, storeName }
