@@ -1,10 +1,13 @@
 'use strict';
-// M1.5.6 (docs/migration-plan.md «M1.5: PR plan»): characterization of how the key of each purpose is derived TODAY, before SEC-1
-// (M1.5.7) changes it on purpose. Every value is recomputed here from the root secret by hand, so a change of derivation fails a named
-// test and M1.5.7 has to rewrite it in the open. Three observations are pinned and NOT fixed here:
-//   (a) prices.ts reads DATA_KEY before JWT_SECRET, so with both set the IQWealth key has another root than every other purpose;
-//   (b) billing.ts falls back to 'dev-only-secret' when no provider was set (server.js not loaded) and neither variable is set;
-//   (c) no token and no ciphertext carries a key id (kid), so no key can be rotated.
+// M1.5.6 (docs/migration-plan.md «M1.5: PR plan»): characterization of how the key of each purpose is derived, recomputed here from
+// the root secret by hand (node:crypto only, never lib/auth/keys.ts), so a change of derivation fails a named test in the open.
+// M1.5.7 (SEC-1) rewrote it on purpose: one HKDF-SHA256 key per purpose (salt 'dhahab', info '<label>|<generation>'), a kid in every
+// new token and ciphertext (HKDF, info 'dhahab/kid|<label>|<generation>', 9 bytes base64url), and the three observations of M1.5.6
+// fixed, each pinned by its test below:
+//   (a) the IQWealth key now has the root of every other purpose, JWT_SECRET before DATA_KEY (it read DATA_KEY first);
+//   (b) without server.js, billing now reads the same root as the session token (it fell back to 'dev-only-secret');
+//   (c) every token carries a kid in its signed payload, and every ciphertext is v2:<kid>:. The old ways are only read, in
+//       test-pg/keys-sec1.test.js.
 // Each case runs in its own child process, because the root secret is cached at first use (token.ts) and the billing provider is set
 // once by server.js. No database: the purposes are pure functions of the root. Run with test:pg (separate from the 412).
 const { test } = require('node:test');
@@ -25,7 +28,7 @@ if (withServer) require('./server.js');
 const tok = require('./lib/auth/token.ts'), billing = require('./lib/domain/billing.ts'), admin = require('./lib/domain/admin.ts');
 const payments = require('./lib/domain/payments.ts'), prices = require('./lib/domain/prices.ts');
 const out = {
-  root: withServer ? tok.secretKey() : null,
+  root: tok.secretKey(),
   billingSecret: billing.getSecret(),
   session: tok.makeToken({ id: 'u1', store_id: 's1' }),
   ent: billing.signEntitlement({ store_id: 's1', valid_until: 9e15 }),
@@ -45,32 +48,38 @@ function run({ jwt, data, withServer = true }) {
 }
 
 const hmac = (k, d) => crypto.createHmac('sha256', k).update(d).digest('base64url');
-const sha = (s) => crypto.createHash('sha256').update(s).digest();
 const json = (b64) => JSON.parse(Buffer.from(b64, 'base64url').toString('utf8'));
-function open(sealed, key) { // v1: base64(iv 12 | tag 16 | ciphertext), AES-256-GCM
-  assert.match(sealed, /^v1:/, 'ciphertext prefix is v1: with no key id');
-  const b = Buffer.from(sealed.slice(3), 'base64'), d = crypto.createDecipheriv('aes-256-gcm', key, b.subarray(0, 12));
+const hk = (r, label, len, gen = 1) => Buffer.from(crypto.hkdfSync('sha256', r, 'dhahab', label + '|' + gen, len));
+const keyOf = (r, purpose, gen = 1) => hk(r, 'dhahab/' + purpose, 32, gen);
+const kidOf = (r, purpose, gen = 1) => hk(r, 'dhahab/kid|dhahab/' + purpose, 9, gen).toString('base64url');
+function open(sealed, key, kid) { // v2:<kid>:base64(iv 12 | tag 16 | ciphertext), AES-256-GCM
+  assert.ok(sealed.startsWith('v2:' + kid + ':'), 'ciphertext prefix is v2:<kid>:');
+  const b = Buffer.from(sealed.slice(3 + kid.length + 1), 'base64'), d = crypto.createDecipheriv('aes-256-gcm', key, b.subarray(0, 12));
   d.setAuthTag(b.subarray(12, 28)); return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8');
 }
 
-/** Checks every purpose against a root S (and the IQWealth root separately), and that nothing carries a kid. */
+/** Checks every purpose against a root S (and the IQWealth root separately): its own HKDF key, and its kid in the token or ciphertext. */
 function expectRoots(o, S, iqwRoot) {
   const [h, p, s] = o.session.split('.');
-  assert.deepEqual(json(h), { alg: 'HS256' }, 'session header: alg only, no kid');
-  assert.deepEqual(Object.keys(json(p)), ['sub', 'st', 'exp'], 'session payload: no kid');
-  assert.equal(s, hmac(S, h + '.' + p), 'session: HMAC-SHA256 with the root itself');
+  assert.deepEqual(json(h), { alg: 'HS256' }, 'session header: alg only');
+  assert.deepEqual(Object.keys(json(p)), ['sub', 'st', 'exp', 'kid'], 'session payload: kid signed with it');
+  assert.equal(json(p).kid, kidOf(S, 'session'));
+  assert.equal(s, hmac(keyOf(S, 'session'), h + '.' + p), "session: HMAC-SHA256 with HKDF(root, 'dhahab/session|1')");
 
   const [eb, em] = o.ent.split('.');
-  assert.deepEqual(json(eb), { store_id: 's1', valid_until: 9e15 }, 'entitlement body as given, no kid');
-  assert.equal(em, hmac(S + '|entitlement', eb), "entitlement: the root + '|entitlement'");
+  assert.deepEqual(json(eb), { store_id: 's1', valid_until: 9e15, kid: kidOf(S, 'entitlement') }, 'entitlement body as given, plus its kid');
+  assert.equal(em, hmac(keyOf(S, 'entitlement'), eb), "entitlement: HKDF(root, 'dhahab/entitlement|1')");
 
   const [ab, am] = o.admin.split('.');
-  assert.deepEqual(Object.keys(json(ab)), ['aud', 'sub', 'role', 'exp'], 'admin session payload: no kid');
-  assert.equal(am, hmac(S + '|admin-session', ab), "admin session: the root + '|admin-session'");
+  assert.deepEqual(Object.keys(json(ab)), ['aud', 'sub', 'role', 'exp', 'kid'], 'admin session payload: kid signed with it');
+  assert.equal(json(ab).kid, kidOf(S, 'admin-session'));
+  assert.equal(am, hmac(keyOf(S, 'admin-session'), ab), "admin session: HKDF(root, 'dhahab/admin-session|1')");
 
-  assert.equal(open(o.pm, sha('pm|' + S)), REF, "payment method ref: sha256('pm|' + root)");
+  assert.equal(open(o.pm, keyOf(S, 'payment-method'), kidOf(S, 'payment-method')), REF, "payment method ref: HKDF(root, 'dhahab/payment-method|1')");
   if (iqwRoot === null) assert.equal(o.iqwError, 'NO_SECRET', 'IQWealth key refuses to encrypt without JWT_SECRET or DATA_KEY');
-  else assert.equal(open(o.iqw, sha('dhahab-key|' + iqwRoot)), IQW, "IQWealth key: sha256('dhahab-key|' + (DATA_KEY || JWT_SECRET))");
+  else assert.equal(open(o.iqw, keyOf(iqwRoot, 'iqwealth-key'), kidOf(iqwRoot, 'iqwealth-key')), IQW, "IQWealth key: HKDF((JWT_SECRET || DATA_KEY), 'dhahab/iqwealth-key|1')");
+  for (const k of new Set([kidOf(S, 'session'), kidOf(S, 'entitlement'), kidOf(S, 'admin-session'), kidOf(S, 'payment-method')])) assert.equal(k.length, 12);
+  assert.equal(new Set(['session', 'entitlement', 'admin-session', 'payment-method'].map((x) => kidOf(S, x))).size, 4, 'one kid per purpose');
 }
 
 test('JWT_SECRET alone is the root of every purpose', () => {
@@ -85,10 +94,10 @@ test('DATA_KEY alone is the root of every purpose', () => {
   expectRoots(o, D, D);
 });
 
-test('(a) both set: JWT_SECRET is the root of sessions, entitlement, admin and payment methods, but DATA_KEY of the IQWealth key', () => {
+test('(a) fixed by SEC-1: with both set, JWT_SECRET is the root of every purpose, the IQWealth key included', () => {
   const o = run({ jwt: J, data: D });
   assert.equal(o.root, J);
-  expectRoots(o, J, D);
+  expectRoots(o, J, J);
 });
 
 test('neither set, server loaded: one random 64-hex root shared by every purpose, new on each start; IQWealth refuses', () => {
@@ -99,14 +108,12 @@ test('neither set, server loaded: one random 64-hex root shared by every purpose
   expectRoots(a, a.root, null);
 });
 
-test("(b) neither set and server.js not loaded: billing falls back to 'dev-only-secret' for entitlement, admin and payment methods", () => {
+test("(b) fixed by SEC-1: neither set and server.js not loaded, billing reads the session root (random), never 'dev-only-secret'", () => {
   const o = run({ withServer: false });
-  assert.equal(o.billingSecret, 'dev-' + 'only-secret');
-  const S = o.billingSecret;
-  const [eb, em] = o.ent.split('.'); assert.equal(em, hmac(S + '|entitlement', eb));
-  const [ab, am] = o.admin.split('.'); assert.equal(am, hmac(S + '|admin-session', ab));
-  assert.equal(open(o.pm, sha('pm|' + S)), REF);
-  assert.equal(o.iqwError, 'NO_SECRET');
+  assert.match(o.root, /^[0-9a-f]{64}$/);
+  assert.equal(o.billingSecret, o.root);
+  assert.notEqual(o.billingSecret, 'dev-' + 'only-secret');
+  expectRoots(o, o.root, null);
 });
 
 test('without server.js, billing reads JWT_SECRET before DATA_KEY, like the session root', () => {

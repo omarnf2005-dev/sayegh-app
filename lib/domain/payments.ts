@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import * as billing from './billing.ts';
+import * as keys from '../auth/keys.ts';
 import * as legal from './legal.ts';
 import { clientOf } from '../db/client-of.ts';
 import { lockStore, withStoreTx } from '../db/store-lock.ts';
@@ -29,11 +30,14 @@ const need = (c?: any, code?: any, msg?: any, status: any = 400, details?: any) 
 const jp = (s?: any, d?: any) => { try { const v = JSON.parse(s); return v == null ? d : v; } catch { return d; } };
 
 // ---------- تشفير مرجع الحساب (رقم البطاقة/المحفظة) ----------
-const key = () => crypto.createHash('sha256').update('pm|' + billing.getSecret()).digest();
-function seal(text?: any) { if (!text) return ''; const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', key(), iv), ct = Buffer.concat([c.update(String(text), 'utf8'), c.final()]); return 'v1:' + Buffer.concat([iv, c.getAuthTag(), ct]).toString('base64'); }
+// M1.5.7 (SEC-1): كل نص جديد v2:<kid>: بمفتاح طرق الاستلام المشتق (lib/auth/keys.ts). والنص v1: يُقرأ بالاشتقاق القديم للقراءة فقط،
+// ويُعاد تشفيره بـ v2 عند أول كتابة لطريقته (saveMethod)، فلا تُفقد بيانات. ويُحذف المسار القديم في P8a بعد ترحيل كل نص قائم.
+const key = () => crypto.createHash('sha256').update('pm|' + billing.getSecret()).digest(); // v1، للقراءة فقط
+function seal(text?: any) { if (!text) return ''; return keys.seal('payment-method', String(text)); }
 function unseal(s?: any) {
+  if (s && s.startsWith('v2:')) return keys.open('payment-method', s);
   if (!s || !s.startsWith('v1:')) return '';
-  try { const b = Buffer.from(s.slice(3), 'base64'), d = crypto.createDecipheriv('aes-256-gcm', key(), b.subarray(0, 12)); d.setAuthTag(b.subarray(12, 28)); return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8'); } catch { return ''; }
+  try { const b = Buffer.from(s.slice(3), 'base64'); if (b.length < 28) return ''; const d = crypto.createDecipheriv('aes-256-gcm', key(), b.subarray(0, 12), { authTagLength: 16 }); d.setAuthTag(b.subarray(12, 28)); return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8'); } catch { return ''; }
 }
 const mask = (ref?: any) => (ref ? '•••• ' + String(ref).replace(/\s/g, '').slice(-4) : '');
 
@@ -53,6 +57,7 @@ async function saveMethod(db?: any, b?: any, id?: any, now: any = Date.now()) {
     const label = String(b.label ?? (cur && cur.label) ?? '').trim(); need(label.length >= 2 && label.length <= 60, 'BAD_LABEL', 'اسم الطريقة من 2 إلى 60 حرفاً');
     const instr = String(b.instructions ?? (cur ? cur.instructions : '')).slice(0, 1000), holder = String(b.account_holder ?? (cur ? cur.account_holder : '')).trim().slice(0, 80);
     let ref = cur ? cur.account_ref : '';
+    if (ref && ref.startsWith('v1:')) { const plain = unseal(ref); if (plain) ref = seal(plain); } // M1.5.7: إعادة تشفير v1 عند أول كتابة
     if (b.account_ref !== undefined && b.account_ref !== '') { const r = String(b.account_ref).trim(); need(/^[0-9A-Za-z \-_.@]{4,40}$/.test(r), 'BAD_ACCOUNT', 'رقم الحساب/البطاقة: 4 إلى 40 خانة (أرقام وحروف ومسافات و - فقط)'); ref = seal(r); }
     if (b.clear_account === true) ref = '';
     const active = 'active' in b ? !!b.active : cur ? !!cur.active : true;

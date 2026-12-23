@@ -11,6 +11,7 @@ import * as legal from './legal.ts';
 import * as payments from './payments.ts';
 // M1.5.3: b32enc وverifyTotp من lib/auth/totp.ts استيراداً ثابتاً، بدل الاستيراد الكسول من server.js (وهي الدالتان نفسهما)
 import { b32enc, verifyTotp } from '../auth/totp.ts';
+import * as keys from '../auth/keys.ts';
 import { clientOf, withTx } from '../db/client-of.ts';
 import { withStoreTx, lockRows } from '../db/store-lock.ts';
 import { withStore, withoutStore } from '../db/store-context.ts';
@@ -33,12 +34,18 @@ const pwOk = (a?: any, pw?: any) => { const x = Buffer.from(hashPw(pw, a.salt), 
 // حساب وهمي ثابت (ليس سراً): يُستخدم عند غياب المدير ليُنفَّذ scrypt في كل محاولة فيتساوى العمل والزمن
 const DUMMY_ADMIN: Rec = { salt: '00112233445566778899aabbccddeeff' }; DUMMY_ADMIN.hash = hashPw('dummy-admin-password', DUMMY_ADMIN.salt);
 const b64 = (o?: any) => Buffer.from(JSON.stringify(o)).toString('base64url');
-const mac = (body?: any) => crypto.createHmac('sha256', billing.getSecret() + '|admin-session').update(body).digest('base64url');
-function makeToken(a?: any, now: any = Date.now()) { const body = b64({ aud: 'admin', sub: a.id, role: a.role, exp: now + SESSION_MS }); return body + '.' + mac(body); }
+// M1.5.7 (SEC-1): يوقَّع بمفتاح جلسة المدير المشتق، وkid حقل في الجسم الموقَّع. والرمز بلا kid (بالاشتقاق القديم: السر مع
+// '|admin-session') يُقبل حتى exp المكتوب فيه، وبشرط ألا يتجاوز SESSION_MS (8 ساعات) من الآن؛ ويُحذف هذا المسار في P8a.
+function makeToken(a?: any, now: any = Date.now()) {
+  const { kid, key } = keys.current('admin-session'), body = b64({ aud: 'admin', sub: a.id, role: a.role, exp: now + SESSION_MS, kid });
+  return body + '.' + keys.mac(key, body);
+}
 function readToken(tok?: any, now: any = Date.now()) {
   const [body, m] = String(tok || '').split('.'); if (!body || !m) return null;
-  const x = Buffer.from(mac(body)), y = Buffer.from(m); if (x.length !== y.length || !crypto.timingSafeEqual(x, y)) return null;
-  const p = jp(Buffer.from(body, 'base64url').toString('utf8'), null); return p && p.aud === 'admin' && p.exp > now ? p : null;
+  const p = keys.jsonOf(body); if (!p) return null;
+  if (p.kid !== undefined) { const key = keys.forVerify('admin-session', p.kid); if (!key || !keys.macOk(key, body, m)) return null; }
+  else if (!keys.macOk(billing.getSecret() + '|admin-session', body, m) || !(p.exp <= now + SESSION_MS)) return null;
+  return p.aud === 'admin' && p.exp > now ? p : null;
 }
 
 // ---------- إنشاء المديرين (يُستعمل من CLI ومن لوحة المالك) ----------

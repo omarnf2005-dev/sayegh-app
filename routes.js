@@ -80,6 +80,7 @@ function register(R, { db, need, HttpErr, archiveDir }) {
       const st = await tx.one('SELECT * FROM stores WHERE id=?', [a.store_id]);
       need(['manual', 'iqwealth'].includes(body.source), 'مصدر غير صالح');
       let key = st.iqw_key;
+      if (key && key.startsWith('v1:')) { const plain = P.dec(key); if (plain) key = P.enc(plain); } // M1.5.7 (SEC-1): إعادة تشفير v1 بـ v2 عند أول كتابة
       if (typeof body.api_key === 'string' && body.api_key.trim()) {
         need(/^[\w.-]{8,200}$/.test(body.api_key.trim()), 'صيغة المفتاح غير صالحة');
         try { key = P.enc(body.api_key.trim()); } catch (e) { throw new HttpErr(400, e.message, 'NO_SECRET'); }

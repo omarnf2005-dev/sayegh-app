@@ -3,6 +3,7 @@
 // M1.4.2 (docs/migration-plan.md, M1.4): نُقل من billing.js بلا تغيير منطق ولا حذف سطر. billing.js غلاف من سطر للاختبارات، والإنتاج
 // يستورد هذا الملف. الأنواع تصف ولا تغيّر: معاملات الدوال وصفوف القاعدة من النوع any، كما في lib/domain/analytics.ts.
 import crypto from 'node:crypto';
+import * as keys from '../auth/keys.ts';
 import { clientOf, withTx } from '../db/client-of.ts';
 import { withStoreTx } from '../db/store-lock.ts';
 import { withStore } from '../db/store-context.ts';
@@ -27,7 +28,8 @@ class BillingError extends Error {
   constructor(code?: any, message?: any, status: any = 400, details?: any) { super(message); this.code = code; this.status = status; this.details = details; }
 }
 const jp = (s?: any, d?: any) => { try { return JSON.parse(s); } catch { return d; } };
-let secretProvider = () => process.env.JWT_SECRET || process.env.DATA_KEY || 'dev-only-secret';
+// M1.5.7 (SEC-1، الملاحظة (ب) من M1.5.6): بلا مزوّد يقرأ الجذر نفسه من lib/auth/keys.ts، بدل 'dev-only-secret' الثابت
+let secretProvider = () => keys.root();
 const setSecretProvider = (f?: any) => { secretProvider = f; };
 const getSecret = () => secretProvider();
 
@@ -344,12 +346,16 @@ async function entitlement(db?: any, store?: any, now: any = Date.now(), tx?: an
     pending: sub.pending_plan_id ? { plan_id: sub.pending_plan_id, period: sub.pending_period } : null, server_time: now, issued_at: now, valid_until: now + S.entitlement_ttl_days * DAY,
   };
 }
-const macOf = (body?: any) => crypto.createHmac('sha256', secretProvider() + '|entitlement').update(body).digest('base64url');
-const signEntitlement = (ent?: any) => { const body = b64(ent); return body + '.' + macOf(body); };
+// M1.5.7 (SEC-1): يوقَّع بمفتاح entitlement المشتق، وkid حقل في الجسم الموقَّع، فيبقى شكل body.mac. والرمز بلا kid (بالاشتقاق القديم:
+// السر مع '|entitlement') يُقبل حتى valid_until المكتوب فيه، وبشرط ألا يتجاوز أقصى entitlement_ttl_days المسموح (30 يوماً) من الآن.
+const LEGACY_ENT_MS = RANGES.entitlement_ttl_days[1] * DAY;
+const signEntitlement = (ent?: any) => { const { kid, key } = keys.current('entitlement'), body = b64({ ...ent, kid }); return body + '.' + keys.mac(key, body); };
 function verifyEntitlement(token?: any, now: any = Date.now()) {
   const [body, mac] = String(token || '').split('.'); if (!body || !mac) return null;
-  const a = Buffer.from(macOf(body)), b = Buffer.from(mac); if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
-  const e = jp(Buffer.from(body, 'base64url').toString('utf8'), null); return e && e.valid_until > now ? e : null;
+  const e = keys.jsonOf(body); if (!e) return null;
+  if (e.kid !== undefined) { const key = keys.forVerify('entitlement', e.kid); if (!key || !keys.macOk(key, body, mac)) return null; }
+  else if (!keys.macOk(secretProvider() + '|entitlement', body, mac) || !(e.valid_until <= now + LEGACY_ENT_MS)) return null;
+  return e.valid_until > now ? e : null;
 }
 
 // ---------- الفرض في الخادم ----------
