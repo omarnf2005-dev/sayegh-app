@@ -6,6 +6,8 @@
 // real server in a temporary folder. No database server is needed: run with test:pg (separate from the 412).
 // The upgrade of a running install (review of the coordinator): its root today is the .dhahab-secret file (or DATA_KEY), so JWT_SECRET
 // set to that file's content reads what was written before, and a newly generated secret reads none of it.
+// M2.4: production also needs an explicit TRUST_PROXY (test-pg/proxy-ip.test.js), so each production start here sets TRUST_PROXY=0;
+// the secret check runs first, so the refusals below are the same.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -23,7 +25,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function boot(env) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dh-sec-')), port = await freePort();
   const e = { ...process.env, DB_FILE: path.join(dir, 'boot.db'), BACKUP_DIR: path.join(dir, 'backups'), ARCHIVE_DIR: path.join(dir, 'archives'), PORT: String(port) };
-  for (const k of ['JWT_SECRET', 'DATA_KEY', 'NODE_ENV', 'JWT_SECRET_PREVIOUS', 'BACKUP_MIRROR_DIR']) delete e[k];
+  for (const k of ['JWT_SECRET', 'DATA_KEY', 'NODE_ENV', 'JWT_SECRET_PREVIOUS', 'BACKUP_MIRROR_DIR', 'TRUST_PROXY', 'TRUST_PROXY_HOPS']) delete e[k];
   Object.assign(e, env);
   let out = '', exited = null;
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', SERVER], { cwd: dir, env: e, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -44,7 +46,7 @@ async function boot(env) {
 const S = (n, c = 'k') => c.repeat(n); // built, not literal key-like strings (gitleaks)
 
 test('production without JWT_SECRET: refuses to start, names JWT_SECRET, writes neither .dhahab-secret nor the database', async () => {
-  const r = await boot({ NODE_ENV: 'production' });
+  const r = await boot({ NODE_ENV: 'production', TRUST_PROXY: '0' });
   assert.equal(r.up, false, r.out);
   assert.notEqual(r.exited.code, 0);
   assert.match(r.out, /JWT_SECRET غير مضبوط/);
@@ -52,34 +54,34 @@ test('production without JWT_SECRET: refuses to start, names JWT_SECRET, writes 
 });
 
 test('production with a JWT_SECRET of 31 characters refuses, and of 32 starts', async () => {
-  const short = await boot({ NODE_ENV: 'production', JWT_SECRET: S(31) });
+  const short = await boot({ NODE_ENV: 'production', TRUST_PROXY: '0', JWT_SECRET: S(31) });
   assert.equal(short.up, false, short.out);
   assert.notEqual(short.exited.code, 0);
   assert.match(short.out, /JWT_SECRET أقصر من 32 حرفاً/);
   assert.ok(!short.out.includes(S(31)), 'the value is never printed');
   assert.deepEqual(short.files, { db: false, secret: false });
-  const ok = await boot({ NODE_ENV: 'production', JWT_SECRET: S(32) });
+  const ok = await boot({ NODE_ENV: 'production', TRUST_PROXY: '0', JWT_SECRET: S(32) });
   assert.equal(ok.up, true, ok.out);
   assert.equal(ok.files.secret, false, 'no .dhahab-secret in production');
 });
 
 test('production with DATA_KEY set but short or empty refuses and names DATA_KEY; DATA_KEY alone is not enough', async () => {
   for (const [dk, word] of [[S(31, 'd'), 'أقصر من 32 حرفاً'], ['', 'فارغ']]) {
-    const r = await boot({ NODE_ENV: 'production', JWT_SECRET: S(40), DATA_KEY: dk });
+    const r = await boot({ NODE_ENV: 'production', TRUST_PROXY: '0', JWT_SECRET: S(40), DATA_KEY: dk });
     assert.equal(r.up, false, r.out);
     assert.notEqual(r.exited.code, 0);
     assert.match(r.out, new RegExp('DATA_KEY مضبوط لكنه ' + word));
     if (dk) assert.ok(!r.out.includes(dk), 'the value is never printed');
   }
-  const alone = await boot({ NODE_ENV: 'production', DATA_KEY: S(40, 'd') });
+  const alone = await boot({ NODE_ENV: 'production', TRUST_PROXY: '0', DATA_KEY: S(40, 'd') });
   assert.equal(alone.up, false, alone.out);
   assert.match(alone.out, /JWT_SECRET غير مضبوط/);
-  const both = await boot({ NODE_ENV: 'production', JWT_SECRET: S(40), DATA_KEY: S(32, 'd') });
+  const both = await boot({ NODE_ENV: 'production', TRUST_PROXY: '0', JWT_SECRET: S(40), DATA_KEY: S(32, 'd') });
   assert.equal(both.up, true, both.out);
 });
 
 test('the refusal gives the command that makes a 96-character secret', async () => {
-  const r = await boot({ NODE_ENV: 'production' });
+  const r = await boot({ NODE_ENV: 'production', TRUST_PROXY: '0' });
   assert.ok(r.out.includes("randomBytes(48).toString('hex')"), r.out);
 });
 
