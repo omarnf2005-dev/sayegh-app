@@ -731,7 +731,7 @@ for (const { label, prepare } of MODES) {
 
   test(`[${label}] rowid: production ORDER BY rowid statements run as ORDER BY seq, in insertion order`, async () => {
     const prod = productionStatements().filter((s) => /\browid\b/.test(s.sql) && !/last_insert_rowid/.test(s.sql));
-    assert.equal(prod.length, 5);
+    assert.equal(prod.length, 6); // M1.6.12 (PERF-6): and GET /users in lib/api/routes/users.ts, rowid AS k with its cursor clause
     await db(async (c) => {
       await c.run("INSERT INTO stores(id,name,created_at) VALUES('s1','a',1)");
       for (const name of ['z', 'a', 'm']) {
@@ -740,7 +740,7 @@ for (const { label, prepare } of MODES) {
         await c.run("INSERT INTO users(id,store_id,name,role,salt,hash,email) VALUES(?,?,?,'owner','x','y',?)", ['u' + name, 's1', name, name + '@x']);
       }
       for (const s of prod) {
-        const rows = await c.all(s.sql, ['s1']);
+        const rows = await c.all(s.sql, ['s1', ...Array((s.sql.match(/\?/g) || []).length - 1).fill(0)]); // a cursor clause (rowid>?) with 0: every row
         assert.deepEqual(rows.map((r) => r.name), s.sql.includes('LIMIT 1') ? ['z'] : ['z', 'a', 'm'], `${s.file}:${s.line}`);
       }
     }, { migrated: true });

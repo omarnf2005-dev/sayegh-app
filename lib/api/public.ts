@@ -10,8 +10,17 @@ import { withStoreTx } from '../db/store-lock.ts';
 import { withStore } from '../db/store-context.ts';
 import { cross } from '../db/cross-store.ts';
 import { latestPrices } from '../domain/latest-price.ts';
+import { decodeCursor, tuple, pageOf } from './page.ts'; // M1.6.12 (PERF-6): أمانات بوابة الزبون وأوامر بوابة الورشة بمؤشّر
 
 const require = createRequire(import.meta.url);
+
+// M1.6.12 (PERF-6): صفحة في بوابة (HTML): after من عنوان الصفحة، وغير الصالح يُجاب بصفحة 400 (فيعيد null)، والتالي رابط «المزيد».
+async function portalPage(url?: any, html?: any, check?: any, limit?: any, fetchRows?: any, keyOf?: any) {
+  let c: any;
+  try { c = decodeCursor(url.searchParams.get('after'), check); } catch { html(400, '<h1>الرابط غير صالح</h1>'); return null; }
+  return pageOf(await fetchRows(c), limit, keyOf);
+}
+const moreLink = (next?: any) => (next ? `<a class="b" href="?after=${esc(next)}">المزيد</a>` : '');
 
 // ===== الواجهات العامة: API v1 بمفتاح، إشعار POS، بوابتا الزبون والورشة =====
 const OPENAPI = { openapi: '3.0.3', info: { title: 'ذَهَب — API المفتوح', version: '1.0.0', description: 'قراءة المخزون والمبيعات والأسعار والتقارير. أرسل المفتاح في الترويسة x-api-key. مفاتيح dhs_test_ تعمل على بيانات تجريبية ثابتة (Sandbox).' },
@@ -78,14 +87,16 @@ function publicHandler(db?: any) {
     if (m && req.method === 'GET') {
       const c: any = await cross(clientOf(db), 'one', 'dhahab_customer_by_token', [m[1]], 'SELECT * FROM customers WHERE token=? AND active=1', [m[1]]); if (!c) { html(res, 404, '<h1>الرابط غير صالح</h1>'); return true; }
       return withStore(c.store_id, async () => { // 4.5: الرمز يجد الزبون (عابر حتى 4.8)، وبقية الصفحة في سياق متجره
-      const st: any = await clientOf(db).one('SELECT * FROM stores WHERE id=?', [c.store_id]), am = await clientOf(db).all('SELECT a.reason,a.due,i.name,i.w,i.k FROM amanat a JOIN items i ON i.id=a.item_id AND i.store_id=a.store_id WHERE a.store_id=? AND a.cust_id=? AND a.returned_at IS NULL ORDER BY a.due', [c.store_id, c.id]);
+      const st: any = await clientOf(db).one('SELECT * FROM stores WHERE id=?', [c.store_id]), amPage = await portalPage(url, (s?: any, b?: any) => html(res, s, b), tuple('string', 'string'), 200, (ac?: any) => clientOf(db).all(`SELECT a.item_id,a.reason,a.due,i.name,i.w,i.k FROM amanat a JOIN items i ON i.id=a.item_id AND i.store_id=a.store_id WHERE a.store_id=? AND a.cust_id=? AND a.returned_at IS NULL${ac ? ' AND (a.due>? OR (a.due=? AND a.item_id>?))' : ''} ORDER BY a.due, a.item_id LIMIT 201`, ac ? [c.store_id, c.id, ac[0], ac[0], ac[1]] : [c.store_id, c.id]), (r?: any) => [r.due, r.item_id]);
+      if (!amPage) return true; // after غير صالح: أُجيب بـ 400
+      const am = amPage.rows; // M1.6.12 (PERF-6): 200 أمانة في الصفحة بالترتيب نفسه (الموعد ثم المعرّف)، ورابط «المزيد» للتالية
       const pub: any[] = await clientOf(db).all("SELECT * FROM items WHERE store_id=? AND pub=1 AND status='جديد' ORDER BY added_at DESC NULLS LAST LIMIT 40", [c.store_id]);
       const gpk = new Map(); // سعر الغرام لكل عيار في القطع المعروضة، محسوب مسبقاً لأن القالب أدناه متزامن (الاستعلام نفسه لكل عيار، بترتيب أول ظهور)
       const latest: any = pub.length ? await latestPrices(clientOf(db), c.store_id) : {}; // PERF-3 (M1.4.10): عبارة واحدة بدل عبارة لكل عيار
       for (const i of pub) if (!gpk.has(i.k)) gpk.set(i.k, (latest[i.k] || {}).price || 0);
       const gp = (k?: any) => gpk.get(k);
       const wa = (txt?: any) => st.manager_wa ? `<a class="b" href="https://wa.me/${esc(st.manager_wa)}?text=${encodeURIComponent(txt)}">تواصل عبر واتساب</a>` : '';
-      html(res, 200, `<h1>${esc(st.name)}</h1><div class="k">أهلاً ${esc(c.name)}</div><h2>أماناتكم لدينا</h2>${am.map((a?: any) => `<div class="card"><b>${esc(a.name)}</b> ${a.w}غ · عيار ${a.k}<div class="k">${esc(a.reason)} · موعد الاستلام ${esc(a.due)}</div></div>`).join('') || '<div class="card k">لا أمانات مفتوحة.</div>'}<h2>قطع معروضة</h2>${pub.map((i?: any) => { const est = Math.round(i.w * gp(i.k)); return `<div class="card"><b>${esc(i.name)}</b> <span class="t">عيار ${i.k}</span><div class="k">${i.w} غرام · ${esc(i.origin)}${est ? ' · يبدأ من ' + est.toLocaleString('en-US') + ' ' + esc(st.currency) : ''}</div>${wa(`السلام عليكم، أرغب بحجز: ${i.name} ${i.w}غ عيار ${i.k} (${i.barcode})`)}</div>`; }).join('') || '<div class="card k">لا قطع معروضة حالياً.</div>'}`);
+      html(res, 200, `<h1>${esc(st.name)}</h1><div class="k">أهلاً ${esc(c.name)}</div><h2>أماناتكم لدينا</h2>${am.map((a?: any) => `<div class="card"><b>${esc(a.name)}</b> ${a.w}غ · عيار ${a.k}<div class="k">${esc(a.reason)} · موعد الاستلام ${esc(a.due)}</div></div>`).join('') || '<div class="card k">لا أمانات مفتوحة.</div>'}${moreLink(amPage.next)}<h2>قطع معروضة</h2>${pub.map((i?: any) => { const est = Math.round(i.w * gp(i.k)); return `<div class="card"><b>${esc(i.name)}</b> <span class="t">عيار ${i.k}</span><div class="k">${i.w} غرام · ${esc(i.origin)}${est ? ' · يبدأ من ' + est.toLocaleString('en-US') + ' ' + esc(st.currency) : ''}</div>${wa(`السلام عليكم، أرغب بحجز: ${i.name} ${i.w}غ عيار ${i.k} (${i.barcode})`)}</div>`; }).join('') || '<div class="card k">لا قطع معروضة حالياً.</div>'}`);
       return true;
       });
     }
@@ -107,9 +118,11 @@ function publicHandler(db?: any) {
         if (!o) { json(res, 404, { error: 'NOT_FOUND' }); return true; }
         json(res, 200, { ok: true }); return true;
       }
-      const st: any = await clientOf(db).one('SELECT name FROM stores WHERE id=?', [w.store_id]), os = await clientOf(db).all("SELECT * FROM work_orders WHERE store_id=? AND workshop_id=? AND status!='received' ORDER BY due", [w.store_id, w.id]), L = { open: 'جديد', in_production: 'قيد التصنيع', ready: 'جاهز' };
+      const st: any = await clientOf(db).one('SELECT name FROM stores WHERE id=?', [w.store_id]), osPage = await portalPage(url, (s?: any, b?: any) => html(res, s, b), tuple('string', 'string'), 500, (oc?: any) => clientOf(db).all(`SELECT * FROM work_orders WHERE store_id=? AND workshop_id=? AND status!='received'${oc ? ' AND (due>? OR (due=? AND id>?))' : ''} ORDER BY due, id LIMIT 501`, oc ? [w.store_id, w.id, oc[0], oc[0], oc[1]] : [w.store_id, w.id]), (r?: any) => [r.due, r.id]), L = { open: 'جديد', in_production: 'قيد التصنيع', ready: 'جاهز' };
+      if (!osPage) return true; // after غير صالح: أُجيب بـ 400
+      const os = osPage.rows; // M1.6.12 (PERF-6): 500 أمر في الصفحة بالترتيب نفسه (موعد التسليم ثم المعرّف)، ورابط «المزيد» للتالية
       // @ts-expect-error TS7053: فهرسة جدول نصوص الحالة بحالة أمر الشغل كما في routes.js، بلا تغيير في النص المنفَّذ
-      html(res, 200, `<h1>${esc(w.name)}</h1><div class="k">أوامر الشغل من ${esc(st.name)}</div>${os.map((o?: any) => `<div class="card"><b>${esc(o.no)}</b> <span class="t">${L[o.status]}</span><div class="k">داخل ${o.w_in}غ عيار ${o.k} · متوقع ${o.w_expected}غ · تسليم ${esc(o.due)}</div><div>${esc(o.descr)}</div><button onclick="s('${esc(o.id)}','in_production')">قيد التصنيع</button> <button onclick="s('${esc(o.id)}','ready')">جاهز للاستلام</button></div>`).join('') || '<div class="card k">لا أوامر مفتوحة.</div>'}<script>function s(id,st){fetch(location.pathname+'/status',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:id,status:st})}).then(function(r){if(r.ok)location.reload()})}</script>`);
+      html(res, 200, `<h1>${esc(w.name)}</h1><div class="k">أوامر الشغل من ${esc(st.name)}</div>${os.map((o?: any) => `<div class="card"><b>${esc(o.no)}</b> <span class="t">${L[o.status]}</span><div class="k">داخل ${o.w_in}غ عيار ${o.k} · متوقع ${o.w_expected}غ · تسليم ${esc(o.due)}</div><div>${esc(o.descr)}</div><button onclick="s('${esc(o.id)}','in_production')">قيد التصنيع</button> <button onclick="s('${esc(o.id)}','ready')">جاهز للاستلام</button></div>`).join('') || '<div class="card k">لا أوامر مفتوحة.</div>'}${moreLink(osPage.next)}<script>function s(id,st){fetch(location.pathname+'/status',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:id,status:st})}).then(function(r){if(r.ok)location.reload()})}</script>`);
       return true;
       });
     }

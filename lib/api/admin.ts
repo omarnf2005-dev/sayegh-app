@@ -16,6 +16,7 @@ import { withStore, withoutStore } from '../db/store-context.ts';
 import { cross } from '../db/cross-store.ts';
 import { dbErrorKind } from '../db/errors.ts';
 import { AdminError, bad, need, jp, hashPw, pwOk, DUMMY_ADMIN, newTotpSecret, otpauth, createAdmin, paginate, csvCell, isoD, subscriberRows, filterSubs, validatePlan, writePrices, planView } from '../domain/admin.ts';
+import { decodeCursor, tuple, pageOf, withNext, nextHeaders } from './page.ts'; // M1.6.12 (PERF-6)
 
 type Rec = Record<string, any>;
 
@@ -90,7 +91,13 @@ R('POST', '/subscribers/:id/meta', ['owner', 'support'], async (c?: any) => {
   });
   await c.audit('subscriber.meta', { store: id, before: { tags: jp(cur.tags, []), governorate: cur.governorate }, after: { tags, governorate: gov } }); return { ok: true, tags, notes, governorate: gov };
 });
-R('GET', '/plans', ALL, async (c?: any) => { const plans = []; for (const p of await billing.listPlans(c.db)) plans.push(await planView(c.db, p)); return { plans, features: FEATURES, periods: Object.keys(PERIODS) }; });
+R('GET', '/plans', ALL, async (c?: any) => { // M1.6.12 (PERF-6): 100 باقة في الصفحة بترتيب listPlans نفسه (sort ثم created_at ثم المعرّف)
+  const k = decodeCursor(c.query.after, tuple('number', 'number', 'string'), (m?: any) => bad(m, 'INVALID'));
+  const after = (p?: any) => !k || p.sort > k[0] || (p.sort === k[0] && (p.created_at > k[1] || (p.created_at === k[1] && p.id > k[2])));
+  const pg = pageOf((await billing.listPlans(c.db)).filter(after), 100, (p?: any) => [p.sort, p.created_at, p.id]);
+  const plans = []; for (const p of pg.rows) plans.push(await planView(c.db, p));
+  return withNext({ plans, features: FEATURES, periods: Object.keys(PERIODS) }, pg.next);
+});
 R('POST', '/plans', OWN, async (c?: any) => {
   const v = await validatePlan(c.db, c.body, null), now = c.now, id = crypto.randomUUID();
   try {
@@ -119,7 +126,12 @@ R('GET', '/settings', ALL, async (c?: any) => ({ settings: await billing.getSett
 R('POST', '/settings', OWN, async (c?: any) => { const before = await billing.getSettings(c.db), after = await billing.setSettings(c.db, c.body.settings, c.now); await c.audit('settings.update', { before, after }); return { settings: after }; });
 
 // المستندات القانونية
-R('GET', '/legal', ALL, async (c?: any) => ({ kinds: legal.KINDS.map((k?: any) => ({ kind: k, label: legal.KIND_LABEL[k] })), docs: await clientOf(c.db).all('SELECT id,kind,version,title,status,requires_reacceptance,published_at,created_by,created_at FROM legal_documents ORDER BY kind,version DESC') }));
+R('GET', '/legal', ALL, async (c?: any) => { // M1.6.12 (PERF-6): 200 مستند في الصفحة بالترتيب نفسه (النوع، ثم الإصدار الأحدث أولاً؛ والزوج فريد)
+  const k = decodeCursor(c.query.after, tuple('string', 'number'), (m?: any) => bad(m, 'INVALID'));
+  const got = await clientOf(c.db).all(`SELECT id,kind,version,title,status,requires_reacceptance,published_at,created_by,created_at FROM legal_documents${k ? ' WHERE (kind>? OR (kind=? AND version<?))' : ''} ORDER BY kind,version DESC LIMIT 201`, k ? [k[0], k[0], k[1]] : []);
+  const pg = pageOf(got, 200, (r?: any) => [r.kind, r.version]);
+  return withNext({ kinds: legal.KINDS.map((kk?: any) => ({ kind: kk, label: legal.KIND_LABEL[kk] })), docs: pg.rows }, pg.next);
+});
 R('GET', '/legal/:id', ALL, async (c?: any) => { const d = await clientOf(c.db).one('SELECT * FROM legal_documents WHERE id=?', [c.params.id]); if (!d) throw new AdminError(404, 'NOT_FOUND', 'المستند غير موجود'); return { doc: d, preview: await legal.render(c.db, d) }; });
 R('POST', '/legal', OWN, async (c?: any) => {
   const b = c.body; need(legal.KINDS.includes(b.kind), 'نوع المستند غير صالح', 'BAD_KIND'); const title = String(b.title || '').trim(), body = String(b.body || '');
@@ -165,7 +177,12 @@ R('POST', '/legal/:id/publish', OWN, async (c?: any) => {
 });
 
 // المديرون
-R('GET', '/admins', OWN, async (c?: any) => ({ admins: await clientOf(c.db).all('SELECT id,name,role,active,last_login,created_at FROM platform_admins ORDER BY created_at') }));
+R('GET', '/admins', OWN, async (c?: any) => { // M1.6.12 (PERF-6): 200 في الصفحة بالترتيب نفسه (created_at ثم المعرّف)
+  const k = decodeCursor(c.query.after, tuple('number', 'string'), (m?: any) => bad(m, 'INVALID'));
+  const got = await clientOf(c.db).all(`SELECT id,name,role,active,last_login,created_at FROM platform_admins${k ? ' WHERE (created_at>? OR (created_at=? AND id>?))' : ''} ORDER BY created_at, id LIMIT 201`, k ? [k[0], k[0], k[1]] : []);
+  const pg = pageOf(got, 200, (r?: any) => [r.created_at, r.id]);
+  return withNext({ admins: pg.rows }, pg.next);
+});
 R('POST', '/admins', OWN, async (c?: any) => { const a = await createAdmin(c.db, c.body, c.now); await c.audit('admin.create', { target: a.name, after: { role: a.role } }); return { admin: { id: a.id, name: a.name, role: a.role }, totp_secret: a.totp_secret, otpauth: a.otpauth, note: 'احتفظ بسر التحقق الثنائي الآن — لن يُعرض مرة أخرى.' }; });
 R('POST', '/admins/:id', OWN, async (c?: any) => {
   // R5: القراءة وفحص «مالك فعّال واحد على الأقل» والتحديثات معاملة واحدة (كانت متزامنة بلا await بينها)؛
@@ -235,7 +252,10 @@ R('POST', '/refunds/:id/decide', PAY, async (c?: any) => {
   const r = await payments.decideRefund(c.db, c.params.id, { actor: c.admin.name, decision: c.body.decision, reason: c.body.reason, amount: c.body.amount, method: c.body.method, ref: c.body.ref, action: c.body.action || 'stop_renewal', now: c.now });
   await c.audit('refund.decide', { store: r.store_id, target: r.id.slice(0, 8), after: { status: r.status, refund_amount: r.refund_amount, subscription_action: r.subscription_action }, reason: c.body.reason }); return { refund: r };
 });
-R('GET', '/payment-methods', PAY, async (c?: any) => ({ methods: await payments.listMethods(c.db), kinds: payments.METHOD_KINDS.map((k?: any) => ({ kind: k, label: payments.METHOD_LABEL[k] })) }));
+R('GET', '/payment-methods', PAY, async (c?: any) => { // M1.6.12 (PERF-6): 50 في الصفحة بترتيب listMethods نفسه
+  const r = await payments.listMethodsPage(c.db, { after: decodeCursor(c.query.after, tuple('number', 'number', 'string'), (m?: any) => bad(m, 'INVALID')) });
+  return withNext({ methods: r.methods, kinds: payments.METHOD_KINDS.map((k?: any) => ({ kind: k, label: payments.METHOD_LABEL[k] })) }, r.next);
+});
 R('POST', '/payment-methods', OWN, async (c?: any) => { const m = await payments.saveMethod(c.db, c.body, null, c.now); await c.audit('method.create', { target: m.label, after: { kind: m.kind, hint: m.account_hint } }); return { method: m }; });
 R('POST', '/payment-methods/:id', OWN, async (c?: any) => { const m = await payments.saveMethod(c.db, c.body, c.params.id, c.now); await c.audit('method.update', { target: m.label, after: { kind: m.kind, active: m.active, hint: m.account_hint, account_changed: c.body.account_ref !== undefined && c.body.account_ref !== '' } }); return { method: m }; });
 
@@ -284,7 +304,7 @@ function handler(db?: any, opts: any = {}) {
       const out = await route.fn({ db, opts, admin: adm, body, query: q, params: Object.fromEntries(route.keys.map((k?: any, i?: any) => [k, decodeURIComponent(m[i + 1])])), now, audit });
       if (out && out.__csv) { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="subscribers.csv"', 'cache-control': 'no-store' }); res.end(out.__csv); return true; }
       if (out && out.__file) { res.writeHead(200, { 'content-type': out.__file.mime, 'content-disposition': 'inline', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; sandbox" }); res.end(fs.readFileSync(out.__file.path)); return true; }
-      send(200, out); return true;
+      send(200, out, nextHeaders(out)); return true; // M1.6.12 (PERF-6): مؤشّر الصفحة التالية في x-next-cursor
     } catch (e) {
       if (e instanceof AdminError || e instanceof billing.BillingError) { send(e.status || 400, { error: e.code, message: e.message, details: e.details }); return true; }
       console.error('[admin]', e); send(500, { error: 'SERVER', message: 'خطأ داخلي' }); return true;

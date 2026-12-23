@@ -8,6 +8,7 @@ import { dayRange } from '../http.ts';
 import { withStoreTx } from '../../db/store-lock.ts';
 import { optInt } from '../../../validate.js';
 import { clientOf } from '../../db/client-of.ts';
+import { decodeCursor, tuple, pageOf, withNext } from '../page.ts'; // M1.6.12 (PERF-6): حدود القوائم بمؤشّر
 
 function register(R?: any, { db, need, jp, PRIV }: any = {}) {
   // ----- التحليلات والتنبؤ والمساعد -----
@@ -62,8 +63,14 @@ function registerCore(R?: any, { db, need }: any = {}) {
     const sc = inv.filter((i?: any) => i.type === 'scrap');
     return { date: new Date(from).toISOString().slice(0, 10), invoices: sales.length, total: sales.reduce((s?: any, i?: any) => s + i.total, 0), grams: Object.values(by.k).reduce((s?: any, x?: any) => s + x.grams, 0), by_carat: by.k, by_origin: by.origin, by_payment: by.pay, scrap: { count: sc.length, paid: sc.reduce((s?: any, i?: any) => s + i.total, 0) } };
   }, ['owner', 'accountant']);
-  // @ts-expect-error TS6133: q وb غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
-  R('GET', '/reports/unstamped', async (q?: any, b?: any, a?: any) => { const rows = await clientOf(db).all("SELECT * FROM items WHERE store_id=? AND stamped=0 AND status NOT IN('مباع','مُسلَّمة') ORDER BY added_at NULLS FIRST, id", [a.store_id]); return { items: rows.map(itemOut) }; }, ['owner', 'accountant']);
+  // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js
+  R('GET', '/reports/unstamped', async (q?: any, b?: any, a?: any) => { // M1.6.12 (PERF-6): 2000 في الصفحة بالترتيب نفسه (added_at وNULL أولاً، ثم المعرّف). العرض وحده: القطع وختمها كما هي
+    const c = decodeCursor(q.after, tuple('number|null', 'string'));
+    const args = !c ? [a.store_id] : c[0] === null ? [a.store_id, c[1]] : [a.store_id, c[0], c[0], c[1]];
+    const got = await clientOf(db).all(`SELECT * FROM items WHERE store_id=? AND stamped=0 AND status NOT IN('مباع','مُسلَّمة')${!c ? '' : c[0] === null ? ' AND ((added_at IS NULL AND id>?) OR added_at IS NOT NULL)' : ' AND (added_at>? OR (added_at=? AND id>?))'} ORDER BY added_at NULLS FIRST, id LIMIT 2001`, args);
+    const pg = pageOf(got, 2000, (r?: any) => [r.added_at ?? null, r.id]);
+    return withNext({ items: pg.rows.map(itemOut) }, pg.next);
+  }, ['owner', 'accountant']);
   // @ts-expect-error TS6133: q وb غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('GET', '/reports/attempts', async (q?: any, b?: any, a?: any) => { const rows = await clientOf(db).all("SELECT t,user,det FROM audit WHERE store_id=? AND type='محاولة منع' ORDER BY seq DESC LIMIT 200", [a.store_id]); return { rows }; }, ['owner', 'accountant']);
 
@@ -83,8 +90,13 @@ function registerCore(R?: any, { db, need }: any = {}) {
     }
     return { rows: [...m.values()] };
   });
-  // @ts-expect-error TS6133: q وb غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
-  R('GET', '/conflicts', async (q?: any, b?: any, a?: any) => { const rows = await clientOf(db).all("SELECT id,op_id,reason,op,t,status FROM conflicts WHERE store_id=? AND status='open' ORDER BY id", [a.store_id]); return { rows: rows.map((r?: any) => ({ ...r, op: JSON.parse(r.op) })) }; }, ['owner']);
+  // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js
+  R('GET', '/conflicts', async (q?: any, b?: any, a?: any) => { // M1.6.12 (PERF-6): 500 في الصفحة، الأقدم أولاً بالمعرّف
+    const c = decodeCursor(q.after, tuple('number'));
+    const got = await clientOf(db).all(`SELECT id,op_id,reason,op,t,status FROM conflicts WHERE store_id=? AND status='open'${c ? ' AND id>?' : ''} ORDER BY id LIMIT 501`, c ? [a.store_id, c[0]] : [a.store_id]);
+    const pg = pageOf(got, 500, (r?: any) => [r.id]);
+    return withNext({ rows: pg.rows.map((r?: any) => ({ ...r, op: JSON.parse(r.op) })) }, pg.next);
+  }, ['owner']);
   // @ts-expect-error TS6133: q غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('POST', '/conflicts/resolve', async (q?: any, body?: any, a?: any) => {
     need(typeof body.id === 'number' && Number.isSafeInteger(body.id), 'معرّف التعارض غير صالح'); // H1: الكسر يصل إلى عمود BIGINT فيعطي 22P02

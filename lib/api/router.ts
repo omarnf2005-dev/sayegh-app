@@ -16,6 +16,7 @@ import { withStore } from '../db/store-context.ts';
 import '../db/cross-store.ts';
 import '../domain/latest-price.ts';
 import { sha, jp, HttpErr, need, REJECT_STATUS, clientIp } from './http.ts';
+import { HEADER, nextHeaders } from './page.ts';
 import '../domain/archive.ts';
 import * as apiCustomers from './routes/customers.ts';
 import * as apiOps from './routes/ops.ts';
@@ -83,7 +84,7 @@ function createApp(db?: any, opts: any = {}) {
   const pub = routes.publicHandler(db), adm = require('./admin.ts').handler(db, { uploadDir }); // M1.6.8: معالج /admin/api في lib/api/admin.ts
   const open_ = new Set(['/auth/register', '/auth/login', '/health', '/auth/config', '/auth/google/register', '/auth/google/login', '/legal/current']);
   return async (req?: any, res?: any) => {
-    const send = (s?: any, o?: any) => { res.writeHead(s, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'GET,POST,OPTIONS' }); res.end(JSON.stringify(o)); };
+    const send = (s?: any, o?: any, extra: any = {}) => { res.writeHead(s, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'GET,POST,OPTIONS', 'access-control-expose-headers': HEADER, ...extra }); res.end(JSON.stringify(o)); }; // M1.6.12 (PERF-6): مؤشّر الصفحة التالية في x-next-cursor، ومكشوف لـ CORS
     if (req.method === 'OPTIONS') return send(204, {});
     try {
       const url = new URL(req.url, 'http://x');
@@ -118,7 +119,8 @@ function createApp(db?: any, opts: any = {}) {
           let raw = ''; for await (const c of req) { raw += c; if (raw.length > (url.pathname === '/payments/orders/submit' ? 3.2e6 : 2e6)) throw new HttpErr(413, 'الطلب كبير', 'TOO_BIG'); }
           try { body = raw ? JSON.parse(raw) : {}; } catch { throw new HttpErr(400, 'JSON غير صالح', 'INVALID'); }
         }
-        send(200, await r.fn(Object.fromEntries(url.searchParams), body, a, { ip: clientIp(req) }));
+        const out = await r.fn(Object.fromEntries(url.searchParams), body, a, { ip: clientIp(req) });
+        send(200, out, nextHeaders(out)); // M1.6.12 (PERF-6): الترويسة حين علّق المعالج مؤشّراً، والجسم كما هو
       };
       await (a ? withStore(a.store_id, rest) : rest());
     } catch (err: any) {

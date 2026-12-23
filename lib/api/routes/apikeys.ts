@@ -3,11 +3,17 @@
 import crypto from 'node:crypto';
 import { clientOf } from '../../db/client-of.ts';
 import { withStoreTx } from '../../db/store-lock.ts';
+import { decodeCursor, tuple, pageOf, withNext } from '../page.ts'; // M1.6.12 (PERF-6): حدود القوائم بمؤشّر
 
 function register(R?: any, { db, need, sha }: any = {}) {
   // ----- مفاتيح API المفتوح -----
-  // @ts-expect-error TS6133: q وb غير مستعمل في المعالج، كما كان في routes.js (لا تغيير في النقل)
-  R('GET', '/apikeys', async (q?: any, b?: any, a?: any) => ({ rows: (await clientOf(db).all('SELECT id,name,prefix,sandbox,scopes,created_at,last_used,active FROM api_keys WHERE store_id=? ORDER BY created_at DESC', [a.store_id])).map((r?: any) => ({ ...r, sandbox: !!r.sandbox, active: !!r.active })) }), ['owner']);
+  // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في routes.js
+  R('GET', '/apikeys', async (q?: any, b?: any, a?: any) => { // M1.6.12 (PERF-6): 200 في الصفحة، الأحدث أولاً والمعرّف يكسر التعادل
+    const c = decodeCursor(q.after, tuple('number', 'string'));
+    const got = await clientOf(db).all(`SELECT id,name,prefix,sandbox,scopes,created_at,last_used,active FROM api_keys WHERE store_id=?${c ? ' AND (created_at<? OR (created_at=? AND id<?))' : ''} ORDER BY created_at DESC, id DESC LIMIT 201`, c ? [a.store_id, c[0], c[0], c[1]] : [a.store_id]);
+    const pg = pageOf(got, 200, (r?: any) => [r.created_at, r.id]);
+    return withNext({ rows: pg.rows.map((r?: any) => ({ ...r, sandbox: !!r.sandbox, active: !!r.active })) }, pg.next);
+  }, ['owner']);
   // @ts-expect-error TS6133: q غير مستعمل في المعالج، كما كان في routes.js (لا تغيير في النقل)
   R('POST', '/apikeys', async (q?: any, body?: any, a?: any) => {
     const name = String(body.name || '').trim(); need(name && name.length <= 60, 'اسم المفتاح مطلوب');

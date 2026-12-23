@@ -43,11 +43,22 @@ const mask = (ref?: any) => (ref ? '•••• ' + String(ref).replace(/\s/g, 
 
 // ---------- طرق الاستلام ----------
 async function listMethods(db?: any, { reveal = false, onlyActive = false }: any = {}, tx?: any) { // tx اختياري (داخل معاملة مفتوحة يُمرَّر)
-  return (await (tx || clientOf(db)).all('SELECT * FROM payment_methods ' + (onlyActive ? 'WHERE active=1 ' : '') + 'ORDER BY sort,created_at')).map((m?: any) => {
-    const ref = unseal(m.account_ref);
-    return { id: m.id, kind: m.kind, kind_label: METHOD_LABEL[m.kind], label: m.label, instructions: m.instructions, account_holder: m.account_holder, active: !!m.active, sort: m.sort,
-      account_hint: mask(ref), has_account: !!ref, ...(reveal ? { account_ref: ref } : {}) };
-  });
+  return (await (tx || clientOf(db)).all('SELECT * FROM payment_methods ' + (onlyActive ? 'WHERE active=1 ' : '') + 'ORDER BY sort,created_at,id')).map((m?: any) => methodView(m, reveal)); // M1.6.12: المعرّف يكسر التعادل
+}
+const methodView = (m?: any, reveal?: any) => {
+  const ref = unseal(m.account_ref);
+  return { id: m.id, kind: m.kind, kind_label: METHOD_LABEL[m.kind], label: m.label, instructions: m.instructions, account_holder: m.account_holder, active: !!m.active, sort: m.sort,
+    account_hint: mask(ref), has_account: !!ref, ...(reveal ? { account_ref: ref } : {}) };
+};
+// M1.6.12 (PERF-6): صفحة من 50 طريقة بترتيب listMethods نفسه، وafter قيم الترتيب والمعرّف لآخر طريقة في الصفحة السابقة [sort, created_at, id].
+// تعيد الطرق ومؤشّر الصفحة التالية (null في آخر صفحة)، بلغة lib/api/page.ts.
+async function listMethodsPage(db?: any, { reveal = false, onlyActive = false, after }: any = {}) {
+  const w = [], args = [];
+  if (onlyActive) w.push('active=1');
+  if (after) { w.push('(sort>? OR (sort=? AND (created_at>? OR (created_at=? AND id>?))))'); args.push(after[0], after[0], after[1], after[1], after[2]); }
+  const got = await clientOf(db).all('SELECT * FROM payment_methods ' + (w.length ? 'WHERE ' + w.join(' AND ') + ' ' : '') + 'ORDER BY sort,created_at,id LIMIT 51', args);
+  const page: any[] = got.slice(0, 50), last: any = page[page.length - 1];
+  return { methods: page.map((m?: any) => methodView(m, reveal)), next: got.length > 50 ? Buffer.from(JSON.stringify([last.sort, last.created_at, last.id]), 'utf8').toString('base64url') : null };
 }
 async function saveMethod(db?: any, b?: any, id?: any, now: any = Date.now()) {
   // R5: القراءة (cur) ثم الكتابة ثم قراءة النتيجة معاملة واحدة (كانت كتلة متزامنة بلا await بينها)
@@ -318,5 +329,5 @@ async function settleFromProvider(db: any, orderId: any, { provider, ref, paid_i
   return await approveOrder(db, orderId, { actor: 'provider:' + provider, via: 'provider:' + provider, now, reason: String(ref || '') });
 }
 
-export { receiptYear, PayError, METHOD_KINDS, METHOD_LABEL, REFUND_REASONS, MAX_PROOF, seal, unseal, mask, listMethods, saveMethod, getOrder, expireOrders, quote, createOrder, cancelOrder, submitProof, approveOrder, rejectOrder,
+export { receiptYear, PayError, METHOD_KINDS, METHOD_LABEL, REFUND_REASONS, MAX_PROOF, seal, unseal, mask, listMethods, listMethodsPage, saveMethod, getOrder, expireOrders, quote, createOrder, cancelOrder, submitProof, approveOrder, rejectOrder,
   orderView, ordersFor, receiptFor, createRefund, refundView, decideRefund, registerProvider, getProvider, settleFromProvider, sniff };
