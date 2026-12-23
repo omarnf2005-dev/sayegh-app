@@ -1,6 +1,11 @@
 // M1.6.2 (docs/migration-plan.md «M1.6: PR plan»): مسارات التحليلات والمساعد، وسجل العمليات الكبيرة وGoAML، من register() في routes.js بلا تغيير منطق ولا حذف سطر؛
 // الأنواع وحدها مضافة وتُمحى عند التجريد. register() في routes.js يستدعي هذا الملف بترتيب الأقسام نفسه، فترتيب التسجيل كما كان.
+// M1.6.6: ومعها registerCore، مسارات التدقيق والتقارير والفواتير وسجل الأسعار والتعارضات من createApp في server.js، بلا تغيير منطق
+// ولا حذف سطر؛ ويستدعيها createApp في موضع هذه المسارات نفسه، فترتيب التسجيل كما كان.
 import * as A from '../../domain/analytics.ts';
+import { audit, verifyAudit, itemOut } from '../../domain/ops.ts';
+import { dayRange } from '../http.ts';
+import { withStoreTx } from '../../db/store-lock.ts';
 import { optInt } from '../../../validate.js';
 import { clientOf } from '../../db/client-of.ts';
 
@@ -32,4 +37,63 @@ function register(R?: any, { db, need, jp, PRIV }: any = {}) {
   R('GET', '/goaml', async (q?: any, b?: any, a?: any) => ({ rows: await clientOf(db).all('SELECT * FROM goaml WHERE store_id=? ORDER BY t DESC LIMIT 500', [a.store_id]) }), PRIV);
 }
 
-export { register };
+function registerCore(R?: any, { db, need }: any = {}) {
+  // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
+  R('GET', '/audit', async (q?: any, b?: any, a?: any) => {
+    const w = ['a.store_id=?'], p = [a.store_id];
+    if (q.type) { w.push('a.type=?'); p.push(q.type); }
+    if (q.user) { w.push('a.user=?'); p.push(q.user); }
+    const from = optInt(q.from), to = optInt(q.to); need(!Number.isNaN(from) && !Number.isNaN(to), 'from/to عدد صحيح'); // القاعدة R (H1)
+    if (from !== undefined) { w.push('a.t>=?'); p.push(from); }
+    if (to !== undefined) { w.push('a.t<?'); p.push(to); }
+    const lim = optInt(q.limit); need(lim === undefined || lim >= 1, 'limit عدد صحيح من 1 إلى 500'); // NaN >= 1 خطأ فيُرفض؛ وLIMIT السالب كان يتجاوز السقف في SQLite
+    const rows = await clientOf(db).all(`SELECT a.seq,a.t,a.type,a.user,a.det,(r.seq IS NOT NULL) AS reviewed FROM audit a LEFT JOIN reviews r ON r.store_id=a.store_id AND r.seq=a.seq WHERE ${w.join(' AND ')} ORDER BY a.seq DESC LIMIT ?`, [...p, Math.min(lim ?? 100, 500)]);
+    return { rows: rows.map((r?: any) => ({ ...r, reviewed: !!r.reviewed })) };
+  }, ['owner', 'accountant']);
+  // @ts-expect-error TS6133: q وb غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
+  R('GET', '/audit/verify', async (q?: any, b?: any, a?: any) => verifyAudit(db, a.store_id), ['owner', 'accountant']);
+
+  // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
+  R('GET', '/reports/daily', async (q?: any, b?: any, a?: any) => {
+    const [from, to]: any = dayRange(q.date); need(Number.isFinite(from), 'تاريخ غير صالح');
+    const inv: any[] = await clientOf(db).all('SELECT * FROM invoices WHERE store_id=? AND t>=? AND t<? ORDER BY t', [a.store_id, from, to]);
+    const sales = inv.filter((i?: any) => i.type === 'sale'), by: any = { k: {}, origin: {}, pay: { cash: 0, card: 0 } };
+    for (const i of sales) { by.pay[i.pay] += i.total; for (const l of JSON.parse(i.lines)) for (const [key, v] of [['k', l.item.k], ['origin', l.item.origin]]) { const x = (by[key][v] ||= { grams: 0, total: 0 }); x.grams += l.item.w; x.total += l.total; } }
+    const sc = inv.filter((i?: any) => i.type === 'scrap');
+    return { date: new Date(from).toISOString().slice(0, 10), invoices: sales.length, total: sales.reduce((s?: any, i?: any) => s + i.total, 0), grams: Object.values(by.k).reduce((s?: any, x?: any) => s + x.grams, 0), by_carat: by.k, by_origin: by.origin, by_payment: by.pay, scrap: { count: sc.length, paid: sc.reduce((s?: any, i?: any) => s + i.total, 0) } };
+  }, ['owner', 'accountant']);
+  // @ts-expect-error TS6133: q وb غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
+  R('GET', '/reports/unstamped', async (q?: any, b?: any, a?: any) => { const rows = await clientOf(db).all("SELECT * FROM items WHERE store_id=? AND stamped=0 AND status NOT IN('مباع','مُسلَّمة') ORDER BY added_at NULLS FIRST, id", [a.store_id]); return { items: rows.map(itemOut) }; }, ['owner', 'accountant']);
+  // @ts-expect-error TS6133: q وb غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
+  R('GET', '/reports/attempts', async (q?: any, b?: any, a?: any) => { const rows = await clientOf(db).all("SELECT t,user,det FROM audit WHERE store_id=? AND type='محاولة منع' ORDER BY seq DESC LIMIT 200", [a.store_id]); return { rows }; }, ['owner', 'accountant']);
+
+  // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
+  R('GET', '/invoices', async (q?: any, b?: any, a?: any) => {
+    const fromIn = optInt(q.from), toIn = optInt(q.to); need(!Number.isNaN(fromIn) && !Number.isNaN(toIn), 'from/to عدد صحيح'); // القاعدة R (M1.2b-H1b، N4): قبل حساب Math.max
+    const own = a.role === 'seller', to = toIn || Date.now() + 1, from = Math.max(fromIn || to - 7 * 864e5, to - (own ? 62 : 366) * 864e5);
+    const rows = await clientOf(db).all(`SELECT no,type,t,by,lines,total,pay,card_no,customer,cust_id,branch_id,ex_ref FROM invoices WHERE store_id=? AND t>=? AND t<? ${own ? 'AND by=?' : ''} ORDER BY t DESC LIMIT 1000`, [a.store_id, from, to, ...(own ? [a.name] : [])]);
+    return { rows: rows.map((r?: any) => ({ ...r, lines: JSON.parse(r.lines).map((l?: any) => (own ? (({ cost, ...x }) => x)(l) : l)), customer: r.customer ? JSON.parse(r.customer) : null })) };
+  });
+  // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
+  R('GET', '/prices/history', async (q?: any, b?: any, a?: any) => {
+    const days = Number(q.days ?? ''); need(Number.isFinite(days), 'days يجب أن يكون رقماً'); // القاعدة R (H1): الكسر مسموح (0.5 قانوني)، لكن غير الرقم مرفوض
+    const since = Math.floor(Date.now() - Math.min(Math.max(days, 0) || 30, 365) * 864e5), m: any = new Map(); // الحد صحيح دائماً (BIGINT)
+    for (const r of await clientOf(db).all('SELECT t,k,price,by,source FROM price_history WHERE store_id=? AND t>=? ORDER BY t DESC,id DESC LIMIT 3000', [a.store_id, since]) as any[]) {
+      const key = r.t + '|' + r.by; if (!m.has(key)) m.set(key, { t: r.t, by: r.by, source: r.source, prices: {} }); m.get(key).prices[r.k] = r.price;
+    }
+    return { rows: [...m.values()] };
+  });
+  // @ts-expect-error TS6133: q وb غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
+  R('GET', '/conflicts', async (q?: any, b?: any, a?: any) => { const rows = await clientOf(db).all("SELECT id,op_id,reason,op,t,status FROM conflicts WHERE store_id=? AND status='open' ORDER BY id", [a.store_id]); return { rows: rows.map((r?: any) => ({ ...r, op: JSON.parse(r.op) })) }; }, ['owner']);
+  // @ts-expect-error TS6133: q غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
+  R('POST', '/conflicts/resolve', async (q?: any, body?: any, a?: any) => {
+    need(typeof body.id === 'number' && Number.isSafeInteger(body.id), 'معرّف التعارض غير صالح'); // H1: الكسر يصل إلى عمود BIGINT فيعطي 22P02
+    await withStoreTx(db, a.store_id, null, async (t?: any) => { // 3b PR 10: التحديث المحروس وتدقيقه معاملة مقفلة واحدة
+      const r = await t.run("UPDATE conflicts SET status='resolved',resolved_by=?,note=? WHERE id=? AND store_id=? AND status='open'", [a.name, String(body.note || ''), body.id, a.store_id]);
+      need(r.changes, 'تعارض غير موجود'); await audit(db, a.store_id, a.name, 'حل تعارض', `#${body.id} ${body.note || ''}`, Date.now(), t);
+    });
+    return { ok: true };
+  }, ['owner']);
+}
+
+export { register, registerCore };

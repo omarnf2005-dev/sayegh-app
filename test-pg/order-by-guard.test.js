@@ -238,7 +238,7 @@ test('order-by guard: every ORDER BY term on a nullable column (also in concaten
 
 test('order-by guard: the new list orders agree on SQLite and PostgreSQL with NULL and tied keys (items by added_at NULLS FIRST, id; users by rowid; suppliers by name, id)', async () => {
   const find = (file, re) => allSelects().find((s) => s.file === file && re.test(flat(s.sql))).sql;
-  const sqlItems = find('server.js', /^SELECT \* FROM items WHERE store_id=\? AND stamped=0/), sqlUsers = find('lib/domain/users.ts', /^SELECT id,name,role,active,branch_id,totp_on FROM users/); // M1.5.2: from users.js
+  const sqlItems = find('lib/api/routes/reports.ts', /^SELECT \* FROM items WHERE store_id=\? AND stamped=0/), sqlUsers = find('lib/domain/users.ts', /^SELECT id,name,role,active,branch_id,totp_on FROM users/); // M1.5.2: from users.js
   const sqlSup = find('lib/api/routes/ops.ts', /^SELECT id,name,phone,notes,active FROM suppliers/);
   for (const sid of ['s_h2']) {
     await client.run("INSERT INTO stores(id,name,created_at) VALUES(?,?,1)", [sid, 'h2']);

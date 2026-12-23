@@ -17,9 +17,9 @@ const KNOWN = [
   ['lib/domain/ops.ts', 'INSERT INTO audit(store_id,t,type,user,det,prev,hash)'],
   ['lib/domain/ops.ts', 'SELECT * FROM audit WHERE store_id=? ORDER BY seq'],
   ['lib/domain/archive.ts', 'SELECT * FROM audit WHERE store_id=? AND t>=? AND t<?'],
-  ['server.js', 'SELECT a.seq,a.t,a.type,a.user,a.det'],
-  ['server.js', 'AND a.user=?'], // the fragment pushed into `w` and joined into the statement above
-  ['server.js', 'SELECT t,user,det FROM audit'],
+  ['lib/api/routes/reports.ts', 'SELECT a.seq,a.t,a.type,a.user,a.det'],
+  ['lib/api/routes/reports.ts', 'AND a.user=?'], // the fragment pushed into `w` and joined into the statement above
+  ['lib/api/routes/reports.ts', 'SELECT t,user,det FROM audit'],
   ['lib/domain/analytics.ts', "SELECT user,COUNT(*) n FROM audit WHERE store_id=? AND type='محاولة منع'"], // analytics.js until M1.4.1
   ['lib/domain/analytics.ts', "SELECT user,COUNT(*) n FROM audit WHERE store_id=? AND type IN('تغيير حالة','نقل مخزون')"],
   ['lib/api/routes/sync.ts', 'SELECT name,active FROM origins WHERE store_id=? ORDER BY rowid'],
@@ -43,7 +43,7 @@ test('scan: every known audit/user and rowid site is extracted', () => {
 test('scan: before translation the known sites do contain bare user/rowid (so the scan below is not vacuous)', () => {
   const user = statements.filter((s) => hasBareWord(s.sql, 'user')).map((s) => s.file);
   const rowid = statements.filter((s) => hasBareWord(s.sql, 'rowid')).map((s) => s.file);
-  assert.ok(user.length >= 5 && user.includes('lib/domain/ops.ts') && user.includes('lib/domain/analytics.ts') && user.includes('server.js'), user.join(' '));
+  assert.ok(user.length >= 5 && user.includes('lib/domain/ops.ts') && user.includes('lib/domain/analytics.ts') && user.includes('lib/api/routes/reports.ts'), user.join(' '));
   assert.ok(rowid.length >= 3 && rowid.includes('lib/domain/admin.ts'), rowid.join(' '));
 });
 

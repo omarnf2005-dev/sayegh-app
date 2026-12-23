@@ -2221,6 +2221,12 @@ tests/
          - **الحراس:** مدخلا `parity` (عمود `has_img` للزبائن، وعبارة `changes` في `/sync/pull`) ومدخلا `pg-adapter-scan` (`origins` و`branches` بـ `rowid`) صارت على `lib/api/routes/sync.ts`.
          - لا تغيير في أي اختبار ولا في `routes.json`، و`npm test` بقي 412 و`test:pg` بقي 542.
     7. **M1.6.6: `reports`** من `server.js` (يكمل الملف الذي بدأه M1.6.2).
+       - **M1.6.6 كما نُفّذ:** `lib/api/routes/reports.ts` صار يصدّر `registerCore(R, ctx)` إلى جانب `register` (مسارات `routes.js` منذ M1.6.2). وفيها المسارات التسعة الباقية في `createApp` قبل مسارات المستخدمين: `/audit` و`/audit/verify` و`/reports/daily` و`/reports/unstamped` و`/reports/attempts` و`/invoices` و`/prices/history` و`/conflicts` و`/conflicts/resolve`. و`createApp` يستدعيها في موضعها نفسه، فترتيب التسجيل كما كان، وإن لم يكن `/prices/history` و`/conflicts` تقارير بالمعنى الدقيق.
+         - **فرق التجريد:** جسم `registerCore` يطابق الأسطر المنقولة من `server.js` إذا أُهملت المسافات وتعليقات `@ts-expect-error` (تسعة، TS6133)، بلا أي فرق.
+         - **الأنواع:** `?: any` لكل معامل، و`any[]` على فواتير `/reports/daily`، و`: any` على `by` وعلى `[from, to]` من `dayRange` وعلى `m` في `/prices/history`، و`as any[]` على صفوف `price_history`.
+         - **الحراس:** مداخل `pg-adapter-scan` الثلاثة لعمود `user` في التدقيق وفحص وجوده، وعبارتا `pg-adapter` و`order-by-guard` (`items` بـ `stamped=0`)، صارت على `lib/api/routes/reports.ts`.
+         - **ما بقي في `createApp`:** المصادقة والتوجيه وإرسال الجواب، ومعالجا المنصة والعام، والملفات الثابتة، و`uploadDir` و`fails`. ولم يبقَ فيه أي `R(` لمسار.
+         - لا تغيير في أي اختبار ولا في `routes.json`، و`npm test` بقي 412 و`test:pg` بقي 542.
     8. **M1.6.7: `publicHandler`** إلى `lib/api/public.ts`، ومعه `OPENAPI` و`SANDBOX` و`keyAuth`. وموضع القاعدة L8-a في `store-lock-ratchet` (ختم `keyAuth`) ينتقل بالمسار الجديد في الـ PR نفسه.
     9. **M1.6.8: `/admin/api`:** جدول `ROUTES` والمعالج إلى `lib/api/admin.ts`، ورمز جلسة المدير إلى `lib/auth/admin-token.ts`. ويبقى منطق اللوحة في `lib/domain/admin.ts`، ويبقى `admin.handler` مصدَّراً منه باسمه (جدول الصادرات كما هو).
     10. **M1.6.9: `lib/api/router.ts`:** ‏`createApp` كلها، و`__dirname` لملفات `public/` من `import.meta.url` كما في `admin.ts`. و`server.js` يستوردها ويعيد تصديرها، و`routes.js` غلاف.
