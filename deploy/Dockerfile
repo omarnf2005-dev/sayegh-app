@@ -1,10 +1,27 @@
+# M2.2 (docs/migration-plan.md «M2: PR plan»): مرحلتان. الأولى تبني الواجهة الجديدة (Vite) إلى web/dist/، والثانية تشغّل الخادم كما كان
+# (node server.js على المنفذ 8787، فلا يتغيّر Caddy ولا docker-compose.yml) مع حزم الإنتاج وحدها والواجهة المبنية.
+# البناء والتشغيل في /app نفسه. و--ignore-scripts: لا تُشغَّل سكربتات تثبيت الحزم في الصورة.
+
+# ---- البناء: الواجهة الجديدة ----
+FROM node:22.23.5-alpine AS web
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY web ./web
+RUN npm run build:web
+
+# ---- التشغيل ----
 FROM node:22.23.5-alpine
 WORKDIR /app
-COPY package.json ./
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
 COPY *.js ./
 COPY lib ./lib
 COPY public ./public
+COPY --from=web /app/web/dist ./web/dist
 ENV NODE_ENV=production PORT=8787 DB_FILE=/data/dhahab.db BACKUP_DIR=/data/backups ARCHIVE_DIR=/data/archives
+# /data يملكه node قبل VOLUME، فيرث المجلد المُنشأ للحجم ملكيته (كانت الصورة القديمة لا تُقلع: «unable to open database file»)
+RUN mkdir -p /data && chown node:node /data
 VOLUME /data
 EXPOSE 8787
 USER node

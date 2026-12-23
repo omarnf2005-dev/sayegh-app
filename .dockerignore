@@ -1,0 +1,13 @@
+# M2.2: ما لا يدخل سياق بناء الصورة: الحزم المثبّتة محلياً وناتج البناء المحلي، والقواعد والأسرار وملفات التشغيل، ومجلدات المستودع غير اللازمة
+node_modules
+web/dist
+.git
+*.db
+*.db-wal
+*.db-shm
+.env
+.dhahab-secret
+backups
+archives
+uploads
+.ctx-probe-*
