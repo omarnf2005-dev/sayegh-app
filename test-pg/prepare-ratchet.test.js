@@ -27,7 +27,7 @@ const EXCLUDED = [
   ['google.js', 'regex literal', null, 1], //                                        /max-age=(\d+)/.exec(cache-control)
   ['lib/db/adapters/postgres.ts', 'receiver declared as a regex literal', 'DOLLAR_TAG', 1],
   ['lib/db/migrate.ts', 'receiver declared as a regex literal', 'FILE_RE', 1],
-  ['prices.js', 'regex literal', null, 1], //                                        karat key parser
+  ['lib/domain/prices.ts', 'regex literal', null, 1], //                             karat key parser (M1.4.6: moved from prices.js)
   ['routes.js', 'regex literal', null, 2], //                                        /c/<token> and /w/<token> portal paths
 ];
 
