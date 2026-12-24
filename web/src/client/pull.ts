@@ -3,11 +3,12 @@
 // الحقيقي. وثلاثة فروق، لأن الواجهتين تعملان على تخزين واحد (مراجعة المنسّق على #207): (1) لا تكتب شيئاً حتى تنجح كل القراءات،
 // و refresh() قد يحفظ ما قرأه قبل الطلب الذي فشل. (2) إن خرج المستخدم أو دخل متجراً آخر أثناء القراءة لا تكتب شيئاً، فلا تُكتب بيانات
 // متجر في متجر آخر. (3) refresh() يفرغ invL كلها، وpullState تبقي كل فاتورة محلية ما زالت عمليتها في الطابور، فبيع أضافته القديمة
-// أثناء القراءة لا يختفي من العرض قبل إرساله.
+// أثناء القراءة لا يختفي من العرض قبل إرساله. ومنذ M3.3.0 القطع كذلك: ما زالت عمليات القطع المعلّقة تُعاد على قائمة الخادم (withQueued).
 import type { Api } from './api.ts';
 import { type Storage, load, update } from './store.ts';
 import { pushAll, type PushSummary } from './sync.ts';
 import { label } from './labels.ts';
+import { withQueued } from './items.ts';
 
 
 type Obj = Record<string, unknown>;
@@ -25,7 +26,7 @@ export async function pullState(storage: Storage, api: Api): Promise<void> {
   update(storage, (st) => {
     if (!st.auth || st.auth.store_id !== auth.store_id) return; // خرج أو دخل متجراً آخر أثناء القراءة
     Object.assign(st, {
-      items: s.items, wages: s.wages, prices: s.prices, pt: s.prices_at, ptk: s.prices_t || {}, st: s.store, orgs: s.origins || [],
+      items: withQueued(s.items, st.outbox), wages: s.wages, prices: s.prices, pt: s.prices_at, ptk: s.prices_t || {}, st: s.store, orgs: s.origins || [],
       am: s.amanat || [], cu: s.customers || [], br: s.branches || [], wa: s.wa || [], myBr: s.branch || 'main', totp: !!s.totp, me: s.me || null,
     });
     const queued = new Set(st.outbox.map((o) => o.op_id));

@@ -10,3 +10,5 @@ export { applyLogin, storeData, ROLE } from './login.ts';
 export type { LoginResult, StoreChoice } from './login.ts';
 export { pullState, syncAll, expire } from './pull.ts';
 export { LBL, label, auLabel } from './labels.ts';
+export { withQueued } from './items.ts';
+export type { ItemRow } from './items.ts';
