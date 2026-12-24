@@ -1,8 +1,9 @@
-// M3.1.0: قشرة التطبيق: جدول الشاشات حسب المسار. ومنذ M3.1.1 شاشة الدخول (/login)، ومنذ M3.1.2 متجر جديد (/register)، ويصل إليها رابط «جرّب الدخول الجديد» في القديمة.
+// M3.1.0: قشرة التطبيق: جدول الشاشات حسب المسار. ومنذ M3.1.1 شاشة الدخول (/login)، ومنذ M3.1.2 متجر جديد (/register)، ومنذ M3.1.3 التحقق الثنائي (/security)، ويصل إليها رابط «جرّب الدخول الجديد» في القديمة.
 import { useRoute } from './route.ts';
 import { Link } from '../ui/Link.tsx';
 import { Login } from './Login.tsx';
 import { Register } from './Register.tsx';
+import { Security } from './Security.tsx';
 
 function Home() {
   return (
@@ -24,7 +25,7 @@ function NotFound() {
   );
 }
 
-const ROUTES: Record<string, () => React.JSX.Element> = { '/': Home, '/login': Login, '/register': Register };
+const ROUTES: Record<string, () => React.JSX.Element> = { '/': Home, '/login': Login, '/register': Register, '/security': Security };
 
 export function App() {
   const route = useRoute();
