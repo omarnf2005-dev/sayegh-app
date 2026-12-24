@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError, expire, syncAll } from '../client/index.ts';
 import { navigate } from './route.ts';
 import { api } from './session.ts';
+import { pullLabels } from '../labels/state.ts';
 import { changed } from './store-hook.ts';
 
 async function ping(): Promise<boolean> {
@@ -22,7 +23,8 @@ export function useSync(): { online: boolean; syncing: boolean; now: () => void 
   async function run() {
     if (busy.current) return;
     busy.current = true; setSyncing(true);
-    try { await syncAll(localStorage, api); on.current = true; setOnline(true); } catch (x) {
+    // M3.4c.2: وبعد المزامنة إعداد الملصقات وما طُبع (GET /labels)، ليعرف الجهاز ما فعّله المالك على جهاز آخر
+    try { await syncAll(localStorage, api); await pullLabels(localStorage, api); on.current = true; setOnline(true); } catch (x) {
       if (x instanceof ApiError && x.status === 401) { expire(localStorage); changed(); navigate('/login', true); }
       else if (x instanceof ApiError && x.net) { on.current = false; setOnline(false); }
     } finally { busy.current = false; setSyncing(false); changed(); }

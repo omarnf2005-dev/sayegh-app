@@ -5,6 +5,7 @@
 // ترفض الكسر والفارغ وما خرج عن حدود الخادم برسالة تسمّي الحقل وحدّيه. (2) لا حفظ قبل أن يقرأ الجهاز حالة هذا المتجر (hasRead)،
 // والحقول تتبع ما تقرؤه المزامنة ما لم يبدأ المالك التعديل، فلا تُحفظ القيم الافتراضية فوق إعداداته (مراجعة المنسّق بعد #210).
 // وإيقاف شرط هوية الزبون المفعّل يطلب تأكيداً بنص تنبيه القديمة قبل الإرسال، وتشغيله لا يطلب.
+// ومنذ M3.4c.2 قسم «ملصقات الباركود» بنموذجه وحفظه (LabelSettings.tsx)، بعد نموذج الإعدادات.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { enqueue, update } from '../client/index.ts';
 import { Alert } from '../ui/Alert.tsx';
@@ -12,6 +13,7 @@ import { Button } from '../ui/Button.tsx';
 import { Field } from '../ui/Field.tsx';
 import { Link } from '../ui/Link.tsx';
 import { AppShell } from './AppShell.tsx';
+import { LabelSettings } from './LabelSettings.tsx';
 import { f } from './format.ts';
 import { changed, hasRead, NOT_READ, useStored } from './store-hook.ts';
 import { TPL_DEF, TPL_KEYS, TPL_LBL } from './templates.ts';
@@ -134,6 +136,7 @@ export function StoreSettings() {
         <Button type="submit" tone="primary" className="self-start">حفظ الإعدادات</Button>
         <p className="text-[13px] text-muted">الحد القانوني الحالي: <span className="num">{f((st.aml_usd || 0) * (st.usd_rate || 0))}</span> {st.currency || 'د.ع'}. كل تعديل يُسجَّل في التدقيق.</p>
       </form>
+      <LabelSettings />
     </AppShell>
   );
 }
