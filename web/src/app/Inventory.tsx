@@ -1,0 +1,135 @@
+// M3.3.1 (خطة M3.3): قائمة المخزون على تصميم «المخزون وتفاصيل القطعة» المعتمد، بسلوك V.inv وilist وIT() في public/core.js: البحث بالباركود
+// والاسم والوزن، والتصفية بالعيار والمنشأ والحالة، وشرائح بعدد كل حالة و«غير موسومة» (من التصميم)، والسعر المتوقع من المحرك (expected في
+// items.ts، القرار 1)، وعدد ما يملكه المتجر وغراماته ومثاقيله. وعلى الحاسوب جدول، وعلى الهاتف بطاقات. والقطع كلها في التخزين من /state،
+// فالصفحات محلية من 100 و«عرض المزيد» (القرار 3). ولمن له أكثر من فرع، كما updBr وsetBr، اختيار الفرع، ويُحفظ في brSel المشترك مع القديمة.
+// والتفاصيل وتغيير الحالة في M3.3.2، والإضافة في M3.3.3، والبيع في M3.4؛ و«استيراد من Excel» رابط إلى القديمة (#imp) للمالك حتى M3.9.
+import { useState } from 'react';
+import { update } from '../client/index.ts';
+import { Alert } from '../ui/Alert.tsx';
+import { Button } from '../ui/Button.tsx';
+import { AppShell } from './AppShell.tsx';
+import { CAR, f } from './format.ts';
+import { counts, expected, filterItems, g, items, mq, mithqal, SCRAP, STATUSES, totals, UNKNOWN, type Filter, type Item } from './items.ts';
+import { changed, hasRead, useStored } from './store-hook.ts';
+
+export const PAGE = 100;
+/** ألوان الحالات كما في التصميم، بأسماء رموز التصميم. */
+const TONE: Record<string, string> = {
+  'جديد': 'border-ok text-ok', 'محجوزة': 'border-gold text-gold-ink', 'عند الورشة': 'border-info text-info',
+  'كسر': 'border-line text-muted', 'أمانة': 'border-line text-muted',
+};
+const TAG = 'inline-flex whitespace-nowrap rounded-full border bg-card px-2.5 text-[12px] font-bold';
+const SEL = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3 text-ink';
+const weight = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+
+function Status({ i }: { i: Item }) {
+  return (
+    <span className="flex flex-wrap gap-1">
+      <span className={TAG + ' ' + (TONE[i.status] ?? 'border-line text-muted')}>{i.status}</span>
+      {i.stamped ? null : <span className={TAG + ' border-warn text-warn'}>غير موسومة</span>}
+    </span>
+  );
+}
+
+export function Inventory() {
+  const s = useStored();
+  const role = s.auth?.user.role, owner = role === 'owner';
+  const [q, setQ] = useState(''), [k, setK] = useState(''), [o, setO] = useState(''), [st, setSt] = useState(''), [unstamped, setUnstamped] = useState(false);
+  const [shown, setShown] = useState(PAGE), [more, setMore] = useState(false);
+  const all = items(s);
+  const filter: Filter = { q, k, o, s: st, unstamped };
+  const list = filterItems(all, filter);
+  const c = counts(all), t = totals(all), mqg = mithqal(s);
+  const wages = (s.wages && typeof s.wages === 'object' ? s.wages : {}) as Record<string, unknown>;
+  const origins = [...Object.keys(wages), SCRAP, UNKNOWN];
+  const branches = (Array.isArray(s.br) ? s.br : []) as { id: string; name: string; active?: unknown }[];
+  const brSel = typeof s.brSel === 'string' ? s.brSel : '';
+  const page = list.slice(0, shown);
+  const reset = () => setShown(PAGE);
+  const set = (fn: (v: string) => void) => (v: string) => { fn(v); reset(); };
+  const chip = (on: boolean) => 'inline-flex min-h-[36px] items-center rounded-full border px-3 text-[13px] font-bold ' + (on ? 'border-gold bg-gold/20 text-ink' : 'border-line bg-card text-muted');
+  const setBr = (v: string) => { update(localStorage, (x) => { x.brSel = v; x._t_an = 0; }); changed(); reset(); };
+
+  return (
+    <AppShell section="inv">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex-1">
+          <h1 className="text-screen font-extrabold">المخزون</h1>
+          <p className="text-[13px] text-muted num">{t.n.toLocaleString('en-US')} قطعة · {weight(t.w)} غ · {weight(t.w / mqg)} مثقال</p>
+        </div>
+        {owner ? <a href="/#imp" className="inline-flex min-h-[46px] items-center rounded-ctl border border-line bg-card px-5 font-bold text-ink no-underline">استيراد من Excel</a> : null}
+      </div>
+      {!hasRead(s) ? <Alert tone="warn">لم تُقرأ بيانات المتجر على هذا الجهاز بعد: اتصل بالخادم مرة لتظهر القطع.</Alert> : null}
+      <section aria-label="البحث والتصفية" className="flex flex-col gap-2">
+        <div className="grid gap-2 md:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]">
+          <input type="search" aria-label="بحث" placeholder="باركود / اسم / وزن" value={q} onChange={(e) => set(setQ)(e.target.value)} className={SEL} />
+          <button type="button" aria-expanded={more} aria-controls="inv_f" onClick={() => setMore(!more)} className="min-h-[46px] rounded-ctl border border-line bg-card px-4 font-bold md:hidden">تصفية</button>
+          <div id="inv_f" className={(more ? 'grid' : 'hidden') + ' grid-cols-1 gap-2 md:contents'}>
+            <select aria-label="العيار" value={k} onChange={(e) => set(setK)(e.target.value)} className={SEL}>
+              <option value="">كل العيارات</option>{CAR.map((x) => <option key={x} value={String(x)}>{x}</option>)}
+            </select>
+            <select aria-label="المنشأ" value={o} onChange={(e) => set(setO)(e.target.value)} className={SEL}>
+              <option value="">كل المناشئ</option>{origins.map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+            <select aria-label="الحالة" value={st} onChange={(e) => set(setSt)(e.target.value)} className={SEL}>
+              <option value="">كل الحالات</option>{STATUSES.map((x) => <option key={x} value={x}>{x}</option>)}
+            </select>
+          </div>
+        </div>
+        {owner && branches.length > 1 ? (
+          <div className="flex items-center gap-2">
+            <label htmlFor="inv_br" className="text-[13px] text-muted">الفرع</label>
+            <select id="inv_br" value={brSel} onChange={(e) => setBr(e.target.value)} className={SEL + ' w-auto'}>
+              <option value="">كل الفروع</option>{branches.filter((b) => b.active).map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          </div>
+        ) : null}
+        <div role="group" aria-label="تصفية سريعة" className="flex flex-wrap gap-1.5">
+          <button type="button" aria-pressed={!st && !unstamped} onClick={() => { setSt(''); setUnstamped(false); reset(); }} className={chip(!st && !unstamped)}>الكل {all.length}</button>
+          {STATUSES.filter((x) => c.status[x]).map((x) => (
+            <button key={x} type="button" aria-pressed={st === x} onClick={() => set(setSt)(st === x ? '' : x)} className={chip(st === x)}>{x} {c.status[x]}</button>
+          ))}
+          {c.unstamped ? <button type="button" aria-pressed={unstamped} onClick={() => { setUnstamped(!unstamped); reset(); }} className={chip(unstamped)}>غير موسومة {c.unstamped}</button> : null}
+        </div>
+      </section>
+      <section aria-label="القطع" className="flex flex-col gap-2">
+        {!list.length ? <p className="rounded-[14px] border border-line bg-card p-4 text-muted">لا توجد قطع</p> : (
+          <>
+            <div className="hidden overflow-x-auto rounded-[14px] border border-line bg-card md:block">
+              <table className="w-full border-separate border-spacing-0 text-[14px]">
+                <caption className="sr-only">القطع</caption>
+                <thead>
+                  <tr className="text-muted">
+                    {['القطعة', 'الوزن', 'العيار', 'المنشأ', 'الحالة', 'السعر المتوقع'].map((h) => <th key={h} scope="col" className="border-b border-line bg-bg px-2.5 py-2.5 text-start font-bold">{h}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {page.map((i) => { const p = expected(s, i); return (
+                    <tr key={i.id} data-id={i.id}>
+                      <td className="border-b border-line px-2.5 py-2.5"><div className="font-extrabold">{i.name}</div><div className="text-[13px] text-muted">{i.barcode}</div></td>
+                      <td className="border-b border-line px-2.5 py-2.5 num">{g(i.w)} غ<div className="text-[13px] text-muted">{mq(s, i.w)} مثقال</div></td>
+                      <td className="border-b border-line px-2.5 py-2.5 num">{i.k}</td>
+                      <td className="border-b border-line px-2.5 py-2.5">{i.origin}</td>
+                      <td className="border-b border-line px-2.5 py-2.5"><Status i={i} /></td>
+                      <td className="border-b border-line px-2.5 py-2.5 font-bold num">{p ? f(p.total) : <span className="text-warn">لا سعر لعيار {i.k}</span>}</td>
+                    </tr>
+                  ); })}
+                </tbody>
+              </table>
+            </div>
+            <ul className="flex flex-col gap-2 md:hidden">
+              {page.map((i) => { const p = expected(s, i); return (
+                <li key={i.id} data-id={i.id} className="flex justify-between gap-2 rounded-[14px] border border-line bg-card px-3 py-2.5">
+                  <div><b>{i.name}</b><div className="text-[13px] text-muted num">{g(i.w)} غ · {i.k} · {i.origin}</div></div>
+                  <div className="flex flex-col items-end gap-1"><b className="num">{p ? f(p.total) : <span className="text-warn">لا سعر</span>}</b><Status i={i} /></div>
+                </li>
+              ); })}
+            </ul>
+            <p className="text-[13px] text-muted num">عرض {page.length.toLocaleString('en-US')} من {list.length.toLocaleString('en-US')}</p>
+            {list.length > shown ? <Button className="self-start" onClick={() => setShown(shown + PAGE)}>عرض المزيد</Button> : null}
+          </>
+        )}
+      </section>
+    </AppShell>
+  );
+}
