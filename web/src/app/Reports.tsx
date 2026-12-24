@@ -12,12 +12,13 @@ import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Link } from '../ui/Link.tsx';
 import { AppShell } from './AppShell.tsx';
+import { Compliance, CURRENT, pickLarge, useGet } from './Compliance.tsx';
 import { dt, f, tm } from './format.ts';
 import { unstamped } from './home.ts';
 import { g, mq } from './items.ts';
 import type { Invoice } from './Receipt.tsx';
 import {
-  attLabel, attempts, attention, CAP_NOTE, cashUp, capped, withCapNote, csvLines, csvName, csvText, CSV_HEAD, invoicesUrl, localInvoices, onDevice, pct, periodOf,
+  attLabel, attempts, attention, CAP_NOTE, cashUp, capped, complianceBadge, withCapNote, csvLines, csvName, csvText, CSV_HEAD, invoicesUrl, largeUrl, localInvoices, onDevice, pct, periodOf,
   periodProblem, reviewPayload, sales, unconfirmed, type Attention, type Kind, type Period,
 } from './reports.ts';
 import { api, msg } from './session.ts';
@@ -31,7 +32,7 @@ const IN = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3 text-i
 const LBL = 'mb-1 block text-[13px] text-muted';
 const TAG = 'inline-flex whitespace-nowrap rounded-full border px-2.5 text-[12px] font-bold ';
 const OLD = 'عرض فترة أقدم من 7 أيام يتطلب اتصالاً بالإنترنت';
-type Tab = 'sales' | 'cash';
+type Tab = 'sales' | 'compliance' | 'cash';
 
 /** فواتير الفترة: من الجهاز داخل الأيام السبعة، ومن الخادم لغيرها. */
 function useInvoices(p: Period) {
@@ -65,7 +66,6 @@ const box = (k: string, v: ReactNode, sub: ReactNode, gold = false) => (
 function Attn({ a, go }: { a: Attention; go: (to: string) => void }) {
   const act = !a.to ? <span className={'font-bold ' + (a.tone === 'ok' ? 'text-ok' : 'text-muted')}>✓</span>
     : a.to.startsWith('/') ? <Link to={a.to} className="font-bold">{a.action}</Link>
-      : a.to === 'compliance' ? <a href="/#lg" className="font-bold">{a.action}</a>
         : <button type="button" onClick={() => go(a.to!)} className="font-bold text-gold-ink underline">{a.action}</button>;
   return (
     <li className="flex items-center justify-between gap-3 border-b border-line py-2 last:border-b-0">
@@ -74,10 +74,10 @@ function Attn({ a, go }: { a: Attention; go: (to: string) => void }) {
   );
 }
 
-function Sales({ p, rows }: { p: Period; rows: Invoice[] }) {
+function Sales({ p, rows, toCompliance }: { p: Period; rows: Invoice[]; toCompliance: () => void }) {
   const s = useStored(), owner = s.auth?.user.role === 'owner';
   const x = sales(rows), max = Math.max(1, ...x.byK.map((a) => a.total)), unc = unconfirmed(s), [af, setAf] = useState(''), at = attempts(s, p, af);
-  const go = (id: string) => document.getElementById(id === 'audit' ? 'rp_at' : 'rp_unc')?.scrollIntoView({ block: 'start' });
+  const go = (id: string) => (id === 'compliance' ? toCompliance() : document.getElementById(id === 'audit' ? 'rp_at' : 'rp_unc')?.scrollIntoView({ block: 'start' }));
   const review = (seq: number) => { enqueue(localStorage, 'review.mark', reviewPayload(seq), undefined, '#' + seq); changed(); };
   const share = pct(x.wage, x.total), c = cashUp(x);
   return (
@@ -185,7 +185,8 @@ export function Reports() {
   const [kind, setKind] = useState<Kind>('today'), [cf, setCf] = useState(''), [ct, setCt] = useState(''), [cp, setCp] = useState<Period | null>(null), [perr, setPerr] = useState('');
   const [tab, setTab] = useState<Tab>('sales');
   const p = kind === 'custom' && cp ? cp : periodOf(kind === 'custom' ? 'today' : kind);
-  const d = useInvoices(p);
+  const d = useInvoices(p), staff = role === 'owner' || role === 'accountant', [tick, setTick] = useState(0);
+  const large = useGet(staff && !(kind === 'custom' && !cp) ? largeUrl(p) : null, pickLarge, tick), badge = large.data ? complianceBadge(large.data.rows) : 0;
   if (role !== 'owner' && role !== 'accountant') return <AppShell section="rp"><h1 className="text-screen font-extrabold">التقارير</h1><Alert>التقارير للمالك والمحاسب.</Alert></AppShell>;
   const pick = (k: Kind) => { setKind(k); setPerr(''); if (k !== 'custom') setCp(null); };
   const apply = () => { const q = periodOf('custom', Date.now(), cf, ct), e = periodProblem(q); setPerr(e || ''); if (!e) setCp(q); };
@@ -215,20 +216,21 @@ export function Reports() {
       ) : null}
       <nav role="tablist" aria-label="التقارير" className="no-print flex flex-wrap gap-1 border-b border-line">
         {tabLink('sales', 'المبيعات')}
-        <a href="/#lg" className={TAB + 'text-muted'}>الامتثال القانوني</a>
+        <button type="button" role="tab" aria-selected={tab === 'compliance'} onClick={() => setTab('compliance')} className={TAB + (tab === 'compliance' ? 'border-b-[3px] border-gold text-ink' : 'text-muted')}>الامتثال القانوني{badge ? <span aria-label={badge + ' عملية فوق الحد بلا حالة GoAML ' + CURRENT} title={CURRENT} className="ms-1.5 rounded-full bg-warn px-2 text-[12px] text-bg">{badge}</span> : null}</button>
         <a href="/#au" className={TAB + 'text-muted'}>سجل التدقيق</a>
         {tabLink('cash', 'مطابقة الصندوق')}
       </nav>
       <div className="print-area flex flex-col gap-3">
-        <p className="text-[13px] text-muted">{String((s.st as { name?: string } | undefined)?.name || '')} · {tab === 'sales' ? 'تقرير المبيعات' : 'مطابقة الصندوق'} · <span className="num">{title}</span><span className="print-only"> · طُبع {dt(Date.now())} {tm(Date.now())} بواسطة {s.auth?.user.name}</span></p>
+        <p className="text-[13px] text-muted">{String((s.st as { name?: string } | undefined)?.name || '')} · {tab === 'sales' ? 'تقرير المبيعات' : tab === 'cash' ? 'مطابقة الصندوق' : 'الامتثال القانوني'} · <span className="num">{title}</span><span className="print-only"> · طُبع {dt(Date.now())} {tm(Date.now())} بواسطة {s.auth?.user.name}</span></p>
         {!hasRead(s) ? <Alert tone="warn">لم تُقرأ بيانات المتجر على هذا الجهاز بعد: اتصل بالخادم مرة لتظهر الفواتير.</Alert> : null}
         {kind === 'custom' && !cp ? <Alert>اختر تاريخَي البداية والنهاية ثم «عرض».</Alert>
+          : tab === 'compliance' ? <Compliance p={p} large={large} reload={() => setTick(tick + 1)} />
           : d.busy ? <Alert>جارٍ التحميل من الخادم…</Alert>
             : d.err ? <Alert tone="bad">{d.err}</Alert>
               : (
                 <>
                   {cut ? <Alert tone="warn">{CAP_NOTE}</Alert> : null}
-                  {tab === 'sales' ? <Sales p={p} rows={d.rows} /> : <Cash rows={d.rows} />}
+                  {tab === 'sales' ? <Sales p={p} rows={d.rows} toCompliance={() => setTab('compliance')} /> : <Cash rows={d.rows} />}
                 </>
               )}
       </div>

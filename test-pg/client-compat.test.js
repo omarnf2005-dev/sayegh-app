@@ -1547,11 +1547,11 @@ test('reports.ts exports csv() and lgCsv line for line, and its attention rows a
   assert.deepEqual(RP.overLimit(s, inv.map((i) => (i.no === 'S-1' ? { ...i, total: 5240000 } : i))).n, 2, 'at the limit counts, as total>=lim on the server');
   assert.deepEqual(RP.overLimit({ ...s, st: { ...s.st, aml_usd: 0 } }, inv).n, 0);
   const a = RP.attention(s, p, inv, 1);
-  assert.deepEqual(a.map((r) => [r.text, r.tone, r.to]), [['1 قطعة غير موسومة', 'warn', '/inventory?f=unstamped'], ['2 محاولة ممنوعة في الفترة', 'bad', 'audit'], ['1 قبض غير مؤكد بانتظار المراجعة', 'bad', 'unconfirmed'], ['1 بيع فوق حد الهوية بلا هوية', 'warn', 'compliance']]);
+  assert.deepEqual(a.map((r) => [r.text, r.tone, r.to]), [['1 قطعة غير موسومة', 'warn', '/inventory?f=unstamped'], ['2 محاولة ممنوعة في الفترة', 'bad', 'audit'], ['1 قبض غير مؤكد بانتظار المراجعة', 'bad', 'unconfirmed'], ['1 بيع فوق حد الهوية بلا هوية (بحسب الحد الحالي)', 'warn', 'compliance']]);
   const quiet = RP.attention({ ...s, au: [] }, p, [], 0);
   assert.deepEqual(quiet.map((r) => [r.tone, r.to]), [['ok', null], ['ok', null], ['ok', null], ['ok', null]]);
   assert.equal(RP.attention(s, p, inv.filter((i) => i.no !== 'S-3'), 0)[3].text, 'لا بيع فوق حد الهوية في الفترة');
-  assert.equal(RP.attention(s, p, inv.map((i) => (i.no === 'S-3' ? { ...i, customer: { name: 'زيد', id_no: 'Z9' } } : i)), 0)[3].text, '1 بيع فوق حد الهوية · مكتملة');
+  assert.equal(RP.attention(s, p, inv.map((i) => (i.no === 'S-3' ? { ...i, customer: { name: 'زيد', id_no: 'Z9' } } : i)), 0)[3].text, '1 بيع فوق حد الهوية · مكتملة (بحسب الحد الحالي)');
 });
 
 test('reports.ts filters the audit log as V.au, in the period', async () => {

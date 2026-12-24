@@ -130,8 +130,8 @@ export function attention(s: State, p: Period, inv: readonly Invoice[], unstampe
     at ? { text: at + ' محاولة ممنوعة في الفترة', tone: 'bad', to: 'audit', action: 'عرض' } : { text: 'لا محاولات ممنوعة في الفترة', tone: 'ok', to: null, action: null },
     u ? { text: u + ' قبض غير مؤكد بانتظار المراجعة', tone: 'bad', to: 'unconfirmed', action: 'مراجعة' } : { text: 'لا قبض غير مؤكد', tone: 'ok', to: null, action: null },
     !o.n ? { text: 'لا بيع فوق حد الهوية في الفترة', tone: 'ok', to: null, action: null }
-      : o.noId ? { text: o.noId + ' بيع فوق حد الهوية بلا هوية', tone: 'warn', to: 'compliance', action: 'الامتثال' }
-        : { text: o.n + ' بيع فوق حد الهوية · مكتملة', tone: 'ok', to: null, action: null },
+      : o.noId ? { text: o.noId + ' بيع فوق حد الهوية بلا هوية (بحسب الحد الحالي)', tone: 'warn', to: 'compliance', action: 'الامتثال' }
+        : { text: o.n + ' بيع فوق حد الهوية · مكتملة (بحسب الحد الحالي)', tone: 'ok', to: null, action: null },
   ];
 }
 
