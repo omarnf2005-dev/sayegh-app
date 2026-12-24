@@ -80,6 +80,14 @@ function webFile(webDir: string, pathname: string): [string, string, string] | n
   if (pathname.startsWith('/app/') && !/^\/app\/assets(\/|$)/.test(pathname) && !last.includes('.')) return [path.join(webDir, 'index.html'), 'text/html; charset=utf-8', 'no-cache'];
   return null;
 }
+// M3.8.0 (docs/migration-plan.md «M3.8: PR plan»، القرار 5): لوحة مالك المنصة الجديدة (/app/admin وما تحته) تُخدم بترويسات /admin نفسها
+// (بلا تخزين، ولا تُؤطَّر، وبلا مُحيل)، وبـ CSP صارمة عليها وحدها (اختيار المنسّق): السكربتات من الأصل نفسه بلا unsafe-inline، والخطوط
+// من Google Fonts كما يحمّلها web/index.html، والصور من الأصل وblob: (الإيصال المرفق) وdata:، والطلبات إلى الأصل وحده. والصفحات الأخرى
+// تحت /app/ كما كانت. ويثبتها test-pg/admin-web.test.js.
+const ADMIN_CSP = "default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
+const isAdminPage = (pathname: string): boolean => pathname === '/app/admin' || pathname.startsWith('/app/admin/');
+const ADMIN_HEADERS = { 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'content-security-policy': ADMIN_CSP };
+
 function readWebFile(f: string): Buffer | null {
   try { return fs.statSync(f).isFile() ? fs.readFileSync(f) : null; } catch { return null; } // غائب أو مجلد: 404 كما كان
 }
@@ -155,7 +163,7 @@ function createApp(db?: any, opts: any = {}) {
       const web = (req.method === 'GET' || req.method === 'HEAD') && webFile(webDir, url.pathname); // M2.1: الواجهة الجديدة تحت /app/
       const webBody = web ? readWebFile(web[0]) : null; // يُقرأ الملف قبل الترويسات، فلا جواب نصفي إن غاب بين الفحص والقراءة
       if (web && webBody) {
-        res.writeHead(200, { 'content-type': web[1], 'cache-control': web[2], 'x-content-type-options': 'nosniff' });
+        res.writeHead(200, { 'content-type': web[1], 'cache-control': web[2], 'x-content-type-options': 'nosniff', ...(isAdminPage(url.pathname) ? ADMIN_HEADERS : {}) }); // M3.8.0
         return res.end(webBody); // خادم node:http لا يرسل الجسم لـ HEAD
       }
       const r = route[req.method + ' ' + url.pathname];

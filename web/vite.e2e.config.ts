@@ -4,5 +4,6 @@ import { defineConfig, mergeConfig } from 'vite';
 import base from './vite.config.ts';
 
 export default mergeConfig(base, defineConfig({
-  build: { outDir: 'dist-e2e', rollupOptions: { output: { format: 'iife' } } },
+  // M3.8.0 (خطة M3.8، القرار 1): iife لا تقبل التقسيم، فتضمّ نسخة الاختبار جزء لوحة المنصة (import()) في الملف نفسه.
+  build: { outDir: 'dist-e2e', rollupOptions: { output: { format: 'iife', inlineDynamicImports: true } } },
 }));
