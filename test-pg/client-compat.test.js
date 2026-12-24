@@ -659,3 +659,12 @@ test('cart totals, the limit and the wage field', () => {
   assert.deepEqual(C.withQueued([{ id: 'a' }], [sc]), [{ id: 'ks-abcdef123456', name: 'كسر', w: 2.5, k: 21, origin: 'كسر', status: 'كسر', stamped: true, barcode: 'KSabcdef', note: '', ver: 1 }, { id: 'a' }]);
   assert.equal(C.withQueued([{ id: 'ks-abcdef123456', name: 'من الخادم' }], [sc]).length, 1, 'the server’s scrap item is not added twice');
 });
+
+// M3.4.1: السلة في الذاكرة (cart.ts، القرار 7) تُفرغ حين يتغيّر المتجر، فلا تنتقل قطع متجر إلى فاتورة متجر آخر.
+test('the cart is kept for its store and emptied for another', () => {
+  const K = require('../web/src/app/cart.ts');
+  K.setCart('st-A', { ...S.emptyCart(), ids: ['x1'], ok: true });
+  assert.deepEqual(K.getCart('st-A').ids, ['x1']);
+  assert.deepEqual(K.getCart('st-B'), S.emptyCart(), 'another store starts empty');
+  assert.deepEqual(K.getCart('st-A'), S.emptyCart(), 'and the first store’s cart is not kept for it');
+});
