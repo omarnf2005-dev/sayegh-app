@@ -3,7 +3,8 @@
 // وتفصيل السعر المتوقع من المحرك (expected)، وتاريخ الإضافة (القرار 5: لا يُحفظ وقت الوسم). والأزرار المسموح بها وحدها، لغير المحاسب
 // كما القديمة والخادم (item.setstatus للمالك والبائع، وحالات الحجز HOLD_STATUSES): لقطعة جديدة «حجز لزبون» باسمه إلزاماً و«إرسال
 // للورشة»، ولمحجوزة «إلغاء الحجز»، ولعند الورشة «عودة من الورشة». ثم item.setstatus في الطابور، والتحديث المحلي بـ withQueued نفسها التي
-// تعيد العمليات المعلّقة بعد القراءة، فلا تحديث محلي ثانٍ يختلف عنها. وزر «بيع» في M3.4. ومنذ M3.3.4 الوسم لقطعة غير موسومة، للمالك
+// تعيد العمليات المعلّقة بعد القراءة، فلا تحديث محلي ثانٍ يختلف عنها. ومنذ M3.4.5 «بيع هذه القطعة» لغير المحاسب وللقطعة الجديدة التي تقبلها
+// الفاتورة (pickProblem في sale.ts؛ فلا للمباعة ولا للممنوعة ولا للكسر): تُضاف إلى السلة (مرة واحدة، ويُرفع تأكيد القبض لأن المبلغ تغيّر كما pick) ثم تُفتح شاشة البيع. ومنذ M3.3.4 الوسم لقطعة غير موسومة، للمالك
 // وحده كما stamp في V.rp بالقديمة (والخادم يسمح للبائع أيضاً): رقم الوسمة إلزاماً، ثم item.stamp في الطابور بالحمولة والوصف نفسيهما.
 import { useEffect, useState, type FormEvent } from 'react';
 import { enqueue, update, withQueued } from '../client/index.ts';
@@ -11,7 +12,10 @@ import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Field } from '../ui/Field.tsx';
 import { dt, f } from './format.ts';
+import { getCart, setCart } from './cart.ts';
 import { expected, g, mq, type Item } from './items.ts';
+import { navigate } from './route.ts';
+import { pickProblem } from './sale.ts';
 import { changed, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
 
@@ -41,7 +45,8 @@ export function ItemPanel({ item, onClose }: { item: Item; onClose: () => void }
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     addEventListener('keydown', esc); return () => removeEventListener('keydown', esc);
   }, [onClose]);
-  const p = expected(s, item);
+  const p = expected(s, item), sid = s.auth?.store_id || '';
+  const sell = () => { const c = getCart(sid); setCart(sid, c.ids.includes(item.id) ? c : { ...c, ids: [...c.ids, item.id], ok: false }); navigate('/sale'); };
   const act = (status: string, note: string, ok: string) => { setStatus(item, status, note); setErr(''); setCust(''); setDone(ok); };
   const stamp = (e: FormEvent) => { e.preventDefault();
     if (!sno.trim()) { setSerr('أدخل رقم الوسمة'); return; }
@@ -77,6 +82,7 @@ export function ItemPanel({ item, onClose }: { item: Item; onClose: () => void }
           ? <div className="flex justify-between border-t border-dashed border-line pt-1.5 text-[20px] font-extrabold text-gold-ink"><span>السعر المتوقع</span><span className="num">{f(p.total)}</span></div>
           : <Alert tone="warn">لا سعر لعيار {item.k}: أدخله من «سعر اليوم» قبل البيع.</Alert>}
         {done ? <Alert tone="ok">{done}</Alert> : null}
+        {can && item.status === 'جديد' && !pickProblem(item) ? <Button tone="primary" onClick={sell}>بيع هذه القطعة</Button> : null}
         {owner && !item.stamped ? (
           <form noValidate onSubmit={stamp} className="flex flex-wrap items-end gap-2">
             <Field id="ip_sn" label="رقم الوسمة" value={sno} {...(serr ? { error: serr } : {})} onChange={(e) => setSno(e.target.value)} />

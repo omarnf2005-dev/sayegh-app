@@ -54,7 +54,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const tx=s.panel().textContent;assert.ok(tx.includes('GD3A91F0 · وسمة 004182'),'the barcode and tag number');
  for(const part of ['قلادة سلسلة فينيسي','جديد','موسومة ✓','الوزن | 18.4 غ · 3.68 مثقال','العيار / المنشأ | 21 · '+T,'معدن | 2,226,400','مصنعية | 18,400','وسم | 2,000','السعر المتوقع | 2,246,800'])assert.ok(pt.includes(part),part+' in: '+pt);
  assert.ok(/أُضيفت \d\d\/\d\d\/\d{4}/.test(tx),'the date added');assert.ok(!/وُسمت/.test(pt),'no tagging date: the server keeps none');
- assert.deepEqual(s.pbtns(),['حجز لزبون','إرسال للورشة'],'a new item: reserve or workshop, and nothing else (no sale before M3.4)');
+ assert.deepEqual(s.pbtns(),['بيع هذه القطعة','حجز لزبون','إرسال للورشة'],'a new item: sell (since M3.4.5), reserve or workshop, and nothing else');
  await s.press(s.$('[aria-label="إغلاق"]'));assert.ok(await until(()=>!s.panel()),'closed with ×');
  await s.press(s.name('itm-001'));assert.ok(await until(()=>s.panel()),'opens again');await s.press(s.name('itm-001'));assert.ok(await until(()=>!s.panel()&&s.name('itm-001').getAttribute('aria-expanded')==='false'),'its name again closes it');
  await s.press(s.name('itm-004'));assert.ok(await until(()=>s.panel()&&/حلق صغير/.test(s.panel().textContent)));
