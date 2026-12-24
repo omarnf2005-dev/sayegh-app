@@ -17,6 +17,7 @@ import { Exchange } from './Exchange.tsx';
 import { Invoices } from './Invoices.tsx';
 import { Home } from './Home.tsx';
 import { Treasury } from './Treasury.tsx';
+import { PrintLabels } from './PrintLabels.tsx';
 
 function NotFound() {
   return (
@@ -27,7 +28,7 @@ function NotFound() {
   );
 }
 
-const ROUTES: Record<string, () => React.JSX.Element> = { '/': Home, '/login': Login, '/register': Register, '/security': Security, '/settings': Settings, '/prices': Prices, '/wages': Wages, '/price-source': PriceSource, '/store-settings': StoreSettings, '/account': Account, '/users': Users, '/inventory': Inventory, '/sale': Sale, '/exchange': Exchange, '/invoices': Invoices, '/treasury': Treasury };
+const ROUTES: Record<string, () => React.JSX.Element> = { '/': Home, '/login': Login, '/register': Register, '/security': Security, '/settings': Settings, '/prices': Prices, '/wages': Wages, '/price-source': PriceSource, '/store-settings': StoreSettings, '/account': Account, '/users': Users, '/inventory': Inventory, '/sale': Sale, '/exchange': Exchange, '/invoices': Invoices, '/treasury': Treasury, '/labels/print': PrintLabels };
 
 export function App() {
   const route = useRoute();

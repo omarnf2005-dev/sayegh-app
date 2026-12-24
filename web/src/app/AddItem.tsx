@@ -24,7 +24,7 @@ export function activeOrigins(orgs: unknown, wages: unknown): string[] {
   return list.length ? list.filter((o) => o.active).map((o) => o.name) : Object.keys(wages && typeof wages === 'object' ? wages : {});
 }
 
-export function AddItem({ onDone }: { onDone: (text: string) => void }) {
+export function AddItem({ onDone }: { onDone: (text: string, id: string) => void }) {
   const s = useStored();
   const orgs = activeOrigins(s.orgs, s.wages);
   const [name, setName] = useState('خاتم'), [w, setW] = useState(''), [k, setK] = useState('21'), [o, setO] = useState(orgs[0] ?? '');
@@ -46,7 +46,7 @@ export function AddItem({ onDone }: { onDone: (text: string) => void }) {
     if (barcode.trim()) it.barcode = barcode.trim();
     const op = enqueue(localStorage, 'item.add', { item: it }, undefined, `${n} ${g(wv)}غ عيار ${k} ${origin}${st === 'جديد' ? '' : ' · ' + st}`);
     update(localStorage, (x) => { x.items = withQueued(x.items, [op]); });
-    changed(); requestSync(); onDone('تمت إضافة القطعة');
+    changed(); requestSync(); onDone('تمت إضافة القطعة', it.id as string);
   };
   return (
     <form id="ai_f" noValidate onSubmit={save} aria-labelledby="ai_t" className="flex flex-col gap-3 rounded-[14px] border border-line bg-card p-4">

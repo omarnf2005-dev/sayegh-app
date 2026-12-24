@@ -6,18 +6,24 @@
 // تعيد العمليات المعلّقة بعد القراءة، فلا تحديث محلي ثانٍ يختلف عنها. ومنذ M3.4.5 «بيع هذه القطعة» لغير المحاسب وللقطعة الجديدة التي تقبلها
 // الفاتورة (pickProblem في sale.ts؛ فلا للمباعة ولا للممنوعة ولا للكسر): تُضاف إلى السلة (مرة واحدة، ويُرفع تأكيد القبض لأن المبلغ تغيّر كما pick) ثم تُفتح شاشة البيع. ومنذ M3.3.4 الوسم لقطعة غير موسومة، للمالك
 // وحده كما stamp في V.rp بالقديمة (والخادم يسمح للبائع أيضاً): رقم الوسمة إلزاماً، ثم item.stamp في الطابور بالحمولة والوصف نفسيهما.
+// ومنذ M3.4c.3 «طباعة ملصق» (و«إعادة طباعة الملصق» بعدد مراتها حين طُبع) لغير المحاسب والملصقات مفعّلة، تفتح صفحة الطباعة.
 import { useEffect, useState, type FormEvent } from 'react';
 import { enqueue, update, withQueued } from '../client/index.ts';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Field } from '../ui/Field.tsx';
 import { dt, f } from './format.ts';
+import { setJob } from '../labels/job.ts';
+import { labelsOf } from '../labels/state.ts';
 import { getCart, setCart } from './cart.ts';
 import { expected, g, mq, type Item } from './items.ts';
-import { navigate } from './route.ts';
+import { current, navigate } from './route.ts';
 import { pickProblem } from './sale.ts';
 import { changed, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
+
+/** عدد المرات بالعربية: مرة واحدة، مرتين، ثلاث مرات … */
+export const times = (n: number): string => (n === 1 ? 'مرة واحدة' : n === 2 ? 'مرتين' : n <= 10 ? `${n} مرات` : `${n} مرة`);
 
 const Row = ({ k, v }: { k: string; v: string }) => <div className="flex justify-between gap-2 py-0.5 text-[14px]"><span className="text-muted">{k}</span><span className="num">{v}</span></div>;
 
@@ -46,6 +52,8 @@ export function ItemPanel({ item, onClose }: { item: Item; onClose: () => void }
     addEventListener('keydown', esc); return () => removeEventListener('keydown', esc);
   }, [onClose]);
   const p = expected(s, item), sid = s.auth?.store_id || '';
+  const lab = labelsOf(localStorage), pr = lab.printed[item.id];
+  const label = () => { setJob(sid, { ids: [item.id], test: false, back: current() }); navigate('/labels/print'); };
   const sell = () => { const c = getCart(sid); setCart(sid, c.ids.includes(item.id) ? c : { ...c, ids: [...c.ids, item.id], ok: false, us: false }); navigate('/sale'); };
   const act = (status: string, note: string, ok: string) => { setStatus(item, status, note); setErr(''); setCust(''); setDone(ok); };
   const stamp = (e: FormEvent) => { e.preventDefault();
@@ -83,6 +91,12 @@ export function ItemPanel({ item, onClose }: { item: Item; onClose: () => void }
           : <Alert tone="warn">لا سعر لعيار {item.k}: أدخله من «سعر اليوم» قبل البيع.</Alert>}
         {done ? <Alert tone="ok">{done}</Alert> : null}
         {can && item.status === 'جديد' && !pickProblem(item) ? <Button tone="primary" onClick={sell}>بيع هذه القطعة</Button> : null}
+        {can && lab.settings.on ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button id="ip_lbl" onClick={label}>{pr ? 'إعادة طباعة الملصق' : 'طباعة ملصق'}</Button>
+            {pr ? <span className="text-[13px] text-muted">طُبع ملصقها {times(pr.n)}، آخرها {dt(pr.t)}</span> : null}
+          </div>
+        ) : null}
         {owner && !item.stamped ? (
           <form noValidate onSubmit={stamp} className="flex flex-wrap items-end gap-2">
             <Field id="ip_sn" label="رقم الوسمة" value={sno} {...(serr ? { error: serr } : {})} onChange={(e) => setSno(e.target.value)} />
