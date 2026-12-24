@@ -1,5 +1,5 @@
 // M3.8.0: طلبات /admin/api كـ api() في public/admin.html: JSON، والرمز في authorization، والصفحة التالية من x-next-cursor (M1.6.12).
-// 401 على غير /login يمحو الجلسة ويرمي «انتهت الجلسة — سجّل الدخول من جديد» كالقديمة. ولا عمل دون اتصال (القرار 3): انقطاع الشبكة
+// 401 على غير /login يمحو الجلسة ويرمي «انتهت الجلسة — سجّل الدخول من جديد» كالقديمة (إن كانت الجلسة ما زالت برمز الطلب نفسه). ولا عمل دون اتصال (القرار 3): انقطاع الشبكة
 // خطأ net برسالة واحدة. ولا يحفظ شيئاً من الأجوبة.
 import { clearSession, readSession, type SessionStorage } from './session.ts';
 
@@ -30,21 +30,22 @@ export type AdminApi = {
 };
 
 export function createAdminApi(fetchFn: AdminFetch, storage: SessionStorage, onExpired: () => void = () => {}): AdminApi {
-  const headers = (): Record<string, string> => { const s = readSession(storage); return { 'content-type': 'application/json', ...(s ? { authorization: 'Bearer ' + s.token } : {}) }; };
-  const send = async (method: string, path: string, body?: unknown): Promise<Res> => {
+  const token = (): string => readSession(storage)?.token || '';
+  const send = async (method: string, path: string, tok: string, body?: unknown): Promise<Res> => {
     try {
-      return await fetchFn(BASE + path, { method, headers: headers(), ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      return await fetchFn(BASE + path, { method, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     } catch {
       throw new AdminApiError(OFFLINE, 0, '', true);
     }
   };
-  const expire = () => { clearSession(storage); onExpired(); throw new AdminApiError(EXPIRED, 401, 'AUTH'); };
+  // M3.8.2 (فشل CI على #277): 401 لطلب أُرسل برمز قديم لا يمحو جلسة جديدة ولا يعيد رسالة الانتهاء، فيُمحى وحده ما أُرسل الطلب به.
+  const expire = (tok: string) => { if (tok && token() === tok) { clearSession(storage); onExpired(); } throw new AdminApiError(EXPIRED, 401, 'AUTH'); };
   const call = async (method: string, path: string, body?: unknown): Promise<Result> => {
-    const r = await send(method, path, body);
+    const tok = token(), r = await send(method, path, tok, body);
     let j: unknown = {};
     try { j = await r.json(); } catch { j = {}; }
     const o = (j && typeof j === 'object' ? j : {}) as Record<string, unknown>;
-    if (r.status === 401 && path !== '/login') expire();
+    if (r.status === 401 && path !== '/login') expire(tok);
     if (!r.ok) throw new AdminApiError(typeof o.message === 'string' ? o.message : 'خطأ', r.status, typeof o.error === 'string' ? o.error : '', false, o.details);
     return { body: o, next: r.headers.get('x-next-cursor') };
   };
@@ -61,8 +62,8 @@ export function createAdminApi(fetchFn: AdminFetch, storage: SessionStorage, onE
   };
   /** ملف بالرمز (الإيصال المرفق وCSV)، وفشله برسالة الشاشة. */
   const file = async (path: string, failure: string): Promise<Blob> => {
-    const r = await send('GET', path);
-    if (r.status === 401) expire();
+    const tok = token(), r = await send('GET', path, tok);
+    if (r.status === 401) expire(tok);
     if (!r.ok) throw new AdminApiError(failure, r.status);
     return r.blob();
   };

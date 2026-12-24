@@ -202,6 +202,18 @@ test('the wrapper: the token, the next cursor, the server message, 401 ends the 
   assert.equal(expired, 0); assert.ok(SE.readSession(s), '401 on /login keeps the session');
   await assert.rejects(api.call('GET', '/gone'), (e) => e.message === AP.EXPIRED && e.status === 401);
   assert.equal(expired, 1); assert.equal(SE.readSession(s), null);
+  // a late 401 for a request sent with an old token leaves a newer session and calls no onExpired (M3.8.2, CI on #277)
+  let release; const late = fakeFetch((url) => (url.endsWith('/slow') ? { s: 401, body: {} } : { s: 200, body: {} }));
+  const slowApi = AP.createAdminApi(async (u, i) => { if (u.endsWith('/slow')) await new Promise((r) => { release = r; }); return late.f(u, i); }, s, () => { expired++; });
+  SE.saveSession(s, { token: 'OLD', admin: ADM });
+  const pending = slowApi.call('GET', '/slow');
+  await new Promise((r) => setImmediate(r));
+  SE.saveSession(s, { token: 'NEW', admin: ADM });
+  release();
+  await assert.rejects(pending, (e) => e.message === AP.EXPIRED && e.status === 401);
+  assert.equal(expired, 1, 'no second notice'); assert.equal(SE.readSession(s).token, 'NEW', 'the newer session stays');
+  assert.equal(late.seen[0].headers.authorization, 'Bearer OLD', 'sent with the token of its time');
+  SE.clearSession(s);
   const before = seen.length;
   await api.call('GET', '/ok');
   assert.equal(seen[before].headers.authorization, undefined, 'no session, no token');
