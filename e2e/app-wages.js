@@ -45,7 +45,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  let el=s.cellOf('تركي',21);assert.equal(el.value,'0');
  s.type(el,'15000');s.blur(el);assert.ok(await until(()=>s.stored().outbox.length===1),'queued on leaving the cell');
  let st=s.stored();
- assert.deepEqual([st.outbox[0].type,st.outbox[0].payload,st.outbox[0].sid],['wage.set',{origin:'تركي',k:21,fee:15000},A],'the payload as setW');
+ assert.deepStrictEqual([st.outbox[0].type,st.outbox[0].payload,st.outbox[0].sid],['wage.set',{origin:'تركي',k:21,fee:15000},A],'the payload as setW, numbers not strings');
  assert.deepEqual([st.auL[0].type,st.auL[0].det],['تعديل أجور','تركي عيار 21: 0 ← 15000'],'the device log as setW');
  assert.equal(st.wages['تركي']['21'],15000,'stored');assert.ok(await until(()=>s.msgs().includes('حُفظ التعديل')));
  // بلا تقريب: الكسر والسالب والفارغ تُرفض وتعود الخانة
@@ -56,17 +56,20 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  el=s.cellOf('تركي',21);s.type(el,'15000');s.blur(el);await wait(150);assert.equal(s.stored().outbox.length,1,'unchanged: nothing queued');
  el=s.cellOf('إماراتي',18);s.type(el,'9000');s.enter(el);assert.ok(await until(()=>s.stored().outbox.length===2),'Enter saves');
  s.blur(el);await wait(150);assert.equal(s.stored().outbox.length,2,'and leaving after Enter does not save again');
+ el=s.cellOf('إماراتي',18);s.type(el,'0');s.blur(el);assert.ok(await until(()=>s.stored().outbox.length===3),'zero is a valid wage');
+ assert.deepStrictEqual(s.stored().outbox[2].payload,{origin:'إماراتي',k:18,fee:0});
+ el=s.cellOf('إماراتي',18);s.type(el,'9000');s.blur(el);assert.ok(await until(()=>s.stored().outbox.length===4),'and back to 9000');
  // إضافة منشأ
  const nm=s.$('#no'),add=()=>s.click(s.btnIn(s.d.querySelector('main form'),'إضافة منشأ'));
  for(const bad of ['','  ','تركي','كسر','غير محدد']){s.type(nm,bad);add();
-  assert.ok(await until(()=>s.msgs().includes('اسم منشأ غير صالح أو موجود')),'refused: '+bad);assert.equal(s.stored().outbox.length,2)}
- s.type(nm,' سوري ');add();assert.ok(await until(()=>s.stored().outbox.length===8),'six wage.set');
- st=s.stored();assert.deepEqual(st.outbox.slice(2).map(o=>[o.type,o.payload]),[9,14,18,21,22,24].map(k=>['wage.set',{origin:'سوري',k,fee:0}]),'addO: one per karat at 0');
+  assert.ok(await until(()=>s.msgs().includes('اسم منشأ غير صالح أو موجود')),'refused: '+bad);assert.equal(s.stored().outbox.length,4)}
+ s.type(nm,' سوري ');add();assert.ok(await until(()=>s.stored().outbox.length===10),'six wage.set');
+ st=s.stored();assert.deepStrictEqual(st.outbox.slice(4).map(o=>[o.type,o.payload]),[9,14,18,21,22,24].map(k=>['wage.set',{origin:'سوري',k,fee:0}]),'addO: one per karat at 0, numbers');
  assert.ok(st.auL.slice(0,6).every(a=>a.det==='منشأ جديد: سوري'));assert.deepEqual(st.orgs.at(-1),{name:'سوري',active:true});
  assert.ok(await until(()=>s.rowOf('سوري')&&s.cellOf('سوري',9).value==='0'),'the new row');assert.equal(nm.value,'','the name is cleared');
  // التعطيل
- s.click(s.btnIn(s.rowOf('هندي'),'تعطيل'));assert.ok(await until(()=>s.stored().outbox.length===9));
- st=s.stored();assert.deepEqual([st.outbox[8].type,st.outbox[8].payload,st.auL[0].type,st.auL[0].det],['origin.set',{name:'هندي',active:false},'تعديل منشأ','هندي: تعطيل']);
+ s.click(s.btnIn(s.rowOf('هندي'),'تعطيل'));assert.ok(await until(()=>s.stored().outbox.length===11));
+ st=s.stored();assert.deepEqual([st.outbox[10].type,st.outbox[10].payload,st.auL[0].type,st.auL[0].det],['origin.set',{name:'هندي',active:false},'تعديل منشأ','هندي: تعطيل']);
  assert.ok(await until(()=>/معطَّل/.test(s.rowOf('هندي').textContent)&&s.rowOf('هندي').className.includes('opacity-50')&&s.btnIn(s.rowOf('هندي'),'تفعيل')),'shown as disabled');
  assert.equal(st.orgs.find(o=>o.name==='هندي').active,false);
  // يُرسل حين يعود الاتصال، وآخر تعديل من التدقيق
