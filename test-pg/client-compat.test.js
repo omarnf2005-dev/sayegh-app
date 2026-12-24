@@ -1117,7 +1117,7 @@ test('what the workshop screen refuses before the queue, the server refuses with
   assert.deepEqual(r.rejected.map((x) => x.message), cases.map(([, m]) => m), 'the same messages as the server');
   // what passes is applied: the pieces go to the workshop, and the order waits for its number until it is read
   assert.equal(WK.orderProblem(s, { ...f, w_expected: '10.005' }), null, 'within 0.1%');
-  const made = WK.createOrder(storage, s, f), byWeight = WK.createOrder(storage, s, { ...f, item_ids: [], w_in: '7.5', k: 18, w_expected: '7' });
+  const made = WK.createOrder(storage, s, f), byWeight = WK.createOrder(storage, s, { ...f, item_ids: [], w_in: '3.3703', k: 18, w_expected: '3' });
   s = C.load(storage);
   assert.deepEqual([s.items.find((i) => i.id === ids.a).status, WK.opsOf(s).orders.slice(0, 2).map((o) => [o.id, o.pending, o.no])], ['عند الورشة', [[byWeight.id, 'create', ''], [made.id, 'create', '']]]);
   r = await C.pushAll(storage, api); assert.deepEqual([r.applied, r.rejected.length], [2, 0], JSON.stringify(r));
@@ -1142,6 +1142,17 @@ test('what the workshop screen refuses before the queue, the server refuses with
   const done = WK.opsOf(s).orders.find((x) => x.id === made.id), k = WK.calc(s, o, rows, '15000');
   assert.deepEqual([done.status, done.w_out, done.loss_g, done.loss_pct, done.fee, done.total_cost], ['received', 9.6, 0.4, 4, 15000, k.total], 'what calc() showed is what the server records');
   assert.ok(s.items.some((i) => i.id === p.items[0].id && i.status === 'جديد'), 'the piece is in the inventory');
+  // a weight with a fraction (review of #250): the gold's value is the server's Math.round(w_in × gp_in), so calc() and the server agree
+  const bw = WK.opsOf(s).orders.find((x) => x.id === byWeight.id), rows2 = [{ id: C.uid(), name: 'خاتم', w: '3.2', origin: org, stamped: false }];
+  assert.deepEqual([bw.w_in, bw.k, bw.gp_in], [3.3703, 18, 98000]);
+  const k2 = WK.calc(s, bw, rows2, '7000');
+  assert.equal(k2.gold, 330289, '3.3703 × 98,000 = 330,289.4, rounded as the server rounds it');
+  assert.equal(WK.calc(s, { w_in: 3.3707, gp_in: 98000 }, [], '').gold, 330329, '330,328.6 up, as Math.round');
+  WK.receiveOrder(storage, s, bw, rows2, '7000');
+  r = await C.pushAll(storage, api); assert.deepEqual([r.applied, r.rejected.length], [1, 0], JSON.stringify(r));
+  await C.pullOps(storage, api); s = C.load(storage);
+  const bwDone = WK.opsOf(s).orders.find((x) => x.id === byWeight.id);
+  assert.deepEqual([bwDone.total_cost, bwDone.w_out, bwDone.loss_g], [k2.total, 3.2, 0.17], 'the same total as the server, to the dinar');
   assert.ok(!s.items.some((i) => i.id === ids.a), 'the pieces sent were used up (مُسلَّمة), out of the inventory');
   assert.equal(WK.late(done, Date.parse('2099-01-01')), false, 'a received order is never late');
 });
