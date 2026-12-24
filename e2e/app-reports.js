@@ -54,6 +54,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
 
  // 1) المالك: «اليوم» من الجهاز بعد القراءة، بأرقام reports.ts
  let s=await screen(seedFor(r));assert.ok(await until(()=>s.stored().readSid===A&&s.stored().invS.length===4&&s.card('المبيعات')),'read');
+ assert.equal(s.d.querySelector('[aria-current=page]').textContent,'التقارير','the reports section (M3.7.4)');
  assert.equal(s.d.querySelector('[role=group] [aria-pressed=true]').textContent,'اليوم');
  let p=RP.periodOf('today'),inv=RP.localInvoices(s.stored(),p),x=RP.sales(inv);
  assert.deepEqual([x.n,x.scrap.n],[3,1],'three sales and the scrap today');
@@ -155,6 +156,14 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  s=await screen(seedFor(r));assert.ok(await until(()=>s.stored().readSid===A));s.w.__off=true;
  C.enqueue({getItem:k=>s.w.localStorage.getItem(k),setItem:(k,v)=>s.w.localStorage.setItem(k,v)},'price.set',{prices:{21:121500}});s.w.dispatchEvent(new s.w.Event('dhahab:store'));
  await s.press(s.btn('سجل التدقيق',s.d));assert.ok(await until(()=>rowsAu().length&&rowsAu()[0][1]==='تحديث سعربانتظار المزامنة'),'the queued one first, waiting to sync');s.w.close();
+
+ // «جرّب الشاشة الجديدة» في تقارير القديمة وامتثالها وتدقيقها (M3.7.4)
+ for(const [view,id] of [['rp','nwb'],['lg','nwg'],['au','nwx']]){
+  const old=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,y)=>fetch(new URL(u,base+'/'),y);w.localStorage.setItem(C.KEY,seedFor(r))}});
+  assert.ok(await until(()=>old.window.eval('!!D.auth&&!syncing')));const od=old.window.document;old.window.eval(`view='${view}';render()`);
+  assert.ok(await until(()=>od.querySelector('#'+id+' a')),'the link in the old '+view);
+  assert.deepEqual([od.querySelector('#'+id+' a').getAttribute('href'),od.querySelector('#'+id+' a').textContent],['/app/reports','جرّب الشاشة الجديدة']); // تبقى مفتوحة كما في الورشة
+ }
 
  // 4) المحاسب يرى بلا «تمت المراجعة»، والبائع بلا تقارير ولا طلب
  C.enqueue(O.s,'attempt.log',{kind:'abandoned',detail:'قبض آخر'});await C.pushAll(O.s,O.api);

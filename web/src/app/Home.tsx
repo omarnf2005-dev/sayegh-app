@@ -61,7 +61,7 @@ export function Home() {
         </div>
       </section>
       <section aria-label="أرقام اليوم" className={'grid grid-cols-2 gap-3 ' + (seller ? 'md:grid-cols-3' : 'md:grid-cols-4')}>
-        <To to={seller ? '/invoices' : '/#rp'} className={CARD + ' text-ink no-underline'}>
+        <To to={seller ? '/invoices' : '/reports'} className={CARD + ' text-ink no-underline'}>
           <div className="text-[13px] text-muted">مبيعات اليوم{seller ? ' (فواتيرك)' : ''}</div>
           <div className="num text-[24px] font-extrabold">{f(sa.total)} <small className="text-[13px] text-muted">د.ع</small></div>
           <div className="text-[13px] text-muted">{sa.n} فاتورة{sa.card ? ' · ' + sa.card + ' بالبطاقة' : ''}</div>

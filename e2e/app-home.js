@@ -63,6 +63,7 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
  const st=s.stored(),sa=H.salesToday(st),tr=H.treasury(st),cards=[...s.sec('أرقام اليوم').children].map(c=>c.textContent).join(' | ');
  assert.deepEqual([sa.n,sa.card],[6,1],'six sales today, the seller’s too (the scrap is not one), one by card');
  assert.ok(cards.includes('مبيعات اليوم'+fm(sa.total)+' د.ع'+sa.n+' فاتورة · 1 بالبطاقة'),cards);
+ assert.equal([...s.sec('أرقام اليوم').children].find(c=>/مبيعات اليوم/.test(c.textContent)).getAttribute('href'),'/app/reports','today\'s sales open the reports (M3.7.4)');
  assert.ok(cards.includes('الخزينة بسعر اليوم'+fm(tr.total)+' د.ع37 غ · 7.4 مثقال')&&tr.missing===1&&cards.includes('⚠ قطع بعيارات بلا سعر لا تُحتسب قيمتها'),'the treasury in whole dinars, and the warning: '+cards);
  assert.ok(!/مليون/.test(cards),'never rounded to millions (decision 2)');
  assert.ok(cards.includes('أمانات مستحقة اليوم2 ⚠من أصل 3 أمانة')&&cards.includes('قطع غير موسومة2 ⚠يجب وسمها قبل عرضها للبيع'),cards);
@@ -92,7 +93,7 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
  // 6) البائع: بلا الخزينة، ومبيعاته فواتيره
  s=await screen(seedFor(se));assert.ok(await until(()=>s.stored().readSid===A&&s.stored().invS.length===1));
  assert.equal(s.trCard(),null,'no treasury for a seller');const sc=[...s.sec('أرقام اليوم').children].map(c=>c.textContent).join(' | ');
- assert.ok(sc.includes('مبيعات اليوم (فواتيرك)'+fm(H.salesToday(s.stored()).total)+' د.ع1 فاتورة')&&H.salesToday(s.stored()).n===1,sc);assert.ok(s.link('+ بيع جديد'));assert.equal(s.link('تحديث السعر'),undefined,'only the owner updates prices');
+ assert.equal([...s.sec('أرقام اليوم').children].find(c=>/مبيعات اليوم/.test(c.textContent)).getAttribute('href'),'/app/invoices','the seller\'s own invoices');assert.ok(sc.includes('مبيعات اليوم (فواتيرك)'+fm(H.salesToday(s.stored()).total)+' د.ع1 فاتورة')&&H.salesToday(s.stored()).n===1,sc);assert.ok(s.link('+ بيع جديد'));assert.equal(s.link('تحديث السعر'),undefined,'only the owner updates prices');
  assert.ok(!s.needs().some(n=>n[2]==='/#wa'),'WhatsApp is the owner’s');s.w.close();
  // 7) المحاسب: بلا أزرار، ولا رابط لما لا يفتحه
  s=await screen(seedFor(ac));assert.ok(await until(()=>s.stored().readSid===A&&s.stored().am.length===3));
