@@ -62,6 +62,17 @@ test('web/src reaches only lib/domain/engine.ts outside web/, no Node module and
   assert.deepEqual(specifiers(fs.readFileSync(path.join(ROOT, 'lib/domain/engine.ts'), 'utf8')), [], 'engine.ts imports nothing');
 });
 
+// M3.3.1: the Docker image builds the interface in a stage of its own that copies web/ only, so CI's docker job failed on the import of
+// engine.ts until that stage copied it too. Every file outside web/ that the interface reaches must be copied there, and nothing else
+// from lib/, so the build stage holds no server code either.
+test('the image’s build stage copies each file outside web/ that the interface imports, and no other part of lib/', () => {
+  const docker = fs.readFileSync(path.join(ROOT, 'deploy', 'Dockerfile'), 'utf8');
+  const stage = docker.slice(0, docker.indexOf('RUN npm run build:web'));
+  for (const f of ALLOWED_OUTSIDE) assert.ok(stage.includes(`COPY ${f} ./${f}`), `the build stage copies ${f}`);
+  const lib = [...stage.matchAll(/^COPY\s+(lib\S*)/gm)].map((m) => m[1]);
+  assert.deepEqual(lib, ALLOWED_OUTSIDE, 'only those, file by file');
+});
+
 test('the scanner catches an engine that imports, another lib/ file, a Node module, an unknown package, and dynamic or require forms', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'web-imports-'));
   try {

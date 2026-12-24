@@ -8,6 +8,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY web ./web
+# M3.3.1: المحرك وحده من lib/ تستورده الواجهة (السعر المتوقع، خطة M3.3)، ويحرس test-pg/web-imports.test.js ألّا تستورد غيره
+COPY lib/domain/engine.ts ./lib/domain/engine.ts
 RUN npm run build:web
 
 # ---- التشغيل ----
