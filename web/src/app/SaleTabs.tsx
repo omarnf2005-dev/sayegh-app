@@ -1,0 +1,16 @@
+// M3.4.3 (خطة M3.4): تبويبات «البيع والاستبدال» في ترويسة الشاشتين كما في تصميم «بيع جديد»: «بيع» و«استبدال (شراء كسر ثم بيع)»
+// و«الفواتير». والفواتير في الواجهة القديمة (/#iv) حتى M3.4.4.
+import { Link } from '../ui/Link.tsx';
+
+const TAB = 'inline-flex min-h-[38px] items-center rounded-ctl border px-4 font-bold no-underline ';
+const ON = TAB + 'border-gold bg-gold text-[#1c1912]', OFF = TAB + 'border-line bg-card text-ink';
+
+export function SaleTabs({ at }: { at: 'sale' | 'exchange' }) {
+  return (
+    <nav aria-label="البيع والاستبدال" className="no-print flex flex-wrap items-center gap-2">
+      <Link to="/sale" current={at === 'sale'} className={at === 'sale' ? ON : OFF}>بيع</Link>
+      <Link to="/exchange" current={at === 'exchange'} className={at === 'exchange' ? ON : OFF}>استبدال (شراء كسر ثم بيع)</Link>
+      <a href="/#iv" className={OFF}>الفواتير</a>
+    </nav>
+  );
+}
