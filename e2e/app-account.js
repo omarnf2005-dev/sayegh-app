@@ -1,0 +1,96 @@
+// M3.2.5 (خطة M3.2): شاشة حسابي (/app/account) وقفل التطبيق في الهيكل، في jsdom على الخادم الحقيقي بزر Google مزيّف وتوقيع حقيقي
+// (كما e2e/app-register.js)، من نسخة الاختبار web/dist-e2e/ (تفشل إن غابت). يثبت: تغيير كلمة المرور برسائلها وبالخادم، وتعيينها لحساب
+// Google بلا كلمة مرور، وربط حساب Google، ورمز القفل (التعيين والتغيير والإزالة وبصمته كما pinHash في القديمة)، وقفل الشاشة بعد الخمول
+// وفتحها، وأن النشاط يؤخّره، وأن رمزاً عيّنته القديمة يقفل الجديدة، ورابط التحقق الثنائي، وبطاقتها ورابطها في القديمة.
+const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
+const DIST=path.join(__dirname,'..','web','dist-e2e'),CLIENT='e2e-client.apps.googleusercontent.com';
+const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v))}};
+const {privateKey,publicKey}=crypto.generateKeyPairSync('rsa',{modulusLength:2048}),jwk={...publicKey.export({format:'jwk'}),kid:'k1',alg:'RS256',use:'sig'};
+const b64=o=>Buffer.from(JSON.stringify(o)).toString('base64url');
+const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k1',typ:'JWT'}),p=b64({iss:'https://accounts.google.com',aud:CLIENT,sub,email:sub+'@example.com',email_verified:true,name:'ليلى',iat:now,exp:now+3600});
+ return h+'.'+p+'.'+crypto.sign('RSA-SHA256',Buffer.from(h+'.'+p),privateKey).toString('base64url')};
+(async()=>{
+ if(!fs.existsSync(path.join(DIST,'index.html')))throw new Error('لا نسخة اختبار في web/dist-e2e/: شغّل npm run build:web:e2e أولاً');
+ const opts={webDir:DIST,googleClientId:CLIENT,googleFetch:async()=>({ok:true,headers:new Headers({'cache-control':'max-age=3600'}),json:async()=>({keys:[jwk]})})};
+ const db=await open(':memory:'),srv=http.createServer(createApp(db,opts));await new Promise(r=>srv.listen(0,r));
+ const base='http://localhost:'+srv.address().port;
+ const call=async(m,p,b,t)=>{const r=await fetch(base+p,{method:m,headers:{'content-type':'application/json',...(t?{authorization:'Bearer '+t}:{})},body:b?JSON.stringify(b):undefined});return r.json()};
+ const A=(await call('POST','/auth/register',{store_name:'مجوهرات الحساب',name:'أحمد',password:'owner-pass-1'})).store_id;
+ const r=await call('POST','/auth/login',{store_id:A,name:'أحمد',password:'owner-pass-1'});
+ const seedFor=(x,fn)=>{const s=mem();C.applyLogin(s,x);if(fn)C.update(s,fn);return s.getItem(C.KEY)};
+ class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const screen=async(seed,at='/app/account',idle)=>{
+  const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+   if(idle)w.DHAHAB_IDLE_MS=idle;
+   w.__pw=[];w.fetch=(u,o)=>{if(String(u).endsWith('/auth/password'))w.__pw.push(JSON.parse(o.body));return fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};w.localStorage.setItem(C.KEY,seed);
+   w.google={accounts:{id:{initialize(o){w.__gcb=o.callback},renderButton(el,o){w.__gtext=o.text;const b=w.document.createElement('button');b.type='button';b.id='gfake';b.textContent='Google';b.onclick=()=>w.__gcb({credential:w.__cred});el.appendChild(b)}}}}}});
+  const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
+  const set=(q,v)=>{const el=$(q);Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(el,v);el.dispatchEvent(new w.Event('input',{bubbles:true}))};
+  const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));
+  const btn=t=>[...d.querySelectorAll('button')].find(b=>b.textContent===t);
+  const press=async t=>{await wait(60);click(btn(t))};
+  const notes=()=>[...d.querySelectorAll('main [role=alert],main [role=status]')].map(x=>x.textContent);
+  const stored=()=>JSON.parse(w.localStorage.getItem(C.KEY));
+  return {w,d,$,set,click,btn,press,notes,stored,text:()=>$('main').textContent}};
+ const say=async(s,t,why)=>assert.ok(await until(()=>s.notes().includes(t)),why+': '+t);
+
+ // 1) كلمة المرور
+ let s=await screen(seedFor(r));assert.ok(await until(()=>/أحمد/.test(s.text())&&s.$('#pw0')),'the account, with the current password field');
+ assert.ok(/تغيير كلمة المرور/.test(s.text()));
+ await s.press('حفظ كلمة المرور');await say(s,'اكتب كلمة المرور الحالية','no current password');
+ s.set('#pw0','owner-pass-1');s.set('#pw1','short7c');s.set('#pw2','short7c');await s.press('حفظ كلمة المرور');await say(s,'كلمة المرور الجديدة 8 أحرف على الأقل','too short');
+ s.set('#pw1','new-pass-123');s.set('#pw2','new-pass-124');await s.press('حفظ كلمة المرور');await say(s,'تأكيد كلمة المرور لا يطابق','mismatch');
+ assert.equal(s.w.__pw.length,0,'checked before any request: no current, too short, mismatch');
+ s.set('#pw0','wrong-pass-1');s.set('#pw2','new-pass-123');await s.press('حفظ كلمة المرور');await say(s,'كلمة المرور الحالية غير صحيحة','the server refuses a wrong current password');
+ s.set('#pw0','owner-pass-1');await s.press('حفظ كلمة المرور');await say(s,'تم حفظ كلمة المرور','saved');
+ assert.deepEqual([s.$('#pw0').value,s.$('#pw1').value,s.$('#pw2').value],['','',''],'the fields are cleared');
+ assert.ok((await call('POST','/auth/login',{store_id:A,name:'أحمد',password:'new-pass-123'})).token,'the new password works');
+ // 2) ربط حساب Google
+ assert.ok(await until(()=>s.$('#gfake')),'the Google button');assert.equal(s.w.__gtext,'continue_with');
+ s.w.__cred=gTok('g-owner');s.click(s.$('#gfake'));await say(s,'تم ربط حساب Google: g-owner@example.com','linked');
+ assert.ok(await until(()=>/مرتبط ✓/.test(s.text())&&!s.$('#gfake')),'shown as linked');assert.equal(s.stored().me.google,true);
+ assert.ok((await call('POST','/auth/google/login',{credential:gTok('g-owner')})).token,'Google sign-in works');
+ // 3) رمز القفل
+ s.set('#pin1','12a');await s.press('تعيين الرمز');await say(s,'الرمز 4–8 أرقام','not digits');
+ s.set('#pin1','123');await s.press('تعيين الرمز');await say(s,'الرمز 4–8 أرقام','too short');
+ s.set('#pin1','');await s.press('تعيين الرمز');await say(s,'الرمز 4–8 أرقام','empty with no pin');
+ s.set('#pin1','1234');await s.press('تعيين الرمز');await say(s,'تم تعيين رمز القفل','set');
+ const h1234=s.stored().pinh;assert.ok(h1234&&h1234!=='1234','a hash, not the pin');assert.ok(await until(()=>s.$('#pin0')),'now asks for the current pin');
+ s.set('#pin0','9999');s.set('#pin1','5678');await s.press('تغيير أو إزالة الرمز');await say(s,'الرمز الحالي غير صحيح','wrong current pin');assert.equal(s.stored().pinh,h1234);
+ s.set('#pin0','1234');s.set('#pin1','5678');await s.press('تغيير أو إزالة الرمز');await say(s,'تم تعيين رمز القفل','changed');const h5678=s.stored().pinh;assert.notEqual(h5678,h1234);
+ s.set('#pin0','5678');s.set('#pin1','');await s.press('تغيير أو إزالة الرمز');await say(s,'أُزيل القفل','removed');assert.equal(s.stored().pinh,'');
+ assert.ok(s.$('a[href="/app/security"]'),'the two-factor link');s.w.close();
+ // 4) البصمة كما pinHash في القديمة، ورمز عيّنته القديمة يقفل الجديدة بعد الخمول، والنشاط يؤخّره
+ const o=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,x)=>fetch(new URL(u,base+'/'),x);w.localStorage.setItem(C.KEY,seedFor(r))}});
+ assert.ok(await until(()=>o.window.eval('!!D.auth&&!syncing')),'old app logged in');
+ assert.deepEqual([o.window.eval("pinHash('1234')"),o.window.eval("pinHash('5678')")],[h1234,h5678],'the same hash as the old interface');
+ o.window.eval("view='st';render()");assert.ok(await until(()=>o.window.document.querySelector('#nwa a')),'the link in the old account card');
+ assert.equal(o.window.document.querySelector('#nwa a').getAttribute('href'),'/app/account');
+ o.window.eval("D.pinh=pinHash('2468');save()");const fromOld=o.window.localStorage.getItem(C.KEY);o.window.close();
+ s=await screen(fromOld,'/app/settings',400);
+ for(let i=0;i<6;i++){await wait(120);s.d.dispatchEvent(new s.w.KeyboardEvent('keydown',{key:'a',bubbles:true}))}
+ assert.equal(s.$('[role=dialog]'),null,'activity keeps it open');
+ assert.ok(await until(()=>s.$('[role=dialog]'),3000),'locked after idle');assert.ok(/التطبيق مقفل/.test(s.$('[role=dialog]').textContent));
+ s.set('#lkp','1111');s.click(s.btn('فتح'));assert.ok(await until(()=>/رمز خاطئ/.test(s.$('[role=dialog]').textContent)&&s.$('#lkp').value===''),'wrong pin');
+ s.set('#lkp','2468');s.$('#lkp').dispatchEvent(new s.w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+ assert.ok(await until(()=>!s.$('[role=dialog]')),'opened with the pin set in the old interface, by Enter');s.w.close();
+ s=await screen(seedFor(r),'/app/settings',200);await wait(700);assert.equal(s.$('[role=dialog]'),null,'no pin: never locked');s.w.close();
+ // 5) حساب Google بلا كلمة مرور: تعيينها
+ const g=await call('POST','/auth/google/register',{credential:gTok('g-new'),store_name:'متجر قوقل'});
+ s=await screen(seedFor(g));assert.ok(await until(()=>/تعيين كلمة مرور لحسابك/.test(s.text())),'set, not change');assert.equal(s.$('#pw0'),null,'no current password field');
+ assert.ok(/مرتبط ✓/.test(s.text()));
+ s.set('#pw1','google-pass-1');s.set('#pw2','google-pass-1');await s.press('حفظ كلمة المرور');await say(s,'تم حفظ كلمة المرور','set');
+ assert.deepStrictEqual(s.w.__pw,[{new:'google-pass-1'}],'no current password is sent for an account without one');
+ assert.equal(s.stored().me.has_pw,true,'stored');assert.ok(await until(()=>s.$('#pw0')),'now a change form');
+ assert.ok((await call('POST','/auth/login',{store_id:g.store_id,name:g.user.name,password:'google-pass-1'})).token,'the password works');s.w.close();
+ // 6) لكل الأدوار: البائع يصل إليها من «الإدارة»
+ await call('POST','/users',{name:'بائع',role:'seller',password:'seller-pass-1'},r.token);
+ const sr=await call('POST','/auth/login',{store_id:A,name:'بائع',password:'seller-pass-1'});
+ s=await screen(seedFor(sr),'/app/settings');assert.ok([...s.d.querySelectorAll('main a')].some(a=>a.getAttribute('href')==='/app/account'&&!a.closest('[hidden]')),'the account card for a seller');s.w.close();
+ s=await screen(seedFor(sr));assert.ok(await until(()=>s.$('#pw0')),'the seller can change their password');s.w.close();
+ console.log('APP ACCOUNT OK');srv.close();process.exit(0)
+})().catch(e=>{console.error('FAIL',e);process.exit(1)});

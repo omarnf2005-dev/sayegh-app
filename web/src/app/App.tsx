@@ -1,4 +1,4 @@
-// M3.1.0: قشرة التطبيق: جدول الشاشات حسب المسار. ومنذ M3.1.1 شاشة الدخول (/login)، ومنذ M3.1.2 متجر جديد (/register)، ومنذ M3.1.3 التحقق الثنائي (/security)، ومنذ M3.2.0 هيكل التطبيق وقسم «الإدارة» (/settings)، ومنذ M3.2.1 سعر اليوم (/prices)، ومنذ M3.2.2 الأجور والمنشأ (/wages)، ومنذ M3.2.3 مصدر الأسعار (/price-source)، ومنذ M3.2.4 إعدادات المتجر (/store-settings)، ويصل إليها رابط «جرّب الدخول الجديد» في القديمة.
+// M3.1.0: قشرة التطبيق: جدول الشاشات حسب المسار. ومنذ M3.1.1 شاشة الدخول (/login)، ومنذ M3.1.2 متجر جديد (/register)، ومنذ M3.1.3 التحقق الثنائي (/security)، ومنذ M3.2.0 هيكل التطبيق وقسم «الإدارة» (/settings)، ومنذ M3.2.1 سعر اليوم (/prices)، ومنذ M3.2.2 الأجور والمنشأ (/wages)، ومنذ M3.2.3 مصدر الأسعار (/price-source)، ومنذ M3.2.4 إعدادات المتجر (/store-settings)، ومنذ M3.2.5 حسابي (/account)، ويصل إليها رابط «جرّب الدخول الجديد» في القديمة.
 import { useRoute } from './route.ts';
 import { Link } from '../ui/Link.tsx';
 import { Login } from './Login.tsx';
@@ -9,6 +9,7 @@ import { Prices } from './Prices.tsx';
 import { Wages } from './Wages.tsx';
 import { PriceSource } from './PriceSource.tsx';
 import { StoreSettings } from './StoreSettings.tsx';
+import { Account } from './Account.tsx';
 
 function Home() {
   return (
@@ -30,7 +31,7 @@ function NotFound() {
   );
 }
 
-const ROUTES: Record<string, () => React.JSX.Element> = { '/': Home, '/login': Login, '/register': Register, '/security': Security, '/settings': Settings, '/prices': Prices, '/wages': Wages, '/price-source': PriceSource, '/store-settings': StoreSettings };
+const ROUTES: Record<string, () => React.JSX.Element> = { '/': Home, '/login': Login, '/register': Register, '/security': Security, '/settings': Settings, '/prices': Prices, '/wages': Wages, '/price-source': PriceSource, '/store-settings': StoreSettings, '/account': Account };
 
 export function App() {
   const route = useRoute();

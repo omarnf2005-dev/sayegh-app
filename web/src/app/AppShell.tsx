@@ -3,11 +3,42 @@
 // والدخول شرط: بلا جلسة يُفتح /login. والأقسام التي لم تُبنَ بعد روابط إلى الواجهة القديمة على /، فلا رابط ميت. والمزامنة في useSync.
 import { useEffect, useState, type ReactNode } from 'react';
 import { mine, ROLE, update } from '../client/index.ts';
+import { Button } from '../ui/Button.tsx';
 import { Link } from '../ui/Link.tsx';
 import { NetStatus } from '../ui/NetStatus.tsx';
 import { navigate } from './route.ts';
 import { changed, useStored } from './store-hook.ts';
 import { useSync } from './useSync.ts';
+import { idleMs, pinHash } from './lock.ts';
+
+/** M3.2.5: قفل التطبيق كما lockScreen وunlockApp وbump في mods1.js: بعد خمس دقائق بلا نقر ولا كتابة ولا لمس، إن كان للجهاز رمز (pinh)
+ * والجلسة قائمة، تغطّي الشاشةَ نافذةٌ تطلب الرمز. والقفل لا يُحفظ (كما القديمة: إعادة التحميل تفتحه)، فهو لراحة صاحب الجهاز لا للحماية. */
+function Lock({ pinh }: { pinh: string }) {
+  const [locked, setLocked] = useState(false), [pin, setPin] = useState(''), [bad, setBad] = useState(false);
+  useEffect(() => {
+    if (!pinh) { setLocked(false); return; }
+    let t = setTimeout(() => setLocked(true), idleMs());
+    const bump = () => { clearTimeout(t); t = setTimeout(() => setLocked(true), idleMs()); };
+    const ev = ['click', 'keydown', 'touchstart'] as const;
+    ev.forEach((e) => addEventListener(e, bump, { passive: true }));
+    return () => { clearTimeout(t); ev.forEach((e) => removeEventListener(e, bump)); };
+  }, [pinh]);
+  if (!locked) return null;
+  const open = () => { if (pinHash(pin) === pinh) { setLocked(false); setPin(''); setBad(false); } else { setPin(''); setBad(true); } };
+  return (
+    <div role="dialog" aria-modal="true" aria-labelledby="lk_t" className="fixed inset-0 z-50 flex items-center justify-center bg-bg/95 p-4">
+      <div className="flex w-full max-w-[320px] flex-col items-center gap-3 rounded-[14px] border border-line bg-card p-5 text-center">
+        <p className="font-brand text-[36px] leading-none text-gold-ink">ذَهَب</p>
+        <p id="lk_t" className="text-muted">التطبيق مقفل</p>
+        <input id="lkp" type="password" inputMode="numeric" autoComplete="off" autoFocus aria-label="الرمز" placeholder="الرمز" value={pin}
+          onChange={(e) => setPin(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') open(); }}
+          className="min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3.5 text-center" />
+        {bad ? <p role="alert" className="text-[13px] text-bad">رمز خاطئ</p> : null}
+        <Button type="button" tone="primary" onClick={open} className="w-full">فتح</Button>
+      </div>
+    </div>
+  );
+}
 
 type Section = { key: string; label: string; to?: string };
 /** الأقسام كما في التصميم. ما له to شاشة جديدة، والباقي في الواجهة القديمة حتى تُبنى شاشته. */
@@ -50,6 +81,7 @@ export function AppShell({ section, children }: { section: string; children: Rea
 
   return (
     <div className="flex min-h-dvh">
+      <Lock pinh={String(s.pinh || '')} />
       <nav aria-label="الأقسام" className="hidden w-[220px] shrink-0 flex-col gap-1 border-e border-line bg-card px-3 py-[18px] md:flex">
         <p className="px-3.5 pb-3 font-brand text-[36px] leading-none text-gold-ink">ذَهَب</p>
         {SECTIONS.map((x) => <Item key={x.key} s={x} active={x.key === section} />)}
