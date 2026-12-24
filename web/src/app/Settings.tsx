@@ -1,12 +1,11 @@
 // M3.2.0: قسم «الإدارة» في هيكل التطبيق: فهرس شاشاته. الجديد منها رابط داخل التطبيق، والذي لم يُبنَ بعد رابط إلى الواجهة القديمة،
 // ويُستبدل في خطوات M3.2 كلٌّ في خطوته (سعر اليوم والأجور، ومصدر الأسعار، وإعدادات المتجر، وحسابي، والمستخدمون). وما في القديمة
-// للمالك وحده (قسم «الإدارة» فيها للمالك)، فلا يظهر لغيره، ويظهر للجميع التحقق الثنائي وسعر اليوم (للعرض، والتعديل للمالك).
+// للمالك وحده (قسم «الإدارة» فيها للمالك)، فلا يظهر لغيره، ويظهر للجميع التحقق الثنائي وسعر اليوم (للعرض، والتعديل للمالك)، والأجور والمنشأ (M3.2.2) للمالك وحده.
 import { Link } from '../ui/Link.tsx';
 import { AppShell } from './AppShell.tsx';
 import { useStored } from './store-hook.ts';
 
 const OLD = [
-  ['الأجور والمنشأ', 'أجور المصنعية ومنشأ القطع'],
   ['إعدادات المتجر', 'الوسم والكسر والعملة والامتثال وواتساب'],
   ['المستخدمون', 'البائعون والمحاسب وكلمات المرور'],
 ] as const;
@@ -20,6 +19,7 @@ export function Settings() {
       <ul className="grid gap-3 md:grid-cols-2">
         <li><Link to="/prices" className={CARD}><b className="text-card text-ink">سعر اليوم</b><span className="text-muted">أسعار العيارات بالغرام والمثقال وسجلها</span></Link></li>
         <li><Link to="/security" className={CARD}><b className="text-card text-ink">التحقق الثنائي</b><span className="text-muted">رمز من تطبيق المصادقة عند الدخول</span></Link></li>
+        {owner ? <li><Link to="/wages" className={CARD}><b className="text-card text-ink">الأجور والمنشأ</b><span className="text-muted">أجور المصنعية لكل منشأ وعيار، وتفعيل المنشأ وإضافته</span></Link></li> : null}
         {owner && OLD.map(([t, d]) => (
           <li key={t}><a href="/" className={CARD}><b className="text-card text-ink">{t}</b><span className="text-muted">{d} · في الواجهة الحالية</span></a></li>
         ))}
