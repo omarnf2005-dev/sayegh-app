@@ -4,6 +4,7 @@
 // وفرقان عن القديمة: (1) القرار 36، لا تقريب: saveSt2 يقرّب الأعداد الصحيحة بصمت ويرفض بـ «تحقّق من القيم المدخلة» وحدها، والجديدة
 // ترفض الكسر والفارغ وما خرج عن حدود الخادم برسالة تسمّي الحقل وحدّيه. (2) لا حفظ قبل أن يقرأ الجهاز حالة هذا المتجر (hasRead)،
 // والحقول تتبع ما تقرؤه المزامنة ما لم يبدأ المالك التعديل، فلا تُحفظ القيم الافتراضية فوق إعداداته (مراجعة المنسّق بعد #210).
+// وإيقاف شرط هوية الزبون المفعّل يطلب تأكيداً بنص تنبيه القديمة قبل الإرسال، وتشغيله لا يطلب.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { enqueue, update } from '../client/index.ts';
 import { Alert } from '../ui/Alert.tsx';
@@ -30,6 +31,9 @@ const NUM: [key: string, label: string, lo: number, hi: number, int: boolean, de
   ['conc_pct', 'حد تنبيه التركّز (%)', 10, 100, true, 50],
 ];
 const N = (n: number) => n.toLocaleString('en-US');
+const AML_WARN = 'تعطيل هذه القاعدة مسؤوليتك. فعّلها إن كانت الجهات الرقابية تلزمك بتسجيل بيانات الزبائن عند بلوغ الحد.';
+// إيقاف شرط هوية الزبون يطلب تأكيداً صريحاً بنص تنبيه القديمة، وتشغيله لا يطلب (مراجعة المنسّق على #212)
+export const AML_OFF_CONFIRM = AML_WARN + '\n\nإيقاف شرط هوية الزبون عند بلوغ الحد القانوني؟';
 const tplOf = (st: St, k: string): string => { try { const t = JSON.parse(st.tpl || '{}') as Record<string, string>; return t[k] || TPL_DEF[k]!; } catch { return TPL_DEF[k]!; } };
 /** waNum في mods1.js: الأرقام وحدها، و00 في البداية يُحذف، و0 في البداية أو رقم قصير يأخذ مفتاح الدولة. */
 const waNum = (p: string, dc: string): string => {
@@ -75,6 +79,7 @@ export function StoreSettings() {
     if (wa && (wa.length < 8 || wa.length > 15)) { setMsg({ bad: true, text: 'رقم واتساب المدير غير صالح' }); return; }
     Object.assign(v, { currency, dial_code: dial, manager_wa: wa, pos_verify: vals.pos_verify ? 1 : 0 });
     if (owner) v.aml_enforce = vals.aml_enforce ? 1 : 0;
+    if (st.aml_enforce && v.aml_enforce === 0 && !confirm(AML_OFF_CONFIRM)) { setMsg({ bad: true, text: 'لم يُحفظ شيء: شرط هوية الزبون ما زال مفعّلاً' }); return; }
     const t: Record<string, string> = {};
     for (const k of TPL_KEYS) { const x = str('tp_' + k).trim(); if (x && x !== TPL_DEF[k]) t[k] = x; }
     v.tpl = Object.keys(t).length ? JSON.stringify(t) : '';
@@ -112,7 +117,7 @@ export function StoreSettings() {
           <h2 id="h_aml" className="text-card font-bold">الامتثال والتنبيهات</h2>
           <div className={grid}>{num('aml_usd')}{num('usd_rate')}{num('waste_max_pct')}{num('po_tol_pct')}{num('lead_days')}{num('conc_pct')}</div>
           <label className="flex items-start gap-2"><input id="st_aml_on" type="checkbox" className="mt-1" checked={!!vals.aml_enforce} onChange={(e) => set('aml_enforce', e.target.checked)} /> تفعيل شرط هوية الزبون (اسم ورقم هوية) عند بلوغ الحد القانوني</label>
-          <Alert tone="warn">تعطيل هذه القاعدة مسؤوليتك. فعّلها إن كانت الجهات الرقابية تلزمك بتسجيل بيانات الزبائن عند بلوغ الحد.</Alert>
+          <Alert tone="warn">{AML_WARN}</Alert>
           <label className="flex items-start gap-2"><input id="st_pos" type="checkbox" className="mt-1" checked={!!vals.pos_verify} onChange={(e) => set('pos_verify', e.target.checked)} /> تحقق من دفع POS عبر إشعار المزوّد (يسجّل «قبض غير مؤكد» إذا لم يصل إشعار مطابق؛ لا يمنع البيع)</label>
         </section>
         <section aria-labelledby="h_tp" className={box}>

@@ -20,7 +20,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const screen=async(seed,at='/app/store-settings',off=false)=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
-   w.__off=off;w.fetch=(u,o)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed)}});
+   w.__confirm=[];w.__yes=true;w.confirm=m=>{w.__confirm.push(m);return w.__yes};w.__off=off;w.fetch=(u,o)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const set=(q,v)=>{const el=$(q),P=el.tagName==='TEXTAREA'?w.HTMLTextAreaElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(P,'value').set.call(el,v);el.dispatchEvent(new w.Event('input',{bubbles:true}))};
   const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));
@@ -54,6 +54,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  s.set('#st_stamp_fee','2500');s.set('#st_mithqal_g','4.25');s.set('#st_po_tol_pct','1.5');s.set('#st_mwa','07701234567');s.set('#st_cur',' IQD ');
  s.click(s.$('#st_aml_on'));s.click(s.$('#st_pos'));s.set('#tp_thanks','شكراً يا {الاسم}');
  await s.submit();assert.ok(await until(()=>s.stored().outbox.length===1),'queued');await say(s,'حُفظت الإعدادات','saved');
+ assert.deepEqual(s.w.__confirm,[],'turning the identity rule on asks nothing');
  const tpl=JSON.stringify({thanks:'شكراً يا {الاسم}'});
  const want={stamp_fee:2500,scrap_pct:93,mithqal_g:4.25,aml_usd:4000,usd_rate:1310,waste_max_pct:3,po_tol_pct:1.5,lead_days:7,conc_pct:50,currency:'IQD',dial_code:'964',manager_wa:'9647701234567',pos_verify:1,aml_enforce:1,tpl};
  let st=s.stored();assert.deepStrictEqual([st.outbox[0].type,st.outbox[0].payload,st.outbox[0].sid],['settings.set',want,A],'the payload as saveSt2, numbers not strings');
@@ -71,6 +72,19 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  put(x=>{x.st.lead_days=9});assert.ok(await until(()=>s.$('#st_lead_days').value==='9'),'follows the store while untouched');
  s.set('#st_conc_pct','60');put(x=>{x.st.lead_days=11});await wait(150);
  assert.deepEqual([s.$('#st_lead_days').value,s.$('#st_conc_pct').value],['9','60'],'keeps what is being edited');s.w.close();
+ // إيقاف شرط هوية الزبون المفعّل يطلب تأكيداً بنص تنبيه القديمة: الرفض لا يرسل شيئاً، والقبول يرسل
+ {
+  s=await screen(seedFor(r));assert.ok(await until(()=>s.$('#st_aml_on')&&s.$('#st_aml_on').checked),'on, as saved');
+  s.w.__off=true;s.w.dispatchEvent(new s.w.Event('offline'));
+  s.set('#st_conc_pct','52');await s.submit();assert.ok(await until(()=>s.stored().outbox.length===1));assert.equal(s.w.__confirm.length,0,'still on: no question');
+  s.w.__yes=false;s.click(s.$('#st_aml_on'));await s.submit();
+  await say(s,'لم يُحفظ شيء: شرط هوية الزبون ما زال مفعّلاً','declined');assert.equal(s.stored().outbox.length,1,'nothing more queued');
+  assert.equal(s.w.__confirm.length,1);assert.ok(s.w.__confirm[0].startsWith('تعطيل هذه القاعدة مسؤوليتك. فعّلها إن كانت الجهات الرقابية تلزمك بتسجيل بيانات الزبائن عند بلوغ الحد.'),'the old warning text');
+  assert.ok(/إيقاف شرط هوية الزبون/.test(s.w.__confirm[0]));
+  s.w.__yes=true;await s.submit();assert.ok(await until(()=>s.stored().outbox.length===2),'confirmed: queued');
+  assert.equal(s.stored().outbox[1].payload.aml_enforce,0);assert.equal(s.w.__confirm.length,2);
+  s.set('#st_conc_pct','55');await s.submit();assert.ok(await until(()=>s.stored().outbox.length===3));assert.equal(s.w.__confirm.length,2,'already off: no question');
+  s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(async()=>(await call('GET','/state',null,r.token)).store.aml_enforce===0),'off on the server');s.w.close();}
  // 6) القالب المحفوظ يظهر، وإعادته إلى الافتراضي تمسح الإعداد، ومع الاتصال يُرسل بعد الحفظ مباشرة
  const {TPL_DEF}=await import('../web/src/app/templates.ts');
  s=await screen(seedFor(r));assert.ok(await until(()=>s.$('#tp_thanks')&&s.$('#tp_thanks').value==='شكراً يا {الاسم}'),'the saved template');
