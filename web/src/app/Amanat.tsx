@@ -3,7 +3,8 @@
 // وفي كل سطر «تذكير واتساب» و«تسليم» (القرار 1)، واسم القطعة رابط إلى تفاصيلها في المخزون (القرار 9). ونموذج الاستلام بجانب القائمة على
 // الحاسوب، و«+ أمانة» يفتحه على الهاتف: الزبون المحفوظ أو الاسم والهاتف، والوصف والوزن والعيار والسبب من الأربعة والاستحقاق بعد سبعة
 // أيام، وتوقيع الزبون بالإصبع أو الفأرة، اختيارياً، و«مسح التوقيع» (القرار 2). والرفض قبل الطابور برسائل الخادم، ثم الإيصال للطباعة.
-// والتسليم بتأكيد يذكر الزبون (القرار 5)، والتذكير بالمسار نفسه لـ «شكر عبر واتساب» (القرار 4). والمحاسب يرى ولا يكتب.
+// والتسليم بتأكيد يذكر الزبون (القرار 5)، والتذكير بالمسار نفسه لـ «شكر عبر واتساب» (القرار 4). والمحاسب يرى ولا يكتب، ولا نموذج ولا أزرار
+// قبل القراءة الأولى (hasRead).
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
@@ -103,7 +104,8 @@ function Row({ a, write, onNote }: { a: Amanah; write: boolean; onNote: (n: { to
 }
 
 export function Amanat() {
-  const s = useStored(), write = s.auth?.user.role !== 'accountant';
+  // المحاسب يرى ولا يكتب، ولا كتابة قبل أن يقرأ الجهاز حالة المتجر (قاعدة الشاشات، مراجعة المنسّق على #248)
+  const s = useStored(), write = s.auth?.user.role !== 'accountant' && hasRead(s);
   const [f, setF] = useState<Form>(() => emptyForm()), [open, setOpen] = useState(false);
   const [err, setErr] = useState(''), [note, setNote] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null), [done, setDone] = useState<{ p: Payload; t: number } | null>(null);
   const gr = groups(s), set = (x: Partial<Form>) => { setF((y) => ({ ...y, ...x })); setErr(''); };

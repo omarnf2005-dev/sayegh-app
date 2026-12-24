@@ -154,6 +154,10 @@ const PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAA
  put(x=>{x.items=[...x.items,{id:'f1',name:'أ',w:0.1,k:21,status:'أمانة'},{id:'f2',name:'ب',w:0.2,k:21,status:'أمانة'}];x.am=[{item_id:'f1',customer:'أ',due:far,reason:'فحص'},{item_id:'f2',customer:'ب',due:far,reason:'فحص'}]});
  assert.ok(await until(()=>s.groups().length===1&&s.groups()[0][0]==='قادمة · 2'),'only the upcoming group');assert.ok(s.text().includes('2 أمانة لدى المتجر · 0.3 غ'),s.text());
  put(x=>{x.am=[]});assert.ok(await until(()=>/لا أمانات/.test(s.text())&&s.text().includes('0 أمانة لدى المتجر · 0 غ')));
- put(x=>{x.readSid=''});assert.ok(await until(()=>/لم تُقرأ بيانات المتجر على هذا الجهاز بعد/.test(s.text())));s.w.close();
+ // قبل القراءة الأولى: التنبيه، ولا نموذج ولا «+ أمانة» ولا أزرار، والقائمة تبقى (قاعدة الشاشات، مراجعة المنسّق على #248)
+ put(x=>{x.readSid='';x.am=[{item_id:'f1',customer:'أ',due:late,reason:'فحص'}]});
+ assert.ok(await until(()=>/لم تُقرأ بيانات المتجر على هذا الجهاز بعد/.test(s.text())&&s.row('f1')));
+ assert.equal(s.$('#am_f'),null,'no form before the first read');assert.equal(s.btn('+ أمانة'),undefined);assert.equal(s.d.querySelectorAll('section[aria-label="قائمة الأمانات"] button').length,0,'no buttons');
+ put(x=>{x.readSid=A});assert.ok(await until(()=>s.$('#am_f')&&s.btn('تسليم',s.row('f1'))),'back after the read');s.w.close();
  srv.close();console.log('app-amanat OK');process.exit(0);
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});
