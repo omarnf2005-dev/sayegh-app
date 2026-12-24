@@ -30,6 +30,7 @@ const PYTHON_BARCODE = [
   ["GD12345678", '1101001000011010001000101100010001011101111010110011100100010110001110001011011000010100100001011001100011101011']
 ];
 
+const kw = (f) => [f.kind, f.why]; // M3.4c.1b: a QR fit carries its matrix and module too (labels-qr.test.js)
 const mod = (w) => [...w].map((d, k) => (k % 2 ? '0' : '1').repeat(Number(d))).join('');
 /** An independent decoder: modules to symbol values, the check symbol, then the text by code sets B and C. */
 function decode(m) {
@@ -102,16 +103,16 @@ test('the sizes and symbols are those labels.set accepts, and fit() picks Code12
     assert.equal(f.dots, dpi === 203 ? 2 : 3);
     assert.ok(f.moduleMm >= S.X_MIN_MM && f.widthMm <= of('50x30').code.w);
     assert.ok(Math.abs(f.widthMm - (145 + 20) * f.dots * 25.4 / dpi) < 1e-9, 'the symbol and both quiet zones');
-    for (const id of ['40x25', '72x10']) assert.deepEqual(S.fit(gd, of(id), dpi, 'auto'), { kind: 'qr', why: 'too_wide' }, id + ' at ' + dpi);
-    assert.deepEqual(S.fit(gd, of('40x25'), dpi, 'code128'), { kind: 'qr', why: 'too_wide' }, 'Code128 asked, and it does not fit: QR');
-    assert.deepEqual(S.fit(gd, of('50x30'), dpi, 'qr'), { kind: 'qr', why: 'chosen' });
-    assert.deepEqual(S.fit('خاتم-1', of('50x30'), dpi, 'auto'), { kind: 'qr', why: 'not_ascii' });
+    for (const id of ['40x25', '72x10']) assert.deepEqual(kw(S.fit(gd, of(id), dpi, 'auto')), ['qr', 'too_wide'], id + ' at ' + dpi);
+    assert.deepEqual(kw(S.fit(gd, of('40x25'), dpi, 'code128')), ['qr', 'too_wide'], 'Code128 asked, and it does not fit: QR');
+    assert.deepEqual(kw(S.fit(gd, of('50x30'), dpi, 'qr')), ['qr', 'chosen']);
+    assert.deepEqual(kw(S.fit('خاتم-1', of('50x30'), dpi, 'auto')), ['qr', 'not_ascii']);
   }
   assert.equal(S.fit('12', of('50x30'), 203, 'code128').dots, 4, 'a short code gets the widest module, 4 dots at most');
   // the boundary: the widest text that fits 50×30 at 203 dpi with 2 dots, and one more character
   let t = 'GD'; while (S.fit(t + 'x', of('50x30'), 203, 'auto').kind === 'code128') t += 'x';
   const at = S.fit(t, of('50x30'), 203, 'auto'), over = S.fit(t + 'x', of('50x30'), 203, 'auto');
   assert.ok(at.kind === 'code128' && at.widthMm <= 46 && at.widthMm + 11 * 2 * 25.4 / 203 > 46, 'the last text that fits');
-  assert.deepEqual(over, { kind: 'qr', why: 'too_wide' });
+  assert.deepEqual(kw(over), ['qr', 'too_wide']);
   assert.equal(S.WHY.too_wide, 'Code128 لا يتّسع لهذا الباركود في هذا المقاس، فيُطبع QR');
 });
