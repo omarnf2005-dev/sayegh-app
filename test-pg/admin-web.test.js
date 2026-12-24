@@ -285,3 +285,33 @@ test('the bodies: those the old page sends, and what it would round or send as t
   assert.equal(BO.methodBody({ ...mf, account_ref: ' 4111 ' }).body.account_ref, '4111');
   assert.deepEqual(BO.methodBody({ ...mf, sort: '1.5' }), { error: 'الترتيب عدد صحيح' });
 });
+
+// M3.8.2: the home and subscribers helpers (web/src/admin/subs.ts)
+const SU = require('../web/src/admin/subs.ts');
+test('M3.8.2: dates as the old page, the strip, the Arabic counts and the decision queues with the cap of 20', () => {
+  const pad = new Function('return ' + OLD.match(/const pad=(\(n\)=>[^;]*);/)[1])();
+  const oldDt = new Function('pad', 'return ' + OLD.match(/const dt=(\(t\)=>\{[^}]*\})/)[1])(pad);
+  for (const t of [0, null, undefined, 1767225600000, 1767225600000 + 13 * 3600e3 + 7 * 60e3]) assert.equal(SU.dt(t), oldDt(t), String(t));
+  assert.equal(SU.dd(1767225600000), oldDt(1767225600000).slice(0, 10));
+  assert.equal(SU.dd(null), '—');
+  assert.equal(SU.left(null), '—'); assert.equal(SU.left(0), '0 يوم'); assert.equal(SU.left(12), '12 يوم');
+  assert.equal(SU.money(null), '—'); assert.equal(SU.money(1250000), '1,250,000');
+  assert.deepEqual(SU.strip({ active: 3, grace: 1 }, 4).map((x) => [x.status, x.label, x.count]), [['', 'الكل', 4], ['active', 'فعّال', 3], ['trial', 'تجربة', 0], ['grace', 'سماح', 1], ['readonly', 'قراءة فقط', 0], ['expired', 'منتهٍ', 0], ['suspended', 'موقوف', 0]]);
+  assert.deepEqual(SU.strip({ cancelled_pending: 2 }, 2).at(-1), { status: 'cancelled_pending', label: 'إلغاء مجدول', count: 2 });
+  const W = ['لا شيء', 'واحد', 'اثنان', 'جمع', 'مفرد'];
+  for (const [n, t] of [[0, 'لا شيء'], [1, 'واحد'], [2, 'اثنان'], [3, '3 جمع'], [10, '10 جمع'], [11, '11 مفرد'], [100, '100 مفرد'], [103, '103 جمع'], [111, '111 مفرد']]) assert.equal(SU.count(n, W), t, String(n));
+  const owner = { id: 'a', name: 'م', role: 'owner' }, support = { ...owner, role: 'support' }, finance = { ...owner, role: 'finance' };
+  const o = { pending_payments: 4, pending_refunds: 1, expiring_paid: new Array(11).fill(0) };
+  assert.deepEqual(SU.queues(o, owner).map((q) => [q.key, q.title, q.note, q.action, q.to]), [
+    ['payments', '4 إيصالات دفع', 'بانتظار المراجعة', 'مراجعة', '/admin/payments'],
+    ['refunds', 'طلب استرداد واحد', 'جديدة', 'فتح', '/admin/payments?tab=refunds'],
+    ['expiring', '11 اشتراكاً', 'تنتهي خلال 7 أيام', 'عرض', '/admin/subs?expiring=7']]);
+  assert.deepEqual(SU.queues(o, finance).map((q) => q.key), ['payments', 'refunds', 'expiring']);
+  assert.deepEqual(SU.queues(o, support).map((q) => q.key), ['expiring'], 'support sees no payments');
+  assert.deepEqual(SU.queues({}, null).map((q) => q.title), ['لا اشتراكات']);
+  const cap = SU.queues({ expiring_paid: new Array(20).fill(0) }, support)[0];
+  assert.equal(cap.title, '20 اشتراكاً أو أكثر'); assert.equal(cap.note, 'تنتهي خلال 7 أيام · يُعرض أول 20 فقط.');
+  assert.equal(SU.queues({ expiring_paid: new Array(19).fill(0) }, support)[0].note, 'تنتهي خلال 7 أيام', 'under the cap: no note');
+  assert.deepEqual(SU.EXPIRING.map((x) => [...x]), [['', '—'], ['3', '3 أيام'], ['7', '7 أيام'], ['14', '14 يوماً'], ['30', '30 يوماً']]);
+  assert.deepEqual(SU.SORTS.map((x) => [...x]), [['created', 'الأحدث'], ['expiry', 'الأقرب انتهاءً'], ['name', 'الاسم'], ['activity', 'آخر نشاط']]);
+});

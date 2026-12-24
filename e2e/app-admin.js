@@ -12,30 +12,7 @@ const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){tr
 const DIST=path.join(__dirname,'..','web','dist-e2e');
 const CSP="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
 
-// مراقب CSP: يسجّل في v كل ما تمنعه CSP أعلاه لو كان المتصفح يطبّقها. origin أصل الصفحة.
-function cspWatch(w,origin,v){
- const okSrc=(u,extra=[])=>{try{const x=new URL(u,origin);return x.origin===origin||extra.some(e=>e.endsWith(':')?x.protocol===e:x.origin===e)}catch{return false}};
- let bundleCss=null;
- const seen=new WeakMap(),put=(el,r)=>{const k=seen.get(el)||new Set();if(!k.has(r)){k.add(r);seen.set(el,k);v.push(r)}};
- const check=el=>{
-  if(el.nodeType!==1)return;
-  const t=el.tagName.toLowerCase(),push=r=>put(el,r);
-  for(const a of el.getAttributeNames())if(/^on/i.test(a))push('handler '+t+' '+a);
-  for(const a of ['href','src','action','formaction'])if(/^\s*javascript:/i.test(el.getAttribute(a)||''))push('javascript: '+t);
-  if(t==='script'){const s=el.getAttribute('src');if(!s)push('inline script');else if(!okSrc(s))push('script from '+s)}
-  // نسخة الاختبار (iife) تضع CSS البناء في عنصر style واحد في head أول ما تعمل، والبناء الحقيقي يربطه ملفاً (/app/assets/*.css، يفحصه
-  // آخر هذا الملف). فهذا العنصر وحده مستثنى: الأول، في head، ونصه CSS ‏Tailwind.
-  if(t==='style'){if(!bundleCss&&el.parentNode===w.document.head&&/^\/\*! tailwindcss v/.test(el.textContent||'')){bundleCss=el;return}if(el!==bundleCss)push('style element')}
-  if(t==='link'&&/stylesheet/i.test(el.getAttribute('rel')||'')&&!okSrc(el.getAttribute('href'),['https://fonts.googleapis.com']))push('stylesheet from '+el.getAttribute('href'));
-  if(t==='img'&&el.getAttribute('src')&&!okSrc(el.getAttribute('src'),['blob:','data:']))push('image from '+el.getAttribute('src'));
-  if(['iframe','object','embed','base'].includes(t))push(t);
-  for(const c of el.children)check(c)};
- new w.MutationObserver(ms=>{for(const m of ms){if(m.type==='attributes')check(m.target);for(const n of m.addedNodes)check(n)}}).observe(w.document,{subtree:true,childList:true,attributes:true});
- const ev=w.eval;w.eval=function(...a){v.push('eval');return ev.apply(this,a)};
- const F=w.Function;w.Function=function(...a){v.push('new Function');return F(...a)};
- const st=w.setTimeout;w.setTimeout=function(f,...a){if(typeof f==='string')v.push('setTimeout string');return st.call(this,f,...a)};
- const fe=w.fetch;w.fetch=function(u,o){if(!okSrc(String(u)))v.push('fetch to '+u);return fe.call(this,u,o)};
- return {scan:()=>check(w.document.documentElement)}}
+const {cspWatch}=require('./csp-watch.js');
 
 (async()=>{
  if(!fs.existsSync(path.join(DIST,'index.html')))throw new Error('لا نسخة اختبار في web/dist-e2e/: شغّل npm run build:web:e2e أولاً');
