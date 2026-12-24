@@ -17,7 +17,7 @@ import { dt, f, tm } from './format.ts';
 import { g } from './items.ts';
 import type { Invoice } from './Receipt.tsx';
 import {
-  CAP_NOTE, capped, complianceBadge, csvText, goamlPayload, goamlProblem, invoicesUrl, lgLines, LG_HEAD, csvName, rangeMs,
+  archiveConfirm, CAP_NOTE, capped, complianceBadge, goamlConfirm, csvText, goamlPayload, goamlProblem, invoicesUrl, lgLines, LG_HEAD, csvName, rangeMs,
   withCapNote, type Large, type Period,
 } from './reports.ts';
 import { api, msg } from './session.ts';
@@ -142,6 +142,7 @@ function LargeOps({ p, goaml, large, reload }: { p: Period; goaml: boolean; larg
   const reg = (no: string) => {
     const ref = refs[no] || '', e = goamlProblem(ref);
     setErrs({ ...errs, [no]: e || '' });
+    if (!e && !confirm(goamlConfirm(no, ref))) return;
     if (!e) { mark(no, ref); setRefs({ ...refs, [no]: '' }); setNote('سُجّلت الحالة للعملية ' + no); }
   };
   const L = large.data, rows = L ? L.rows : [];
@@ -207,6 +208,7 @@ function Archive() {
     } catch (e) { setNote((e as { net?: boolean }).net ? NET : msg(e)); }
   };
   const run = async () => {
+    if (!confirm(archiveConfirm())) return;
     try { const r = await api('POST', '/archive/run', {}); setNote('أُنشئ ' + Number(r.body.created) + ' أرشيف جديد'); void read(); } catch (e) { setNote((e as { net?: boolean }).net ? NET : msg(e)); }
   };
   if (err) return <Alert tone="bad">{err}</Alert>;

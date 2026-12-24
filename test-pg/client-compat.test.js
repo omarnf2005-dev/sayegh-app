@@ -1597,4 +1597,10 @@ test('reports.ts periods, their source and the server\'s limit', () => {
   assert.equal(RP.complianceBadge([L(true, null), L(true, { status: 'exported' }), L(false, null), L(true, null)]), 2, 'over the limit with no GoAML status');
   assert.deepEqual([RP.goamlProblem('  '), RP.goamlProblem('GA-1'), RP.goamlPayload('S-1'), RP.goamlPayload('S-1', ' GA-1 ')],
     ['أدخل رقم المرجع من منصة GoAML', null, { invoice_no: 'S-1', status: 'exported' }, { invoice_no: 'S-1', status: 'reported', ref: 'GA-1' }], 'as gaExport and gaMark');
+  // the confirmations before what touches compliance: the months the server archives now, as archiveMonths (UTC months, 7 days after they end)
+  const U = (y, m, d, h = 0) => Date.UTC(y, m - 1, d, h);
+  assert.deepEqual([RP.lastArchivable(U(2026, 12, 8)), RP.lastArchivable(U(2026, 12, 7, 23)), RP.lastArchivable(U(2026, 1, 8)), RP.lastArchivable(U(2026, 1, 3)), RP.lastArchivable(U(2026, 3, 8))],
+    ['2026-11', '2026-10', '2025-12', '2025-11', '2026-02'], 'at seven days after the month ends, and across a year');
+  assert.equal(RP.archiveConfirm(U(2026, 12, 24)), 'أرشفة الأشهر المغلقة حتى 2026-11؟ يُنشئ الخادم نسخة محمية ببصمة لكل شهر فيه فواتير ولم يُؤرشف بعد، ولا تُحذف النسخة ولا تُعدَّل.');
+  assert.equal(RP.goamlConfirm('S-9', ' GA-1 '), 'تسجيل العملية S-9 في سجل GoAML برقم المرجع GA-1؟ تُحفظ حالتها «سُجِّل» مع هذا الرقم في سجل الامتثال.');
 });

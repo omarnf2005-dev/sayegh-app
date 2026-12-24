@@ -36,7 +36,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const screen=async(seed,off=false,at='/app/reports')=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
-   w.__off=off;w.__printed=0;w.__calls=[];w.__csv=[];w.print=()=>{w.__printed++};
+   w.__off=off;w.__printed=0;w.__confirms=[];w.__yes=true;w.confirm=m=>{w.__confirms.push(m);return w.__yes};w.__calls=[];w.__csv=[];w.print=()=>{w.__printed++};
    w.Blob=class{constructor(p){w.__csv.push(p.join(''))}};w.URL.createObjectURL=()=>'blob:x';w.HTMLAnchorElement.prototype.click=function(){w.__dl=this.download};
    w.fetch=(u,o)=>{w.__calls.push(String(u));return w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
@@ -87,14 +87,18 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.ok(/صُدِّرت بيانات العملية/.test(s.sec().textContent));
  assert.ok(await until(async()=>(await call('GET',RP.largeUrl(p),null,r.token)).rows.find(v=>v.no===big).goaml?.status==='exported'),'exported on the server');
  assert.ok(await until(()=>s.row(big).children[7].textContent==='صُدِّر'&&!tab().querySelector('span')),'read again: no badge');
- s.w.__off=true;s.set(s.row(big).querySelector('input'),' GA-77 ');await s.press(s.btn('تسجيل',s.row(big)));
+ s.set(s.row(big).querySelector('input'),' GA-77 ');s.w.__yes=false;await s.press(s.btn('تسجيل',s.row(big)));
+ assert.equal(s.w.__confirms.at(-1),RP.goamlConfirm(big,'GA-77'),'asked first, with the reference');await wait(200);assert.equal(C.mine(s.stored()).length,0,'declined: nothing queued');assert.equal(s.row(big).children[7].textContent,'صُدِّر');
+ s.w.__yes=true;s.w.__off=true;await s.press(s.btn('تسجيل',s.row(big)));
  assert.ok(await until(()=>s.row(big).children[7].textContent==='بانتظار المزامنة'),'queued at once');
  assert.deepEqual(C.mine(s.stored()).map(o=>[o.type,o.payload]),[['goaml.mark',{invoice_no:big,status:'reported',ref:'GA-77'}]]);
  s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));
  assert.ok(await until(async()=>(await call('GET',RP.largeUrl(p),null,r.token)).rows.find(v=>v.no===big).goaml?.ref==='GA-77'),'reported on the server');
  // 6) الأرشيف وPOS
  await s.sub('الأرشيف');assert.ok(await until(()=>/لا أرشيف بعد/.test(s.sec().textContent)));
- await s.press(s.btn('أرشفة الأشهر المغلقة الآن',s.sec()));assert.ok(await until(()=>/أُنشئ 0 أرشيف جديد/.test(s.sec().textContent)));
+ s.w.__yes=false;const runs=()=>s.w.__calls.filter(u=>u==='/archive/run').length;await s.press(s.btn('أرشفة الأشهر المغلقة الآن',s.sec()));
+ assert.equal(s.w.__confirms.at(-1),RP.archiveConfirm(),'asked first, with the months');await wait(200);assert.equal(runs(),0,'declined: no request');
+ s.w.__yes=true;await s.press(s.btn('أرشفة الأشهر المغلقة الآن',s.sec()));assert.ok(await until(()=>/أُنشئ 0 أرشيف جديد/.test(s.sec().textContent)));assert.equal(runs(),1);
  await s.sub('POS');await s.press(s.btn('عرض آخر الإشعارات',s.sec()));assert.ok(await until(()=>/لا إشعارات/.test(s.sec().textContent)));
  assert.ok(s.sec().textContent.includes(base+'/pos/webhook'));
  // 7) جواب قديم لا يكتب فوق فترة أحدث
