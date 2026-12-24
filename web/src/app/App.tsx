@@ -21,6 +21,7 @@ import { PrintLabels } from './PrintLabels.tsx';
 import { Amanat } from './Amanat.tsx';
 import { Workshop } from './Workshop.tsx';
 import { Suppliers } from './Suppliers.tsx';
+import { Reports } from './Reports.tsx';
 
 function NotFound() {
   return (
@@ -31,7 +32,7 @@ function NotFound() {
   );
 }
 
-const ROUTES: Record<string, () => React.JSX.Element> = { '/': Home, '/login': Login, '/register': Register, '/security': Security, '/settings': Settings, '/prices': Prices, '/wages': Wages, '/price-source': PriceSource, '/store-settings': StoreSettings, '/account': Account, '/users': Users, '/inventory': Inventory, '/sale': Sale, '/exchange': Exchange, '/invoices': Invoices, '/treasury': Treasury, '/labels/print': PrintLabels, '/amanat': Amanat, '/workshop': Workshop, '/suppliers': Suppliers };
+const ROUTES: Record<string, () => React.JSX.Element> = { '/': Home, '/login': Login, '/register': Register, '/security': Security, '/settings': Settings, '/prices': Prices, '/wages': Wages, '/price-source': PriceSource, '/store-settings': StoreSettings, '/account': Account, '/users': Users, '/inventory': Inventory, '/sale': Sale, '/exchange': Exchange, '/invoices': Invoices, '/treasury': Treasury, '/labels/print': PrintLabels, '/amanat': Amanat, '/workshop': Workshop, '/suppliers': Suppliers, '/reports': Reports };
 
 export function App() {
   const route = useRoute();

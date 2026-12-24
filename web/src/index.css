@@ -48,4 +48,7 @@ body { margin: 0; background: var(--color-bg); color: var(--color-ink); font-fam
   .print-area, .print-area * { visibility: visible; }
   .print-area { position: absolute; inset: 0 0 auto 0; border: 0; }
   .no-print { display: none !important; }
+  .print-only { display: inline !important; }
 }
+/* M3.7.1: ما يظهر في الطباعة وحدها، كوقت الطباعة ومن طبع في التقارير. */
+.print-only { display: none; }

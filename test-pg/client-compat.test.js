@@ -1592,6 +1592,7 @@ test('reports.ts periods, their source and the server\'s limit', () => {
   assert.deepEqual([RP.onDevice(RP.periodOf('today', now), now), RP.onDevice(RP.periodOf('month', now), now), RP.onDevice(startedAgo(24), now)], [true, false, true]);
   const rows = (n) => Array.from({ length: n }, () => ({}));
   assert.deepEqual([RP.capped(rows(999)), RP.capped(rows(1000)), RP.CAP], [false, true, 1000]);
+  assert.deepEqual([RP.withCapNote('a', false), RP.withCapNote('a', true)], ['a', 'a\n"تنبيه: تعرض الأرقام أول 1000 فاتورة في الفترة فقط. اختر فترة أقصر."'], 'a last line only when cut');
   const L = (over, goaml) => ({ no: 'S', type: 'sale', t: 1, total: 1, customer: null, over, goaml });
   assert.equal(RP.complianceBadge([L(true, null), L(true, { status: 'exported' }), L(false, null), L(true, null)]), 2, 'over the limit with no GoAML status');
   assert.deepEqual([RP.goamlProblem('  '), RP.goamlProblem('GA-1'), RP.goamlPayload('S-1'), RP.goamlPayload('S-1', ' GA-1 ')],
