@@ -1,5 +1,5 @@
 // M3.1.0: الزر من التصميم المعتمد: ارتفاع 46 بكسل على الأقل، وزوايا 12، والرئيسي ذهبي بنص داكن، والخطر بإطار أحمر.
-import type { ButtonHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, Ref } from 'react';
 
 type Tone = 'primary' | 'plain' | 'danger';
 const TONES: Record<Tone, string> = {
@@ -8,7 +8,7 @@ const TONES: Record<Tone, string> = {
   danger: 'bg-card border-bad text-bad',
 };
 
-export function Button({ tone = 'plain', className = '', type = 'button', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone }) {
+export function Button({ tone = 'plain', className = '', type = 'button', ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: Tone; ref?: Ref<HTMLButtonElement> }) {
   return (
     <button
       type={type}

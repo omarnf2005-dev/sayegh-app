@@ -48,7 +48,7 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  assert.equal(s.d.documentElement.dir,'rtl');assert.equal(s.$('h1').textContent,'تسجيل الدخول');
  assert.ok(s.$('#ls')&&s.$('#ln'),'store and user fields');assert.ok(!s.text().includes('تغيير'),'no remembered card');
  assert.ok(!s.text().includes('لم تُرسل بعد'),'no pending warning');
- assert.equal([...s.d.querySelectorAll('a')].find(a=>a.textContent==='متجر جديد').getAttribute('href'),'/');
+ assert.equal([...s.d.querySelectorAll('a')].find(a=>a.textContent==='متجر جديد').getAttribute('href'),'/app/register');
  assert.ok(await until(()=>s.$('#gfake')),'Google button when /auth/config has a client id');
  assert.equal(s.$('label[for=lp]').textContent,'كلمة المرور');
  s.submit();assert.ok(await until(()=>s.alert()==='أكمل اسم المتجر واسم المستخدم وكلمة المرور'),'checked before sending');
@@ -97,6 +97,10 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  s.type('#lc',totp(secret));s.submit();assert.ok(await until(()=>s.nav.length),'the right code');
  assert.equal(s.stored().auth.store_id,B);assert.equal(s.stored().lastStore,'متجر الثنائي');s.w.close();
 
+ // 4أ) حساب Google غير مرتبط بأي متجر: رسالة الخادم ورابط متجر جديد
+ s=await screen();assert.ok(await until(()=>s.$('#gfake')));s.w.__cred=gTok('g-none');s.click(s.$('#gfake'));
+ assert.ok(await until(()=>/لا يوجد حساب مرتبط/.test(s.alert()||'')),'NO_ACCOUNT');
+ assert.equal([...s.d.querySelectorAll('main a')].find(a=>a.textContent==='إنشاء متجر جديد بحساب Google').getAttribute('href'),'/app/register');s.w.close();
  // 4) Google، وحسابه في متجرين: اختيار المتجر
  s=await screen();assert.ok(await until(()=>s.$('#gfake')));s.w.__cred=gTok('g-two');s.click(s.$('#gfake'));
  assert.ok(await until(()=>s.$('#ch')),'choose a store');assert.equal(s.$('#ch').textContent,'اختر المتجر');
