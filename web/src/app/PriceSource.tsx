@@ -12,7 +12,7 @@ import { Link } from '../ui/Link.tsx';
 import { AppShell } from './AppShell.tsx';
 import { dt, f, tm } from './format.ts';
 import { api, msg } from './session.ts';
-import { changed, useStored } from './store-hook.ts';
+import { changed, hasRead, NOT_READ, useStored } from './store-hook.ts';
 
 type Status = { ok?: boolean; msg?: string; t?: number; last_ok_t?: number; req?: { n: number }; attr?: string; pending?: { prices: Record<string, number> } };
 type Store = { price_source?: string; iqw_has_key?: boolean; iqw_interval?: number; iqw_override_h?: number; iqw_license?: number | boolean; iqw_pause_until?: number; iqw_status?: Status };
@@ -70,6 +70,7 @@ export function PriceSource() {
 
   const head = <><p><Link to="/settings">الإدارة</Link> · <Link to="/prices">سعر اليوم</Link></p><h1 className="text-screen font-extrabold">مصدر الأسعار</h1></>;
   if (!owner) return <AppShell section="admin">{head}<p className="text-muted">المالك وحده يضبط مصدر الأسعار.</p></AppShell>;
+  if (!hasRead(s)) return <AppShell section="admin">{head}<Alert tone="warn">{NOT_READ}</Alert></AppShell>;
   const tp = test?.parsed ? desc(test.parsed.prices) : [];
   return (
     <AppShell section="admin">

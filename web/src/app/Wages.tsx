@@ -11,7 +11,7 @@ import { Field } from '../ui/Field.tsx';
 import { Link } from '../ui/Link.tsx';
 import { AppShell } from './AppShell.tsx';
 import { CAR, dt, tm } from './format.ts';
-import { changed, useStored } from './store-hook.ts';
+import { changed, hasRead, NOT_READ, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
 
 type Org = { name: string; active: boolean };
@@ -66,6 +66,14 @@ export function Wages() {
     </AppShell>
   );
 
+  // قبل القراءة لا منشأ معروفاً: إضافة منشأ موجود عندها ترسل أجرة 0 لكل عيار فوق أجوره
+  if (!hasRead(s)) return (
+    <AppShell section="admin">
+      <p><Link to="/settings">الإدارة</Link></p>
+      <h1 className="text-screen font-extrabold">أجور المصنعية والمنشأ</h1>
+      <Alert tone="warn">{NOT_READ}</Alert>
+    </AppShell>
+  );
   const cell = 'border-b border-line px-2 py-2';
   return (
     <AppShell section="admin">
