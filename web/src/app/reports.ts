@@ -146,6 +146,9 @@ export const LG_HEAD = 'رقم,الوقت,البائع,القطعة,الوزن,�
 export const lgLines = (inv: readonly Invoice[]): string[] =>
   inv.filter((x) => x.type === 'sale').flatMap((x) => lines(x).map((l) => [x.no, tm(x.t), x.by, l.item.name, l.item.w, l.item.k, l.item.origin, l.total, x.pay].map(cell).join(',')));
 export const csvText = (head: string, rows: string[]): string => '\ufeff' + head + '\n' + rows.join('\n');
+/** تنبيه حد الألف (القرار 3، وشرط المنسّق على #262): على الشاشة وفي الطباعة، وسطراً أخيراً في التصدير حين يُبلغ، فلا يُطابَق الصندوق على أرقام مقطوعة. */
+export const CAP_NOTE = 'تعرض الأرقام أول 1000 فاتورة في الفترة فقط. اختر فترة أقصر.';
+export const withCapNote = (text: string, cut: boolean): string => (cut ? text + '\n' + cell('تنبيه: ' + CAP_NOTE) : text);
 export const csvName = (p: Period, lg = false): string => (lg ? 'sales-' + p.from + '_' + p.to : 'dhahab-' + (p.from === p.to ? p.from : p.from + '_' + p.to)) + '.csv';
 
 // ----- التدقيق -----

@@ -17,7 +17,7 @@ import { unstamped } from './home.ts';
 import { g, mq } from './items.ts';
 import type { Invoice } from './Receipt.tsx';
 import {
-  attLabel, attempts, attention, cashUp, capped, csvLines, csvName, csvText, CSV_HEAD, invoicesUrl, localInvoices, onDevice, pct, periodOf,
+  attLabel, attempts, attention, CAP_NOTE, cashUp, capped, withCapNote, csvLines, csvName, csvText, CSV_HEAD, invoicesUrl, localInvoices, onDevice, pct, periodOf,
   periodProblem, reviewPayload, sales, unconfirmed, type Attention, type Kind, type Period,
 } from './reports.ts';
 import { api, msg } from './session.ts';
@@ -189,7 +189,8 @@ export function Reports() {
   if (role !== 'owner' && role !== 'accountant') return <AppShell section="rp"><h1 className="text-screen font-extrabold">التقارير</h1><Alert>التقارير للمالك والمحاسب.</Alert></AppShell>;
   const pick = (k: Kind) => { setKind(k); setPerr(''); if (k !== 'custom') setCp(null); };
   const apply = () => { const q = periodOf('custom', Date.now(), cf, ct), e = periodProblem(q); setPerr(e || ''); if (!e) setCp(q); };
-  const exportCsv = () => download(csvName(p), csvText(CSV_HEAD, csvLines(d.rows)));
+  const cut = d.server && capped(d.rows);
+  const exportCsv = () => download(csvName(p), withCapNote(csvText(CSV_HEAD, csvLines(d.rows)), cut));
   const tabLink = (k: Tab, label: string) => (
     <button type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={TAB + (tab === k ? 'border-b-[3px] border-gold text-ink' : 'text-muted')}>{label}</button>
   );
@@ -226,7 +227,7 @@ export function Reports() {
             : d.err ? <Alert tone="bad">{d.err}</Alert>
               : (
                 <>
-                  {d.server && capped(d.rows) ? <Alert tone="warn">تعرض الأرقام أول 1000 فاتورة في الفترة فقط. اختر فترة أقصر.</Alert> : null}
+                  {cut ? <Alert tone="warn">{CAP_NOTE}</Alert> : null}
                   {tab === 'sales' ? <Sales p={p} rows={d.rows} /> : <Cash rows={d.rows} />}
                 </>
               )}

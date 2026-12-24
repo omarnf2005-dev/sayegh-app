@@ -120,8 +120,13 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const one=s.stored().invS.find(v=>v.type==='sale');s.w.__inv=Array.from({length:1000},(_,i)=>({...one,no:'S-'+i}));
  s.set('#rp_f','2025-08-01');s.set('#rp_t','2025-08-31');await s.press(s.btn('عرض'));
  assert.ok(await until(()=>/تعرض الأرقام أول 1000 فاتورة في الفترة فقط\. اختر فترة أقصر\./.test(s.text())&&s.card('المبيعات').textContent.includes('1000 فاتورة')),'at the server\'s limit');
+ await s.press(s.btn('تصدير Excel',s.d));const lastCsv=s.w.__csv.at(-1).split('\n');assert.equal(lastCsv.at(-1),'"تنبيه: '+RP.CAP_NOTE+'"','the export says it too');assert.equal(lastCsv.length,1002,'the head, a line for each of the 1000, and the note');
+ assert.ok(s.$('.print-area').textContent.includes(RP.CAP_NOTE),'and the print');
+ await s.press(s.btn('مطابقة الصندوق',s.d));assert.ok(await until(()=>s.$('section[aria-labelledby="rp_c"]')));assert.ok(s.$('.print-area').textContent.includes(RP.CAP_NOTE),'the cash reconciliation says it: its cash is cut');
+ await s.press(s.btn('المبيعات',s.d));assert.ok(await until(()=>s.card('المبيعات')));
  s.w.__inv=s.w.__inv.slice(1);s.set('#rp_t','2025-08-30');await s.press(s.btn('عرض'));
  assert.ok(await until(()=>s.card('المبيعات')&&s.card('المبيعات').textContent.includes('999 فاتورة')));assert.ok(!/أول 1000 فاتورة/.test(s.text()),'under the limit');
+ await s.press(s.btn('تصدير Excel',s.d));assert.ok(!s.w.__csv.at(-1).includes(RP.CAP_NOTE)&&s.w.__csv.at(-1).split('\n').length===1000,'no note under the limit');
  s.w.close();
 
  // 4) المحاسب يرى بلا «تمت المراجعة»، والبائع بلا تقارير ولا طلب
