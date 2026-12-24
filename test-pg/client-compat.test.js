@@ -859,3 +859,106 @@ test('needs(): its lines, tones and links by role; the price alert; the latest i
   assert.deepEqual(H.recentInvoices(x, 3).map((v) => v.op_id), ['op-local', 'op-KS-1', 'op-S-1'], 'the newest first, local ones too');
   assert.equal(H.recentInvoices(x).length, 5);
 });
+
+// M3.5.0 (خطة M3.5، القرارات 1 إلى 5): أساس الأمانات. الاستلام والتسليم كما amAdd وamRet الحقيقيتين في core.js (الحمولة والوصف والقطعة
+// والأمانة المحلية)، والمجموعات بتاريخ الجهاز، وما يرفضه الخادم يُرفض قبل الطابور برسالته، والمعلّقة تبقى في pullState.
+const AM = require('../web/src/app/amanat.ts');
+test('addAmanah() and returnAmanah() queue and show what amAdd() and amRet() do', async () => {
+  const dom = await oldApp(saved);
+  const s = saleState({ am: [{ item_id: 'am-old1', customer: 'أبو حسن', phone: '0770', reason: 'إصلاح', due: '2030-01-05', has_sig: false, t: 1 }] });
+  s.items.push({ id: 'am-old1', name: 'سلسلة', w: 7, k: 21, origin: 'غير محدد', status: 'أمانة', stamped: true, barcode: 'AMold1', note: 'أمانة لدى الزبون أبو حسن' });
+  oldSet(dom, s); ev(dom, `D.am=${JSON.stringify(s.am)};D.cu=[{id:'cu-7',name:'زينب',phone:'0790',active:1}];window.confirm=()=>true`);
+  const forms = [
+    { customer: '  علي حسن ', phone: ' 0770 456 ', name: '  محبس ', w: '7.8', k: 18, reason: 'إصلاح', due: '2030-01-02' },
+    { customer: 'زينب', phone: '', name: '   ', w: '24', k: 21, reason: 'أخرى', due: '2029-12-30', cust_id: 'cu-7' },
+    { customer: 'سارة', phone: '0781', name: 'حلق', w: '2.456', k: 21, reason: 'ضمان', due: '2030-01-05' }, // the weight in the description as g()
+  ];
+  for (const f of forms) {
+    ev(dom, "go('am');AM_.open=1;render()");
+    const old = JSON.parse(ev(dom, `(()=>{const v=${JSON.stringify(f)};$('#amc').value=v.customer;$('#amp').value=v.phone;$('#amn').value=v.name;$('#amw').value=v.w;$('#amk').value=String(v.k);$('#amr').value=v.reason;$('#amd').value=v.due;if($('#amcu'))$('#amcu').value=v.cust_id||'';
+      const n0=D.outbox.length;amAdd();const op=D.outbox[D.outbox.length-1];return JSON.stringify({added:D.outbox.length-n0,types:D.outbox.map(o=>o.type),op,au:D.auL[0],item:D.items[0],am:D.am})})()`));
+    assert.equal(old.op.payload.customer, f.customer.trim(), 'the old app queued it: ' + JSON.stringify(f));
+    const storage = newStorage({ ...s, am: s.am.slice(), items: s.items.slice() }), p = AM.addAmanah(storage, { ...f, signature: null }), after = C.load(storage);
+    const op = after.outbox[after.outbox.length - 1], swap = (x, from, to) => JSON.parse(JSON.stringify(x).split(from).join(to));
+    const oid = old.op.payload.item_id;
+    assert.deepEqual([op.type, swap(op.payload, p.item_id, oid)], [old.op.type, old.op.payload], 'the payload as amAdd: ' + JSON.stringify(f));
+    assert.deepEqual([after.auL[0].type, after.auL[0].det], [old.au.type, old.au.det], 'the description');
+    const { barcode: nb, ...ni } = after.items[0], { barcode: ob, ...oi } = old.item;
+    assert.deepEqual(swap(ni, p.item_id, oid), oi, 'the amanah item as amAdd unshifts it');
+    assert.deepEqual([nb, ob], ['AM' + p.item_id.slice(-6), 'AM' + oid.slice(-6)], 'its barcode: AM and the last six characters of its id');
+    assert.deepEqual(swap(after.am.map(({ t, cust_id, ...a }) => a), p.item_id, oid), old.am.map(({ t, cust_id, ...a }) => a), 'the amanat sorted by due date, as amAdd sorts them');
+    assert.equal(after.am.find((a) => a.item_id === p.item_id).cust_id, f.cust_id || null, 'and the saved customer, which D.am leaves out (review of #247)');
+    ev(dom, `D.items=${JSON.stringify(s.items)};D.am=${JSON.stringify(s.am)};D.outbox=[];D.auL=[]`);
+  }
+  // amRet: amanah.return with the customer, and both gone
+  const old = JSON.parse(ev(dom, `amRet('am-old1');JSON.stringify({op:D.outbox[D.outbox.length-1],au:D.auL[0],am:D.am,ids:D.items.map(i=>i.id)})`));
+  const storage = newStorage(s); AM.returnAmanah(storage, { item_id: 'am-old1', customer: 'أبو حسن' });
+  const after = C.load(storage), op = after.outbox[after.outbox.length - 1];
+  assert.deepEqual([op.type, op.payload, after.auL[0].type, after.auL[0].det], [old.op.type, old.op.payload, old.au.type, old.au.det]);
+  assert.deepEqual([after.am, after.items.map((i) => i.id)], [old.am, old.ids]);
+  dom.window.close();
+});
+
+test('groups() puts the amanat late, due today or later by the device date; formProblem() refuses what amanah.add refuses', async () => {
+  const now = new Date('2030-01-05T10:00:00').getTime();
+  const s = { items: [{ id: 'a1', name: 'خاتم', w: 6.1, k: 21 }, { id: 'a2', name: 'سوار', w: 18.2, k: 21 }, { id: 'a3', name: 'قلادة', w: 24, k: 18 }],
+    am: [{ item_id: 'a3', customer: 'زينب', due: '2030-01-08' }, { item_id: 'a1', customer: 'حسين', due: '2030-01-03', has_sig: 1 }, { item_id: 'a2', customer: 'أم علي', due: '2030-01-05' }, { item_id: 'gone', customer: 'x', due: '2030-01-09' }] };
+  const gr = AM.groups(s, now);
+  assert.deepEqual([gr.late.map((a) => a.item_id), gr.today.map((a) => a.item_id), gr.later.map((a) => a.item_id)], [['a1'], ['a2'], ['a3', 'gone']]);
+  assert.deepEqual([gr.late[0].days, gr.today[0].days, gr.later[0].days, gr.n, Math.round(gr.w * 10) / 10], [-2, 0, 3, 4, 48.3]);
+  assert.deepEqual([gr.late[0].name, gr.late[0].w, gr.late[0].has_sig, gr.later[1].name], ['خاتم', 6.1, true, ''], 'an amanah with no item still shows');
+  assert.deepEqual(AM.groups({}, now), { late: [], today: [], later: [], n: 0, w: 0 });
+  assert.deepEqual(AM.emptyForm(now), { customer: '', phone: '', name: 'خاتم', w: '', k: 21, reason: 'فحص', due: '2030-01-12', signature: null }, 'due in seven days, as amForm');
+  // the server's own refusals (lib/domain/ops.ts amanah.add), checked against it
+  const f = { ...AM.emptyForm(now), customer: 'علي', w: '5' };
+  const cases = [
+    [{ customer: '  ' }, 'أكمل اسم الزبون والوزن وتاريخ الاستحقاق'], [{ w: '' }, 'أكمل اسم الزبون والوزن وتاريخ الاستحقاق'], [{ w: '0' }, 'أكمل اسم الزبون والوزن وتاريخ الاستحقاق'],
+    [{ w: '-1' }, 'أكمل اسم الزبون والوزن وتاريخ الاستحقاق'], [{ due: '' }, 'أكمل اسم الزبون والوزن وتاريخ الاستحقاق'],
+    [{ customer: 'س'.repeat(81) }, 'اسم الزبون مطلوب'], [{ w: '100000.1' }, 'الوزن غير صالح'], [{ due: '5/1/2030' }, 'تاريخ الاستحقاق مطلوب'],
+    [{ reason: 'تصليح' }, 'سبب الأمانة غير صالح'], [{ signature: 'x'.repeat(20) }, 'التوقيع غير صالح'], [{ signature: 'data:image/png;base64,' + 'A'.repeat(AM.SIG_MAX - 21) }, 'التوقيع غير صالح'],
+  ];
+  for (const [o, msg] of cases) assert.equal(AM.formProblem({ ...f, ...o }), msg, JSON.stringify(o).slice(0, 80));
+  for (const o of [{}, { customer: 'س'.repeat(80) }, { w: '100000' }, { w: '0.1' }, { signature: 'data:image/png;base64,' + 'A'.repeat(AM.SIG_MAX - 22) }]) assert.equal(AM.formProblem({ ...f, ...o }), null, JSON.stringify(o).slice(0, 80));
+  assert.deepEqual(AM.REASONS, ['فحص', 'إصلاح', 'ضمان', 'أخرى']);
+  // and the server: what passes the screen is applied, what it refuses is refused by the server too
+  const storage = memStorage({ [C.KEY]: saved });
+  const api = C.createApi(nodeFetch, () => C.load(storage).auth.token, base);
+  AM.addAmanah(storage, { ...f, w: '100000', signature: 'data:image/png;base64,' + 'A'.repeat(AM.SIG_MAX - 22) });
+  for (const [o] of cases.slice(5)) C.enqueue(storage, 'amanah.add', AM.payload({ ...f, ...o }));
+  const r = await C.pushAll(storage, api);
+  assert.deepEqual([r.applied, r.rejected.length], [1, cases.length - 5], JSON.stringify(r));
+  assert.deepEqual(r.rejected.map((x) => x.message), cases.slice(5).map(([, m]) => m), 'the same messages as the server');
+  assert.throws(() => AM.addAmanah(storage, { ...f, reason: 'تصليح' }), /سبب الأمانة غير صالح/);
+});
+
+test('pullState keeps the queued amanat, and drops a queued return, as amAdd and amRet show them', async () => {
+  const storage = memStorage({ [C.KEY]: saved });
+  const api = C.createApi(nodeFetch, () => C.load(storage).auth.token, base);
+  await C.pullState(storage, api);
+  const pre = new Set(C.load(storage).am.map((a) => a.item_id)), mineAm = () => C.load(storage).am.filter((a) => !pre.has(a.item_id)); // amanat of earlier tests in this store
+  const f = { ...AM.emptyForm(), customer: 'على الخادم', w: '3' };
+  const onServer = AM.addAmanah(storage, f);
+  assert.equal((await C.pushAll(storage, api)).applied, 1);
+  await C.pullState(storage, api);
+  const queued = AM.addAmanah(storage, { ...f, customer: 'معلّقة', due: '2000-01-01', signature: 'data:image/png;base64,AAAA' });
+  AM.returnAmanah(storage, { item_id: onServer.item_id, customer: 'على الخادم' });
+  await C.pullState(storage, api);
+  const st = C.load(storage), am = mineAm();
+  assert.deepEqual(am.map((a) => a.item_id), [queued.item_id], 'the queued one shows, the returned one does not');
+  assert.deepEqual([am[0].customer, am[0].has_sig, am[0].due], ['معلّقة', true, '2000-01-01']);
+  assert.equal(st.am[0].item_id, queued.item_id, 'first, by its due date');
+  assert.ok(st.items.some((i) => i.id === queued.item_id && i.status === 'أمانة' && i.barcode === 'AM' + queued.item_id.slice(-6)));
+  assert.ok(!st.items.some((i) => i.id === onServer.item_id), 'the returned item is gone');
+  assert.equal((await C.pushAll(storage, api)).applied, 2);
+  await C.pullState(storage, api);
+  assert.deepEqual(mineAm().map((a) => a.item_id), [queued.item_id], 'and once sent, the server has the same');
+  const op = (type, payload) => ({ op_id: C.uid(), type, payload, t: 5, sid: 's' });
+  assert.deepEqual(C.withQueued([{ id: 'x', status: 'أمانة' }], [op('amanah.add', { item_id: 'x', name: 'محلي', customer: 'ع' })]), [{ id: 'x', status: 'أمانة' }], 'an amanah item the server has is not added twice');
+  assert.deepEqual(C.withQueuedAm(null, []), []);
+  assert.deepEqual(C.withQueuedAm([{ item_id: 'x', due: '2030-01-01', customer: 'من الخادم' }], [op('amanah.add', { item_id: 'x', customer: 'محلي', due: '2031-01-01' })]), [{ item_id: 'x', due: '2030-01-01', customer: 'من الخادم' }], 'not twice');
+  assert.deepEqual(C.withQueuedAm([{ item_id: 'b', due: '2030-02-01' }, { nope: 1 }], [op('amanah.add', { item_id: 'a', customer: 'ع', phone: '', reason: 'فحص', due: '2030-01-01' })]).map((a) => a.item_id), ['a', 'b'], 'sorted by due, rows without an id left out');
+  // equal due dates keep their order (the comparator gives 0), the newest last
+  const same = [{ item_id: 'p', due: '2030-01-01' }, { item_id: 'q', due: '2030-01-01' }, { item_id: 'r', due: '2030-03-01' }];
+  assert.deepEqual(C.withQueuedAm(same, [op('amanah.add', { item_id: 'n', due: '2030-01-01', cust_id: 'cu-1' })]).map((a) => [a.item_id, a.cust_id ?? '-']), [['p', '-'], ['q', '-'], ['n', 'cu-1'], ['r', '-']]);
+  assert.equal(C.withQueuedAm([], [op('amanah.add', { item_id: 'n', due: '2030-01-01', cust_id: 7 })])[0].cust_id, null, 'no saved customer: null');
+});
