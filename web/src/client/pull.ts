@@ -32,6 +32,7 @@ export async function pullState(storage: Storage, api: Api): Promise<void> {
     st.invS = inv as Obj[]; st.invL = st.invL.filter((v) => queued.has(String(v.op_id))); st.ph = ph;
     if (au) st.au = au;
     if (cf) { st.cf = rows(cf.body); st._n_cf = cf.next || null; }
+    st.readSid = auth.store_id; // M3.2.3: علامة القراءة الأولى لهذا المتجر على هذا الجهاز (hasRead)، كما refresh() في core.js
   });
 }
 

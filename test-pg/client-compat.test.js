@@ -292,6 +292,7 @@ test('pullState writes what refresh() writes: owner, then seller', async () => {
   const os = JSON.parse(saved); os.cf = [{ t: 9, mark: 'stale' }]; os._n_cf = 'stale';
   const o = await compare(JSON.stringify(os), 'owner');
   assert.equal(o.prices['21'], 124000); assert.equal(o.st.stamp_fee, 2500); assert.ok(o.items.some((i) => i.name === 'خاتم الطبقة'));
+  assert.equal(o.readSid, owner.store_id, 'both mark the read with its store (hasRead)');
   assert.ok(o.au.length > 0, 'the owner reads the audit log'); assert.deepEqual([o.cf, o._n_cf], [[], null], 'and the conflicts');
   // a seller: no audit log, no conflicts
   await fetch(base + '/users', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + owner.token }, body: JSON.stringify({ name: 'بائع الطبقة', role: 'seller', password: 'seller-pass-1' }) });

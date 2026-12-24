@@ -68,7 +68,7 @@ async function refresh(){
   const s=await api('GET','/state');Object.assign(D,{items:s.items,wages:s.wages,prices:s.prices,pt:s.prices_at,ptk:s.prices_t||{},st:s.store,orgs:s.origins||[],am:s.amanat||[],cu:s.customers||[],br:s.branches||[],wa:s.wa||[],myBr:s.branch||'main',totp:!!s.totp,me:s.me||null});
   D.invS=(await api('GET','/invoices')).rows;D.invL=[];D.ph=(await api('GET','/prices/history?days=30')).rows;
   if(role()!=='seller')D.au=(await api('GET','/audit?limit=300')).rows;
-  if(role()==='owner'){const cf=await api('GET','/conflicts');D.cf=cf.rows;D._n_cf=cf._next||null}save()}
+  if(role()==='owner'){const cf=await api('GET','/conflicts');D.cf=cf.rows;D._n_cf=cf._next||null}D.readSid=D.auth&&D.auth.store_id;save()}
 async function sync(){
   if(syncing||!D.auth)return;syncing=true;updNet();
   try{

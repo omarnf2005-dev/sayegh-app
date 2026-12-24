@@ -38,7 +38,16 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  let s=await screen(seedFor(r),'/app/wages',true);await wait(300);
  assert.equal(s.$('table'),null,'no table before the first read');assert.equal(s.$('#no'),null,'no add form');
  assert.ok(/لم تُقرأ إعدادات المتجر على هذا الجهاز بعد/.test(s.text()));
- s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.d.querySelectorAll('tbody tr').length===6),'shown once read');s.w.close();
+ s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.d.querySelectorAll('tbody tr').length===6),'shown once read');
+ assert.equal(s.stored().readSid,A,'the read is marked with its store');const kept=s.w.localStorage.getItem(C.KEY);s.w.close();
+ // دخول متجر ثانٍ ثم انقطاع: ما قُرئ للمتجر الأول لا يُعدّ قراءة للثاني
+ const B=(await call('POST','/auth/register',{store_name:'مجوهرات ثانية',name:'سعد',password:'owner-pass-2'})).store_id;
+ const rb=await call('POST','/auth/login',{store_id:B,name:'سعد',password:'owner-pass-2'});
+ const two=mem();two.setItem(C.KEY,kept);C.applyLogin(two,rb);
+ assert.ok(JSON.parse(two.getItem(C.KEY)).st.name,'the first store name is still in the storage');
+ s=await screen(two.getItem(C.KEY),'/app/wages',true);await wait(300);
+ assert.equal(s.$('table'),null,'not read for the second store');assert.ok(/لم تُقرأ إعدادات المتجر على هذا الجهاز بعد/.test(s.text()));
+ s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.d.querySelectorAll('tbody tr').length===6&&s.stored().readSid===B),'read for the second store');s.w.close();
  // 1) المالك: الجدول من الخادم، ثم دون اتصال ليبقى ما يُكتب في الطابور
  s=await screen(seedFor(r));
  assert.ok(await until(()=>s.d.querySelectorAll('tbody tr').length===6),'5 origins and scrap');
