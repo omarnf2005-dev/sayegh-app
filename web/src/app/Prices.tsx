@@ -1,7 +1,7 @@
 // M3.2.1 (خطة M3.2): سعر اليوم، بسلوك V.pr وsavePr وspark وSC0 في public/core.js. الأسعار بالغرام والمثقال (st.mithqal_g)، وتنبيه حين
 // تغيب العيارات الإلزامية أو لم يُحدَّث السعر اليوم، وآخر تحديث ومصدره. والمالك وحده يعدّل (price.set للمالك وحده في الخادم): العيارات
 // الإلزامية 18 و21 و24، وتحقّق savePr نفسه بلا تقريب (الكسر يُرفض)، ثم price.set في الطابور مع التحديث المحلي نفسه (prices وptk وpt وph)، ثم المزامنة.
-// ومخطط آخر 7 أيام لعيار واحد، وآخر 8 تحديثات. ومصدر الأسعار التلقائي في M3.2.3، والأجور والمنشأ في M3.2.2.
+// ومخطط آخر 7 أيام لعيار واحد، وآخر 8 تحديثات. ومصدر الأسعار التلقائي في /price-source (M3.2.3، والرابط إليه للمالك)، والأجور والمنشأ في /wages (M3.2.2).
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { enqueue, update } from '../client/index.ts';
 import { Alert } from '../ui/Alert.tsx';
@@ -91,6 +91,7 @@ export function Prices() {
           ))}
         </section>
       ) : null}
+      {owner ? <p className="text-[13px]"><Link to="/price-source">مصدر الأسعار: {st.price_source === 'iqwealth' ? 'IQWealth تلقائي' : 'يدوي'}</Link></p> : null}
       <p className="text-[13px] text-muted">{last ? `آخر تحديث: ${dt(last.t)} ${tm(last.t)} (${last.source === 'api' ? 'تلقائي' : 'يدوي'} — ${last.by})` : 'لم تُدخَل أسعار بعد'}</p>
 
       {owner ? (
