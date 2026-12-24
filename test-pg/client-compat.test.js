@@ -1215,3 +1215,250 @@ test('pullOps() reads every page into ops as the old app keeps it; opsOf() shows
   assert.deepEqual(C.withQueued([{ id: 'a', status: 'جديد' }, { id: 'b', status: 'كسر' }, { id: 'c', status: 'جديد' }], [op('workorder.create', { id: 'o', item_ids: ['a', 'b'] })]).map((i) => i.status), ['عند الورشة', 'عند الورشة', 'جديد']);
   assert.deepEqual(C.withQueued([{ id: 'a', status: 'جديد' }], [op('workorder.create', { id: 'o', w_in: 3, k: 21 })]).map((i) => i.status), ['جديد'], 'by weight: no piece moves');
 });
+
+// M3.6.0: the suppliers' base (web/src/app/suppliers.ts) against spSave, poCalc, poSubmit, rcVar, rcCalc, rcSubmit, spStmt and spPay in the
+// real old interface (public/mods2.js), and against the server's own refusals (supplier.set, po.*, supplier.pay in lib/domain/ext.ts).
+const SP = require('../web/src/app/suppliers.ts');
+const spOps = (over = {}) => ({ ...C.emptyOps(),
+  suppliers: [{ id: 'sp-1', name: 'مورد دبي', phone: '', notes: '', active: true }, { id: 'sp-0', name: 'مورد مغلق', phone: '', notes: '', active: false }],
+  pos: [{ id: 'po-1', no: 'P-2026-0001', supplier_id: 'sp-1', currency: 'USD', fx_rate: 1310, lines: [{ w: 100, k: 21, origin: 'تركي', price: 70 }, { w: 50, k: 18, origin: 'عراقي', price: 60 }], shipping: 50000, fees: 0, due: '2030-01-10', created_t: 1, status: 'partial' }],
+  receipts: [{ id: 'rc-1', po_id: 'po-1', t: 2, w_total: 40, value_iqd: 3668000, extra_iqd: 13333, detail: { lines: { 0: 40 } } }],
+  payments: [{ id: 'pay-1', supplier_id: 'sp-1', t: 3, amount: 1000000, note: 'دفعة أولى' }],
+  eval: { suppliers: [{ id: 'sp-1', name: 'مورد دبي', payable: 3668000, paid: 1000000, balance: 2668000, shortage_pct: 0, unstamped_pct: 0, avg_days: null, late_pct: 0, premium_pct: null, eff_cost_g: null, alerts: [] }], workshops: [] }, ...over });
+const spState = (over = {}) => wkState({ ops: spOps(), ...over });
+const oldSp = (dom, s) => { oldSet(dom, s); ev(dom, `D.ops=${JSON.stringify(s.ops)};D._t_ops=Date.now();D.orgs=${JSON.stringify(s.orgs)};go('sp')`); };
+const spMoney = (n) => FM.f(n) + ' د.ع';
+
+test('saveSupplier(), poCalc() and createPo() queue and show what spSave(), poCalc() and poSubmit() do; shipping and fees are whole numbers', async () => {
+  const dom = await oldApp(saved), s = spState(), swap = (x, from, to) => JSON.parse(JSON.stringify(x).split(from).join(to));
+  oldSp(dom, s);
+  // spSave: the name and notes trimmed, the phone with the country code, pushed at the end
+  let old = JSON.parse(ev(dom, `SP_.sup=1;render();$('#sp_n').value='  مورد البصرة ';$('#sp_p').value='0770 111 2233';$('#sp_o').value=' ذهب خام ';spSave();JSON.stringify({op:D.outbox.at(-1),au:D.auL[0],sp:D.ops.suppliers})`));
+  let storage = newStorage(s), p = SP.saveSupplier(storage, s, '  مورد البصرة ', '0770 111 2233', ' ذهب خام '), after = C.load(storage), op = after.outbox.at(-1);
+  assert.deepEqual([op.type, swap(op.payload, p.id, old.op.payload.id), after.auL[0].type, after.auL[0].det], [old.op.type, old.op.payload, old.au.type, old.au.det], 'as spSave');
+  assert.deepEqual(swap(SP.suppliersOf(after).suppliers.map(({ pending, ...x }) => x), p.id, old.op.payload.id), old.sp, 'shown at once, as spSave pushes it');
+  assert.equal(SP.suppliersOf(after).suppliers.at(-1).pending, true);
+  assert.equal(ev(dom, `D.outbox=[];SP_.sup=1;render();$('#sp_n').value='  ';spSave();D.outbox.length+'|'+$('#toast').textContent.trim()`), '0|اسم المورد مطلوب');
+  assert.equal(SP.supplierProblem(s, '  ', ''), 'اسم المورد مطلوب');
+  // poSubmit and poCalc: in dinars, and in dollars with a rate, shipping and fees
+  const forms = [
+    { supplier_id: 'sp-1', currency: 'IQD', fx: '1310', shipping: '0', fees: '0', due: '2030-02-01', lines: [{ origin: 'تركي', k: 21, w: '50', price: '118000' }, { origin: 'عراقي', k: 18, w: '20.5', price: '95000' }] },
+    { supplier_id: 'sp-1', currency: 'USD', fx: '1310.5', shipping: '25000', fees: '10000', due: '2030-02-03', lines: [{ origin: 'تركي', k: 24, w: '12.34', price: '88.75' }] },
+  ];
+  for (const fm of forms) {
+    ev(dom, `D.outbox=[];D.auL=[]`);
+    old = JSON.parse(ev(dom, `(()=>{const v=${JSON.stringify(fm)};SP_.po=1;SP_.lines=v.lines.map(l=>({origin:l.origin,k:l.k,w:l.w,price:l.price}));render();$('#po_s').value=v.supplier_id;$('#po_c').value=v.currency;$('#po_fx').value=v.fx;$('#po_sh').value=v.shipping;$('#po_fe').value=v.fees;$('#po_due').value=v.due;
+      poCalc();const sum=[...$('#po_sum').children].map(d=>d.lastElementChild.textContent);poSubmit();return JSON.stringify({sum,op:D.outbox.at(-1),au:D.auL[0]})})()`));
+    assert.equal(old.op.type, 'po.create', 'the old app queued it: ' + JSON.stringify(fm));
+    const k = SP.poCalc(fm);
+    assert.deepEqual([I.g(k.w) + ' غ', spMoney(k.value), spMoney(k.extra), k.perG === null ? '—' : spMoney(k.perG)], old.sum, 'as poCalc: ' + fm.currency);
+    storage = newStorage(s); assert.equal(SP.poProblem(s, fm), null, JSON.stringify(fm));
+    const q = SP.createPo(storage, s, fm); after = C.load(storage); op = after.outbox.at(-1);
+    assert.deepEqual([op.type, swap(op.payload, q.id, old.op.payload.id), after.auL[0].type, after.auL[0].det], [old.op.type, old.op.payload, old.au.type, old.au.det], 'as poSubmit: ' + fm.currency);
+    const po = SP.suppliersOf(after).pos[0];
+    assert.deepEqual([po.id, po.no, po.pending, po.status, po.fx_rate, po.shipping, po.fees], [q.id, '', 'create', 'open', fm.currency === 'IQD' ? 1 : 1310.5, Number(fm.shipping), Number(fm.fees)], 'it waits for its number');
+  }
+  assert.deepEqual(SP.poCalc({ ...forms[0], lines: [{ origin: 'تركي', k: 21, w: '', price: '' }] }), { w: 0, value: 0, extra: 0, perG: null }, 'no weight: no cost per gram');
+  assert.equal(SP.poPayload(forms[0]).fx_rate, undefined, 'no rate for dinars, as poSubmit');
+  // the old app's own refusals, in its order
+  const base = forms[1];
+  for (const [o, msg] of [[{ supplier_id: '' }, 'أضف مورداً أولاً'], [{ lines: [{ origin: 'تركي', k: 21, w: '', price: '5' }] }, 'أكمل وزن وسعر كل بند'], [{ lines: [{ origin: 'تركي', k: 21, w: '5', price: '0' }] }, 'أكمل وزن وسعر كل بند'],
+    [{ fx: '0' }, 'سعر الصرف مطلوب'], [{ fx: '' }, 'سعر الصرف مطلوب'], [{ due: '' }, 'تاريخ التسليم مطلوب']]) {
+    const fm = { ...base, ...o };
+    assert.equal(SP.poProblem(s, fm), msg, JSON.stringify(o));
+    const toast = ev(dom, `(()=>{const v=${JSON.stringify(fm)};D.outbox=[];SP_.po=1;SP_.lines=v.lines.map(l=>({origin:l.origin,k:l.k,w:l.w,price:l.price}));render();$('#po_s').innerHTML+='<option value="">-</option>';$('#po_s').value=v.supplier_id;$('#po_c').value=v.currency;$('#po_fx').value=v.fx;$('#po_sh').value=v.shipping;$('#po_fe').value=v.fees;$('#po_due').value=v.due;
+      poSubmit();return D.outbox.length+'|'+$('#toast').textContent.trim()})()`);
+    assert.equal(toast, '0|' + msg, 'the old app refuses it the same: ' + JSON.stringify(o));
+  }
+  assert.equal(SP.poProblem(s, { ...base, currency: 'IQD', fx: '' }), null, 'no rate is needed for dinars');
+  assert.equal(SP.poProblem(s, { ...base, supplier_id: 'sp-0', due: '' }), 'تاريخ التسليم مطلوب', 'the old app\'s checks come first, before the server\'s');
+  assert.throws(() => SP.createPo(newStorage(s), s, { ...base, due: '' }), /تاريخ التسليم مطلوب/);
+  // the old app rounds shipping and fees with a fraction; the new one refuses them (decision 3)
+  old = JSON.parse(ev(dom, `(()=>{const v=${JSON.stringify(base)};D.outbox=[];SP_.po=1;SP_.lines=v.lines.map(l=>({...l}));render();$('#po_s').value=v.supplier_id;$('#po_c').value='USD';$('#po_fx').value='1310';$('#po_sh').value='1500.7';$('#po_fe').value='99.5';$('#po_due').value=v.due;poSubmit();return JSON.stringify(D.outbox.at(-1).payload)})()`));
+  assert.deepEqual([old.shipping, old.fees], [1501, 100], 'the old app rounds them');
+  for (const [sh, fe] of [['1500.7', '0'], ['0', '99.5'], ['-1', '0'], ['0', 'abc'], ['1e20', '0']]) assert.equal(SP.poProblem(s, { ...base, shipping: sh, fees: fe }), 'الشحن/الرسوم غير صالحة', sh + ' ' + fe);
+  assert.deepEqual([SP.intOf(''), SP.intOf(' 0 '), SP.intOf('25000'), SP.intOf('2.5')], [0, 0, 25000, NaN]);
+  // the form as poForm: the first active supplier, dinars, a rate of 1310, nothing for shipping and fees, due in 14 days, one line of carat 21
+  const t0 = new Date('2030-01-10T12:00:00').getTime();
+  assert.deepEqual(SP.emptyPo(s, t0), { supplier_id: 'sp-1', currency: 'IQD', fx: '1310', shipping: '0', fees: '0', due: '2030-01-24', lines: [{ origin: 'تركي', k: 21, w: '', price: '' }] });
+  assert.equal(SP.emptyPo(spState({ ops: spOps({ suppliers: [{ id: 'z', active: false }] }) }), t0).supplier_id, '');
+  dom.window.close();
+});
+
+test('variance() and receivePo() compute and queue what rcVar(), rcCalc() and rcSubmit() do; paySupplier() as spPay(), the amount not rounded', async () => {
+  const dom = await oldApp(saved), s = spState(), po = SP.suppliersOf(s).pos[0];
+  oldSp(dom, s);
+  const cases = [
+    { rows: [[{ name: ' سلسلة ', w: '30', stamped: true }, { name: 'خاتم', w: '20.5', stamped: false }], [{ name: 'سوار', w: '25', stamped: true }]], close: false }, // partial
+    { rows: [[{ name: 'طقم', w: '59.8', stamped: true }], [{ name: 'حلق', w: '49.9', stamped: true }, { name: '', w: '', stamped: true }]], close: true }, // closing within 0.5%
+    { rows: [[{ name: 'طقم', w: '55', stamped: true }], [{ name: 'حلق', w: '50', stamped: true }]], close: true, note: ' نقص من المورد ' }, // closing 5% short: confirmed, with a note
+  ];
+  for (const c of cases) {
+    const old = JSON.parse(ev(dom, `(()=>{const c=${JSON.stringify(c)};D.outbox=[];D.auL=[];poRecv('po-1');c.rows.forEach((rs,i)=>{for(let j=1;j<rs.length;j++)RC_.lines[i].push({id:uid(),name:'',w:'',stamped:true})});rcDraw();
+      c.rows.forEach((rs,i)=>rs.forEach((r,j)=>{$('#rc_n'+i+'_'+j).value=r.name;$('#rc_w'+i+'_'+j).value=r.w;$('#rc_s'+i+'_'+j).value=r.stamped?'1':'0'}));$('#rc_close').checked=c.close;rcRead();rcCalc();
+      if(c.note){$('#rc_conf').checked=true;$('#rc_note').value=c.note}const sum=[...$('#rc_sum').querySelectorAll('.it')].map(d=>[d.children[0].textContent,d.children[1].textContent]),ids=RC_.lines.map(rs=>rs.map(r=>r.id));
+      rcSubmit();return JSON.stringify({sum,ids,op:D.outbox.at(-1),au:D.auL[0]})})()`));
+    const fm = { lines: c.rows.map((rs, i) => rs.map((r, j) => ({ ...r, id: old.ids[i][j] }))), close: c.close, confirm: !!c.note, note: c.note || '' }, v = SP.suppliersOf(s);
+    const mine = SP.variance(s, v, po, fm).map((x) => ['بند ' + (x.i + 1) + ': مطلوب ' + I.g(x.ordered) + ' · مستلم ' + I.g(x.got), (x.diff > 0 ? '+' : '') + I.g(x.diff) + 'غ (' + I.g(x.pct) + '%)']);
+    assert.deepEqual(mine, old.sum, 'as rcCalc: ' + JSON.stringify(c.rows));
+    assert.equal(SP.needsConfirm(s, v, po, fm), !!c.note);
+    assert.equal(SP.receiveProblem(s, v, po, fm), null);
+    const storage = newStorage(s), p = SP.receivePo(storage, s, po, fm), after = C.load(storage), op = after.outbox.at(-1);
+    assert.deepEqual([op.type, op.payload, after.auL[0].type, after.auL[0].det], [old.op.type, old.op.payload, old.au.type, old.au.det], 'as rcSubmit');
+    assert.deepEqual(p, op.payload);
+    assert.equal(SP.suppliersOf(after).pos[0].pending, 'receive', 'waits for the sync');
+  }
+  const v = SP.suppliersOf(s), one = (o = {}) => ({ lines: [[{ id: 'r1', name: 'سلسلة', w: '30', stamped: true, ...o }], []], close: false, confirm: false, note: '' });
+  for (const [fm, msg] of [[one({ name: ' ' }), 'اسم كل قطعة مطلوب'], [one({ w: '' }), 'أدخل قطعة واحدة على الأقل'], [{ ...one({ w: '55' }), close: true }, 'أكّد فرق الوزن وأضف ملاحظة'],
+    [{ ...one({ w: '55' }), close: true, confirm: true, note: '  ' }, 'أكّد فرق الوزن وأضف ملاحظة']]) {
+    assert.equal(SP.receiveProblem(s, v, po, fm), msg, msg);
+    const r = JSON.parse(ev(dom, `(()=>{const r=${JSON.stringify(fm.lines[0][0])};D.outbox=[];poRecv('po-1');$('#rc_n0_0').value=r.name;$('#rc_w0_0').value=r.w;$('#rc_close').checked=${fm.close};rcRead();rcCalc();
+      if(${fm.confirm}){$('#rc_conf').checked=true;$('#rc_note').value=${JSON.stringify(fm.note)}}rcSubmit();return JSON.stringify([D.outbox.length,$('#toast').textContent.trim()])})()`));
+    assert.deepEqual(r, [0, msg], 'the old app refuses it the same: ' + msg);
+  }
+  assert.equal(SP.receiveProblem(s, v, { ...po, status: 'received' }, one()), 'أمر الشراء غير موجود أو مُغلَق');
+  assert.equal(SP.receiveProblem(s, v, po, one({ w: '100001' })), 'وزن القطعة غير صالح');
+  assert.equal(SP.receiveProblem(s, v, { ...po, fx_rate: 1e12 }, one({ w: '50000' })), 'قيمة الاستلام تتجاوز الحد المسموح', 'the server\'s technical ceiling');
+  // the tolerance at the server's rounding (r3, then r2): 99.4996 g of 100 is 0.5% for the server, so no confirmation; the old app asks for one
+  const edge = { lines: [[{ id: 'r1', name: 'طقم', w: '59.4996', stamped: true }], [{ id: 'r2', name: 'حلق', w: '50', stamped: true }]], close: true, confirm: false, note: '' };
+  assert.deepEqual(SP.variance(s, v, po, edge)[0], { i: 0, ordered: 100, got: 99.5, diff: -0.5, pct: 0.5, over: false });
+  assert.equal(SP.receiveProblem(s, v, po, edge), null);
+  assert.equal(ev(dom, `(()=>{poRecv('po-1');$('#rc_n0_0').value='طقم';$('#rc_w0_0').value='59.4996';$('#rc_n1_0').value='حلق';$('#rc_w1_0').value='50';$('#rc_close').checked=true;rcRead();return String(rcVar()[0].over)})()`), 'true', 'the old app counts 0.5004%');
+  assert.equal(SP.variance({ ...s, st: { po_tol_pct: 0 } }, v, po, edge)[0].over, true, 'a tolerance of 0 is kept, not the default');
+  const r2 = { ...edge, lines: [[{ id: 'r1', name: 'طقم', w: '59.496', stamped: true }], edge.lines[1]] };
+  assert.deepEqual(SP.variance(s, v, po, r2)[0], { i: 0, ordered: 100, got: 99.496, diff: -0.504, pct: 0.5, over: false }, '0.504% is 0.5% to the server (r2)');
+  const neg = { ...edge, lines: [[{ id: 'r1', name: 'طقم', w: '59.8', stamped: true }, { id: 'r3', name: 'x', w: '-5', stamped: true }, { id: 'r4', name: 'y', w: '0', stamped: true }], edge.lines[1]] };
+  assert.equal(SP.variance(s, v, po, neg)[0].got, 99.8, 'a row with no weight or a negative one is not sent, so it is not counted');
+  assert.deepEqual(SP.receivePayload(s, v, po, neg).items.map((x) => x.id), ['r1', 'r2'], 'and it is left out of the payload');
+  assert.deepEqual([SP.tolOf({ ...s, st: {} }), SP.tolOf({ ...s, st: { po_tol_pct: 2 } })], [0.5, 2]);
+  assert.deepEqual(SP.emptyRc(po).lines.map((rs) => rs.map((r) => [r.name, r.w, r.stamped])), [[['', '', true]], [['', '', true]]], 'a row for each line, as poRecv');
+  // spPay: the amount, its note trimmed, the amount in the currency as its description
+  const old = JSON.parse(ev(dom, `(()=>{D.outbox=[];D.auL=[];spStmt('sp-1');$('#sp_amt').value='250000';$('#sp_nt').value=' نقداً ';spPay('sp-1');return JSON.stringify({op:D.outbox.at(-1),au:D.auL[0]})})()`));
+  let storage = newStorage(s);
+  const pay = SP.paySupplier(storage, s, 'sp-1', '250000', ' نقداً '), after = C.load(storage), op = after.outbox.at(-1);
+  assert.deepEqual([op.type, { ...op.payload, id: old.op.payload.id }, after.auL[0].type, after.auL[0].det], [old.op.type, old.op.payload, old.au.type, old.au.det], 'as spPay');
+  assert.deepEqual(SP.suppliersOf(after).payments[0], { id: pay.id, supplier_id: 'sp-1', t: op.t, amount: 250000, note: 'نقداً', pending: true }, 'shown at once, waiting for the sync');
+  assert.equal(SP.statement(SP.suppliersOf(after), 'sp-1').ev.balance, 2668000, 'the balance stays the server\'s until it is read');
+  // the old app rounds an amount with a fraction; the new one refuses it (decision 3)
+  assert.equal(JSON.parse(ev(dom, `(()=>{D.outbox=[];spStmt('sp-1');$('#sp_amt').value='1500.7';spPay('sp-1');return JSON.stringify(D.outbox.at(-1).payload)})()`)).amount, 1501, 'the old app rounds it');
+  assert.equal(ev(dom, `(()=>{D.outbox=[];spStmt('sp-1');$('#sp_amt').value='';spPay('sp-1');return D.outbox.length+'|'+$('#toast').textContent.trim()})()`), '0|أدخل المبلغ');
+  for (const [a, msg] of [['', 'أدخل المبلغ'], ['0', 'أدخل المبلغ'], ['-5', 'أدخل المبلغ'], ['1500.7', 'المبلغ غير صالح'], ['1e20', 'المبلغ غير صالح']]) assert.equal(SP.payProblem(v, 'sp-1', a), msg, a);
+  assert.equal(SP.payProblem(v, 'nope', '5'), 'المورد غير موجود');
+  assert.equal(SP.payProblem(v, 'sp-0', '5'), null, 'an inactive supplier can still be paid, as the server');
+  storage = newStorage(s); assert.throws(() => SP.paySupplier(storage, s, 'sp-1', '2.5', ''), /المبلغ غير صالح/); assert.equal(C.load(storage).outbox.length, 0);
+  dom.window.close();
+});
+
+test('what the suppliers screen refuses before the queue, the server refuses with the same message; what passes, it applies at the value shown', async () => {
+  const storage = memStorage({ [C.KEY]: saved });
+  const api = C.createApi(nodeFetch, () => C.load(storage).auth.token, base);
+  await C.pullState(storage, api);
+  const org = C.load(storage).orgs.find((o) => o.active).name;
+  const sp = SP.saveSupplier(storage, C.load(storage), 'مورد الكاظمية', '07701234567', 'سبائك'), off = SP.saveSupplier(storage, C.load(storage), 'مورد مغلق', '', '');
+  C.enqueue(storage, 'supplier.set', { ...off, active: false });
+  let r = await C.pushAll(storage, api); assert.equal(r.rejected.length, 0, JSON.stringify(r));
+  await C.pullOps(storage, api);
+  let s = C.load(storage);
+  assert.deepEqual(SP.suppliersOf(s).suppliers.filter((x) => [sp.id, off.id].includes(x.id)).map((x) => [x.name, x.phone, x.notes, x.active]), [['مورد الكاظمية', '9647701234567', 'سبائك', true], ['مورد مغلق', '', '', false]]);
+  // supplier.set
+  for (const [n, p, msg] of [['', '', 'اسم المورد مطلوب'], ['ع'.repeat(81), '', 'اسم المورد مطلوب'], ['مورد', '123', 'رقم الهاتف غير صالح']]) {
+    assert.equal(SP.supplierProblem(s, n, p), msg); assert.throws(() => SP.saveSupplier(storage, s, n, p, ''), new RegExp(msg));
+    C.enqueue(storage, 'supplier.set', { id: C.uid(), name: n.trim(), phone: p, notes: '' });
+  }
+  assert.equal(SP.supplierProblem(s, 'ع'.repeat(80), '07701234567'), null);
+  r = await C.pushAll(storage, api);
+  assert.deepEqual(r.rejected.map((x) => x.message), ['اسم المورد مطلوب', 'اسم المورد مطلوب', 'رقم الهاتف غير صالح'], 'the server refuses them the same');
+  // po.create: what the server checks (the old app's own first checks are not sent)
+  const line = { origin: org, k: 21, w: '10', price: '90.25' }, fm = { ...SP.emptyPo(s), supplier_id: sp.id, currency: 'USD', fx: '1310.5', shipping: '30000', fees: '0', lines: [line, { ...line, k: 18, w: '6.5', price: '70' }] };
+  const cases = [
+    [{ supplier_id: off.id }, 'المورد غير موجود أو معطَّل'], [{ currency: 'GBP' }, 'عملة غير مدعومة'], [{ fx: '2000000' }, 'سعر الصرف غير صالح'],
+    [{ lines: Array.from({ length: 31 }, () => line) }, 'أدخل بنود الأمر (1–30)'], [{ lines: [{ ...line, w: '2000000' }] }, 'وزن البند غير صالح'], [{ lines: [{ ...line, k: 23 }] }, 'عيار غير صالح'],
+    [{ lines: [{ ...line, price: '2000000000' }] }, 'سعر الغرام غير صالح'], [{ lines: [{ ...line, origin: 'لا منشأ' }] }, 'منشأ غير معرَّف أو معطَّل'], [{ lines: [{ ...line, origin: 'كسر' }] }, 'منشأ غير معرَّف أو معطَّل'],
+    [{ due: '1/2/2030' }, 'تاريخ التسليم مطلوب'],
+  ];
+  for (const [o, msg] of cases) { assert.equal(SP.poProblem(s, { ...fm, ...o }), msg, JSON.stringify(o).slice(0, 80)); C.enqueue(storage, 'po.create', SP.poPayload({ ...fm, ...o })); }
+  for (const [sh, fe] of [[1.5, 0], [0, -1]]) { assert.equal(SP.poProblem(s, { ...fm, shipping: String(sh), fees: String(fe) }), 'الشحن/الرسوم غير صالحة'); C.enqueue(storage, 'po.create', { ...SP.poPayload(fm), shipping: sh, fees: fe }); }
+  r = await C.pushAll(storage, api);
+  assert.deepEqual(r.rejected.map((x) => x.message), [...cases.map(([, m]) => m), 'الشحن/الرسوم غير صالحة', 'الشحن/الرسوم غير صالحة'], 'the same messages as the server');
+  // what passes is applied, and waits for its number until it is read
+  const made = SP.createPo(storage, s, fm), edge = SP.createPo(storage, s, { ...fm, currency: 'IQD', shipping: '0', lines: [{ ...line, w: '10', price: '118000' }] });
+  s = C.load(storage); assert.deepEqual(SP.suppliersOf(s).pos.slice(0, 2).map((x) => [x.id, x.pending, x.no]), [[edge.id, 'create', ''], [made.id, 'create', '']]);
+  r = await C.pushAll(storage, api); assert.deepEqual([r.applied, r.rejected.length], [2, 0], JSON.stringify(r));
+  await C.pullOps(storage, api); s = C.load(storage);
+  let v = SP.suppliersOf(s), po = v.pos.find((x) => x.id === made.id);
+  assert.ok(/^P/.test(po.no) && !po.pending && po.status === 'open' && po.fx_rate === 1310.5 && po.shipping === 30000, JSON.stringify(po));
+  // po.receive: refused as the screen refuses it, and the server's own variance refusal when the confirmation is left out
+  const rows = (w0, w1) => ({ lines: [[{ id: C.uid(), name: 'سبيكة', w: w0, stamped: true }], [{ id: C.uid(), name: 'خاتم', w: w1, stamped: false }]], close: false, confirm: false, note: '' });
+  let fr = rows('100001', ''); assert.equal(SP.receiveProblem(s, v, po, fr), 'وزن القطعة غير صالح'); C.enqueue(storage, 'po.receive', SP.receivePayload(s, v, po, fr));
+  fr = { ...rows('9', '6.5'), close: true }; assert.equal(SP.receiveProblem(s, v, po, fr), 'أكّد فرق الوزن وأضف ملاحظة'); C.enqueue(storage, 'po.receive', SP.receivePayload(s, v, po, fr));
+  r = await C.pushAll(storage, api);
+  assert.deepEqual(r.rejected.map((x) => x.message.split(' ').slice(0, 3).join(' ')), ['وزن القطعة غير', 'فرق وزن يتجاوز'], JSON.stringify(r.rejected));
+  // a partial receipt: the value the server records is Math.round(w × price × rate) for each piece, as the screen explains it
+  fr = rows('4.4', '2.35'); const p1 = SP.receivePo(storage, s, po, fr);
+  r = await C.pushAll(storage, api); assert.deepEqual([r.applied, r.rejected.length], [1, 0], JSON.stringify(r));
+  await C.pullState(storage, api); await C.pullOps(storage, api); s = C.load(storage); v = SP.suppliersOf(s); po = v.pos.find((x) => x.id === made.id);
+  const rc = v.receipts.find((x) => x.po_id === po.id), want = Math.round(4.4 * 90.25 * 1310.5) + Math.round(2.35 * 70 * 1310.5);
+  assert.deepEqual([po.status, rc.w_total, rc.value_iqd, SP.got(v, po), SP.receivedOf(v, po)], ['partial', 6.75, want, 6.75, { 0: 4.4, 1: 2.35 }]);
+  assert.ok(p1.items.every((x) => s.items.some((i) => i.id === x.id && i.status === 'جديد')), 'the pieces are in the inventory after the sync');
+  // closing at the server's rounding: 9.94996 g of 10 counts 0.5%, so it closes with no confirmation
+  fr = rows('5.54996', '4.15'); assert.deepEqual(SP.variance(s, v, po, { ...fr, close: true }).map((x) => [x.got, x.pct, x.over]), [[9.95, 0.5, false], [6.5, 0, false]]);
+  SP.receivePo(storage, s, po, { ...fr, close: true });
+  r = await C.pushAll(storage, api); assert.deepEqual([r.applied, r.rejected.length], [1, 0], 'closed with no confirmation, as the screen said: ' + JSON.stringify(r));
+  await C.pullOps(storage, api); s = C.load(storage); v = SP.suppliersOf(s);
+  assert.equal(v.pos.find((x) => x.id === made.id).status, 'received');
+  // closing above the tolerance with the confirmation and the note: applied, with the variance
+  const po2 = v.pos.find((x) => x.id === edge.id), fr2 = { lines: [[{ id: C.uid(), name: 'سبيكة', w: '9', stamped: true }]], close: true, confirm: true, note: ' نقص ' };
+  assert.equal(SP.receiveProblem(s, v, po2, fr2), null); assert.deepEqual(SP.receivePayload(s, v, po2, fr2).note, 'نقص');
+  SP.receivePo(storage, s, po2, fr2); r = await C.pushAll(storage, api); assert.deepEqual([r.applied, r.rejected.length], [1, 0], JSON.stringify(r));
+  // supplier.pay: refused as the screen refuses it, then applied; the statement takes its totals from the server
+  for (const [a, id, msg] of [[1.5, sp.id, 'المبلغ غير صالح'], [5, 'missing-supplier', 'المورد غير موجود']]) { C.enqueue(storage, 'supplier.pay', { id: C.uid(), supplier_id: id, amount: a, note: '' }); assert.equal(SP.payProblem(v, id, String(a)), msg); }
+  r = await C.pushAll(storage, api); assert.deepEqual(r.rejected.map((x) => x.message), ['المبلغ غير صالح', 'المورد غير موجود']);
+  SP.paySupplier(storage, s, sp.id, '250000', 'نقداً'); r = await C.pushAll(storage, api); assert.deepEqual([r.applied, r.rejected.length], [1, 0]);
+  await C.pullOps(storage, api); s = C.load(storage); v = SP.suppliersOf(s);
+  const stm = SP.statement(v, sp.id);
+  assert.deepEqual([stm.ev.paid, stm.payments.map((x) => [x.amount, x.note, !!x.pending]), stm.receipts.length, stm.capped], [250000, [[250000, 'نقداً', false]], 3, false]);
+  assert.equal(stm.ev.payable, stm.receipts.reduce((a, x) => a + x.value_iqd, 0), 'the server\'s payable is the value received (with nothing past the read limit)');
+  assert.equal(stm.ev.balance, stm.ev.payable - stm.ev.paid);
+});
+
+test('suppliersOf() shows the queued supplier operations on top of what was read; statement() says when a list read is at its limit', () => {
+  const op = (type, payload, t = 5, sid = 'st1') => ({ op_id: C.uid(), type, payload, t, sid });
+  const s = spState({ outbox: [
+    op('supplier.set', { id: 'sp-new', name: 'مورد جديد', phone: '964770', notes: 'ن' }), op('supplier.set', { id: 'sp-1', name: 'دبي الجديد', phone: '9647', notes: 'x', active: false }),
+    op('po.create', { id: 'po-n', supplier_id: 'sp-1', currency: 'USD', fx_rate: 1310.5, lines: [{ w: 10, k: 21, origin: 'تركي', price: 90 }], shipping: 30000, fees: 0, due: '2030-03-01' }, 77),
+    op('po.create', { id: 'po-d', supplier_id: 'sp-1', currency: 'IQD', lines: [], shipping: 0, fees: 0, due: '2030-03-02' }),
+    op('po.create', { id: 'po-1', supplier_id: 'sp-1', currency: 'IQD', lines: [] }), // already read: not twice
+    op('po.receive', { po_id: 'po-1', items: [], close: false }), op('supplier.pay', { id: 'pay-n', supplier_id: 'sp-1', amount: 5000, note: 'ن' }, 88),
+    op('supplier.pay', { id: 'pay-1', supplier_id: 'sp-1', amount: 9 }), op('supplier.set', { id: 'sp-other', name: 'متجر آخر' }, 5, 'st9'),
+  ] });
+  s.ops.pos.push({ id: 'po-r', no: 'P-3', supplier_id: 'sp-0', lines: [], status: 'received', due: '2000-01-01' });
+  s.ops.receipts.push({ id: 'rc-r', po_id: 'po-r', t: 4, w_total: 7, value_iqd: 1, detail: { lines: { 0: 7 } } });
+  s.ops.payments.push({ id: 'pay-0', supplier_id: 'sp-0', t: 1, amount: 3, note: '' });
+  s.outbox.push(op('po.receive', { po_id: 'po-r' }));
+  const v = SP.suppliersOf(s);
+  assert.deepEqual(v.suppliers.map((x) => [x.id, x.name, x.active, !!x.pending]), [['sp-1', 'دبي الجديد', false, false], ['sp-0', 'مورد مغلق', false, false], ['sp-new', 'مورد جديد', true, true]], 'another store\'s operation is not shown');
+  assert.deepEqual(v.pos.map((x) => [x.id, x.status, x.pending || '']), [['po-d', 'open', 'create'], ['po-n', 'open', 'create'], ['po-1', 'partial', 'receive'], ['po-r', 'received', '']]);
+  const n = v.pos.find((x) => x.id === 'po-n');
+  assert.deepEqual([n.no, n.fx_rate, n.created_t, n.shipping, n.due, v.pos.find((x) => x.id === 'po-d').fx_rate], ['', 1310.5, 77, 30000, '2030-03-01', 1], 'a dinar order has a rate of 1, as the server stores it');
+  assert.deepEqual(v.payments.map((x) => [x.id, x.amount, !!x.pending]), [['pay-n', 5000, true], ['pay-1', 1000000, false], ['pay-0', 3, false]], 'the queued payment first, and one already read not twice');
+  assert.deepEqual(s.ops.suppliers.map((x) => x.name), ['مورد دبي', 'مورد مغلق'], 'what was read is not changed');
+  assert.deepEqual([SP.spName(v, 'sp-new'), SP.spName(v, 'nope')], ['مورد جديد', '—']);
+  assert.deepEqual([SP.ordered(v.pos.find((x) => x.id === 'po-1')), SP.got(v, { id: 'po-1' }), SP.receivedOf(v, { id: 'po-1' })], [150, 40, { 0: 40 }]);
+  assert.deepEqual(SP.suppliersOf(spState({ ops: null })), { ...C.emptyOps(), workshops: [], orders: [], suppliers: [], pos: [], receipts: [], payments: [] });
+  // the statement: the server's totals, the supplier's receipts and payments; capped when a list read reached the server's limit
+  let st = SP.statement(v, 'sp-1');
+  assert.deepEqual([st.ev.balance, st.receipts.map((x) => [x.id, x.no]), st.payments.map((x) => x.id), st.capped], [2668000, [['rc-1', 'P-2026-0001']], ['pay-n', 'pay-1'], false], 'its own receipts and payments, not another supplier\'s');
+  assert.deepEqual([SP.receivedOf(v, { id: 'po-r' }), SP.got(v, { id: 'po-r' })], [{ 0: 7 }, 7], 'each order its own receipts');
+  assert.equal(SP.statement(v, 'sp-0').ev, null, 'no evaluation row: no totals, never totals worked out from the rows');
+  const many = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+  for (const [key, n, f] of [['pos', 300, (i) => ({ id: 'p' + i, supplier_id: 'x', lines: [], status: 'open' })], ['receipts', 500, (i) => ({ id: 'r' + i, po_id: 'p', detail: {} })], ['payments', 300, (i) => ({ id: 'y' + i, supplier_id: 'x', amount: 1 })]]) {
+    assert.equal(SP.statement(SP.suppliersOf(spState({ ops: spOps({ [key]: many(n, f) }) })), 'sp-1').capped, true, key + ' at its limit');
+    assert.equal(SP.statement(SP.suppliersOf(spState({ ops: spOps({ [key]: many(n - 1, f) }) })), 'sp-1').capped, false, key + ' under its limit');
+  }
+  const queued = spState({ ops: spOps({ payments: many(299, (i) => ({ id: 'y' + i, supplier_id: 'x', amount: 1 })) }), outbox: [op('supplier.pay', { id: 'pay-q', supplier_id: 'sp-1', amount: 5 })] });
+  assert.equal(SP.statement(SP.suppliersOf(queued), 'sp-1').capped, false, 'a queued payment is not a row the server cut');
+  const queuedPo = spState({ ops: spOps({ pos: many(299, (i) => ({ id: 'p' + i, supplier_id: 'x', lines: [], status: 'open' })) }), outbox: [op('po.create', { id: 'po-q', supplier_id: 'sp-1', currency: 'IQD', lines: [] })] });
+  assert.equal(SP.statement(SP.suppliersOf(queuedPo), 'sp-1').capped, false, 'nor a queued order');
+  assert.deepEqual(SP.LIMITS, { pos: 300, receipts: 500, payments: 300 });
+  assert.deepEqual([SP.money(s, 1234567.4), SP.PO_ST.partial, SP.CURRENCIES], ['1,234,567 د.ع', 'مستلم جزئياً', ['IQD', 'USD', 'AED', 'SAR', 'EUR']]);
+});
