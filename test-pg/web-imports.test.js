@@ -4,7 +4,7 @@
 // browser bundle can never pull in server code. This guard walks every import in web/src from the files themselves (no build needed):
 // the only file outside web/ that may be reached is lib/domain/engine.ts; no node: or other Node built-in module, and no package but
 // react and react-dom; and engine.ts itself has no import, export-from, require or dynamic import. And the scanner is proved to catch
-// each of those on a small tree of its own.
+// each of those on a small tree of its own. (M3.4c.1b: and qrcode-generator.)
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -14,7 +14,8 @@ const { builtinModules } = require('node:module');
 
 const ROOT = path.resolve(__dirname, '..');
 const ALLOWED_OUTSIDE = ['lib/domain/engine.ts'];
-const PACKAGES = ['react', 'react-dom'];
+// M3.4c.1b: qrcode-generator 2.0.4 (the owner's explicit approval 2026-12-24) for the QR codes of the labels (web/src/labels/qr.ts)
+const PACKAGES = ['react', 'react-dom', 'qrcode-generator'];
 const SRC = /\.(ts|tsx|js|mjs|jsx)$/;
 
 const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
