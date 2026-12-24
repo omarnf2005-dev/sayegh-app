@@ -668,3 +668,62 @@ test('the cart is kept for its store and emptied for another', () => {
   assert.deepEqual(K.getCart('st-B'), S.emptyCart(), 'another store starts empty');
   assert.deepEqual(K.getCart('st-A'), S.emptyCart(), 'and the first store’s cart is not kept for it');
 });
+
+// M3.4.2: الزبون في البيع وشكر واتساب كما waNum وtpl وfillT وquickSave وwaSend وwaThanks الحقيقية في public/mods1.js.
+test('customers.ts does what waNum, tpl, quickSave, waSend and waThanks do', async () => {
+  const W = require('../web/src/app/customers.ts');
+  const dom = await oldApp(saved);
+  for (const dial of [undefined, '971']) {
+    ev(dom, `D.st=Object.assign({},D.st,{dial_code:${JSON.stringify(dial)}})`);
+    const s = { st: dial ? { dial_code: dial } : {} };
+    for (const p of ['', null, '07701234567', '7701234567', '009647701234567', '+964 770 123 4567', '9647701234567', '0501234567', '12345678901234567', 'abc']) {
+      assert.equal(W.waNum(s, p), ev(dom, `waNum(${JSON.stringify(p)})`), JSON.stringify({ dial, p }));
+    }
+  }
+  for (const t of ['', '{"thanks":"شكراً {الاسم} على {المبلغ} {مجهول}"}', 'not json']) {
+    ev(dom, `D.st=Object.assign({},D.st,{tpl:${JSON.stringify(t)}})`);
+    for (const k of ['thanks', 'offer', 'amanat_due']) assert.equal(W.tpl({ st: { tpl: t } }, k), ev(dom, `tpl('${k}')`), JSON.stringify({ t, k }));
+  }
+  const v = { 'الاسم': 'علي', 'المبلغ': '1,000 د.ع' };
+  assert.equal(W.fillT('شكراً {الاسم} على {المبلغ} {مجهول}', v), ev(dom, `fillT('شكراً {الاسم} على {المبلغ} {مجهول}',${JSON.stringify(v)})`));
+  // quickSave
+  const s0 = saleState({ auth: { token: 't', store_id: 'st1', user: { name: 'المالك', role: 'owner' } }, cu: [{ id: 'cu-old', name: 'قديم', phone: '9647700000000', active: true }], st: { name: 'مجوهرات النور', dial_code: '964', currency: 'د.ع', manager_wa: '' } });
+  oldSet(dom, s0);
+  ev(dom, `D.cu=${JSON.stringify(s0.cu)};D.st=${JSON.stringify(s0.st)};D.auth.user.role='owner';D.auth.user.name='المالك'`);
+  const oq = JSON.parse(ev(dom, "quickCu();$('#qn').value='  أم علي ';$('#qp').value='0770 111 2233';const n0=D.outbox.length;quickSave();JSON.stringify({op:D.outbox[D.outbox.length-1],au:D.auL[0],cu:D.cu[0],cuid:P_.cu,cn:P_.cn})"));
+  const st1 = newStorage(s0), c = W.quickCustomer(st1, s0, '  أم علي ', '0770 111 2233'), n1 = C.load(st1);
+  const op1 = n1.outbox.at(-1);
+  assert.deepEqual([op1.type, { ...op1.payload, id: 'x' }], [oq.op.type, { ...oq.op.payload, id: 'x' }]);
+  assert.deepEqual([n1.auL[0].type, n1.auL[0].det], [oq.au.type, oq.au.det]);
+  assert.deepEqual({ ...n1.cu[0], id: 'x' }, { ...oq.cu, id: 'x' }, 'the customer on top, as quickSave adds it');
+  assert.equal(c.id, op1.payload.id); assert.equal(oq.cn, 'أم علي');
+  assert.equal(W.quickProblem(s0, '  ', ''), 'الاسم مطلوب');
+  assert.equal(W.quickProblem(s0, 'ا'.repeat(81), ''), 'اسم الزبون مطلوب');
+  assert.equal(W.quickProblem(s0, 'علي', '123'), 'رقم واتساب غير صالح (8 إلى 15 رقماً مع مفتاح الدولة)');
+  assert.equal(W.quickProblem(s0, 'علي', ''), null, 'no number is fine');
+  assert.throws(() => W.quickCustomer(newStorage(s0), s0, '', ''), /الاسم مطلوب/);
+  // waThanks: the owner opens WhatsApp; a seller leaves it for the owner
+  for (const role of ['owner', 'seller']) {
+    const s = saleState({ auth: { token: 't', store_id: 'st1', user: { name: 'أحمد', role } }, cu: s0.cu, st: s0.st, wa: [] });
+    oldSet(dom, s);
+    ev(dom, `D.cu=${JSON.stringify(s.cu)};D.st=${JSON.stringify(s.st)};D.wa=[];D.auth.user.role='${role}';D.auth.user.name='أحمد';window.open=()=>{window.__wa=1}`);
+    for (const no of ['S-2026-000042', null]) {
+      const inv = { op_id: 'op-thx-1', no, cust_id: 'cu-old', total: 2476800, type: 'sale' };
+      const old = JSON.parse(ev(dom, `window.__seen=window.__seen||new Set(D.outbox.map(o=>o.op_id));window.SHOWN=${JSON.stringify(inv)};waThanks();const ops=D.outbox.filter(o=>o.type.startsWith('wa.')&&!window.__seen?.has(o.op_id));window.__seen=new Set(D.outbox.map(o=>o.op_id));JSON.stringify({ops,au:D.auL.filter(a=>/واتساب/.test(a.type+a.det)).slice(0,ops.length),wa:D.wa[0]||null,toast:$('#toast').textContent})`));
+      const st2 = newStorage(s), r = W.waThanks(st2, s, inv, no), n2 = C.load(st2);
+      const strip = (o) => ({ ...o, payload: { ...o.payload, id: 'x' } });
+      assert.deepEqual(n2.outbox.map((o) => [o.type, strip(o).payload]), old.ops.map((o) => [o.type, strip(o).payload]), role + ' ' + no);
+      assert.deepEqual(n2.auL.slice(0, n2.outbox.length).map((a) => [a.type, a.det]).reverse().sort(), old.au.map((a) => [a.type, a.det]).sort());
+      assert.equal(r.message, old.toast.trim());
+      if (role === 'owner') { assert.deepEqual({ ...n2.wa[0], id: 'x', t: 0 }, { ...old.wa, id: 'x', t: 0 }); assert.equal(r.link, 'https://wa.me/9647700000000?text=' + encodeURIComponent(old.ops[0].payload.text)); }
+      else { assert.equal(r.link, undefined); assert.equal(n2.wa.length, 0); }
+      ev(dom, 'D.wa=[]');
+    }
+  }
+  assert.deepEqual(W.activeCustomers({ cu: [{ id: 'a', active: false }, { id: 'b', active: 0 }, { id: 'c', active: 1 }, { id: 'd', active: true }, { id: 'e' }] }).map((c) => c.id), ['c', 'd', 'e'],
+    'the server sends active as 0 or 1, and an inactive customer is not offered (custPick offers it)');
+  const noPhone = saleState({ cu: [{ id: 'c2', name: 'بلا رقم', phone: '' }] });
+  assert.deepEqual(W.waThanks(newStorage(noPhone), noPhone, { op_id: 'o', cust_id: 'c2', total: 1 }, null), { ok: false, message: 'لا يوجد رقم واتساب لهذا الزبون — أضفه من تبويب الزبائن' });
+  assert.equal(W.waThanks(newStorage(noPhone), noPhone, { op_id: 'o', cust_id: 'gone', total: 1 }, null).message, 'الزبون غير موجود');
+  dom.window.close();
+});
