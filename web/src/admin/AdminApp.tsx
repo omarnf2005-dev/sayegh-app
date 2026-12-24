@@ -1,12 +1,43 @@
 // M3.8.0 (القرار 1): مدخل لوحة مالك المنصة تحت /app/admin، جزء يُحمَّل عند فتحه وحده (import() في App.tsx)، فلا يحمل متجرٌ شيفرته.
-// ويخدمه الخادم بترويسات /admin نفسها وCSP صارمة (lib/api/router.ts، القرار 5). الدخول والأقسام من M3.8.1، وحتى ذلك الحين تبقى اللوحة
-// الحالية على /admin.
+// ويخدمه الخادم بترويسات /admin نفسها وCSP صارمة (lib/api/router.ts، القرار 5). ومنذ M3.8.1: /admin/login الدخول، وبلا جلسة يُفتح، والأقسام
+// /admin (الرئيسية) و/admin/<قسم> في الإطار بأدوار NAV؛ والقسم الذي ليس لدور المدير يقول ذلك ولا يطلب شيئاً. والأقسام التي لم تُبنَ بعد
+// تشير إلى اللوحة الحالية على /admin حتى خطوتها.
+import { useEffect } from 'react';
+import { useRoute, navigate } from '../app/route.ts';
+import { AdminLogin } from './AdminLogin.tsx';
+import { AdminShell } from './AdminShell.tsx';
+import { NAV, can } from './labels.ts';
+import { useSession } from './useAdmin.ts';
+
+export const NOT_YOURS = 'هذا القسم ليس لدورك.';
+export const LATER = 'هذا القسم في اللوحة الحالية حتى يكتمل هنا.';
+
+/** القسم من المسار: /admin الرئيسية، و/admin/<قسم>. وما ليس في NAV لا قسم له (الصفحة غير موجودة). */
+export function sectionOf(route: string): string {
+  if (route === '/admin' || route === '/admin/') return 'home';
+  return route.slice('/admin/'.length).replace(/\/$/, '');
+}
+
 export default function AdminApp() {
+  const route = useRoute(), session = useSession();
+  const login = route === '/admin/login';
+  useEffect(() => { if (!login && !session) navigate('/admin/login', true); }, [login, session]);
+  if (login) return <AdminLogin />;
+  if (!session) return null;
+  const key = sectionOf(route), nav = NAV.find((n) => n[0] === key);
   return (
-    <main className="mx-auto max-w-xl p-4">
-      <h1 className="text-screen font-extrabold">لوحة مالك المنصة</h1>
-      <p className="mt-4">تُبنى هذه اللوحة الآن. استعمل اللوحة الحالية حتى تكتمل.</p>
-      <p className="mt-4"><a className="font-bold" href="/admin">فتح لوحة المنصة الحالية</a></p>
-    </main>
+    <AdminShell admin={session.admin} section={key}>
+      {!nav ? (
+        <main><h1 className="text-[24px] font-extrabold">الصفحة غير موجودة</h1></main>
+      ) : !can(session.admin, ...nav[2]) ? (
+        <main><h1 className="text-[24px] font-extrabold">{nav[1]}</h1><p className="mt-3" role="status">{NOT_YOURS}</p></main>
+      ) : (
+        <main>
+          <h1 className="text-[24px] font-extrabold">{nav[1]}</h1>
+          <p className="mt-3">{LATER}</p>
+          <p className="mt-3"><a className="font-bold text-gold-ink underline" href="/admin">فتح اللوحة الحالية</a></p>
+        </main>
+      )}
+    </AdminShell>
   );
 }
