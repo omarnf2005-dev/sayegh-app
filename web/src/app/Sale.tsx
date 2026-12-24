@@ -4,7 +4,7 @@
 // الفاتورة تفصيل كل قطعة من المحرك، وتنبيه سعر لم يُحدَّث اليوم ومنع عيار بلا سعر، والتكلفة والهامش للمالك، وتعديل أجرة المثقال لهذه
 // القطعة بعدد صحيح (القرار 4)، والإجمالي، ونقدي أو بطاقة برقم العملية، وسطر التقابض الثابت بدل «لاحقاً» (القرار 2)، والحد القانوني،
 // و«قبضت كامل المبلغ»، و«إتمام البيع» معطّلاً حتى لا يمنعه شيء (saleProblem)، و«إلغاء» يسجّل السلة غير المقبوضة كما cancelSale. ثم
-// الإيصال. وإضافة قطعة أو إزالتها أو تعديل أجرتها يرفع تأكيد القبض لأن المبلغ تغيّر، والدفع ورقم العملية لا يرفعانه. والسلة في الذاكرة (cart.ts، القرار 7). والزبون والهوية في M3.4.2،
+// الإيصال. ومنذ M3.4.2 «ربط بزبون» (المحفوظون وزبون جديد كما quickCu) وحقلا الهوية فوق الحد (إلزاميان مع aml_enforce، واختياريان بدونه، القرار 5). وإضافة قطعة أو إزالتها أو تعديل أجرتها يرفع تأكيد القبض لأن المبلغ تغيّر، والدفع ورقم العملية لا يرفعانه. والسلة في الذاكرة (cart.ts، القرار 7).
 // والاستبدال والفواتير روابط إلى القديمة حتى M3.4.3 وM3.4.4.
 import { useState } from 'react';
 import { Alert } from '../ui/Alert.tsx';
@@ -15,7 +15,8 @@ import { useCart } from './cart.ts';
 import { REQ, dt, f, isT, tm } from './format.ts';
 import { expected, g, items, mq, type Item } from './items.ts';
 import { Receipt, type Invoice } from './Receipt.tsx';
-import { aboveLimit, cancelSale, cartTotal, emptyCart, lines, logAttempt, parseWage, pickProblem, saleProblem, sell, threshold, type Cart } from './sale.ts';
+import { aboveLimit, cancelSale, cartTotal, emptyCart, lines, logAttempt, over, parseWage, pickProblem, saleProblem, sell, threshold, type Cart } from './sale.ts';
+import { activeCustomers, customerOf, quickCustomer } from './customers.ts';
 import { changed, hasRead, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
 
@@ -31,6 +32,7 @@ export function Sale() {
   const [q, setQ] = useState(''), [note, setNote] = useState<{ tone: 'bad' | 'ok'; text: string } | null>(null);
   const [wt, setWt] = useState<Record<string, string>>({}), [wo, setWo] = useState<Record<string, boolean>>({});
   const [done, setDone] = useState<Invoice | null>(null), [more, setMore] = useState(false);
+  const [cuOpen, setCuOpen] = useState(false), [qOpen, setQOpen] = useState(false), [qn, setQn] = useState(''), [qp, setQp] = useState(''), [qErr, setQErr] = useState('');
   const prices = (s.prices || {}) as Record<string, number>, ptk = (s.ptk || {}) as Record<string, number>;
   const wages = (s.wages || {}) as Record<string, Record<string, number> | undefined>;
   const all = items(s), found = search(all, q), ls = lines(s, c), { t } = cartTotal(s, c);
@@ -54,7 +56,13 @@ export function Sale() {
     const r = parseWage(v);
     edit((x) => ({ ...x, wg: { ...x.wg, [id]: 'value' in r ? r.value : NaN } }));
   };
-  const reset = () => { setC(() => emptyCart()); setWt({}); setWo({}); };
+  const reset = () => { setC(() => emptyCart()); setWt({}); setWo({}); setCuOpen(false); setQOpen(false); };
+  // M3.4.2: الزبون كما pcuSet: يُربط بالفاتورة (cust_id)، ويملأ اسمه وهويته المحفوظة حقلي الهوية، ولا يرفع تأكيد القبض لأن المبلغ لم يتغيّر.
+  const pickCu = (v: string) => { const x = customerOf(s, v); setC((y) => ({ ...y, cu: v, ...(x ? { cn: x.name, ci: x.id_no || y.ci } : {}) })); };
+  const saveCu = () => {
+    try { const x = quickCustomer(localStorage, s, qn, qp); changed(); requestSync(); setC((y) => ({ ...y, cu: x.id, cn: x.name })); setQOpen(false); setQn(''); setQp(''); setQErr(''); }
+    catch (e) { setQErr((e as Error).message); }
+  };
   const cancel = () => { if (cancelSale(localStorage, s, c)) { changed(); requestSync(); } reset(); setNote(null); };
   const complete = () => {
     try { const { inv } = sell(localStorage, s, c); changed(); requestSync(); reset(); setNote(null); setDone(inv as unknown as Invoice); }
@@ -152,6 +160,42 @@ export function Sale() {
                   </div>
                 ) : null}
                 <p className="text-[13px] text-muted">البيع بالتقابض في المجلس، نقداً أو بطاقة فقط. {Number.isFinite(limit) && limit > 0 ? <span className="num">{aboveLimit(s, t) ? 'فوق' : 'دون'} حد طلب الهوية ({f(limit)} د.ع).</span> : null}</p>
+                {cuOpen || c.cu ? (
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="sl_cu" className="text-[13px] text-muted">الزبون (اختياري — للتفضيلات ورسالة الشكر)</label>
+                    <div className="flex gap-2">
+                      <select id="sl_cu" value={c.cu} onChange={(e) => pickCu(e.target.value)} className={IN}>
+                        <option value="">— بلا —</option>
+                        {c.cu && !activeCustomers(s).some((x) => x.id === c.cu) ? <option value={c.cu}>{c.cn}</option> : null}
+                        {activeCustomers(s).map((x) => <option key={x.id} value={x.id}>{x.name}{x.phone ? ' · ' + x.phone : ''}</option>)}
+                      </select>
+                      <Button aria-expanded={qOpen} aria-controls="sl_q" onClick={() => { setQOpen(!qOpen); setQErr(''); }}>+ جديد</Button>
+                    </div>
+                    {qOpen ? (
+                      <div id="sl_q" className="flex flex-col gap-1.5 rounded-ctl border border-line p-2.5">
+                        <label htmlFor="sl_qn" className="text-[13px] text-muted">الاسم *</label>
+                        <input id="sl_qn" value={qn} onChange={(e) => setQn(e.target.value)} className={IN} />
+                        <label htmlFor="sl_qp" className="text-[13px] text-muted">رقم واتساب</label>
+                        <input id="sl_qp" inputMode="tel" value={qp} onChange={(e) => setQp(e.target.value)} className={IN + ' num'} />
+                        {qErr ? <p role="alert" className="text-[13px] text-bad">{qErr}</p> : null}
+                        <div className="flex gap-2"><Button tone="primary" onClick={saveCu}>حفظ واختيار</Button><Button onClick={() => setQOpen(false)}>إلغاء</Button></div>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : <Button onClick={() => setCuOpen(true)} className="flex justify-between"><span>ربط بزبون (اختياري)</span><span className="text-muted">+</span></Button>}
+                {aboveLimit(s, t) ? (
+                  <div className="flex flex-col gap-1.5">
+                    <Alert tone="warn">{over(s, t)
+                      ? <>العملية فوق الحد القانوني (<span className="num">{f(Number((s.st as { aml_usd?: number } | undefined)?.aml_usd))}$</span>): اسم الزبون ورقم هويته إلزاميان.</>
+                      : <>العملية فوق الحد القانوني (<span className="num">{f(Number((s.st as { aml_usd?: number } | undefined)?.aml_usd))}$</span>): اسم الزبون ورقم هويته اختياريان، وتُوسم الفاتورة للمراجعة إن بقيا فارغين.</>}</Alert>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="flex flex-col gap-1"><label htmlFor="sl_cn" className="text-[13px] text-muted">اسم الزبون{over(s, t) ? ' *' : ''}</label>
+                        <input id="sl_cn" value={c.cn} onChange={(e) => setC((x) => ({ ...x, cn: e.target.value }))} className={IN} /></div>
+                      <div className="flex flex-col gap-1"><label htmlFor="sl_ci" className="text-[13px] text-muted">رقم الهوية{over(s, t) ? ' *' : ''}</label>
+                        <input id="sl_ci" value={c.ci} onChange={(e) => setC((x) => ({ ...x, ci: e.target.value }))} className={IN} /></div>
+                    </div>
+                  </div>
+                ) : null}
                 <label className="flex items-center gap-2.5 rounded-ctl border border-gold bg-gold/10 px-3 py-2.5 font-bold">
                   <input type="checkbox" checked={c.ok} onChange={(e) => setC((x) => ({ ...x, ok: e.target.checked }))} className="size-[22px] accent-gold" />
                   <span>قبضت كامل المبلغ <span className="num">{f(t)}</span> د.ع</span>
