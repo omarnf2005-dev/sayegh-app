@@ -3,7 +3,8 @@
 // وتفصيل السعر المتوقع من المحرك (expected)، وتاريخ الإضافة (القرار 5: لا يُحفظ وقت الوسم). والأزرار المسموح بها وحدها، لغير المحاسب
 // كما القديمة والخادم (item.setstatus للمالك والبائع، وحالات الحجز HOLD_STATUSES): لقطعة جديدة «حجز لزبون» باسمه إلزاماً و«إرسال
 // للورشة»، ولمحجوزة «إلغاء الحجز»، ولعند الورشة «عودة من الورشة». ثم item.setstatus في الطابور، والتحديث المحلي بـ withQueued نفسها التي
-// تعيد العمليات المعلّقة بعد القراءة، فلا تحديث محلي ثانٍ يختلف عنها. وزر «بيع» في M3.4، والوسم في M3.3.4.
+// تعيد العمليات المعلّقة بعد القراءة، فلا تحديث محلي ثانٍ يختلف عنها. وزر «بيع» في M3.4. ومنذ M3.3.4 الوسم لقطعة غير موسومة، للمالك
+// وحده كما stamp في V.rp بالقديمة (والخادم يسمح للبائع أيضاً): رقم الوسمة إلزاماً، ثم item.stamp في الطابور بالحمولة والوصف نفسيهما.
 import { useEffect, useState, type FormEvent } from 'react';
 import { enqueue, update, withQueued } from '../client/index.ts';
 import { Alert } from '../ui/Alert.tsx';
@@ -23,16 +24,29 @@ export function setStatus(i: Item, status: string, note: string): void {
   changed(); requestSync();
 }
 
+export function stampItem(i: Item, no: string): void {
+  const n = no.trim();
+  const op = enqueue(localStorage, 'item.stamp', { item_id: i.id, stamp_no: n }, undefined, `${i.name} · وسمة ${n}`);
+  update(localStorage, (x) => { x.items = withQueued(x.items, [op]); });
+  changed(); requestSync();
+}
+
 export function ItemPanel({ item, onClose }: { item: Item; onClose: () => void }) {
   const s = useStored();
   const can = s.auth?.user.role !== 'accountant'; // والأزرار نفسها لحالات الحجز الثلاث وحدها
   const [cust, setCust] = useState(''), [err, setErr] = useState(''), [done, setDone] = useState('');
+  const [sno, setSno] = useState(''), [serr, setSerr] = useState('');
+  const owner = s.auth?.user.role === 'owner';
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     addEventListener('keydown', esc); return () => removeEventListener('keydown', esc);
   }, [onClose]);
   const p = expected(s, item);
   const act = (status: string, note: string, ok: string) => { setStatus(item, status, note); setErr(''); setCust(''); setDone(ok); };
+  const stamp = (e: FormEvent) => { e.preventDefault();
+    if (!sno.trim()) { setSerr('أدخل رقم الوسمة'); return; }
+    stampItem(item, sno); setSerr(''); setDone('سُجّل الوسم برقم ' + sno.trim()); setSno('');
+  };
   const hold = (e: FormEvent) => { e.preventDefault();
     if (!cust.trim()) { setErr('اكتب اسم الزبون'); return; }
     act('محجوزة', cust, 'حُجزت القطعة لـ ' + cust.trim());
@@ -63,6 +77,12 @@ export function ItemPanel({ item, onClose }: { item: Item; onClose: () => void }
           ? <div className="flex justify-between border-t border-dashed border-line pt-1.5 text-[20px] font-extrabold text-gold-ink"><span>السعر المتوقع</span><span className="num">{f(p.total)}</span></div>
           : <Alert tone="warn">لا سعر لعيار {item.k}: أدخله من «سعر اليوم» قبل البيع.</Alert>}
         {done ? <Alert tone="ok">{done}</Alert> : null}
+        {owner && !item.stamped ? (
+          <form noValidate onSubmit={stamp} className="flex flex-wrap items-end gap-2">
+            <Field id="ip_sn" label="رقم الوسمة" value={sno} {...(serr ? { error: serr } : {})} onChange={(e) => setSno(e.target.value)} />
+            <Button type="submit">تم الوسم</Button>
+          </form>
+        ) : null}
         {can && item.status === 'جديد' ? (
           <form noValidate onSubmit={hold} className="flex flex-col gap-2">
             <Field id="ip_c" label="اسم الزبون للحجز" value={cust} {...(err ? { error: err } : {})} onChange={(e) => setCust(e.target.value)} />
