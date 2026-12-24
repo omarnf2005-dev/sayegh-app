@@ -12,3 +12,5 @@ export { pullState, syncAll, expire } from './pull.ts';
 export { LBL, label, auLabel } from './labels.ts';
 export { withQueued, withQueuedAm } from './items.ts';
 export type { ItemRow } from './items.ts';
+export { pullOps, emptyOps, canReadOps } from './ops.ts';
+export type { Ops } from './ops.ts';

@@ -965,3 +965,252 @@ test('pullState keeps the queued amanat, and drops a queued return, as amAdd and
   assert.deepEqual(C.withQueuedAm(same, [op('amanah.add', { item_id: 'n', due: '2030-01-01', cust_id: 'cu-1' })]).map((a) => [a.item_id, a.cust_id ?? '-']), [['p', '-'], ['q', '-'], ['n', 'cu-1'], ['r', '-']]);
   assert.equal(C.withQueuedAm([], [op('amanah.add', { item_id: 'n', due: '2030-01-01', cust_id: 7 })])[0].cust_id, null, 'no saved customer: null');
 });
+
+// M3.5.2: the workshop's base (web/src/app/workshop.ts and web/src/client/ops.ts) against wsSave, woCreate, woStatus, rvCalc and rvSubmit
+// in the real old interface (public/mods2.js), and against the server's own refusals (workshop.set and workorder.* in lib/domain/ext.ts).
+const WK = require('../web/src/app/workshop.ts'), FM = require('../web/src/app/format.ts');
+const wkOps = (over = {}) => ({ ...C.emptyOps(), workshops: [{ id: 'ws-1', name: 'ورشة أبو علي', phone: '', active: true }, { id: 'ws-0', name: 'ورشة معطّلة', phone: '', active: false }],
+  orders: [{ id: 'wo-1', no: 'W-2026-0001', workshop_id: 'ws-1', t_sent: 1, due: '2030-01-10', w_in: 20, k: 21, descr: '', w_expected: 19, item_ids: [], gp_in: 121500, status: 'open' },
+    { id: 'wo-2', no: 'W-2026-0002', workshop_id: 'ws-1', t_sent: 2, due: '2030-01-12', w_in: 20, k: 21, descr: '', w_expected: 19, item_ids: [], gp_in: 121500, status: 'ready' }], ...over });
+const wkState = (over = {}) => saleState({ auth: { token: 't', store_id: 'st1', user: { name: 'المالك', role: 'owner' } },
+  st: { name: 'x', stamp_fee: 2500, waste_max_pct: 3, currency: 'د.ع' }, orgs: [{ name: 'تركي', active: 1 }, { name: 'عراقي', active: 1 }, { name: 'إماراتي', active: 0 }], ops: wkOps(), ...over });
+const oldWk = (dom, s) => { oldSet(dom, s); ev(dom, `D.ops=${JSON.stringify(s.ops)};D._t_ops=Date.now();D.orgs=${JSON.stringify(s.orgs)};go('wk')`); };
+
+test('saveWorkshop(), createOrder() and setOrderStatus() queue what wsSave(), woCreate() and woStatus() do', async () => {
+  const dom = await oldApp(saved), s = wkState(), swap = (x, from, to) => JSON.parse(JSON.stringify(x).split(from).join(to));
+  oldWk(dom, s);
+  // wsSave: the name trimmed, the phone with the country code, pushed at the end
+  let old = JSON.parse(ev(dom, `WK_.ws=1;render();$('#ws_n').value='  ورشة النجف ';$('#ws_p').value='0770 111 2233';wsSave();JSON.stringify({op:D.outbox.at(-1),au:D.auL[0],ws:D.ops.workshops})`));
+  let storage = newStorage(s), p = WK.saveWorkshop(storage, s, '  ورشة النجف ', '0770 111 2233'), after = C.load(storage), op = after.outbox.at(-1);
+  assert.deepEqual([op.type, swap(op.payload, p.id, old.op.payload.id), after.auL[0].type, after.auL[0].det], [old.op.type, old.op.payload, old.au.type, old.au.det], 'as wsSave');
+  assert.deepEqual(swap(WK.opsOf(after).workshops.map(({ pending, ...w }) => w), p.id, old.op.payload.id), old.ws, 'shown at once, as wsSave pushes it');
+  assert.equal(WK.opsOf(after).workshops.at(-1).pending, true);
+  // woCreate: from pieces (their weight and carat), and from a weight typed in
+  const forms = [
+    { workshop_id: 'ws-1', due: '2030-02-01', w_expected: '24', descr: '  سلسلتان ', item_ids: ['it-s1', 'it-s2'], w_in: '', k: 21 },
+    { workshop_id: 'ws-1', due: '2030-02-03', w_expected: '10', descr: '', item_ids: [], w_in: '10.5', k: 18 },
+    { workshop_id: 'ws-1', due: '2030-02-04', w_expected: '2.9', descr: 'كسر', item_ids: ['it-s6'], w_in: '', k: 21 }, // the scrap goes too, by its own carat
+  ];
+  for (const f of forms) {
+    ev(dom, `D.items=${JSON.stringify(s.items)};D.outbox=[];D.auL=[]`);
+    old = JSON.parse(ev(dom, `(()=>{const v=${JSON.stringify(f)};WK_.no=1;WK_.sel=Object.fromEntries(v.item_ids.map(x=>[x,true]));render();$('#wo_ws').value=v.workshop_id;$('#wo_due').value=v.due;$('#wo_ex').value=v.w_expected;$('#wo_d').value=v.descr;
+      if($('#wo_win')){$('#wo_win').value=v.w_in;$('#wo_k').value=String(v.k)}woCreate();return JSON.stringify({op:D.outbox.at(-1),au:D.auL[0],st:D.items.map(i=>[i.id,i.status])})})()`));
+    assert.equal(old.op.type, 'workorder.create', 'the old app queued it: ' + JSON.stringify(f));
+    storage = newStorage(s); assert.equal(WK.orderProblem(s, f), null, JSON.stringify(f));
+    const q = WK.createOrder(storage, s, f); after = C.load(storage); op = after.outbox.at(-1);
+    assert.deepEqual([op.type, swap(op.payload, q.id, old.op.payload.id), after.auL[0].type, after.auL[0].det], [old.op.type, old.op.payload, old.au.type, old.au.det], 'as woCreate: ' + JSON.stringify(f));
+    assert.deepEqual(after.items.map((i) => [i.id, i.status]), old.st, 'the pieces sent are at the workshop, as woCreate shows them');
+    const o = WK.opsOf(after).orders[0];
+    assert.deepEqual([o.id, o.no, o.pending, o.status, o.w_in, o.k, o.w_expected, o.due], [q.id, '', 'create', 'open', f.item_ids.length ? WK.inOf(s, f).w_in : 10.5, f.item_ids.length ? s.items.find((i) => i.id === f.item_ids[0]).k : 18, Number(f.w_expected), f.due], 'and the order waits for its number');
+  }
+  assert.equal(WK.inOf(s, forms[0]).w_in, 24.6);
+  // the old app's own refusals, in its order
+  const base = forms[1];
+  for (const [o, msg] of [[{ workshop_id: '' }, 'أضف ورشة أولاً'], [{ w_expected: '' }, 'أدخل الوزن المتوقع'], [{ w_expected: '0' }, 'أدخل الوزن المتوقع'], [{ due: '' }, 'حدد تاريخ التسليم'],
+    [{ item_ids: ['it-s1', 'it-s3'] }, 'القطع المرسلة بعيارات مختلفة — أرسلها بأمرين'], [{ w_in: '' }, 'أدخل الوزن الداخل أو اختر قطعاً'], [{ w_in: '-2' }, 'أدخل الوزن الداخل أو اختر قطعاً']]) {
+    const f = { ...base, ...o };
+    assert.equal(WK.orderProblem(s, f), msg, JSON.stringify(o));
+    const toast = ev(dom, `(()=>{const v=${JSON.stringify(f)};D.outbox=[];WK_.no=1;WK_.sel=Object.fromEntries(v.item_ids.map(x=>[x,true]));render();$('#wo_ws').innerHTML+='<option value="">-</option>';$('#wo_ws').value=v.workshop_id;$('#wo_due').value=v.due;$('#wo_ex').value=v.w_expected;
+      if($('#wo_win')){$('#wo_win').value=v.w_in;$('#wo_k').value=String(v.k)}woCreate();return D.outbox.length+'|'+$('#toast').textContent.trim()})()`);
+    assert.equal(toast, '0|' + msg, 'the old app refuses it the same: ' + JSON.stringify(o));
+  }
+  assert.throws(() => WK.createOrder(newStorage(s), s, { ...base, w_in: '' }), /أدخل الوزن الداخل أو اختر قطعاً/);
+  // woStatus: the status, with the status as its description
+  for (const x of ['in_production', 'ready']) {
+    ev(dom, `D.ops=${JSON.stringify(s.ops)};D.outbox=[];D.auL=[]`);
+    old = JSON.parse(ev(dom, `woStatus('wo-1','${x}');JSON.stringify({op:D.outbox.at(-1),au:D.auL[0],o:D.ops.orders[0].status})`));
+    storage = newStorage(s); WK.setOrderStatus(storage, s.ops.orders[0], x); after = C.load(storage); op = after.outbox.at(-1);
+    assert.deepEqual([op.type, op.payload, after.auL[0].type, after.auL[0].det], [old.op.type, old.op.payload, old.au.type, old.au.det]);
+    assert.equal(WK.opsOf(after).orders.find((o) => o.id === 'wo-1').status, old.o);
+  }
+  assert.throws(() => WK.setOrderStatus(newStorage(s), { id: 'wo-1', status: 'received' }, 'ready'), /مُستلَم/);
+  assert.throws(() => WK.setOrderStatus(newStorage(s), { id: 'wo-1', status: 'open' }, 'received'), /حالة غير صالحة/);
+  dom.window.close();
+});
+
+test('calc() and receiveOrder() compute and queue what rvCalc() and rvSubmit() do; the fee is a whole number, not rounded', async () => {
+  const dom = await oldApp(saved), s = wkState(), o = s.ops.orders[1], money = (n) => FM.f(n) + ' د.ع';
+  oldWk(dom, s);
+  const cases = [
+    { rows: [{ name: ' سلسلة ', w: '9.4', origin: 'تركي', stamped: true }, { name: 'خاتم', w: '9.8', origin: 'عراقي', stamped: false }], fee: '15000' }, // 4% lost: above 3
+    { rows: [{ name: 'طقم', w: '19.95', origin: 'تركي', stamped: true }], fee: '' },
+    { rows: [{ name: 'طقم', w: '12', origin: 'تركي', stamped: true }, { name: '', w: '', origin: 'تركي', stamped: true }], fee: '0' }, // an empty row is left out
+  ];
+  for (const c of cases) {
+    const old = JSON.parse(ev(dom, `(()=>{const c=${JSON.stringify(c)};D.outbox=[];D.auL=[];woRecv('wo-2');for(let i=1;i<c.rows.length;i++)RV_.rows.push({id:uid(),name:'',w:'',origin:'تركي',stamped:true});recvDraw();
+      c.rows.forEach((r,i)=>{$('#rv_n'+i).value=r.name;$('#rv_w'+i).value=r.w;$('#rv_o'+i).value=r.origin;$('#rv_s'+i).value=r.stamped?'1':'0'});$('#rv_fee').value=c.fee;rvCalc();
+      const sum=[...$('#rv_sum').children].filter(d=>d.children.length===2).map(d=>d.lastElementChild.textContent),ids=RV_.rows.map(r=>r.id);rvSubmit();return JSON.stringify({sum,ids,op:D.outbox.at(-1),au:D.auL[0]})})()`));
+    const rows = c.rows.map((r, i) => ({ ...r, id: old.ids[i] })), k = WK.calc(s, o, rows, c.fee);
+    const mine = [I.g(k.out) + ' غ', I.g(k.loss) + ' غ (' + I.g(k.pct) + '%)' + (k.over ? ' ⚠ فوق الحد' : ''), FM.f(k.gold), money(k.total)];
+    assert.deepEqual(mine, old.sum, 'as rvCalc: ' + JSON.stringify(c));
+    assert.equal(WK.receiveProblem(s, o, rows, c.fee), null);
+    const storage = newStorage(s), p = WK.receiveOrder(storage, s, o, rows, c.fee), after = C.load(storage), op = after.outbox.at(-1);
+    assert.deepEqual([op.type, op.payload, after.auL[0].type, after.auL[0].det], [old.op.type, old.op.payload, old.au.type, old.au.det], 'as rvSubmit');
+    assert.deepEqual(p, op.payload);
+    assert.equal(WK.opsOf(after).orders.find((x) => x.id === o.id).pending, 'receive', 'waits for the sync');
+  }
+  const k = WK.calc(s, o, cases[0].rows, '15000');
+  assert.deepEqual([Math.round(k.out * 1000) / 1000, Math.round(k.loss * 1000) / 1000, Math.round(k.pct * 1000) / 1000, k.gold, k.n, k.total, k.max, k.over, k.exceeds], [19.2, 0.8, 4, 2430000, 2, 2450000, 3, true, false]);
+  assert.equal(WK.calc({ ...s, st: {} }, o, cases[0].rows, '').max, 3, 'the default limit, as rvCalc');
+  assert.equal(WK.calc({ ...s, st: { waste_max_pct: 5 } }, o, cases[0].rows, '').over, false);
+  const at5 = WK.calc({ ...s, st: { waste_max_pct: 5 } }, o, [{ name: 'x', w: '19', origin: 'تركي', stamped: true }], '');
+  assert.deepEqual([at5.pct, at5.over], [5, false], 'at the limit is not above it');
+  const more = WK.calc(s, o, [{ name: 'x', w: '21', origin: 'تركي', stamped: true }], '');
+  assert.deepEqual([more.loss, more.pct, more.exceeds], [0, 0, true], 'more out than in: no loss, and flagged');
+  assert.equal(WK.calc(s, o, [{ name: 'x', w: '20.03', origin: 'تركي', stamped: true }], '').exceeds, true);
+  assert.equal(WK.calc(s, o, [{ name: 'x', w: '20.01', origin: 'تركي', stamped: true }], '').exceeds, false, 'within 0.1%');
+  // the old app rounds a fee with a fraction; the new one refuses it (decision 7)
+  const old = JSON.parse(ev(dom, `(()=>{D.outbox=[];woRecv('wo-2');$('#rv_n0').value='سلسلة';$('#rv_w0').value='19';$('#rv_fee').value='1500.7';rvSubmit();return JSON.stringify(D.outbox.at(-1).payload)})()`));
+  assert.equal(old.fee, 1501, 'the old app rounds it');
+  const one = [{ id: 'r1', name: 'سلسلة', w: '19', origin: 'تركي', stamped: true }];
+  for (const fee of ['1500.7', '-1', 'abc', '1e20']) assert.equal(WK.receiveProblem(s, o, one, fee), 'أجرة الورشة غير صالحة', fee);
+  assert.deepEqual([WK.feeOf(''), WK.feeOf(' 0 '), WK.feeOf('25000')], [0, 0, 25000]);
+  for (const [rows, msg] of [[[{ ...one[0], w: '' }], 'أدخل قطعة واحدة على الأقل'], [[{ ...one[0], name: '  ' }], 'اسم كل قطعة مطلوب'], [[{ ...one[0], w: '20.03' }], 'الوزن الخارج أكبر من الداخل'],
+    [[{ ...one[0], origin: 'إماراتي' }], 'منشأ غير معرَّف أو معطَّل'], [[{ ...one[0], origin: 'كسر' }], 'منشأ غير معرَّف أو معطَّل']]) {
+    assert.equal(WK.receiveProblem(s, o, rows, ''), msg, msg);
+    const r = JSON.parse(ev(dom, `(()=>{const r=${JSON.stringify(rows[0])};D.outbox=[];woRecv('wo-2');$('#rv_n0').value=r.name;$('#rv_w0').value=r.w;rvSubmit();return JSON.stringify([D.outbox.length,$('#toast').textContent.trim()])})()`));
+    if (!/منشأ/.test(msg)) assert.deepEqual(r, [0, msg], 'the old app refuses it the same: ' + msg);
+  }
+  assert.equal(WK.receiveProblem(s, { ...o, status: 'received' }, one, ''), 'أمر الشغل غير موجود أو مُستلَم سابقاً');
+  const withScrap = { ...s, orgs: [...s.orgs, { name: 'كسر', active: 1 }] };
+  assert.equal(WK.receiveProblem(withScrap, o, [{ ...one[0], origin: 'كسر' }], ''), 'منشأ غير معرَّف أو معطَّل', 'scrap is never an origin for new pieces, as the server');
+  assert.deepEqual(WK.newRow(s).origin, 'تركي', 'the first origin in use, as woRecv');
+  assert.equal(WK.newRow({ ...s, orgs: [] }).origin, 'تركي', 'or the first of the wages');
+  dom.window.close();
+});
+
+test('what the workshop screen refuses before the queue, the server refuses with the same message; what passes, it applies', async () => {
+  const storage = memStorage({ [C.KEY]: saved });
+  const api = C.createApi(nodeFetch, () => C.load(storage).auth.token, base);
+  await C.pullState(storage, api);
+  const org = C.load(storage).orgs.find((o) => o.active).name;
+  C.enqueue(storage, 'price.set', { prices: { 18: 98000, 21: 121500, 24: 141000 } });
+  const ws = WK.saveWorkshop(storage, C.load(storage), 'ورشة الكرادة', '07701234567'), off = WK.saveWorkshop(storage, C.load(storage), 'ورشة مغلقة', '');
+  C.enqueue(storage, 'workshop.set', { ...off, active: false });
+  const it = (id, k, status = 'جديد') => C.enqueue(storage, 'item.add', { item: { id, name: 'قطعة ' + id, w: 5, k, origin: org, stamped: true, status, note: status === 'محجوزة' ? 'زبون' : '' } });
+  const ids = { a: C.uid(), b: C.uid(), c: C.uid(), h: C.uid() };
+  it(ids.a, 21); it(ids.b, 21); it(ids.c, 18); it(ids.h, 21, 'محجوزة');
+  let r = await C.pushAll(storage, api); assert.equal(r.rejected.length, 0, JSON.stringify(r));
+  await C.pullState(storage, api); await C.pullOps(storage, api);
+  let s = C.load(storage);
+  assert.deepEqual(WK.opsOf(s).workshops.filter((w) => [ws.id, off.id].includes(w.id)).map((w) => [w.name, w.phone, w.active]), [['ورشة الكرادة', '9647701234567', true], ['ورشة مغلقة', '', false]]);
+  // workshop.set
+  for (const [n, p, msg] of [['', '', 'اسم الورشة مطلوب'], ['ع'.repeat(81), '', 'اسم الورشة مطلوب'], ['ورشة', '123', 'رقم الهاتف غير صالح']]) {
+    assert.equal(WK.workshopProblem(s, n, p), msg); assert.throws(() => WK.saveWorkshop(storage, s, n, p), new RegExp(msg));
+    C.enqueue(storage, 'workshop.set', { id: C.uid(), name: n.trim(), phone: p });
+  }
+  assert.equal(WK.workshopProblem(s, 'ع'.repeat(80), '07701234567'), null);
+  r = await C.pushAll(storage, api);
+  assert.deepEqual(r.rejected.map((x) => x.message), ['اسم الورشة مطلوب', 'اسم الورشة مطلوب', 'رقم الهاتف غير صالح'], 'the server refuses them the same');
+  // workorder.create: what the server checks (the old app's own first checks are not sent, and the mixed carats differ in wording)
+  const f = { ...WK.emptyOrder(s), workshop_id: ws.id, w_expected: '9', item_ids: [ids.a, ids.b] };
+  const noPrice = [9, 14, 22].find((k) => !(Number(s.prices[k]) > 0)); assert.ok(noPrice, 'a carat with no price in this store'); // earlier tests price some
+  const cases = [
+    [{ workshop_id: off.id }, 'الورشة غير موجودة أو معطَّلة'], [{ due: '1/2/2030' }, 'تاريخ التسليم المتوقع مطلوب'], [{ item_ids: [ids.a, ids.a] }, 'قائمة القطع غير صالحة'],
+    [{ item_ids: [ids.a, 'missing-1'] }, 'قطعة غير موجودة'], [{ item_ids: [ids.h] }, 'تُرسل القطع الجديدة والكسر فقط'], [{ w_expected: '10.02' }, 'الوزن المتوقع أكبر من الداخل'],
+    [{ item_ids: [], w_in: '2000000', w_expected: '9' }, 'الوزن الداخل غير صالح'], [{ item_ids: [], w_in: '5', k: noPrice, w_expected: '4' }, 'سعر الغرام لهذا العيار غير مُدخل.'],
+    [{ item_ids: [], w_in: '5', k: 23, w_expected: '4' }, 'عيار غير صالح'],
+  ];
+  for (const [o, msg] of cases) { assert.equal(WK.orderProblem(s, { ...f, ...o }), msg, JSON.stringify(o)); C.enqueue(storage, 'workorder.create', WK.orderPayload({ ...f, ...o })); }
+  assert.equal(WK.orderProblem(s, { ...f, item_ids: [ids.a, ids.c] }), 'القطع المرسلة بعيارات مختلفة — أرسلها بأمرين', 'the old app\'s words; the server says it shorter');
+  r = await C.pushAll(storage, api);
+  assert.deepEqual(r.rejected.map((x) => x.message), cases.map(([, m]) => m), 'the same messages as the server');
+  // what passes is applied: the pieces go to the workshop, and the order waits for its number until it is read
+  assert.equal(WK.orderProblem(s, { ...f, w_expected: '10.005' }), null, 'within 0.1%');
+  const made = WK.createOrder(storage, s, f), byWeight = WK.createOrder(storage, s, { ...f, item_ids: [], w_in: '3.3703', k: 18, w_expected: '3' });
+  s = C.load(storage);
+  assert.deepEqual([s.items.find((i) => i.id === ids.a).status, WK.opsOf(s).orders.slice(0, 2).map((o) => [o.id, o.pending, o.no])], ['عند الورشة', [[byWeight.id, 'create', ''], [made.id, 'create', '']]]);
+  r = await C.pushAll(storage, api); assert.deepEqual([r.applied, r.rejected.length], [2, 0], JSON.stringify(r));
+  await C.pullState(storage, api); await C.pullOps(storage, api); s = C.load(storage);
+  const o = WK.opsOf(s).orders.find((x) => x.id === made.id);
+  assert.ok(/^W/.test(o.no) && !o.pending && o.w_in === 10 && o.k === 21 && o.gp_in === 121500, JSON.stringify(o));
+  assert.equal(s.items.find((i) => i.id === ids.a).status, 'عند الورشة');
+  // workorder.status and workorder.receive
+  WK.setOrderStatus(storage, o, 'ready');
+  const one = (x = {}) => [{ id: C.uid(), name: 'سلسلة', w: '9.6', origin: org, stamped: true, ...x }];
+  const bad = [[one({ w: '10.02' }), '', 'الوزن الخارج أكبر من الداخل'], [one({ origin: 'لا منشأ' }), '', 'منشأ غير معرَّف أو معطَّل'], [one(), '1.5', 'أجرة الورشة غير صالحة'], [one(), '-3', 'أجرة الورشة غير صالحة']];
+  for (const [rows, fee, msg] of bad) { assert.equal(WK.receiveProblem(s, o, rows, fee), msg); C.enqueue(storage, 'workorder.receive', { ...WK.receivePayload(o, rows, '0'), fee: Number(fee) }); }
+  const big = { ...o, w_in: 300000 };
+  assert.equal(WK.receiveProblem(s, big, one({ w: '100001' }), ''), 'وزن القطعة غير صالح');
+  r = await C.pushAll(storage, api);
+  assert.deepEqual([r.applied, r.rejected.map((x) => x.message)], [1, bad.map(([, , m]) => m)], 'the status applies; the receipts are refused as the screen refuses them');
+  const rows = one({ w: '9.6' }); rows.push({ ...one()[0], name: 'خاتم', w: '0', origin: org });
+  const p = WK.receiveOrder(storage, s, o, rows, '15000');
+  assert.deepEqual([p.items.length, p.fee, p.items[0].k], [1, 15000, 21], 'the empty row is left out');
+  r = await C.pushAll(storage, api); assert.deepEqual([r.applied, r.rejected.length], [1, 0], JSON.stringify(r));
+  await C.pullState(storage, api); await C.pullOps(storage, api); s = C.load(storage);
+  const done = WK.opsOf(s).orders.find((x) => x.id === made.id), k = WK.calc(s, o, rows, '15000');
+  assert.deepEqual([done.status, done.w_out, done.loss_g, done.loss_pct, done.fee, done.total_cost], ['received', 9.6, 0.4, 4, 15000, k.total], 'what calc() showed is what the server records');
+  assert.ok(s.items.some((i) => i.id === p.items[0].id && i.status === 'جديد'), 'the piece is in the inventory');
+  // a weight with a fraction (review of #250): the gold's value is the server's Math.round(w_in × gp_in), so calc() and the server agree
+  const bw = WK.opsOf(s).orders.find((x) => x.id === byWeight.id), rows2 = [{ id: C.uid(), name: 'خاتم', w: '3.2', origin: org, stamped: false }];
+  assert.deepEqual([bw.w_in, bw.k, bw.gp_in], [3.3703, 18, 98000]);
+  const k2 = WK.calc(s, bw, rows2, '7000');
+  assert.equal(k2.gold, 330289, '3.3703 × 98,000 = 330,289.4, rounded as the server rounds it');
+  assert.equal(WK.calc(s, { w_in: 3.3707, gp_in: 98000 }, [], '').gold, 330329, '330,328.6 up, as Math.round');
+  WK.receiveOrder(storage, s, bw, rows2, '7000');
+  r = await C.pushAll(storage, api); assert.deepEqual([r.applied, r.rejected.length], [1, 0], JSON.stringify(r));
+  await C.pullOps(storage, api); s = C.load(storage);
+  const bwDone = WK.opsOf(s).orders.find((x) => x.id === byWeight.id);
+  assert.deepEqual([bwDone.total_cost, bwDone.w_out, bwDone.loss_g], [k2.total, 3.2, 0.17], 'the same total as the server, to the dinar');
+  assert.ok(!s.items.some((i) => i.id === ids.a), 'the pieces sent were used up (مُسلَّمة), out of the inventory');
+  assert.equal(WK.late(done, Date.parse('2099-01-01')), false, 'a received order is never late');
+});
+
+test('pullOps() reads every page into ops as the old app keeps it; opsOf() shows the queued workshop operations on top', async () => {
+  const s0 = wkState({ ops: null }), page = (n, extra = {}) => ({ ...C.emptyOps(), workshops: [{ id: 'w' + n, name: 'و' + n, phone: '', active: true }], suppliers: [{ id: 's' + n, name: 'م' + n }],
+    orders: [{ id: 'o1', no: 'W-1', status: 'open' }], eval: { suppliers: [], workshops: [{ id: 'w1' }] }, eval_error: null, server_time: 9, ...extra });
+  const calls = [], fakeApi = (pages) => async (m, p) => { calls.push(m + ' ' + p); const x = pages.shift(); if (x instanceof Error) throw x; return x; };
+  let storage = newStorage(s0);
+  assert.equal(await C.pullOps(storage, fakeApi([{ body: page(1), next: 'c 1' }, { body: page(2, { workshops: [{ id: 'w2' }, { id: 'w3' }], suppliers: [{ id: 's2' }] }), next: null }])), null);
+  assert.deepEqual(calls, ['GET /ops/overview', 'GET /ops/overview?after=c%201']);
+  let st = C.load(storage);
+  assert.deepEqual([st.ops.workshops.map((w) => w.id), st.ops.suppliers.map((x) => x.id), st.ops.orders.map((o) => o.id), st.ops.eval.workshops, st.ops.server_time], [['w1', 'w2', 'w3'], ['s1', 's2'], ['o1'], [{ id: 'w1' }], 9], 'the paged lists joined, the rest from the first page');
+  assert.deepEqual([st._n_ops, st._e_ops, typeof st._t_ops], [null, '', 'number']);
+  // refused (403): its message, and the last read stays; offline: it throws, nothing changes
+  const kept = st.ops;
+  assert.equal(await C.pullOps(storage, fakeApi([new C.ApiError('غير مسموح', 403, 'FORBIDDEN')])), 'غير مسموح');
+  st = C.load(storage); assert.deepEqual([st.ops, st._e_ops], [kept, 'غير مسموح']);
+  await assert.rejects(C.pullOps(storage, fakeApi([new C.ApiError('net', 0, '', true)])));
+  assert.deepEqual(C.load(storage).ops, kept);
+  // a seller does not read it; and a read that ends in another store writes nothing
+  calls.length = 0;
+  assert.equal(await C.pullOps(newStorage(wkState({ ops: null, auth: { token: 't', store_id: 'st1', user: { name: 'ب', role: 'seller' } } })), fakeApi([])), null);
+  assert.deepEqual(calls, [], 'no request for a seller');
+  assert.equal(C.canReadOps(wkState({ auth: { token: 't', store_id: 'st1', user: { name: 'م', role: 'accountant' } } })), true);
+  storage = newStorage(s0);
+  const swapStore = async () => { C.update(storage, (x) => { x.auth = { ...x.auth, store_id: 'st2' }; }); return { body: page(1), next: null }; };
+  await C.pullOps(storage, swapStore); assert.equal(C.load(storage).ops, null, 'another store: nothing written');
+  // opsOf: the queued operations, in order, on what was read
+  const op = (type, payload, t = 5, sid = 'st1') => ({ op_id: C.uid(), type, payload, t, sid });
+  const s = wkState({ outbox: [
+    op('workshop.set', { id: 'ws-new', name: 'ورشة جديدة', phone: '964770' }), op('workshop.set', { id: 'ws-1', name: 'أبو علي الجديدة', phone: '9647', active: false }),
+    op('workorder.create', { id: 'wo-n', workshop_id: 'ws-1', due: '2030-03-01', w_expected: 20, descr: 'د', item_ids: ['it-s1', 'it-s2'] }, 77),
+    op('workorder.create', { id: 'wo-w', workshop_id: 'ws-1', due: '2030-03-02', w_expected: 4, descr: '', w_in: 4.5, k: 18 }),
+    op('workorder.create', { id: 'wo-1', workshop_id: 'ws-1', due: '2030-03-02', w_expected: 4, w_in: 4.5, k: 18 }), // already read: not twice
+    op('workorder.status', { id: 'wo-1', status: 'in_production' }), op('workorder.receive', { id: 'wo-2', items: [], fee: 0 }),
+    op('workorder.status', { id: 'wo-x', status: 'ready' }), op('workshop.set', { id: 'ws-other', name: 'متجر آخر' }, 5, 'st9'),
+  ] });
+  s.ops.orders.push({ id: 'wo-r', no: 'W-3', status: 'received', due: '2000-01-01' });
+  s.outbox.push(op('workorder.status', { id: 'wo-r', status: 'ready' }), op('workorder.receive', { id: 'wo-r' }));
+  const v = WK.opsOf(s);
+  assert.deepEqual(v.workshops.map((w) => [w.id, w.name, w.active, !!w.pending]), [['ws-1', 'أبو علي الجديدة', false, false], ['ws-0', 'ورشة معطّلة', false, false], ['ws-new', 'ورشة جديدة', true, true]], 'another store\'s operation is not shown');
+  assert.deepEqual(v.orders.map((o) => [o.id, o.status, o.pending || '']), [['wo-w', 'open', 'create'], ['wo-n', 'open', 'create'], ['wo-1', 'in_production', ''], ['wo-2', 'ready', 'receive'], ['wo-r', 'received', '']]);
+  const n = v.orders.find((o) => o.id === 'wo-n'), w = v.orders.find((o) => o.id === 'wo-w');
+  assert.deepEqual([n.w_in, n.k, n.t_sent, n.item_ids, n.w_expected, n.descr, n.due, n.no], [24.6, 21, 77, ['it-s1', 'it-s2'], 20, 'د', '2030-03-01', '']);
+  assert.deepEqual([w.w_in, w.k], [4.5, 18]);
+  assert.deepEqual(s.ops.orders.map((o) => [o.id, o.status, o.pending || '']), [['wo-1', 'open', ''], ['wo-2', 'ready', ''], ['wo-r', 'received', '']], 'what was read is not changed');
+  assert.deepEqual(WK.opsOf(wkState({ ops: null })), { ...C.emptyOps(), workshops: [], orders: [] });
+  assert.deepEqual([WK.wsName(v, 'ws-new'), WK.wsName(v, 'nope')], ['ورشة جديدة', '—']);
+  // late as lateD: past the whole due day, unless received
+  const at = Date.parse('2030-01-10T23:59:59'), t0 = new Date('2030-01-10T12:00:00').getTime();
+  assert.deepEqual([WK.late({ due: '2030-01-10', status: 'open' }, at), WK.late({ due: '2030-01-10', status: 'open' }, at + 1), WK.late({ due: '2030-01-09', status: 'ready' }, t0), WK.late({ due: '', status: 'open' }, t0)], [false, true, true, false]);
+  // the order's form as woForm: the first active workshop, due in seven days, carat 21; the pieces as its list
+  assert.deepEqual(WK.emptyOrder(wkState(), t0), { workshop_id: 'ws-1', due: '2030-01-17', w_expected: '', descr: '', item_ids: [], w_in: '', k: 21 });
+  assert.equal(WK.emptyOrder(wkState({ ops: wkOps({ workshops: [{ id: 'z', active: false }] }) }), t0).workshop_id, '');
+  assert.deepEqual(WK.candidates(wkState()).map((i) => i.id), ['it-s1', 'it-s2', 'it-s3', 'it-s4', 'it-s6', 'it-s7'], 'new and scrap pieces, as woForm lists them');
+  assert.deepEqual(WK.candidates(wkState({ brSel: 'b2' })), [], 'of the selected branch');
+  // withQueued: a queued order moves its pieces to the workshop, as woCreate
+  assert.deepEqual(C.withQueued([{ id: 'a', status: 'جديد' }, { id: 'b', status: 'كسر' }, { id: 'c', status: 'جديد' }], [op('workorder.create', { id: 'o', item_ids: ['a', 'b'] })]).map((i) => i.status), ['عند الورشة', 'عند الورشة', 'جديد']);
+  assert.deepEqual(C.withQueued([{ id: 'a', status: 'جديد' }], [op('workorder.create', { id: 'o', w_in: 3, k: 21 })]).map((i) => i.status), ['جديد'], 'by weight: no piece moves');
+});

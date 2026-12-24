@@ -24,6 +24,13 @@ export const mithqal = (s: State): number => num(st(s).mithqal_g) || 5;
 export const g = (n: number): string => (+n).toFixed(2).replace(/\.?0+$/, '');
 export const mq = (s: State, w: number): string => g(w / mithqal(s));
 
+type Org = { name: string; active?: unknown };
+/** المناشئ المفعّلة كما actOrg في core.js: من قائمة المناشئ، أو من مفاتيح الأجور حين لا قائمة. */
+export function activeOrigins(orgs: unknown, wages: unknown): string[] {
+  const list = (Array.isArray(orgs) ? orgs : []) as Org[];
+  return list.length ? list.filter((o) => o.active).map((o) => o.name) : Object.keys(wages && typeof wages === 'object' ? wages : {});
+}
+
 /** قطع الجهاز، وللفرع المختار وحده إن اختار المالك فرعاً (IT() في core.js). */
 export function items(s: State): Item[] {
   const all = Array.isArray(s.items) ? (s.items as Item[]) : [];

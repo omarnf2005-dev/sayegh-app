@@ -10,19 +10,14 @@ import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Field } from '../ui/Field.tsx';
 import { CAR, f } from './format.ts';
-import { expected, g, mq } from './items.ts';
+import { activeOrigins, expected, g, mq } from './items.ts';
 import { changed, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
 
 export const MAX_W = 100000;
 const SEL = 'min-h-[46px] rounded-ctl border border-line bg-bg px-3 text-ink';
-type Org = { name: string; active?: unknown };
-
-/** المناشئ المفعّلة كما actOrg في core.js: من قائمة المناشئ، أو من مفاتيح الأجور حين لا قائمة. */
-export function activeOrigins(orgs: unknown, wages: unknown): string[] {
-  const list = (Array.isArray(orgs) ? orgs : []) as Org[];
-  return list.length ? list.filter((o) => o.active).map((o) => o.name) : Object.keys(wages && typeof wages === 'object' ? wages : {});
-}
+// المناشئ المفعّلة في items.ts منذ M3.5.2 (يستعملها استلام الورشة أيضاً)، ويبقى تصديرها من هنا.
+export { activeOrigins } from './items.ts';
 
 export function AddItem({ onDone }: { onDone: (text: string, id: string) => void }) {
   const s = useStored();

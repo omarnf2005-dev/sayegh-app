@@ -5,6 +5,7 @@
 // ومنذ M3.4.0 (خطة M3.4، القرار 6): sale يحذف قطعه كما sell، وscrap.buy يضيف قطعة الكسر كما exBuy.
 // ومنذ M3.5.0 (خطة M3.5، القرار 3): amanah.add يضيف قطعة الأمانة كما amAdd (باركود AM وآخر ستة أحرف من المعرّف)، وamanah.return
 // يحذفها كما amRet. وwithQueuedAm يفعل ذلك بقائمة الأمانات (am) نفسها، مرتّبة بالاستحقاق كما amAdd، ومعها الزبون المحفوظ.
+// ومنذ M3.5.2 (القرار 6): workorder.create ينقل قطعه إلى «عند الورشة» كما woCreate.
 import type { Op } from './store.ts';
 
 export type ItemRow = Record<string, unknown> & { id: string };
@@ -37,6 +38,9 @@ export function withQueued(items: unknown, outbox: readonly Op[]): ItemRow[] {
     } else if (op.type === 'amanah.return') {
       const j = out.findIndex((x) => x.id === p.item_id);
       if (j >= 0) out.splice(j, 1);
+    } else if (op.type === 'workorder.create') { // M3.5.2: القطع المرسلة إلى الورشة كما woCreate (الحالة وحدها، والخادم يضع رقم الأمر في الملاحظة)
+      const ids = Array.isArray(p.item_ids) ? p.item_ids : [];
+      for (const i of out) if (ids.includes(i.id)) i.status = 'عند الورشة';
     } else if (op.type === 'item.stamp') {
       const i = out.find((x) => x.id === p.item_id);
       if (!i) continue;
