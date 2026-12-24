@@ -111,7 +111,7 @@ const googleBlock=()=>{const g=AX_.gcfg;if(g===null)return '';if(!g.google_clien
 const pendBox=()=>{const n=D.outbox.length;if(!n)return '';return `<div class="al warn" style="margin-top:12px">على هذا الجهاز <b>${n}</b> عملية معلّقة لم تُزامَن. تُرسل تلقائياً عند الدخول إلى المتجر الذي أنشأها. <button class="btn" style="margin-top:6px" onclick="discardPending()">حذف العمليات المعلّقة</button></div>`};
 /* M3.1.1 ثم M3.1.3 (الهجين في خطة M3.1): روابط إلى شاشات الواجهة الجديدة (الدخول، والتحقق الثنائي في الإعدادات)، وتظهر فقط إن كانت
    الواجهة الجديدة مبنية (HEAD /app/login = 200، مرة واحدة)، بلا تحويل تلقائي. ويُكتب الرابط في موضعه بلا إعادة رسم */
-const NW={nwl:['/app/login','جرّب الدخول الجديد'],nws:['/app/security','جرّب الشاشة الجديدة'],nwp:['/app/prices','جرّب الشاشة الجديدة'],nww:['/app/wages','جرّب الشاشة الجديدة'],nwq:['/app/price-source','جرّب الشاشة الجديدة']};
+const NW={nwl:['/app/login','جرّب الدخول الجديد'],nws:['/app/security','جرّب الشاشة الجديدة'],nwp:['/app/prices','جرّب الشاشة الجديدة'],nww:['/app/wages','جرّب الشاشة الجديدة'],nwq:['/app/price-source','جرّب الشاشة الجديدة'],nwt:['/app/store-settings','جرّب الشاشة الجديدة']};
 const nwHtml=id=>`<a href="${NW[id][0]}" style="color:var(--gold)">${NW[id][1]}</a>`;
 function newApp(id){if(AX_.nw===undefined){AX_.nw=0;try{fetch('/app/login',{method:'HEAD'}).then(r=>{AX_.nw=r.ok?1:0;if(AX_.nw)Object.keys(NW).forEach(k=>{const el=document.getElementById(k);if(el)el.innerHTML=nwHtml(k)})}).catch(()=>{})}catch(e){}}return AX_.nw?nwHtml(id):''}
 V.login=()=>{loadCfg();loadLegal();setTimeout(gButtons,0);const reg=AX_.tab==='reg';G_MODE=reg?'reg':'in';

@@ -1,4 +1,4 @@
 #!/bin/sh
 # اختبارات واجهة شاملة (متصفح محاكى jsdom) — تتطلب: npm install --save-dev jsdom
 set -e
-for f in smoke keep smoke2 smoke3 smoke4 smoke5 smoke6 smoke7 smoke8 smoke9 smoke10 smoke11 app-shell app-login app-register app-security app-frame app-prices app-wages app-price-source; do node --disable-warning=ExperimentalWarning e2e/$f.js; done
+for f in smoke keep smoke2 smoke3 smoke4 smoke5 smoke6 smoke7 smoke8 smoke9 smoke10 smoke11 app-shell app-login app-register app-security app-frame app-prices app-wages app-price-source app-store-settings; do node --disable-warning=ExperimentalWarning e2e/$f.js; done
