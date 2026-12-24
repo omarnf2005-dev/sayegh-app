@@ -5,12 +5,12 @@
 // - ترتيب حتمي: كل حد معه ترتيب يكسر التعادل بالمعرّف، فلا يتكرر صف ولا يضيع بين صفحتين.
 // - after غير صالح يُرفض بـ 400 (INVALID)، لا 500.
 import { HttpErr } from './http.ts';
+// M3.2.6: encode وtuple وpageOf في lib/domain/cursor.ts ليستوردها lib/domain/ أيضاً، ويعيد هذا الملف تصديرها بأسمائها
+import { encode, tuple, pageOf } from '../domain/cursor.ts';
 
 /** مفتاح لا يُكتب في JSON (رمز): المعالج يعلّق عليه المؤشّر، والموجّه يحوّله إلى الترويسة x-next-cursor. */
 const NEXT = Symbol('x-next-cursor');
 const HEADER = 'x-next-cursor';
-
-const encode = (v?: any) => Buffer.from(JSON.stringify(v), 'utf8').toString('base64url');
 
 /**
  * يفكّ ?after=: الغائب (undefined أو null أو '') يعني الصفحة الأولى فيعيد undefined. والحاضر يُفكّ ويُفحص بـ check، فإن لم يكن
@@ -24,24 +24,6 @@ function decodeCursor(v?: any, check?: any, fail: any = (m?: any) => new HttpErr
   try { x = JSON.parse(Buffer.from(v, 'base64url').toString('utf8')); } catch { throw bad(); }
   if (encode(x) !== v || !check(x)) throw bad();
   return x;
-}
-
-/** فاحص مؤشّر هو مصفوفة بأنواع محددة: 'string' أو 'number' (عدد صحيح آمن) أو 'number|null'. */
-const tuple = (...types: string[]) => (x?: any) => Array.isArray(x) && x.length === types.length && x.every((v?: any, i?: any) => {
-  const t = types[i];
-  if (t === 'string') return typeof v === 'string';
-  if (t === 'number') return Number.isSafeInteger(v);
-  if (t === 'number|null') return v === null || Number.isSafeInteger(v);
-  return false;
-});
-
-/**
- * الصفحة من صفوف جُلبت بـ LIMIT limit+1: أول limit صف، والمؤشّر لآخرها إن بقي صف بعدها (وإلا null).
- * keyOf يعيد قيم الترتيب والمعرّف للصف بترتيب الفاحص نفسه.
- */
-function pageOf(rows?: any, limit?: any, keyOf?: any) {
-  const more = rows.length > limit, page = more ? rows.slice(0, limit) : rows, key = more ? keyOf(page[page.length - 1]) : null;
-  return { rows: page, key, next: key ? encode(key) : null }; // key قيم الترتيب نفسها، لمؤشّر يجمع أكثر من قائمة
 }
 
 /** يعلّق المؤشّر على جواب المعالج (لا يظهر في JSON)، ويعيد الجواب نفسه. */

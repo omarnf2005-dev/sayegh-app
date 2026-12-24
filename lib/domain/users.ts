@@ -30,6 +30,7 @@ import { clientOf } from '../db/client-of.ts';
 import { withStoreTx, lockStore } from '../db/store-lock.ts';
 import { withStore } from '../db/store-context.ts';
 import { cross, sqliteOnlyCross } from '../db/cross-store.ts';
+import { pageOf } from './cursor.ts';
 
 const normName = (x?: any) => String(x || '').trim().replace(/\s+/g, ' ');
 // الدفعة 4 PR 4.8 ((س4)): المسارات التي تجد المتجر أولاً عابرة للمتاجر: دالة DEFINER على PostgreSQL، والعبارة نفسها على SQLite
@@ -144,6 +145,13 @@ async function googleLink(db?: any, a?: any, g?: any) {
 async function listUsers(db?: any, storeId?: any) {
   return clientOf(db).all('SELECT id,name,role,active,branch_id,totp_on FROM users WHERE store_id=? ORDER BY rowid', [storeId]);
 }
+// M3.2.6 (ملاحظة المنسّق على M1.6.12): صفحة GET /users، نُقلت من المسار بلا تغيير منطق: 500 في الصفحة بترتيب listUsers نفسه (rowid، وهو
+// seq على PostgreSQL)، بعد المؤشّر after (مفكوك ومفحوص في المسار) إن وُجد. وk مفتاح الترتيب وحده، لا يُعاد.
+async function listUsersPage(db?: any, storeId?: any, after?: any) {
+  const got = await clientOf(db).all(`SELECT id,name,role,active,branch_id,totp_on,rowid AS k FROM users WHERE store_id=?${after ? ' AND rowid>?' : ''} ORDER BY rowid LIMIT 501`, after ? [storeId, after[0]] : [storeId]);
+  const pg = pageOf(got, 500, (r?: any) => [Number(r.k)]);
+  return { users: pg.rows.map(({ k, ...u }: any) => u), next: pg.next };
+}
 // التحقق من بيانات مستخدم جديد؛ تُرجع الفرع. (الالتقاط برمز UNIQUE يبقى في server.js)
 // tx (3b PR 7، R3): من معاملة insertUser المقفلة. server.js يستدعيها قبل insertUser كما كان (للرفض المبكر)، وinsertUser يعيدها تحت القفل
 // الدفعة 4 PR 4.4 ((س1)): قراءاتها في سياق المتجر storeId (المستدعي بلا tx، كالاختبارات أو قبل insertUser)
@@ -251,12 +259,14 @@ const ofA = (i?: any) => (...args: any[]) => args[i].store_id;
 // ESM لا تصدّر تعبيراً باسم، فيُعطى كل غلاف inStore ثابتاً محلياً ويُصدَّر بالاسم القديم (قواعد M1.4)
 // @ts-expect-error TS6133: db غير مستعمل في دالة المتجر لـ listUsers، كما كان في users.js (لا تغيير في النقل)
 const listUsersX = inStore(listUsers, (db?: any, storeId?: any) => storeId);
+// @ts-expect-error TS6133: db غير مستعمل في دالة المتجر لـ listUsersPage
+const listUsersPageX = inStore(listUsersPage, (db?: any, storeId?: any) => storeId);
 const googleLinkX = inStore(googleLink, ofA(1)), insertUserX = inStore(insertUser, ofA(1)), updateUserX = inStore(updateUser, ofA(1));
 const totpSetupX = inStore(totpSetup, ofA(2)), totpEnableX = inStore(totpEnable, ofA(1)), totpDisableX = inStore(totpDisable, ofA(1)), changePasswordX = inStore(changePassword, ofA(2));
 export {
   Reject, need, hashPw, passwordMatches, b32enc, b32dec, totp, verifyTotp,
   normName, nameTaken, mkUser, createStore, register, login, googleRegister, googleLogin, googleLinkX as googleLink,
-  listUsersX as listUsers, validateNewUser, insertUserX as insertUser, updateUserX as updateUser,
+  listUsersX as listUsers, listUsersPageX as listUsersPage, validateNewUser, insertUserX as insertUser, updateUserX as updateUser,
   totpSetupX as totpSetup, totpEnableX as totpEnable, totpDisableX as totpDisable, changePasswordX as changePassword,
   resolveSession, assertRole,
 };
