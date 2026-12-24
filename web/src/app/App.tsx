@@ -1,4 +1,5 @@
 // M3.1.0: قشرة التطبيق: جدول الشاشات حسب المسار. ومنذ M3.1.1 شاشة الدخول (/login)، ومنذ M3.1.2 متجر جديد (/register)، ومنذ M3.1.3 التحقق الثنائي (/security)، ومنذ M3.2.0 هيكل التطبيق وقسم «الإدارة» (/settings)، ومنذ M3.2.1 سعر اليوم (/prices)، ومنذ M3.2.2 الأجور والمنشأ (/wages)، ومنذ M3.2.3 مصدر الأسعار (/price-source)، ومنذ M3.2.4 إعدادات المتجر (/store-settings)، ومنذ M3.2.5 حسابي (/account)، ومنذ M3.2.6 المستخدمون (/users)، ومنذ M3.3.1 المخزون (/inventory)، ومنذ M3.4.1 البيع (/sale)، ومنذ M3.4.3 الاستبدال (/exchange)، ومنذ M3.4.4 الفواتير (/invoices)، ومنذ M3.4b.1 الرئيسية (/، وكانت عنواناً مؤقتاً)، ومنذ M3.4b.2 الخزينة (/treasury)، ومنذ M3.5.1 الأمانات (/amanat)، ومنذ M3.5.3 الورشة (/workshop)، ومنذ M3.6.1 الموردون والمشتريات (/suppliers)، ويصل إليها رابط «جرّب الدخول الجديد» في القديمة.
+import { lazy, Suspense } from 'react';
 import { useRoute } from './route.ts';
 import { Link } from '../ui/Link.tsx';
 import { Login } from './Login.tsx';
@@ -35,8 +36,13 @@ function NotFound() {
 
 const ROUTES: Record<string, () => React.JSX.Element> = { '/': Home, '/login': Login, '/register': Register, '/security': Security, '/settings': Settings, '/prices': Prices, '/wages': Wages, '/price-source': PriceSource, '/store-settings': StoreSettings, '/account': Account, '/users': Users, '/inventory': Inventory, '/sale': Sale, '/exchange': Exchange, '/invoices': Invoices, '/treasury': Treasury, '/labels/print': PrintLabels, '/amanat': Amanat, '/workshop': Workshop, '/suppliers': Suppliers, '/reports': Reports, '/analytics': Analytics };
 
+// M3.8.0 (خطة M3.8، القرار 1): لوحة مالك المنصة جزء منفصل يُحمَّل عند فتح /app/admin أو ما تحته وحده.
+const AdminApp = lazy(() => import('../admin/AdminApp.tsx'));
+export const isAdmin = (route: string): boolean => route === '/admin' || route.startsWith('/admin/');
+
 export function App() {
   const route = useRoute();
+  if (isAdmin(route)) return <Suspense fallback={<p className="p-4">جارٍ التحميل…</p>}><AdminApp /></Suspense>;
   const Screen = ROUTES[route] ?? NotFound;
   return <Screen />;
 }

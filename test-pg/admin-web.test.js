@@ -1,0 +1,287 @@
+'use strict';
+// M3.8.0 (docs/migration-plan.md «M3.8: PR plan»): the base of the new platform-owner panel (web/src/admin/), with no browser and no
+// database server (SQLite in memory): run with test:pg (separate from the 412). What it proves:
+//  1. the server serves /app/admin and every path under it with the headers of /admin (no-store, DENY, no-referrer) and a strict CSP on
+//     those pages alone (decision 5, the coordinator's choice); the other pages under /app/ and the assets keep their headers;
+//  2. that CSP fits what the page loads: web/index.html has no inline script, style or event handler, and every outside address it
+//     loads is allowed by the CSP; and no file the panel can reach (its import graph from App.tsx) writes HTML, styles or scripts at run
+//     time (innerHTML, dangerouslySetInnerHTML, a <style> or <script> element, eval, new Function, document.write);
+//  3. the labels and the panel's sections with their roles are those of public/admin.html, read from the old page itself;
+//  4. the session is kept in sessionStorage under adm_token and adm_admin alone, and a broken one reads as none;
+//  5. the API wrapper: the token in authorization, x-next-cursor, the server's message, code and details, 401 clears the session and
+//     says the session ended (but not on /login), no connection says the panel needs the server, all() joins the pages, file();
+//  6. the bodies are those the old page sends, and what the old page would round or send as text is refused first (decision 7).
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const dbjs = require('../db.js');
+const { createApp } = require('../server.js');
+const LB = require('../web/src/admin/labels.ts');
+const SE = require('../web/src/admin/session.ts');
+const AP = require('../web/src/admin/api.ts');
+const BO = require('../web/src/admin/bodies.ts');
+
+const ROOT = path.resolve(__dirname, '..');
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
+const INDEX = '<!doctype html><html lang="ar" dir="rtl"><body><div id="root"></div><script type="module" src="/app/assets/index-AbC123.js"></script></body></html>';
+
+let db, dir, base;
+const servers = [];
+before(async () => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'admin-web-'));
+  db = await dbjs.open(':memory:');
+  const d = path.join(dir, 'dist');
+  fs.mkdirSync(path.join(d, 'assets'), { recursive: true });
+  fs.writeFileSync(path.join(d, 'index.html'), INDEX);
+  fs.writeFileSync(path.join(d, 'assets', 'index-AbC123.js'), 'console.log(1)');
+  const srv = http.createServer(createApp(db, { archiveDir: path.join(dir, 'archives'), uploadDir: path.join(dir, 'uploads'), webDir: d }));
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  servers.push(srv);
+  base = `http://127.0.0.1:${srv.address().port}`;
+});
+after(async () => {
+  for (const s of servers) await new Promise((r) => s.close(r));
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+const call = async (method, p) => { const r = await fetch(base + p, { method }); return { s: r.status, h: Object.fromEntries(r.headers), text: await r.text() }; };
+
+test('/app/admin and every path under it: the page with the headers of /admin and the strict CSP; GET and HEAD', async () => {
+  for (const p of ['/app/admin', '/app/admin/', '/app/admin/login', '/app/admin/subs/abc']) {
+    for (const m of ['GET', 'HEAD']) {
+      const r = await call(m, p);
+      assert.equal(r.s, 200, p);
+      assert.equal(r.text, m === 'GET' ? INDEX : '', p);
+      assert.equal(r.h['content-type'], 'text/html; charset=utf-8', p);
+      assert.equal(r.h['cache-control'], 'no-store', p);
+      assert.equal(r.h['x-frame-options'], 'DENY', p);
+      assert.equal(r.h['referrer-policy'], 'no-referrer', p);
+      assert.equal(r.h['content-security-policy'], CSP, p);
+      assert.equal(r.h['x-content-type-options'], 'nosniff', p);
+    }
+  }
+});
+
+test('the other pages under /app/ and the assets keep their headers, with no CSP and no frame rule', async () => {
+  for (const [p, cache] of [['/app/', 'no-cache'], ['/app/login', 'no-cache'], ['/app/administrator', 'no-cache'], ['/app/settings/admin', 'no-cache'], ['/app/assets/index-AbC123.js', 'public, max-age=31536000, immutable']]) {
+    const r = await call('GET', p);
+    assert.equal(r.s, 200, p);
+    assert.equal(r.h['cache-control'], cache, p);
+    assert.equal(r.h['content-security-policy'], undefined, p);
+    assert.equal(r.h['x-frame-options'], undefined, p);
+    assert.equal(r.h['referrer-policy'], undefined, p);
+  }
+  assert.equal((await call('GET', '/app/admin.js')).s, 404); // a dot in the last part is no screen, as before
+});
+
+// What the CSP allows, by directive (a source list), to check the page against it.
+const allowed = Object.fromEntries(CSP.split(';').map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
+
+test('the CSP fits web/index.html: no inline script, style or handler, and every outside address it loads is allowed', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'web', 'index.html'), 'utf8');
+  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    assert.match(m[1], /\bsrc=/, 'every script has src');
+    assert.equal(m[2].trim(), '', 'no inline script');
+  }
+  assert.doesNotMatch(html, /<style\b/i, 'no <style>');
+  assert.doesNotMatch(html, /\sstyle\s*=/i, 'no style attribute');
+  assert.doesNotMatch(html, /\son[a-z]+\s*=/i, 'no event handler attribute');
+  for (const m of html.matchAll(/<link\b([^>]*)>/gi)) {
+    const rel = (m[1].match(/\brel="([^"]+)"/) || [])[1], href = (m[1].match(/\bhref="([^"]+)"/) || [])[1];
+    if (rel === 'stylesheet' && /^https?:/.test(href)) assert.ok(allowed['style-src'].includes(new URL(href).origin), href);
+  }
+  for (const m of html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/gi)) assert.ok(!/^https?:/.test(m[1]), 'scripts from the page itself only');
+  assert.ok(allowed['font-src'].includes('https://fonts.gstatic.com'));
+  assert.deepEqual(allowed['script-src'], ["'self'"]);
+  assert.ok(!CSP.includes('unsafe-inline') && !CSP.includes('unsafe-eval'));
+});
+
+// The panel's import graph: every relative import reached from web/src/app/App.tsx (static and dynamic).
+const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+function graph(start) {
+  const seen = new Set(), todo = [start];
+  while (todo.length) {
+    const f = todo.pop();
+    if (seen.has(f)) continue;
+    seen.add(f);
+    const code = stripComments(fs.readFileSync(f, 'utf8'));
+    for (const m of code.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.[^'"]+)['"]/g)) todo.push(path.resolve(path.dirname(f), m[1]));
+  }
+  return [...seen];
+}
+const RUNTIME_HTML = [/dangerouslySetInnerHTML/, /\.innerHTML\b/, /\.outerHTML\b/, /insertAdjacentHTML/, /document\.write/, /\beval\s*\(/, /new\s+Function\b/, /createElement\(\s*['"](style|script)['"]/, /setAttribute\(\s*['"](style|on[a-z]+)['"]/];
+
+test('no file the panel can reach writes HTML, styles or scripts at run time, and the scanner catches each form', () => {
+  const files = graph(path.join(ROOT, 'web', 'src', 'app', 'App.tsx')).filter((f) => f.includes(path.join('web', 'src', 'admin')) || f.endsWith('App.tsx'));
+  assert.ok(files.some((f) => f.endsWith(path.join('admin', 'AdminApp.tsx'))), 'the lazy panel is reached from App.tsx');
+  const reach = graph(path.join(ROOT, 'web', 'src', 'admin', 'AdminApp.tsx'));
+  for (const f of reach) {
+    const code = stripComments(fs.readFileSync(f, 'utf8'));
+    for (const re of RUNTIME_HTML) assert.doesNotMatch(code, re, path.relative(ROOT, f));
+  }
+  for (const bad of ['<div dangerouslySetInnerHTML={x} />', 'el.innerHTML = s', 'document.write(s)', 'eval(s)', 'new Function(s)', "document.createElement('style')", "el.setAttribute('onclick', s)"]) {
+    assert.ok(RUNTIME_HTML.some((re) => re.test(bad)), bad);
+  }
+});
+
+// The old page's constants, read from public/admin.html itself.
+const OLD = fs.readFileSync(path.join(ROOT, 'public', 'admin.html'), 'utf8');
+const oldConst = (name) => { const m = OLD.match(new RegExp('const ' + name + '=(\\[[\\s\\S]*?\\]|\\{[^;]*?\\});')); assert.ok(m, name); return new Function('return ' + m[1])(); };
+
+test('the labels, the sections with their roles and the settings fields are those of public/admin.html', () => {
+  for (const k of ['SL', 'RL', 'PL', 'FL', 'AL', 'DS', 'PS', 'FLG', 'KL', 'RR']) assert.deepEqual(LB[k], oldConst(k), k);
+  assert.deepEqual(LB.NAV.map((n) => [n[0], n[1], [...n[2]]]), oldConst('NAV'));
+  assert.deepEqual(BO.SF.map((x) => [...x]), oldConst('SF'));
+  const owner = { id: 'a', name: 'م', role: 'owner' }, support = { ...owner, role: 'support' }, finance = { ...owner, role: 'finance' };
+  assert.deepEqual(LB.navOf(owner).map((n) => n[0]), ['home', 'subs', 'plans', 'settings', 'payments', 'legal', 'admins', 'audit']);
+  assert.deepEqual(LB.navOf(support).map((n) => n[0]), ['home', 'subs', 'plans', 'settings', 'legal']);
+  assert.deepEqual(LB.navOf(finance).map((n) => n[0]), ['home', 'subs', 'plans', 'settings', 'payments', 'legal', 'audit']);
+  assert.deepEqual(LB.navOf(null), []);
+  assert.equal(LB.can(owner, 'owner', 'support'), true);
+  assert.equal(LB.can(finance, 'owner', 'support'), false);
+  assert.equal(LB.can(null, 'owner'), false);
+});
+
+const mem = (init = {}) => { const m = new Map(Object.entries(init)); return { m, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; };
+const ADM = { id: 'a1', name: 'عمر', role: 'owner' };
+
+test('the session: adm_token and adm_admin alone; a broken one reads as none; clearing leaves other keys', () => {
+  const s = mem({ other: 'x', dhahab_client_v1: '{}' });
+  assert.equal(SE.readSession(s), null);
+  SE.saveSession(s, { token: 'T', admin: ADM });
+  assert.equal(s.getItem('adm_token'), 'T');
+  assert.deepEqual(JSON.parse(s.getItem('adm_admin')), ADM);
+  assert.deepEqual(SE.readSession(s), { token: 'T', admin: ADM });
+  for (const bad of ['', 'null', '{', '{"id":"a","name":"n","role":"boss"}', '{"id":1,"name":"n","role":"owner"}', '{"id":"a","role":"owner"}']) {
+    s.setItem('adm_admin', bad);
+    assert.equal(SE.readSession(s), null, bad);
+  }
+  SE.saveSession(s, { token: 'T', admin: ADM });
+  s.removeItem('adm_token');
+  assert.equal(SE.readSession(s), null, 'no token, no session');
+  SE.saveSession(s, { token: 'T', admin: ADM });
+  SE.clearSession(s);
+  assert.deepEqual([...s.m.keys()].sort(), ['dhahab_client_v1', 'other']);
+});
+
+// A fake server for the wrapper: answers by path, and records each request.
+function fakeFetch(answers) {
+  const seen = [];
+  const f = async (url, init) => {
+    seen.push({ url, ...init });
+    const a = answers(url, init);
+    if (a === 'net') throw new TypeError('Failed to fetch');
+    return { ok: a.s >= 200 && a.s < 300, status: a.s, headers: { get: (k) => (k === 'x-next-cursor' ? a.next ?? null : null) }, json: async () => { if (a.body === undefined) throw new SyntaxError('no json'); return a.body; }, blob: async () => ({ blob: a.blob }) };
+  };
+  return { f, seen };
+}
+
+test('the wrapper: the token, the next cursor, the server message, 401 ends the session (not on /login), and no connection', async () => {
+  const s = mem(); SE.saveSession(s, { token: 'T', admin: ADM });
+  let expired = 0;
+  const { f, seen } = fakeFetch((url) => {
+    if (url.endsWith('/ok')) return { s: 200, body: { a: 1 }, next: 'N1' };
+    if (url.endsWith('/bad')) return { s: 400, body: { error: 'BAD', message: 'رسالة الخادم', details: { f: 1 } } };
+    if (url.endsWith('/nojson')) return { s: 500 };
+    if (url.endsWith('/login')) return { s: 401, body: { error: 'AUTH', message: 'بيانات الدخول غير صحيحة' } };
+    if (url.endsWith('/gone')) return { s: 401, body: { error: 'AUTH', message: 'x' } };
+    return 'net';
+  });
+  const api = AP.createAdminApi(f, s, () => { expired++; });
+  assert.deepEqual(await api.call('GET', '/ok'), { body: { a: 1 }, next: 'N1' });
+  assert.equal(seen[0].url, '/admin/api/ok');
+  assert.equal(seen[0].headers.authorization, 'Bearer T');
+  assert.equal(seen[0].body, undefined);
+  await api.call('POST', '/ok', { x: 1 });
+  assert.equal(seen[1].body, '{"x":1}');
+  await assert.rejects(api.call('GET', '/bad'), (e) => e instanceof AP.AdminApiError && e.message === 'رسالة الخادم' && e.status === 400 && e.code === 'BAD' && e.details.f === 1 && !e.net);
+  await assert.rejects(api.call('GET', '/nojson'), (e) => e.message === 'خطأ' && e.status === 500);
+  await assert.rejects(api.call('POST', '/login', {}), (e) => e.message === 'بيانات الدخول غير صحيحة' && e.status === 401);
+  assert.equal(expired, 0); assert.ok(SE.readSession(s), '401 on /login keeps the session');
+  await assert.rejects(api.call('GET', '/gone'), (e) => e.message === AP.EXPIRED && e.status === 401);
+  assert.equal(expired, 1); assert.equal(SE.readSession(s), null);
+  const before = seen.length;
+  await api.call('GET', '/ok');
+  assert.equal(seen[before].headers.authorization, undefined, 'no session, no token');
+  await assert.rejects(api.call('GET', '/down'), (e) => e.net && e.message === AP.OFFLINE && e.message === 'لوحة المنصة تحتاج اتصالاً بالخادم.');
+  assert.equal(AP.EXPIRED, 'انتهت الجلسة — سجّل الدخول من جديد');
+});
+
+test('all() joins the pages by ?after= (or &after=) from x-next-cursor; file() gives the blob or the screen\'s failure', async () => {
+  const s = mem(); SE.saveSession(s, { token: 'T', admin: ADM });
+  const pages = { '': { rows: [1, 2], other: 'o' }, 'c/1': { rows: [3] }, 'c 2': { rows: [4], other: 'z' } };
+  const { f, seen } = fakeFetch((url) => {
+    if (url.includes('/proof')) return url.includes('/1/') ? { s: 200, blob: 'B' } : url.includes('/2/') ? { s: 404, body: {} } : { s: 401, body: {} };
+    const a = new URL('http://x' + url).searchParams.get('after') || '';
+    const next = a === '' ? 'c/1' : a === 'c/1' ? 'c 2' : null;
+    return { s: 200, body: pages[a], next };
+  });
+  const api = AP.createAdminApi(f, s);
+  assert.deepEqual(await api.all('/plans', ['rows']), { rows: [1, 2, 3, 4], other: 'o' });
+  assert.deepEqual(seen.map((x) => x.url), ['/admin/api/plans', '/admin/api/plans?after=c%2F1', '/admin/api/plans?after=c%202']);
+  await api.all('/legal?kind=terms', ['rows']);
+  assert.equal(seen[4].url, '/admin/api/legal?kind=terms&after=c%2F1');
+  assert.deepEqual(await api.file('/payments/1/proof', 'تعذّر تحميل الإيصال'), { blob: 'B' });
+  assert.equal(seen.at(-1).headers.authorization, 'Bearer T');
+  await assert.rejects(api.file('/payments/2/proof', 'تعذّر تحميل الإيصال'), (e) => e.message === 'تعذّر تحميل الإيصال' && e.status === 404);
+  await assert.rejects(api.file('/payments/3/proof', 'تعذّر تحميل الإيصال'), (e) => e.message === AP.EXPIRED);
+  assert.equal(SE.readSession(s), null);
+});
+
+test('the bodies: those the old page sends, and what it would round or send as text is refused first', () => {
+  // subQuery: the non-empty fields alone, in the old order; without the page for the CSV
+  assert.equal(BO.subQuery(BO.SUB_DEFAULT), 'page=1&sort=created');
+  assert.equal(BO.subQuery({ page: 3, status: 'grace', plan: 'pro', q: 'نور', expiring: '7', sort: 'expiry' }), 'page=3&status=grace&plan=pro&q=%D9%86%D9%88%D8%B1&expiring=7&sort=expiry');
+  assert.equal(BO.subQuery({ ...BO.SUB_DEFAULT, status: 'trial' }, false), 'status=trial&sort=created');
+  // intOf
+  for (const [v, n] of [['7', 7], [' 12 ', 12], ['0', 0], ['-3', -3], ['', null], ['  ', null], ['1.5', undefined], ['7.', undefined], ['7.0', undefined], ['1e3', undefined], ['abc', undefined], ['٧', undefined], ['9007199254740993', undefined]]) assert.equal(BO.intOf(v), n, v);
+  // extend: days first, else the date to its last second in UTC as the old page does; the reason is required
+  assert.deepEqual(BO.extendBody('7', '2027-01-01', 'دعم'), { body: { reason: 'دعم', days: 7 } });
+  assert.deepEqual(BO.extendBody('', '2027-01-01', 'دعم'), { body: { reason: 'دعم', until: new Date('2027-01-01T23:59:59Z').getTime() } });
+  assert.deepEqual(BO.extendBody('7', '', ' '), { error: 'السبب إلزامي' });
+  assert.deepEqual(BO.extendBody('1.5', '', 'r'), { error: 'أيام التمديد عدد صحيح من 1 فأكثر' });
+  assert.deepEqual(BO.extendBody('0', '', 'r'), { error: 'أيام التمديد عدد صحيح من 1 فأكثر' });
+  assert.deepEqual(BO.extendBody('1', '', 'r'), { body: { reason: 'r', days: 1 } });
+  assert.deepEqual(BO.extendBody('', '', 'r'), { error: 'أدخل عدد الأيام أو تاريخاً' });
+  assert.deepEqual(BO.extendBody('', '2027-13-45', 'r'), { error: 'التاريخ غير صالح' });
+  // trial
+  assert.deepEqual(BO.trialBody('0', 'r'), { body: { days: 0, reason: 'r' } });
+  assert.deepEqual(BO.trialBody('30', ''), { body: { days: 30, reason: '' } });
+  for (const v of ['', '-1', '2.5']) assert.deepEqual(BO.trialBody(v, 'r'), { error: 'مدة التجربة عدد صحيح من 0 فأكثر' }, v);
+  // meta: the tags split on an Arabic or a Latin comma, trimmed, empties dropped
+  assert.deepEqual(BO.metaBody('بغداد', 'ذهب، فضة ,  , vip', 'ن'), { governorate: 'بغداد', tags: ['ذهب', 'فضة', 'vip'], notes: 'ن' });
+  // plan: empty limit or price is none; the code for a new plan only; fractions refused
+  const pf = { code: ' pro ', name: 'المتقدمة', description: 'و', sort: '10', max_branches: '', max_users: '5', month: '25000', quarter: '', year: '250000', features: { workshop: true }, active: true, visible: false, trial_eligible: true };
+  assert.deepEqual(BO.planBody(pf, true), { body: { code: 'pro', name: 'المتقدمة', description: 'و', sort: 10, max_branches: null, max_users: 5, active: true, visible: false, trial_eligible: true, features: { workshop: true }, prices: { month: 25000, quarter: null, year: 250000 } } });
+  assert.equal(BO.planBody(pf, false).body.code, undefined);
+  assert.deepEqual(BO.planBody({ ...pf, sort: '' }, true), { error: 'الترتيب عدد صحيح' });
+  assert.deepEqual(BO.planBody({ ...pf, max_users: '2.5' }, true), { error: 'حد المستخدمين: عدد صحيح أو فارغ' });
+  assert.deepEqual(BO.planBody({ ...pf, max_branches: 'x' }, true), { error: 'حد الفروع: عدد صحيح أو فارغ' });
+  assert.deepEqual(BO.planBody({ ...pf, month: '25000.5' }, true), { error: 'السعر الشهري: عدد صحيح بالدينار أو فارغ' });
+  assert.deepEqual(BO.planBody({ ...pf, quarter: '-1' }, true), { error: 'سعر 3 أشهر: عدد صحيح بالدينار أو فارغ' });
+  assert.deepEqual(BO.planBody({ ...pf, year: '1e5' }, true), { error: 'السعر السنوي: عدد صحيح بالدينار أو فارغ' });
+  // settings: integers but the dollar rate; the notice days split as the old page does
+  const sv = { trial_days: '14', grace_days: '7', readonly_retention_days: '90', max_offline_days: '3', entitlement_ttl_days: '7', usd_rate: '1480.5', outage_hours: '48', review_days_min: '3', review_days_max: '5', payout_days_min: '5', payout_days_max: '10' };
+  assert.deepEqual(BO.settingsBody(sv, '7، 3 ,1  0', 'trial'), { body: { settings: { trial_days: 14, grace_days: 7, readonly_retention_days: 90, max_offline_days: 3, entitlement_ttl_days: 7, usd_rate: 1480.5, outage_hours: 48, review_days_min: 3, review_days_max: 5, payout_days_min: 5, payout_days_max: 10, expiry_notice_days: [7, 3, 1, 0], trial_plan_code: 'trial' } } });
+  assert.deepEqual(BO.settingsBody({ ...sv, grace_days: '7.5' }, '7', 't'), { error: 'مدة السماح بعد انتهاء الاشتراك (أيام): عدد صحيح' });
+  assert.deepEqual(BO.settingsBody({ ...sv, trial_days: '' }, '7', 't'), { error: 'مدة التجربة الافتراضية (أيام): عدد صحيح' });
+  assert.deepEqual(BO.settingsBody({ ...sv, usd_rate: '' }, '7', 't'), { error: 'سعر الدولار (د.ع) للتحليلات: رقم' });
+  assert.deepEqual(BO.settingsBody({ ...sv, usd_rate: 'abc' }, '7', 't'), { error: 'سعر الدولار (د.ع) للتحليلات: رقم' });
+  assert.deepEqual(BO.settingsBody(sv, '7, 2.5', 't'), { error: 'أيام التنبيه: أعداد صحيحة مفصولة بفاصلة' });
+  assert.deepEqual(BO.settingsBody(sv, '', 't').body.settings.expiry_notice_days, []);
+  // payment decision and refund
+  assert.deepEqual(BO.decideBody('approve', 'ن', ''), { body: { note: 'ن' } });
+  assert.deepEqual(BO.decideBody('reject', '', 'إيصال غير واضح'), { body: { reason: 'إيصال غير واضح' } });
+  assert.deepEqual(BO.decideBody('reject', '', '  '), { error: 'سبب الرفض إلزامي، ويظهر للمحل' });
+  const rf = { amount: '25000', method: 'تحويل', ref: 'R1', action: 'stop_renewal' };
+  assert.deepEqual(BO.refundBody('approve', 'م', rf), { body: { decision: 'approve', reason: 'م', amount: 25000, method: 'تحويل', ref: 'R1', action: 'stop_renewal' } });
+  assert.deepEqual(BO.refundBody('reject', 'لا', rf), { body: { decision: 'reject', reason: 'لا' } });
+  for (const amount of ['', '1.5', '-1']) assert.deepEqual(BO.refundBody('approve', '', { ...rf, amount }), { error: 'مبلغ الاسترداد عدد صحيح بالدينار' }, amount);
+  // payment method: the account number goes only when typed, and never comes back
+  const mf = { kind: 'visa', label: 'بطاقة', sort: '', account_holder: 'ع', instructions: 'ت', active: true, account_ref: '' };
+  assert.deepEqual(BO.methodBody(mf), { body: { kind: 'visa', label: 'بطاقة', sort: 0, account_holder: 'ع', instructions: 'ت', active: true } });
+  assert.equal(BO.methodBody({ ...mf, account_ref: ' 4111 ' }).body.account_ref, '4111');
+  assert.deepEqual(BO.methodBody({ ...mf, sort: '1.5' }), { error: 'الترتيب عدد صحيح' });
+});
