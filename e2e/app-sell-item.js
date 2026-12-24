@@ -22,10 +22,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const T=(await call('GET','/state',null,r.token)).origins[0].name;
  C.enqueue(ns,'price.set',{prices:{18:98000,21:121000,24:141000}});
  const it=(id,name,x={})=>C.enqueue(ns,'item.add',{item:{id,name,w:4,k:21,origin:T,stamped:true,status:'جديد',note:'',...x}});
- it('lnk-new1','خاتم للبيع');it('lnk-new2','سوار للبيع');it('lnk-held','حلق محجوز',{status:'محجوزة',note:'أم علي'});it('lnk-wk','قلادة عند الورشة',{status:'عند الورشة'});
+ it('lnk-new1','خاتم للبيع');it('lnk-new2','سوار للبيع');it('lnk-uns','دبلة للفحص',{stamped:false});it('lnk-held','حلق محجوز',{status:'محجوزة',note:'أم علي'});it('lnk-wk','قلادة عند الورشة',{status:'عند الورشة'});
  const ks=C.enqueue(ns,'scrap.buy',{w:3,k:21,price:110000,received:true});
  C.enqueue(ns,'amanah.add',{customer:'أبو حسن',w:7,k:21,due:'2030-01-01',reason:'فحص',name:'سلسلة للفحص'});
- const pr=await C.pushAll(ns,napi);assert.equal(pr.applied,7,JSON.stringify(pr));
+ const pr=await C.pushAll(ns,napi);assert.equal(pr.applied,8,JSON.stringify(pr));
  const am=(await call('GET','/state',null,r.token)).items.find(i=>i.name==='سلسلة للفحص');assert.ok(am,'the amanah item');
  class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
  const screen=async(seed,at='/app/inventory')=>{
@@ -62,6 +62,14 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  s.click(box());const sellBtn=()=>[...s.d.querySelectorAll('main button')].find(b=>b.textContent.trim()==='إتمام البيع');assert.ok(await until(()=>!sellBtn().disabled));await s.press(sellBtn());
  assert.ok(await until(()=>/فاتورة بيع/.test(s.text())),'the receipt');assert.ok(await until(()=>s.stored().outbox.length===0));
  assert.ok(await until(async()=>(await call('GET','/invoices?op=1',null,r.token)).rows.some(v=>v.type==='sale'&&v.lines.length===2)),'sold on the server');s.w.close();
+ // M3.4.6 (سؤال المنسّق): القطعة الجديدة غير الموسومة تُباع كما في القديمة والخادم، فلا المحرك (checkSaleItems) ولا pick ولا الخادم يمنعها
+ // أو ينبّه عند البيع، ورسم الوسم في سعرها كأي قطعة (priceItem)؛ والتنبيه في الإضافة وشريحة «غير موسومة» وتفاصيل القطعة
+ s=await screen(seedFor(r));assert.ok(await until(()=>s.stored().readSid===A&&s.name('lnk-uns')));await s.openItem('lnk-uns');assert.ok(/غير موسومة/.test(s.panel().textContent));
+ await s.press(s.pbtn('بيع هذه القطعة'));assert.ok(await until(()=>s.w.location.pathname==='/app/sale'&&s.lines().length===1));assert.ok(!/موسوم/.test(s.$('[data-line="lnk-uns"]').textContent),'no stamping warning at the sale, as the old pos');
+ s.click(box());assert.ok(await until(()=>!sellBtn().disabled),'nothing blocks it');await s.press(sellBtn());assert.ok(await until(()=>s.stored().outbox.length===0&&/فاتورة بيع/.test(s.text())));
+ {const v=(await call('GET','/invoices?op=1',null,r.token)).rows.find(x=>x.lines.some(l=>l.item.id==='lnk-uns'));assert.ok(v,'sold on the server');
+  const l=v.lines[0];assert.deepEqual([l.item.stamped,l.stamp],[false,(await call('GET','/state',null,r.token)).store.stamp_fee],'the stamping fee, as any piece')}
+ s.w.close();
  // 4) البائع نعم، والمحاسب لا
  s=await screen(seedFor(se));assert.ok(await until(()=>s.stored().readSid===A));await s.openItem('lnk-held');assert.equal(s.pbtn('بيع هذه القطعة'),undefined);s.w.close();
  C.enqueue(ns,'item.add',{item:{id:'lnk-new3',name:'دبلة',w:3,k:21,origin:T,stamped:true,status:'جديد',note:''}});await C.pushAll(ns,napi);
