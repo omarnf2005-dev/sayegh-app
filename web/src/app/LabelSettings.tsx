@@ -2,7 +2,7 @@
 // للمالك وحده كما labels.set في الخادم. التفعيل (معطّل افتراضياً) والمقاس والرمز ودقة الطابعة والإزاحة للمعايرة، ثم labels.set في
 // الطابور بالقيم كلها، والإعداد على الجهاز يتبعه فوراً (labelsOf). ولا حفظ قبل أن يقرأ الجهاز إعداد هذا المتجر (labelsRead)، فلا تُحفظ
 // القيم الافتراضية فوق ما اختاره المالك على جهاز آخر. ويقول القسم أي رمز يُطبع لباركود القطعة العادي (GD) بالاختيار الحالي وبأي مقاس
-// (fit في sizes.ts)، فيعرف المالك قبل الطباعة.
+// (fit في sizes.ts)، فيعرف المالك قبل الطباعة. ومنذ M3.4c.3 «ملصق تجريبي» يطبع ملصقاً بالإعداد المحفوظ للمعايرة، ولا يُسجَّل.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { enqueue } from '../client/index.ts';
 import { labelsOf, labelsRead, type Settings } from '../labels/state.ts';
@@ -10,6 +10,8 @@ import { CODES, DPIS, SIZES, fit, sizeOf, type CodeChoice } from '../labels/size
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { changed, useStored } from './store-hook.ts';
+import { setJob } from '../labels/job.ts';
+import { navigate } from './route.ts';
 import { requestSync } from './useSync.ts';
 
 const CODE_NAME: Record<CodeChoice, string> = { auto: 'تلقائي (Code128 حيث يتّسع، وإلا QR)', code128: 'Code128 (خطي)', qr: 'QR (مربّع)' };
@@ -25,7 +27,8 @@ export function symbolNote(x: Settings): string {
 const mm = (dx: number) => (dx / 10).toFixed(1);
 
 export function LabelSettings() {
-  useStored(); // يعاد الرسم حين يتغيّر التخزين (المزامنة أو الطابور)
+  const s = useStored(); // يعاد الرسم حين يتغيّر التخزين (المزامنة أو الطابور)
+  const test = () => { setJob(s.auth?.store_id || '', { ids: [], test: true, back: '/store-settings' }); navigate('/labels/print'); };
   const cur = labelsOf(localStorage).settings, read = labelsRead(localStorage);
   const [v, setV] = useState({ ...cur, dxs: mm(cur.dx) });
   const [msg, setMsg] = useState<{ bad: boolean; text: string } | null>(null);
@@ -63,7 +66,10 @@ export function LabelSettings() {
           </div>
           <p id="lb_sym" className="text-[13px] text-ink">{symbolNote(v)}</p>
           {msg ? <Alert tone={msg.bad ? 'bad' : 'ok'}>{msg.text}</Alert> : null}
-          <Button type="submit" tone="primary" className="self-start">حفظ إعداد الملصقات</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" tone="primary">حفظ إعداد الملصقات</Button>
+            <Button id="lb_test" onClick={test}>ملصق تجريبي بالإعداد المحفوظ</Button>
+          </div>
           <p className="text-[13px] text-muted">على الملصق: الرمز ونص الباركود والوزن والعيار واسم المتجر. والطباعة من المتصفح على طابعة الملصقات المعرّفة في الجهاز. كل تعديل يُسجَّل في التدقيق.</p>
         </form>
       )}

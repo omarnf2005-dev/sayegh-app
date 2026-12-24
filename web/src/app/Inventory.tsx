@@ -13,7 +13,12 @@ import { AddItem } from './AddItem.tsx';
 import { CAR, f } from './format.ts';
 import { counts, expected, filterItems, g, items, mq, mithqal, SCRAP, STATUSES, totals, UNKNOWN, type Filter, type Item } from './items.ts';
 import { changed, hasRead, useStored } from './store-hook.ts';
+import { setJob } from '../labels/job.ts';
+import { labelsOf } from '../labels/state.ts';
+import { navigate } from './route.ts';
 
+// ومنذ M3.4c.3، والملصقات مفعّلة ولغير المحاسب: خانة اختيار لكل قطعة، و«طباعة المحددة» و«طباعة غير المطبوعة» (من القائمة المصفّاة، وما
+// طُبع من item_labels وطابور الجهاز في labelsOf)، و«طباعة ملصقها» بعد إضافة قطعة. وهي معطّلة لا خانة ولا زر، والشاشة كما كانت.
 export const PAGE = 100;
 /** ألوان الحالات كما في التصميم، بأسماء رموز التصميم. */
 const TONE: Record<string, string> = {
@@ -37,7 +42,8 @@ export function Inventory() {
   const s = useStored();
   const role = s.auth?.user.role, owner = role === 'owner';
   const [q, setQ] = useState(''), [k, setK] = useState(''), [o, setO] = useState(''), [st, setSt] = useState(''), [unstamped, setUnstamped] = useState(() => new URLSearchParams(location.search).get('f') === 'unstamped');
-  const [shown, setShown] = useState(PAGE), [more, setMore] = useState(false), [sel, setSel] = useState(''), [adding, setAdding] = useState(() => new URLSearchParams(location.search).get('add') === '1'), [added, setAdded] = useState('');
+  const [shown, setShown] = useState(PAGE), [more, setMore] = useState(false), [sel, setSel] = useState(''), [adding, setAdding] = useState(() => new URLSearchParams(location.search).get('add') === '1'), [added, setAdded] = useState<{ text: string; id: string } | null>(null);
+  const [picks, setPicks] = useState<string[]>([]);
   const all = items(s);
   const filter: Filter = { q, k, o, s: st, unstamped };
   const list = filterItems(all, filter);
@@ -55,6 +61,11 @@ export function Inventory() {
   const reset = () => setShown(PAGE);
   const set = (fn: (v: string) => void) => (v: string) => { fn(v); reset(); };
   const chip = (on: boolean) => 'inline-flex min-h-[36px] items-center rounded-full border px-3 text-[13px] font-bold ' + (on ? 'border-gold bg-gold/20 text-ink' : 'border-line bg-card text-muted');
+  const lab = labelsOf(localStorage), labels = lab.settings.on && role !== 'accountant';
+  const unprinted = list.filter((i) => !lab.printed[i.id]), sid = s.auth?.store_id || '';
+  const toPrint = (ids: string[]) => { setJob(sid, { ids, test: false, back: '/inventory' }); navigate('/labels/print'); };
+  const pick = (id: string) => setPicks(picks.includes(id) ? picks.filter((x) => x !== id) : [...picks, id]);
+  const box = (i: Item) => (labels ? <input type="checkbox" aria-label={'تحديد ' + i.name + ' للطباعة'} checked={picks.includes(i.id)} onChange={() => pick(i.id)} className="me-2 size-4 align-middle" /> : null);
   const setBr = (v: string) => { update(localStorage, (x) => { x.brSel = v; x._t_an = 0; }); changed(); reset(); };
 
   return (
@@ -64,11 +75,11 @@ export function Inventory() {
           <h1 className="text-screen font-extrabold">المخزون</h1>
           <p className="text-[13px] text-muted num">{t.n.toLocaleString('en-US')} قطعة · {weight(t.w)} غ · {weight(t.w / mqg)} مثقال</p>
         </div>
-        {role !== 'accountant' && hasRead(s) ? <Button tone="primary" aria-expanded={adding} aria-controls="ai_f" onClick={() => { setAdding(!adding); setAdded(''); }}>+ إضافة قطعة</Button> : null}
+        {role !== 'accountant' && hasRead(s) ? <Button tone="primary" aria-expanded={adding} aria-controls="ai_f" onClick={() => { setAdding(!adding); setAdded(null); }}>+ إضافة قطعة</Button> : null}
         {owner ? <a href="/#imp" className="inline-flex min-h-[46px] items-center rounded-ctl border border-line bg-card px-5 font-bold text-ink no-underline">استيراد من Excel</a> : null}
       </div>
-      {adding && role !== 'accountant' && hasRead(s) ? <AddItem onDone={(t) => { setAdding(false); setAdded(t); reset(); }} /> : null}
-      {added ? <Alert tone="ok">{added}</Alert> : null}
+      {adding && role !== 'accountant' && hasRead(s) ? <AddItem onDone={(text, id) => { setAdding(false); setAdded({ text, id }); reset(); }} /> : null}
+      {added ? <Alert tone="ok">{added.text}{labels ? <> · <button type="button" id="inv_lbl_new" onClick={() => toPrint([added.id])} className="font-bold underline">طباعة ملصقها</button></> : null}</Alert> : null}
       {!hasRead(s) ? <Alert tone="warn">لم تُقرأ بيانات المتجر على هذا الجهاز بعد: اتصل بالخادم مرة لتظهر القطع.</Alert> : null}
       <section aria-label="البحث والتصفية" className="flex flex-col gap-2">
         <div className="grid gap-2 md:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]">
@@ -94,6 +105,13 @@ export function Inventory() {
             </select>
           </div>
         ) : null}
+        {labels ? (
+          <div role="group" aria-label="طباعة الملصقات" className="flex flex-wrap items-center gap-2">
+            <Button id="inv_lbl_sel" disabled={!picks.length} onClick={() => toPrint(picks)}>طباعة المحددة ({picks.length})</Button>
+            <Button id="inv_lbl_un" disabled={!unprinted.length} onClick={() => toPrint(unprinted.map((i) => i.id))}>طباعة غير المطبوعة ({unprinted.length})</Button>
+            {picks.length ? <button type="button" onClick={() => setPicks([])} className="text-[13px] text-gold-ink underline">إلغاء التحديد</button> : null}
+          </div>
+        ) : null}
         <div role="group" aria-label="تصفية سريعة" className="flex flex-wrap gap-1.5">
           <button type="button" aria-pressed={!st && !unstamped} onClick={() => { setSt(''); setUnstamped(false); reset(); }} className={chip(!st && !unstamped)}>الكل {all.length}</button>
           {STATUSES.filter((x) => c.status[x]).map((x) => (
@@ -117,7 +135,7 @@ export function Inventory() {
                 <tbody>
                   {page.map((i) => { const p = expected(s, i); return (
                     <tr key={i.id} data-id={i.id} className={sel === i.id ? 'bg-gold/10' : ''}>
-                      <td className="border-b border-line px-2.5 py-2.5">{open(i)}<div className="text-[13px] text-muted">{i.barcode}</div></td>
+                      <td className="border-b border-line px-2.5 py-2.5">{box(i)}{open(i)}<div className="text-[13px] text-muted">{i.barcode}</div></td>
                       <td className="border-b border-line px-2.5 py-2.5 num">{g(i.w)} غ<div className="text-[13px] text-muted">{mq(s, i.w)} مثقال</div></td>
                       <td className="border-b border-line px-2.5 py-2.5 num">{i.k}</td>
                       <td className="border-b border-line px-2.5 py-2.5">{i.origin}</td>
@@ -131,7 +149,7 @@ export function Inventory() {
             <ul className="flex flex-col gap-2 md:hidden">
               {page.map((i) => { const p = expected(s, i); return (
                 <li key={i.id} data-id={i.id} className="flex justify-between gap-2 rounded-[14px] border border-line bg-card px-3 py-2.5">
-                  <div>{open(i)}<div className="text-[13px] text-muted num">{g(i.w)} غ · {i.k} · {i.origin}</div></div>
+                  <div>{box(i)}{open(i)}<div className="text-[13px] text-muted num">{g(i.w)} غ · {i.k} · {i.origin}</div></div>
                   <div className="flex flex-col items-end gap-1"><b className="num">{p ? f(p.total) : <span className="text-warn">لا سعر</span>}</b><Status i={i} /></div>
                 </li>
               ); })}
