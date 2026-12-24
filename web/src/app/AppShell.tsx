@@ -45,7 +45,7 @@ type Section = { key: string; label: string; to?: string };
 export const SECTIONS: Section[] = [
   { key: 'home', label: 'الرئيسية' },
   { key: 'sale', label: 'البيع والاستبدال' },
-  { key: 'inv', label: 'المخزون' },
+  { key: 'inv', label: 'المخزون', to: '/inventory' },
   { key: 'am', label: 'الأمانات' },
   { key: 'cu', label: 'الزبائن' },
   { key: 'rp', label: 'التقارير' },
@@ -108,7 +108,7 @@ export function AppShell({ section, children }: { section: string; children: Rea
       </div>
       <nav aria-label="الأقسام" className="fixed inset-x-0 bottom-0 grid h-[76px] grid-cols-5 items-center border-t border-line bg-card text-center text-[12px] font-bold md:hidden">
         <a href="/" className="text-muted no-underline">الرئيسية</a>
-        <a href="/" className="text-muted no-underline">المخزون</a>
+        <Link to="/inventory" current={section === 'inv'} className={'no-underline ' + (section === 'inv' ? 'text-gold-ink' : 'text-muted')}>المخزون</Link>
         <a href="/" aria-label="بيع جديد" className="flex justify-center no-underline"><span className="-mt-6 flex size-[58px] items-center justify-center rounded-full bg-gold text-[30px] font-extrabold text-[#1c1912]">+</span></a>
         <a href="/" className="text-muted no-underline">الأمانات</a>
         <button type="button" aria-expanded={more} aria-controls="more" onClick={() => setMore(!more)} className="font-bold text-muted">المزيد</button>

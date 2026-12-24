@@ -14,6 +14,7 @@
   --color-ok: #1d7a4b;
   --color-warn: #a35f00;
   --color-bad: #b3261e;
+  --color-info: #3a5a8c;
   --color-line: #e2d6b8;
   --text-screen: 28px;
   --text-card: 18px;
@@ -32,6 +33,7 @@
     --color-ok: #4cc38a;
     --color-warn: #e8b552;
     --color-bad: #ff6f62;
+    --color-info: #8fb0e6;
     --color-line: #2d2719;
   }
 }
