@@ -8,3 +8,5 @@ export { pushAll } from './sync.ts';
 export type { PushSummary, OpResult } from './sync.ts';
 export { applyLogin, storeData, ROLE } from './login.ts';
 export type { LoginResult, StoreChoice } from './login.ts';
+export { pullState, syncAll, expire } from './pull.ts';
+export { LBL, label, auLabel } from './labels.ts';

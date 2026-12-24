@@ -1,5 +1,5 @@
 // M3.1.3 (خطة M3.1): شاشة التحقق الثنائي (/app/security) في jsdom على الخادم الحقيقي، من نسخة الاختبار web/dist-e2e/ (تفشل إن غابت).
-// يثبت: بلا دخول رابط إلى الدخول، والحالة من الخادم، والإعداد بالمفتاح ورابط otpauth ثم التفعيل برمز (والخاطئ يُرفض)، وأن الدخول صار
+// يثبت: بلا دخول يفتح الدخول (هيكل التطبيق منذ M3.2.0)، والحالة من الخادم، والإعداد بالمفتاح ورابط otpauth ثم التفعيل برمز (والخاطئ يُرفض)، وأن الدخول صار
 // يطلب الرمز، والإيقاف بكلمة المرور (والخاطئة تُرفض)، وكتابة totp في التخزين المشترك، وحساب Google بلا كلمة مرور يُنبَّه ولا يُعرض له
 // الإيقاف، ورابط «جرّب الشاشة الجديدة» في إعدادات الواجهة القديمة.
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
@@ -22,19 +22,18 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const screen=async seed=>{
   const html=(await (await fetch(base+'/app/security')).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const dom=new JSDOM(html,{url:base+'/app/security',runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
-   w.fetch=(u,o)=>fetch(new URL(u,base+'/'),o);if(seed)w.localStorage.setItem(C.KEY,seed);
+   w.fetch=(u,o)=>fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});if(seed)w.localStorage.setItem(C.KEY,seed);
    Object.defineProperty(w.navigator,'clipboard',{value:{writeText:async t=>{w.__copied=t}}})}});
   const w=dom.window,d=w.document,$=s=>d.querySelector(s);assert.ok(await until(()=>$('h1')),'rendered');
   const type=(s,v)=>{const el=$(s);Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(el,v);el.dispatchEvent(new w.Event('input',{bubbles:true}))};
   const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));
   const btn=t=>[...d.querySelectorAll('button')].find(b=>b.textContent===t);
-  const text=()=>d.body.textContent,alert=()=>($('[role=alert]')||{}).textContent,ok=()=>($('[role=status]')||{}).textContent;
+  const text=()=>d.body.textContent,alert=()=>($('[role=alert]')||{}).textContent,ok=()=>([...d.querySelectorAll('main [role=status]')].pop()||{}).textContent;
   const stored=()=>JSON.parse(w.localStorage.getItem(C.KEY));
   return {w,d,$,type,click,btn,text,alert,ok,stored}};
 
- // 1) بلا دخول
- let s=await screen();assert.equal(s.$('h1').textContent,'التحقق الثنائي');
- assert.ok(/سجّل الدخول أولاً/.test(s.text()));assert.equal([...s.d.querySelectorAll('a')].find(a=>a.textContent==='تسجيل الدخول').getAttribute('href'),'/app/login');
+ // 1) بلا دخول: هيكل التطبيق (منذ M3.2.0) يفتح الدخول
+ let s=await screen();assert.ok(await until(()=>s.w.location.pathname==='/app/login'&&s.$('#lp')),'redirected to login');
  assert.equal(s.btn('تفعيل'),undefined);s.w.close();
 
  // 2) التفعيل
