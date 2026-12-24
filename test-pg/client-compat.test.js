@@ -729,3 +729,110 @@ test('customers.ts does what waNum, tpl, quickSave, waSend and waThanks do', asy
   assert.equal(W.waThanks(newStorage(noPhone), noPhone, { op_id: 'o', cust_id: 'gone', total: 1 }, null).message, 'الزبون غير موجود');
   dom.window.close();
 });
+
+// M3.4b.0: the home and treasury numbers (web/src/app/home.ts) against V.home, V.tr and homeExtra in the real old interface.
+const H = require('../web/src/app/home.ts');
+const homeState = () => {
+  const now = Date.now(), d = (n) => { const x = new Date(now + n * 864e5); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  const items = [
+    { id: 'h-1', name: 'خاتم', w: 4.6, k: 21, origin: 'تركي', status: 'جديد', stamped: true, barcode: 'H1', branch: 'main' },
+    { id: 'h-2', name: 'سوار', w: 12.25, k: 21, origin: 'عراقي', status: 'محجوزة', stamped: false, barcode: 'H2', branch: 'main' },
+    { id: 'h-3', name: 'طقم', w: 46.3, k: 22, origin: 'تركي', status: 'عند الورشة', stamped: true, barcode: 'H3', branch: 'b2' },
+    { id: 'h-4', name: 'كسر', w: 3, k: 18, origin: 'كسر', status: 'كسر', stamped: true, barcode: 'H4', branch: 'main' },
+    { id: 'h-5', name: 'سلسلة أمانة', w: 7, k: 21, origin: 'غير محدد', status: 'أمانة', stamped: true, barcode: 'H5', branch: 'main' },
+    { id: 'h-6', name: 'حلق', w: 2.5, k: 18, origin: 'عراقي', status: 'جديد', stamped: false, barcode: 'H6', branch: 'b2' },
+    { id: 'h-7', name: 'مسلَّمة', w: 9, k: 21, origin: 'تركي', status: 'مُسلَّمة', stamped: false, barcode: 'H7', branch: 'main' },
+    { id: 'h-8', name: 'محبس', w: 6.4, k: 24, origin: 'إماراتي', status: 'جديد', stamped: true, barcode: 'H8', branch: 'main' },
+  ];
+  const inv = (no, type, t, total, pay) => ({ op_id: 'op-' + no, no, type, t, by: 'المالك', lines: [], total, pay });
+  return {
+    items, brSel: '', prices: { 18: 98000, 21: 121000, 22: 127333, 24: 141000 }, ptk: {}, pt: 0,
+    wages: { 'تركي': { 21: 7500, 22: 7000 }, 'عراقي': { 21: 4333, 18: 5000 }, 'إماراتي': { 24: 3000 } },
+    st: { name: 'x', stamp_fee: 2500, price_source: 'manual' },
+    invS: [inv('S-1', 'sale', now - 60e3, 1250000, 'cash'), inv('S-2', 'sale', now - 120e3, 990500, 'card'), inv('KS-1', 'scrap', now - 30e3, 300000, 'cash'), inv('S-0', 'sale', now - 2 * 864e5, 777000, 'cash')],
+    invL: [{ ...inv(null, 'sale', now - 10e3, 51000, 'cash'), op_id: 'op-local' }],
+    am: [{ item_id: 'h-5', customer: 'أم علي', due: d(-2) }, { item_id: 'h-5', customer: 'حسين', due: d(0) }, { item_id: 'h-5', customer: 'زينب', due: d(2) }, { item_id: 'h-5', customer: 'سلمى', due: d(-9) }],
+    wa: [{ id: 'w1', status: 'pending', ref: 'x' }, { id: 'w2', status: 'opened', ref: 'am:h-5:amanat_due' }], rej: [{ t: 1 }, { t: 2 }],
+  };
+};
+test('home.ts sums what V.home and V.tr show, and lists what homeExtra lists', async () => {
+  const dom = await oldApp(saved), x = homeState();
+  const put = (o) => ev(dom, `Object.assign(D,${JSON.stringify(o)})`);
+  put(x);
+  const text = (html) => { const el = dom.window.document.createElement('div'); el.innerHTML = html; return el.textContent; };
+  const fm = (n) => Math.round(n).toLocaleString('en-US');
+  const home = text(ev(dom, 'V.home()')), s = { ...x, auth: JSON.parse(saved).auth };
+  // all carats priced here: the treasury, today's sales, the amanat due and the unstamped pieces as V.home shows them
+  const tr = H.treasury(s);
+  assert.ok(home.includes(`${I.g(tr.w)} غرام · ${I.mq(s, tr.w)} مثقال`) && home.includes(fm(tr.total) + ' د.ع') && home.includes(`معدن ${fm(tr.metal)} · مصنعية ${fm(tr.wage)}`), 'the treasury: ' + home);
+  assert.deepEqual([tr.n, tr.missing], [6, 0], 'owned: new, reserved, at the workshop and scrap; not the amanah or the delivered piece');
+  const sa = H.salesToday(s);
+  assert.ok(home.includes(`مبيعات اليوم${fm(sa.total)} د.ع${sa.n} فاتورة`), 'sales today: ' + home);
+  assert.deepEqual(sa, { n: 3, total: 1250000 + 990500 + 51000, card: 1 }, 'today’s sales, local ones too; not the scrap or an older day');
+  const due = H.dueAmanat(s);
+  assert.ok(home.includes(`${due.length} ⚠من أصل ${x.am.length} أمانة`), 'the amanat due');
+  assert.deepEqual(due.map((a) => [a.customer, a.late, a.name, a.w]), [['أم علي', 2, 'سلسلة أمانة', 7], ['حسين', 0, 'سلسلة أمانة', 7], ['سلمى', 9, 'سلسلة أمانة', 7]]);
+  assert.ok(home.includes(`قطع غير موسومة${H.unstamped(s)} ⚠`)); assert.equal(H.unstamped(s), 3, 'every piece on the device, as IT(), the delivered one too');
+  // V.tr: both tables, row for row
+  const rows = (html, title) => { const el = dom.window.document.createElement('div'); el.innerHTML = html; const card = [...el.querySelectorAll('.card')].find((c) => c.querySelector('h3')?.textContent === title); return [...card.querySelectorAll('tr')].slice(1).map((r) => [...r.querySelectorAll('td')].map((c) => c.textContent)); };
+  const trHtml = ev(dom, 'V.tr()');
+  for (const [key, title] of [['k', 'حسب العيار'], ['origin', 'حسب المنشأ']]) {
+    assert.deepEqual(H.treasuryBy(s, key).map((a) => [(key === 'k' ? 'عيار ' : '') + a.key, String(a.n), I.g(a.w), I.mq(s, a.w), fm(a.metal), fm(a.wage), fm(a.total)]), rows(trHtml, title), title);
+  }
+  // one branch, as IT()
+  put({ brSel: 'b2' }); const b2 = { ...s, brSel: 'b2' };
+  assert.ok(text(ev(dom, 'V.home()')).includes(`معدن ${fm(H.treasury(b2).metal)} · مصنعية ${fm(H.treasury(b2).wage)}`)); assert.equal(H.treasury(b2).n, 2); put({ brSel: '' });
+  // a carat with no price: the old app adds its wage alone, home.ts leaves the piece out of the value (decision 1) and counts it
+  put({ prices: { 18: 98000, 21: 121000, 24: 141000 } }); const np = { ...s, prices: { 18: 98000, 21: 121000, 24: 141000 } };
+  const oldNp = text(ev(dom, 'V.home()')), t2 = H.treasury(np), w22 = Math.round(7000 * 46.3 / 5);
+  assert.ok(/قطع بعيارات بلا سعر لا تُحتسب قيمتها/.test(oldNp)); assert.equal(t2.missing, 1);
+  assert.ok(oldNp.includes(`مصنعية ${fm(t2.wage + w22)}`), 'the old wage still has the unpriced piece in it'); assert.equal(t2.w, tr.w, 'its grams still count');
+  put({ prices: x.prices });
+  // homeExtra and the review line
+  const extra = (o) => { put(o); return text(ev(dom, 'homeExtra()')); };
+  const nd = (o) => H.needs({ ...s, ...o }).map((n) => n.text);
+  let e = extra({ st: { ...x.st, price_source: 'iqwealth', iqw_status: { pending: true } } });
+  assert.ok(e.includes(nd({ st: { ...x.st, price_source: 'iqwealth', iqw_status: { pending: true } } })[0]), 'IQWealth waiting for approval');
+  const fail = { ...x.st, price_source: 'iqwealth', iqw_status: { ok: false, msg: 'مهلة الاتصال' } };
+  e = extra({ st: fail }); assert.ok(e.includes(nd({ st: fail })[0]), 'the fetch failed, with its message');
+  assert.equal(H.waPending(s), ev(dom, 'waPend()')); assert.equal(H.amSuggestions(s), ev(dom, 'amSuggest().length'));
+  { const now = Date.now(), d = (n) => { const q = new Date(now + n * 864e5); return q.getFullYear() + '-' + String(q.getMonth() + 1).padStart(2, '0') + '-' + String(q.getDate()).padStart(2, '0'); };
+    for (const n of [-30, -8, -7, -6, -1, 0, 1, 2, 3, 4, 10]) assert.equal(H.amStage(d(n)), ev(dom, `amStage(${JSON.stringify(d(n))})`), 'amStage ' + n);
+    const am = [-8, -7, -1, 0, 1, 3, 4].map((n, i) => ({ item_id: 'h-5' + i, customer: 'ز' + i, due: d(n) })), wa = [{ ref: 'am:h-50:amanat_late', status: 'dismissed' }, { ref: 'am:h-53:amanat_due', status: 'sent' }, { ref: 'am:h-55:amanat_before', status: 'opened' }];
+    put({ am, wa }); assert.equal(H.amSuggestions({ ...s, am, wa }), ev(dom, 'amSuggest().length')); assert.equal(H.amSuggestions({ ...s, am, wa }), 4, 'a dismissed one is suggested again'); put({ am: x.am, wa: x.wa }); }
+  assert.ok(e.includes(`${H.waPending(s)} رسالة واتساب جاهزة للإرسال · ${H.amSuggestions(s)} تذكير أمانة مقترح`), 'WhatsApp and reminders: ' + e);
+  assert.ok(nd({}).includes(`${H.waPending(s)} رسالة واتساب جاهزة للإرسال · ${H.amSuggestions(s)} تذكير أمانة مقترح`));
+  assert.equal(e.includes('اليوم الأحد'), new Date().getDay() === 0, 'Sunday’s report, as the old app');
+  assert.equal(H.needs(s, new Date('2026-12-27T12:00:00').getTime()).some((n) => n.to === '/#an'), true, 'Sunday');
+  assert.equal(H.needs(s, new Date('2026-12-28T12:00:00').getTime()).some((n) => n.to === '/#an'), false, 'not Monday');
+  assert.ok(text(ev(dom, 'V.home()')).includes(`${x.rej.length} عملية رُفضت أو تعارضت عند المزامنة`)); assert.ok(nd({}).includes(`${x.rej.length} عملية رُفضت أو تعارضت عند المزامنة`));
+  dom.window.close();
+});
+test('needs(): its lines, tones and links by role; the price alert; the latest invoices', () => {
+  const x = homeState(), owner = { ...x, auth: { user: { role: 'owner' } } }, acc = { ...x, auth: { user: { role: 'accountant' } } }, sel = { ...x, auth: { user: { role: 'seller' } } };
+  assert.deepEqual(H.needs(owner).filter((n) => n.to === '/#am').map((n) => [n.text, n.tag, n.tone]), [
+    ['أمانة أم علي · سلسلة أمانة 7 غ', 'متأخرة يومين', 'bad'], ['أمانة حسين · سلسلة أمانة 7 غ', 'مستحقة اليوم', 'warn'], ['أمانة سلمى · سلسلة أمانة 7 غ', 'متأخرة 9 أيام', 'bad']]);
+  assert.deepEqual(H.needs(owner).find((n) => n.to === '/inventory?f=unstamped'), { text: '3 قطع بانتظار الوسم', tag: 'عرض', tone: 'warn', to: '/inventory?f=unstamped' });
+  assert.ok(H.needs(acc).filter((n) => /أمانة|رُفضت/.test(n.text)).every((n) => n.to === null), 'no link the accountant cannot open');
+  for (const r of [acc, sel]) for (const iqw of [{}, { pending: true }, { ok: false, msg: 'خطأ' }]) {
+    const st = { ...x.st, price_source: 'iqwealth', iqw_status: iqw };
+    assert.ok(!H.needs({ ...r, st }, new Date('2026-12-27T12:00:00').getTime()).some((n) => n.to === '/#wa' || n.to === '/#an' || n.to === '/price-source'), 'homeExtra is the owner’s');
+  }
+  assert.ok(!H.needs({ ...owner, st: { ...x.st, iqw_status: { ok: false, msg: 'خطأ' } } }).some((n) => n.to === '/price-source'), 'a failed fetch is shown only when IQWealth is the source');
+  const ago = (n) => { const q = new Date(Date.now() - n * 864e5); return q.getFullYear() + '-' + String(q.getMonth() + 1).padStart(2, '0') + '-' + String(q.getDate()).padStart(2, '0'); };
+  assert.deepEqual(H.needs({ ...owner, am: [10, 11, 1].map((n) => ({ item_id: 'h-5', customer: 'ع', due: ago(n) })) }).filter((n) => n.to === '/#am').map((n) => n.tag), ['متأخرة 10 أيام', 'متأخرة 11 يوماً', 'متأخرة يوماً']);
+  assert.ok(H.needs(sel).some((n) => n.to === '/#am') && H.needs(sel).some((n) => n.to === '/#rv'));
+  assert.deepEqual(H.needs({ ...owner, rej: [], am: [], wa: [], items: [] }, new Date('2026-12-28T12:00:00').getTime()), [], 'nothing waits');
+  assert.equal(H.needs({ ...owner, items: x.items.slice(0, 2) }).find((n) => /بانتظار الوسم/.test(n.text)).text, 'قطعة واحدة بانتظار الوسم');
+  assert.equal(H.needs({ ...owner, items: [x.items[1], x.items[5]] }).find((n) => /بانتظار الوسم/.test(n.text)).text, 'قطعتان بانتظار الوسم');
+  const one = { ...owner, items: [x.items[1]], am: [{ item_id: 'h-9', customer: 'علي', due: '2000-01-01' }] };
+  assert.equal(H.needs(one).find((n) => /بانتظار الوسم/.test(n.text)).text, 'قطعة واحدة بانتظار الوسم');
+  assert.equal(H.needs(one).find((n) => /^أمانة علي/.test(n.text)).text, 'أمانة علي', 'an amanah whose item is not on this device');
+  assert.ok(/^متأخرة \d+ يوماً$/.test(H.needs(one).find((n) => /^أمانة علي/.test(n.text)).tag));
+  const today = Date.now();
+  assert.equal(H.priceAlert({ prices: { 18: 1, 21: 1 }, ptk: {} }), 'missing');
+  assert.equal(H.priceAlert({ prices: { 18: 1, 21: 1, 24: 1 }, ptk: { 18: today, 21: today } }), 'stale');
+  assert.equal(H.priceAlert({ prices: { 18: 1, 21: 1, 24: 1 }, ptk: { 18: today, 21: today, 24: today } }), null);
+  assert.deepEqual(H.recentInvoices(x, 3).map((v) => v.op_id), ['op-local', 'op-KS-1', 'op-S-1'], 'the newest first, local ones too');
+  assert.equal(H.recentInvoices(x).length, 5);
+});
