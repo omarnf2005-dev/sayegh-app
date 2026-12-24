@@ -54,7 +54,7 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
  // 1) المالك: العنوان والأزرار وشريط السعر
  let s=await screen(seedFor(r));assert.ok(await until(()=>s.stored().readSid===A&&s.stored().am.length===3&&s.stored().invS.length===7),'read');
  assert.equal(s.$('h1').textContent,'صورة يومك');assert.ok(/\d{4}/.test(s.$('h1').nextElementSibling.textContent)&&/[ء-ي]/.test(s.$('h1').nextElementSibling.textContent),'today’s date, in Arabic');
- assert.deepEqual(['استبدال','إضافة قطعة','استلام أمانة','+ بيع جديد'].map(t=>s.link(t).getAttribute('href')),['/app/exchange','/app/inventory?add=1','/#am','/app/sale']);
+ assert.deepEqual(['استبدال','إضافة قطعة','استلام أمانة','+ بيع جديد'].map(t=>s.link(t).getAttribute('href')),['/app/exchange','/app/inventory?add=1','/app/amanat?add=1','/app/sale']);
  const k=n=>[...s.d.querySelector(`[data-k="${n}"]`).children].map(c=>c.textContent);
  assert.deepEqual(k(21),['عيار 21',fm(121000),'مثقال '+fm(605000)]);assert.deepEqual(k(22),['عيار 22','—','لا سعر']);assert.deepEqual(k(24),['عيار 24',fm(141000),'مثقال '+fm(705000)]);
  assert.ok(/حدّثه أحمد \d\d:\d\d/.test(s.sec('سعر اليوم').textContent)&&s.link('تحديث السعر',s.sec('سعر اليوم')).getAttribute('href')==='/app/prices','who updated it, and the link');
@@ -68,7 +68,7 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
  assert.ok(cards.includes('أمانات مستحقة اليوم2 ⚠من أصل 3 أمانة')&&cards.includes('قطع غير موسومة2 ⚠يجب وسمها قبل عرضها للبيع'),cards);
  assert.equal(s.trCard().getAttribute('href'),'/app/treasury','the treasury card opens the treasury (M3.4b.2)');
  // 3) يحتاجك الآن، وشارة الأمانات
- let nd=s.needs();assert.deepEqual(nd,[['أمانة حسين كاظم · خاتم أمانة 6.1 غ','متأخرة يومين','/#am'],['أمانة أم علي · سوار أمانة 18.2 غ','مستحقة اليوم','/#am'],['قطعتان بانتظار الوسم','عرض','/app/inventory?f=unstamped'],['2 تذكير أمانة مقترح','فتح','/#wa']],'the lines, oldest due first, then the owner’s reminders');
+ let nd=s.needs();assert.deepEqual(nd,[['أمانة حسين كاظم · خاتم أمانة 6.1 غ','متأخرة يومين','/app/amanat'],['أمانة أم علي · سوار أمانة 18.2 غ','مستحقة اليوم','/app/amanat'],['قطعتان بانتظار الوسم','عرض','/app/inventory?f=unstamped'],['2 تذكير أمانة مقترح','فتح','/#wa']],'the lines, oldest due first, then the owner’s reminders');
  assert.ok(/يحتاجك الآن · \d/.test(s.$('#hm_n').textContent));
  assert.equal(s.d.querySelector('nav[aria-label="الأقسام"] [aria-current=page]').textContent,'الرئيسية','the home section');
  assert.equal([...s.d.querySelectorAll('nav[aria-label="الأقسام"] a')].find(a=>/^الأمانات/.test(a.textContent)).textContent,'الأمانات2','the amanat badge: two due');
@@ -85,6 +85,10 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
  assert.ok(await until(()=>[...s.d.querySelectorAll('[role=group] button')].find(b=>/^غير موسومة/.test(b.textContent))?.getAttribute('aria-pressed')==='true'),'the unstamped chip is on');
  assert.deepEqual([...s.d.querySelectorAll('tbody tr')].map(t=>t.dataset.id).sort(),['home-bra','home-ear']);s.w.close();
  s=await screen(seedFor(r));assert.ok(await until(()=>s.stored().readSid===A));await s.press(s.link('إضافة قطعة'));assert.ok(await until(()=>s.w.location.pathname==='/app/inventory'&&s.$('#ai_f')),'the add form');s.w.close();
+ // «استلام أمانة» يفتح الأمانات بنموذجها ظاهراً على الهاتف، وبطاقة الأمانات إليها (M3.5.4)
+ s=await screen(seedFor(r));assert.ok(await until(()=>s.stored().readSid===A));
+ assert.equal([...s.sec('أرقام اليوم').children].find(c=>/أمانات مستحقة/.test(c.textContent)).getAttribute('href'),'/app/amanat','the amanat card');
+ await s.press(s.link('استلام أمانة'));assert.ok(await until(()=>s.w.location.pathname==='/app/amanat'&&s.$('#am_f')&&!s.$('#am_f').className.split(' ').includes('hidden')),'the amanat form, open');s.w.close();
  // 6) البائع: بلا الخزينة، ومبيعاته فواتيره
  s=await screen(seedFor(se));assert.ok(await until(()=>s.stored().readSid===A&&s.stored().invS.length===1));
  assert.equal(s.trCard(),null,'no treasury for a seller');const sc=[...s.sec('أرقام اليوم').children].map(c=>c.textContent).join(' | ');
@@ -94,8 +98,8 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
  s=await screen(seedFor(ac));assert.ok(await until(()=>s.stored().readSid===A&&s.stored().am.length===3));
  for(const t of ['استبدال','إضافة قطعة','استلام أمانة','+ بيع جديد'])assert.equal(s.link(t),undefined,'no '+t);
  assert.ok(s.trCard(),'the accountant sees the treasury');
- assert.deepEqual(s.needs().filter(n=>/^أمانة/.test(n[0])).map(n=>n[2]),[null,null],'the amanat without a link');
- assert.equal([...s.sec('أرقام اليوم').children].find(c=>/أمانات مستحقة/.test(c.textContent)).tagName,'DIV','nor the amanat card');s.w.close();
+ assert.deepEqual(s.needs().filter(n=>/^أمانة/.test(n[0])).map(n=>n[2]),['/app/amanat','/app/amanat'],'the amanat screen, which the accountant reads (M3.5.4)');
+ assert.equal([...s.sec('أرقام اليوم').children].find(c=>/أمانات مستحقة/.test(c.textContent)).getAttribute('href'),'/app/amanat','the amanat card too');s.w.close();
  // 8) تنبيه الأسعار، وما قبل القراءة
  s=await screen(seedFor(r,x=>{x.readSid=A;x.prices={21:121000};x.ptk={}}),true);assert.ok(/لم تُدخَل أسعار العيارات الإلزامية/.test(s.$('main [role=alert]').textContent)&&s.link('أدخلها الآن').getAttribute('href')==='/app/prices');s.w.close();
  s=await screen(seedFor(se,x=>{x.readSid=A;x.prices={18:1,21:1,24:1};x.ptk={18:1,21:1,24:1}}),true);assert.ok(/سعر اليوم لم يُحدَّث/.test(s.text())&&!s.link('حدّثه'),'stale, and the seller has no link');s.w.close();

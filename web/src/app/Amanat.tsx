@@ -106,7 +106,7 @@ function Row({ a, write, onNote }: { a: Amanah; write: boolean; onNote: (n: { to
 export function Amanat() {
   // المحاسب يرى ولا يكتب، ولا كتابة قبل أن يقرأ الجهاز حالة المتجر (قاعدة الشاشات، مراجعة المنسّق على #248)
   const s = useStored(), write = s.auth?.user.role !== 'accountant' && hasRead(s);
-  const [f, setF] = useState<Form>(() => emptyForm()), [open, setOpen] = useState(false);
+  const [f, setF] = useState<Form>(() => emptyForm()), [open, setOpen] = useState(() => new URLSearchParams(location.search).get('add') === '1'); // M3.5.4: «استلام أمانة» في الرئيسية يفتح النموذج على الهاتف
   const [err, setErr] = useState(''), [note, setNote] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null), [done, setDone] = useState<{ p: Payload; t: number } | null>(null);
   const gr = groups(s), set = (x: Partial<Form>) => { setF((y) => ({ ...y, ...x })); setErr(''); };
   // كما amFill: الزبون المحفوظ يملأ الاسم والهاتف ويُربط بالأمانة (cust_id)، و«اكتب يدوياً» يرفع الربط ويُبقي ما كُتب.

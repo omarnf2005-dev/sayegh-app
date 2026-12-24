@@ -1,7 +1,7 @@
 // M3.4b.1 (خطة M3.4b): الرئيسية /app/ على تصميم «الرئيسية وأسعار اليوم» المعتمد، بأرقام home.ts (M3.4b.0) وتعريف V.home في public/core.js:
 // «صورة يومك» وتاريخ اليوم، وأزرار «استبدال» و«إضافة قطعة» و«استلام أمانة» و«+ بيع جديد» (لغير المحاسب)، وتنبيه الأسعار كما SC، وشريط
 // سعر اليوم (من حدّثه ومتى، وعيارات 24 و22 و21 و18 بالغرام والمثقال)، وأربع بطاقات (مبيعات اليوم، والخزينة لغير البائع بالدينار كاملاً، ومنذ M3.4b.2 رابطها /treasury،
-// القرار 2، والأمانات المستحقة، وغير الموسومة بعبارة القرار 3)، و«يحتاجك الآن» بروابطه (القرار 4)، وآخر خمس فواتير (القرار 7).
+// القرار 2، والأمانات المستحقة، وغير الموسومة بعبارة القرار 3)، و«يحتاجك الآن» بروابطه (القرار 4)، وآخر خمس فواتير (القرار 7). ومنذ M3.5.4 «استلام أمانة» وبطاقة الأمانات وأسطرها إلى /amanat، للمحاسب أيضاً.
 import type { ReactNode } from 'react';
 import { Alert } from '../ui/Alert.tsx';
 import { Link } from '../ui/Link.tsx';
@@ -35,7 +35,7 @@ export function Home() {
           <div className="flex flex-wrap gap-2">
             <Link to="/exchange" className={BTN + 'border-line bg-card text-ink'}>استبدال</Link>
             <Link to="/inventory?add=1" className={BTN + 'border-line bg-card text-ink'}>إضافة قطعة</Link>
-            <a href="/#am" className={BTN + 'border-line bg-card text-ink'}>استلام أمانة</a>
+            <Link to="/amanat?add=1" className={BTN + 'border-line bg-card text-ink'}>استلام أمانة</Link>
             <Link to="/sale" className={BTN + 'border-gold bg-gold px-[26px] text-[16px] text-[#1c1912]'}>+ بيع جديد</Link>
           </div>
         )}
@@ -74,7 +74,7 @@ export function Home() {
             {tr.missing ? <div className="text-[13px] text-warn">⚠ قطع بعيارات بلا سعر لا تُحتسب قيمتها</div> : null}
           </Link>
         )}
-        <To to={acc ? null : '/#am'} className={CARD + ' text-ink no-underline'}>
+        <To to="/amanat" className={CARD + ' text-ink no-underline'}>
           <div className="text-[13px] text-muted">أمانات مستحقة اليوم</div>
           <div className={'num text-[24px] font-extrabold ' + (due.length ? 'text-warn' : 'text-ok')}>{due.length}{due.length ? ' ⚠' : ' ✓'}</div>
           <div className="text-[13px] text-muted">من أصل {am} أمانة</div>
