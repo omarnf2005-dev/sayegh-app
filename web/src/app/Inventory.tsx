@@ -2,7 +2,7 @@
 // والاسم والوزن، والتصفية بالعيار والمنشأ والحالة، وشرائح بعدد كل حالة و«غير موسومة» (من التصميم)، والسعر المتوقع من المحرك (expected في
 // items.ts، القرار 1)، وعدد ما يملكه المتجر وغراماته ومثاقيله. وعلى الحاسوب جدول، وعلى الهاتف بطاقات. والقطع كلها في التخزين من /state،
 // فالصفحات محلية من 100 و«عرض المزيد» (القرار 3). ولمن له أكثر من فرع، كما updBr وsetBr، اختيار الفرع، ويُحفظ في brSel المشترك مع القديمة.
-// ومنذ M3.3.2 اسم القطعة زر يفتح تفاصيلها وحالتها (ItemPanel)، ومنذ M3.3.3 «+ إضافة قطعة» لغير المحاسب بعد القراءة الأولى (AddItem)، والبيع في M3.4؛ و«استيراد من Excel» رابط إلى القديمة (#imp) للمالك حتى M3.9.
+// ومنذ M3.4b.1 تفتح بشريحة «غير موسومة» من ?f=unstamped، وبنموذج الإضافة من ?add=1 (روابط الرئيسية). ومنذ M3.3.2 اسم القطعة زر يفتح تفاصيلها وحالتها (ItemPanel)، ومنذ M3.3.3 «+ إضافة قطعة» لغير المحاسب بعد القراءة الأولى (AddItem)، والبيع في M3.4؛ و«استيراد من Excel» رابط إلى القديمة (#imp) للمالك حتى M3.9.
 import { useState } from 'react';
 import { update } from '../client/index.ts';
 import { Alert } from '../ui/Alert.tsx';
@@ -36,8 +36,8 @@ function Status({ i }: { i: Item }) {
 export function Inventory() {
   const s = useStored();
   const role = s.auth?.user.role, owner = role === 'owner';
-  const [q, setQ] = useState(''), [k, setK] = useState(''), [o, setO] = useState(''), [st, setSt] = useState(''), [unstamped, setUnstamped] = useState(false);
-  const [shown, setShown] = useState(PAGE), [more, setMore] = useState(false), [sel, setSel] = useState(''), [adding, setAdding] = useState(false), [added, setAdded] = useState('');
+  const [q, setQ] = useState(''), [k, setK] = useState(''), [o, setO] = useState(''), [st, setSt] = useState(''), [unstamped, setUnstamped] = useState(() => new URLSearchParams(location.search).get('f') === 'unstamped');
+  const [shown, setShown] = useState(PAGE), [more, setMore] = useState(false), [sel, setSel] = useState(''), [adding, setAdding] = useState(() => new URLSearchParams(location.search).get('add') === '1'), [added, setAdded] = useState('');
   const all = items(s);
   const filter: Filter = { q, k, o, s: st, unstamped };
   const list = filterItems(all, filter);
