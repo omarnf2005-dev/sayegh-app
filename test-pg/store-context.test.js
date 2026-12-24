@@ -1,7 +1,7 @@
 'use strict';
 // M1.2b batch 4, PR 4.3: the store context ((س1) and (س6) in docs/migration-plan.md «الدفعة 4: PR plan»), on a real PostgreSQL 16
 // server with the migrated baseline. Separate from `npm test` (the 412 stay untouched). Needs DATABASE_URL. What it proves:
-//  1. STORE_TABLES is exactly the store data of the baseline (every table with store_id but platform_audit, plus stores and
+//  1. STORE_TABLES is exactly the store data of the migrations (every table with store_id but platform_audit, plus stores and
 //     payment_submissions), and storeTablesOf finds the tables of a statement (FROM, JOIN, comma lists, INSERT, UPDATE), not a
 //     function call, a string or a column;
 //  2. missingContext (PR 4.10): any statement on store data with no context is refused, whoever calls; there is no closed list and
@@ -32,11 +32,13 @@ const ROOT = path.join(__dirname, '..');
 const SETTING = "SELECT current_setting('app.store_id', true) AS v";
 const setting = async (c) => (await c.one(SETTING)).v || null; // NULL or '' when not set
 
-test('STORE_TABLES is the store data of the baseline: tables with store_id but platform_audit, plus stores and payment_submissions', () => {
-  const sql = fs.readFileSync(path.join(ROOT, 'lib', 'db', 'migrations', '0001_baseline.sql'), 'utf8');
+test('STORE_TABLES is the store data of the migrations: tables with store_id but platform_audit, plus stores and payment_submissions', () => {
+  // the baseline, and every later migration that creates a table (M3.4c.0: item_labels in 0005_labels.sql)
+  const dir = path.join(ROOT, 'lib', 'db', 'migrations');
+  const sql = fs.readdirSync(dir).filter((f) => /^\d{4}_.*\.sql$/.test(f)).sort().map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
   const withStoreId = [...sql.matchAll(/CREATE TABLE ([a-z_]+)\(([\s\S]*?)\);/g)].filter((m) => /\bstore_id\b/.test(m[2])).map((m) => m[1]);
   const want = new Set([...withStoreId.filter((t) => t !== 'platform_audit'), 'stores', 'payment_submissions']);
-  assert.equal(want.size, 35);
+  assert.equal(want.size, 36);
   assert.deepEqual([...C.STORE_TABLES].sort(), [...want].sort());
 });
 

@@ -17,12 +17,14 @@ const require = createRequire(import.meta.url);
 type Rec = Record<string, any>;
 
 const ROLE_OPS: Rec = {
-  owner: new Set(['item.add', 'item.stamp', 'price.set', 'wage.set', 'sale', 'scrap.buy', 'attempt.log', 'item.setstatus', 'amanah.add', 'amanah.return', 'settings.set', 'origin.set', 'review.mark']),
-  seller: new Set(['item.add', 'item.stamp', 'sale', 'scrap.buy', 'attempt.log', 'item.setstatus', 'amanah.add', 'amanah.return']),
+  owner: new Set(['item.add', 'item.stamp', 'price.set', 'wage.set', 'sale', 'scrap.buy', 'attempt.log', 'item.setstatus', 'amanah.add', 'amanah.return', 'settings.set', 'origin.set', 'review.mark', 'labels.set', 'label.printed']),
+  seller: new Set(['item.add', 'item.stamp', 'sale', 'scrap.buy', 'attempt.log', 'item.setstatus', 'amanah.add', 'amanah.return', 'label.printed']),
   accountant: new Set(),
 };
 const COMPLIANCE = new Set(['RIBA_DEFERRED', 'NOT_RECEIVED', 'CARD_REF', 'ITEM_UNAVAILABLE', 'SCRAP_IN_SALE', 'NETTING', 'AML_ID_REQUIRED', 'EXCHANGE_REF']);
 const ID_RE = /^[\w-]{6,80}$/;
+// M3.4c.0: مقاسات الملصقات وأنواع الرمز، كما في web/src/labels/sizes.ts (يطابقها اختبار test-pg/labels.test.js)
+const LABEL_SIZES = ['72x10', '40x25', '50x30'], LABEL_CODES = ['auto', 'code128', 'qr'];
 const sha = (s?: any) => crypto.createHash('sha256').update(s).digest('hex');
 const bad = (m?: any) => new Reject('INVALID', m);
 const SOLD_RACE = Symbol('3b: حارس البيع'); // علامة داخلية لنطاق حارس البيع المتداخل (sale)، لا تخرج منه
@@ -233,6 +235,36 @@ const H: Rec = {
     await c.tx.run('UPDATE origins SET active=? WHERE store_id=? AND name=?', [p.active ? 1 : 0, c.store, p.name]);
     await chg(c.db, c.store, 'origin', { name: p.name, active: p.active }, c.tx);
     await audit(c.db, c.store, c.user, 'تعديل منشأ', `${p.name}: ${p.active ? 'تفعيل' : 'تعطيل'}`, c.t, c.tx);
+    return { status: 'applied' };
+  },
+  // M3.4c.0 (docs/migration-plan.md «M3.4c: PR plan»، موافقة المالك الصريحة 2026-12-24): ملصقات الباركود اختيارية لكل متجر. الإعداد
+  // في أعمدة stores خارج /state (شكل store فيها ثابت في test8.js) ويقرؤه GET /labels، وللمالك وحده، ويُكتب في التدقيق.
+  async 'labels.set'(c?: any, p?: any) {
+    const cur = await c.tx.one('SELECT labels_on,label_size,label_code,label_dpi,label_dx FROM stores WHERE id=?', [c.store]);
+    const next = { ...cur }, diff: string[] = [];
+    const one = (k: string, v: any, ok: boolean, msg: string) => { if (v === undefined) return; if (!ok) throw bad(msg); if (v !== cur[k]) diff.push(`${k}: ${cur[k]} ← ${v}`); next[k] = v; };
+    const on = typeof p.on === 'boolean' ? +p.on : p.on;
+    one('labels_on', on, on === 0 || on === 1, 'قيمة التفعيل غير صالحة');
+    one('label_size', p.size, LABEL_SIZES.includes(p.size), 'مقاس الملصق غير معروف');
+    one('label_code', p.code, LABEL_CODES.includes(p.code), 'نوع الرمز غير معروف');
+    one('label_dpi', p.dpi, p.dpi === 203 || p.dpi === 300, 'دقة الطابعة 203 أو 300 نقطة في البوصة');
+    one('label_dx', p.dx, Number.isInteger(p.dx) && p.dx >= -30 && p.dx <= 30, 'الإزاحة عدد صحيح من −30 إلى 30 (بالعُشر من الملم)');
+    await c.tx.run('UPDATE stores SET labels_on=?,label_size=?,label_code=?,label_dpi=?,label_dx=? WHERE id=?', [next.labels_on, next.label_size, next.label_code, next.label_dpi, next.label_dx, c.store]);
+    if (diff.length) await audit(c.db, c.store, c.user, 'إعدادات الملصقات', diff.join(' · '), c.t, c.tx);
+    return { status: 'applied' };
+  },
+  // ما طُبع له ملصق: لكل قطعة آخر وقت ومن طبعه وعدد المرات، ليعرفه كل جهاز في المتجر. للمالك والبائع، والإعداد معطّلاً لا يرفضه
+  // (طباعة أُرسلت دون اتصال قبل التعطيل حقيقة تُسجَّل، لا خطأ).
+  async 'label.printed'(c?: any, p?: any) {
+    const ids = Array.isArray(p.item_ids) ? [...new Set(p.item_ids)] : [];
+    if (!ids.length || ids.length > 500 || !ids.every((x) => typeof x === 'string' && x.length > 0 && x.length <= 80)) throw bad('قائمة القطع غير صالحة (1 إلى 500 معرّف)');
+    const names = [];
+    for (const id of ids) {
+      const it = await getItem(c.db, c.store, id, c.tx); if (!it) throw new Reject('NOT_FOUND', 'القطعة غير موجودة');
+      await c.tx.run('INSERT INTO item_labels(store_id,item_id,t,by,n) VALUES(?,?,?,?,1) ON CONFLICT(store_id,item_id) DO UPDATE SET t=excluded.t,by=excluded.by,n=item_labels.n+1', [c.store, id, c.t, c.user]);
+      names.push(it.name);
+    }
+    await audit(c.db, c.store, c.user, 'طباعة ملصق', `${ids.length} · ${names.slice(0, 5).join('، ')}${names.length > 5 ? '…' : ''}`, c.t, c.tx);
     return { status: 'applied' };
   },
   async 'review.mark'(c?: any, p?: any) {

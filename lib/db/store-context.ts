@@ -12,12 +12,12 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 const als = new AsyncLocalStorage<string>();
 
 /**
- * جداول بيانات المتجر (35): كل جدول فيه `store_id` في 0001_baseline.sql عدا `platform_audit` (سجل المنصة؛ `store_id` فيه هدف
+ * جداول بيانات المتجر (36): كل جدول فيه `store_id` في الترحيلات (0001_baseline.sql، و`item_labels` في 0005_labels.sql منذ M3.4c.0) عدا `platform_audit` (سجل المنصة؛ `store_id` فيه هدف
  * الإجراء لا مالكه)، و`stores` نفسه، و`payment_submissions` (يتبع `payment_orders` بـ `order_id`). يطابقها اختبار
  * store-context.test.js مع خط الأساس.
  */
 export const STORE_TABLES: ReadonlySet<string> = new Set([
-  'amanat', 'api_keys', 'audit', 'branches', 'changes', 'conflicts', 'customers', 'goaml', 'invoice_lines', 'invoices', 'items',
+  'amanat', 'api_keys', 'audit', 'branches', 'changes', 'conflicts', 'customers', 'goaml', 'invoice_lines', 'invoices', 'item_labels', 'items',
   'legal_acceptances', 'ops', 'origins', 'payment_orders', 'payment_submissions', 'po_receipts', 'pos_tx', 'price_history',
   'purchase_orders', 'rec_feedback', 'receipts', 'refund_requests', 'reviews', 'store_meta', 'stores', 'subscription_events',
   'subscriptions', 'supplier_payments', 'suppliers', 'users', 'wa_queue', 'wages', 'work_orders', 'workshops',

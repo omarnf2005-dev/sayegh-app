@@ -165,6 +165,17 @@
     },
     {
       "method": "GET",
+      "path": "/labels",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/legal/current",
       "open": true,
       "anon": "400 INVALID نوع المستند غير صالح",

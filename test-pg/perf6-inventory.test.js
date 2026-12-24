@@ -28,6 +28,7 @@ const INVENTORY = {
     '/analytics': { kind: 'single', note: 'aggregates over the store' },
     '/apikeys': { kind: 'cursor', today: '200 a page, newest first (created_at DESC, id DESC)' },
     '/archive/get': { kind: 'single', note: 'one month' },
+    '/labels': { kind: 'cursor', today: 'the store settings and 1000 printed pieces a page, by item_id (M3.4c.0)' },
     '/archive/list': { kind: 'cursor', today: 'the newest 240 months in ascending order, the older ones by cursor (display only: the archives on disk are unchanged)' },
     '/audit': { kind: 'param', today: 'limit from 1 to 500, default 500' },
     '/audit/verify': { kind: 'single', note: 'the verdict of the hash chain' },
@@ -191,6 +192,12 @@ test('x-next-cursor: the store router exposes it to CORS on every JSON answer, a
 test('GET /apikeys: 200 a page, newest first, by cursor', async () => {
   const add = async (k) => seed((ins) => { for (let i = 0; i < k; i++) ins('INSERT INTO api_keys(id,store_id,name,prefix,key_hash,created_at) VALUES(?,?,?,?,?,?)', uid('k'), store, 'مفتاح', 'dhs_live_x', hex(), 5000); }); // one created_at: the id breaks the tie
   await boundary('/apikeys', (j) => j.rows, (r) => r.id, 200, add);
+});
+test('GET /labels (M3.4c.0): 1000 printed pieces a page, by item_id, by cursor; the settings on every page', async () => {
+  const add = async (k) => seed((ins) => { for (let i = 0; i < k; i++) ins('INSERT INTO item_labels(store_id,item_id,t,by,n) VALUES(?,?,1,?,1)', store, uid('lb'), 'المالك'); });
+  const pages = await boundary('/labels', (j) => j.printed, (r) => r.item_id, 1000, add);
+  const ids = pages.flatMap((x) => x.rows.map((r) => r.item_id)); assert.deepEqual(ids, [...ids].sort(), 'ascending item_id over the pages');
+  assert.deepEqual((await get('/labels')).settings, { on: false, size: '40x25', code: 'auto', dpi: 203, dx: 0 });
 });
 test('GET /conflicts: 500 a page, oldest first, by cursor', async () => {
   const add = async (k) => seed((ins) => { for (let i = 0; i < k; i++) ins("INSERT INTO conflicts(store_id,op_id,reason,op,status,t) VALUES(?,?,?,?,'open',?)", store, uid('op'), 'سبب', '{}', 1); });

@@ -9,7 +9,10 @@ const EXTRA = {
     'pos_verify INTEGER NOT NULL DEFAULT 0', "tpl TEXT NOT NULL DEFAULT ''",
     "price_source TEXT NOT NULL DEFAULT 'manual'", "iqw_key TEXT NOT NULL DEFAULT ''", 'iqw_license INTEGER NOT NULL DEFAULT 0', 'iqw_interval INTEGER NOT NULL DEFAULT 30',
     "iqw_status TEXT NOT NULL DEFAULT ''", 'iqw_pause_until INTEGER NOT NULL DEFAULT 0', 'iqw_override_h INTEGER NOT NULL DEFAULT 6',
-    'aml_enforce INTEGER NOT NULL DEFAULT 0'],
+    'aml_enforce INTEGER NOT NULL DEFAULT 0',
+    // M3.4c.0: ملصقات الباركود، اختيارية لكل متجر ومعطّلة افتراضياً (موافقة المالك الصريحة 2026-12-24)، و0005_labels.sql في PostgreSQL
+    'labels_on INTEGER NOT NULL DEFAULT 0', "label_size TEXT NOT NULL DEFAULT '40x25'", "label_code TEXT NOT NULL DEFAULT 'auto'",
+    'label_dpi INTEGER NOT NULL DEFAULT 203', 'label_dx INTEGER NOT NULL DEFAULT 0'],
   items: ['cost TEXT', 'added_at INTEGER', "branch_id TEXT NOT NULL DEFAULT 'main'", 'pub INTEGER NOT NULL DEFAULT 0'],
   invoices: ['cust_id TEXT', "branch_id TEXT NOT NULL DEFAULT 'main'", 'aml_flag TEXT'],
   users: ["branch_id TEXT NOT NULL DEFAULT 'main'", 'totp_secret TEXT', 'totp_on INTEGER NOT NULL DEFAULT 0', 'email TEXT', 'google_sub TEXT', 'has_pw INTEGER NOT NULL DEFAULT 1'],
@@ -160,6 +163,8 @@ CREATE TABLE IF NOT EXISTS platform_audit(
 CREATE INDEX IF NOT EXISTS ix_platform_audit ON platform_audit(t);
 CREATE TRIGGER IF NOT EXISTS paud_no_update BEFORE UPDATE ON platform_audit BEGIN SELECT RAISE(ABORT,'platform audit is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS paud_no_delete BEFORE DELETE ON platform_audit BEGIN SELECT RAISE(ABORT,'platform audit is append-only'); END;
+-- M3.4c.0: ما طُبع له ملصق من القطع (آخر وقت ومن طبعه وكم مرة)، ليعرفه كل جهاز في المتجر. و0005_labels.sql في PostgreSQL
+CREATE TABLE IF NOT EXISTS item_labels(store_id TEXT NOT NULL, item_id TEXT NOT NULL, t INTEGER NOT NULL, by TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(store_id,item_id));
 CREATE TABLE IF NOT EXISTS store_meta(store_id TEXT PRIMARY KEY, tags TEXT NOT NULL DEFAULT '[]', notes TEXT NOT NULL DEFAULT '', governorate TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS legal_documents(
   id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN ('terms','privacy','refund')), version INTEGER NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,

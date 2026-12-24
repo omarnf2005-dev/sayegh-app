@@ -24,6 +24,7 @@ import * as apiReports from './routes/reports.ts';
 import * as apiArchive from './routes/archive.ts';
 import * as apiPrices from './routes/prices.ts';
 import * as apiKeys from './routes/apikeys.ts';
+import * as apiLabels from './routes/labels.ts'; // M3.4c.0: ملصقات الباركود
 import { publicHandler } from './public.ts';
 import * as billing from '../domain/billing.ts';
 import '../domain/legal.ts';
@@ -52,6 +53,7 @@ function register(R?: any, { db, need, HttpErr, archiveDir }: any = {}) {
   apiArchive.register(R, ctx);
   apiPrices.register(R, ctx);
   apiKeys.register(R, ctx);
+  apiLabels.register(R, ctx); // M3.4c.0
 }
 
 const PARTS = ['core.js', 'mods1.js', 'mods2.js', 'mods3.js', 'mods4.js', 'boot.js'];
