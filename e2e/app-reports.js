@@ -171,7 +171,8 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.ok(s.card('المبيعات').textContent.includes(x.n+' فاتورة'));assert.equal(s.btn('تمت المراجعة'),undefined,'no review for the accountant');
  assert.ok(/بانتظار المراجعة/.test(s.$('#rp_unc').textContent)&&s.btn('تصدير Excel',s.d));s.w.close();
  s=await screen(seedFor(se));await wait(500);
- assert.ok(/التقارير للمالك والمحاسب\./.test(s.text())&&!s.card('المبيعات'));assert.ok(!s.w.__calls.some(u=>u.startsWith('/invoices?from')),'no request for the seller');s.w.close();
+ assert.ok(/التقارير للمالك والمحاسب\./.test(s.text())&&!s.card('المبيعات'),'the link opened directly');
+ assert.ok(await until(()=>s.d.querySelector('nav[aria-label=الأقسام] a')));assert.ok(![...s.d.querySelectorAll('nav[aria-label=الأقسام] a')].some(a=>a.textContent==='التقارير'),'no reports section for the seller, as the old one');assert.ok(!s.w.__calls.some(u=>u.startsWith('/invoices?from')),'no request for the seller');s.w.close();
 
  // 5) جواب قديم لا يكتب فوق فترة أحدث، وتنبيه ما قبل القراءة الأولى
  s=await screen(seedFor(r));assert.ok(await until(()=>s.stored().readSid===A&&s.card('المبيعات')));
