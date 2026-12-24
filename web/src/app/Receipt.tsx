@@ -16,15 +16,19 @@ export type Invoice = {
 export function Receipt({ inv, onClose, closeLabel = 'إغلاق' }: { inv: Invoice; onClose: () => void; closeLabel?: string }) {
   const s = useStored(), st = (s.st || {}) as { name?: string; price_source?: string };
   const all = [...(Array.isArray(s.invL) ? s.invL : []), ...(Array.isArray(s.invS) ? s.invS : [])] as Invoice[];
-  // فاتورة الخادم بلا معرّف العملية، فبعد القراءة تُعرف بنوعها ووقتها (وقت العملية، ما لم يسبق وقت الخادم) والبائع والإجمالي.
-  const same = (x: Invoice) => x.op_id === inv.op_id || (!x.op_id && x.type === inv.type && x.t === inv.t && x.by === inv.by && x.total === inv.total);
-  const no = inv.no || all.find((x) => same(x) && x.no)?.no || null, sc = inv.type === 'scrap';
+  // رقم الفاتورة وثيقة قانونية فلا يُعرض بتخمين (مراجعة المنسّق على #225): من الفاتورة المحلية بمعرّف عمليتها، وإلا من فاتورة الخادم
+  // (بلا معرّف العملية حتى M3.4.4) بنوعها ووقتها (وقت العملية، ما لم يسبق وقت الخادم) والبائع والإجمالي، إن طابقت فاتورة واحدة بالضبط.
+  // وإن طابقت أكثر من واحدة، أو أُرسلت العملية ولم تُقرأ فاتورتها بعد، فلا رقم: «يظهر الرقم في الفواتير».
+  const local = all.find((x) => x.op_id === inv.op_id && x.no);
+  const rows = all.filter((x) => !x.op_id && x.type === inv.type && x.t === inv.t && x.by === inv.by && x.total === inv.total);
+  const no = inv.no || local?.no || (rows.length === 1 ? rows[0]!.no : null), sc = inv.type === 'scrap';
+  const queued = (Array.isArray(s.outbox) ? s.outbox : []).some((o) => o.op_id === inv.op_id);
   const row = 'flex justify-between gap-3 text-[14px]';
   return (
     <section aria-labelledby="rc_t" className="print-area flex flex-col gap-1.5 rounded-[14px] border border-line bg-card p-4">
       <p className="text-center font-brand text-[30px] leading-none text-gold-ink">{st.name || 'ذَهَب'}</p>
       <h2 id="rc_t" className="text-center font-extrabold">فاتورة {sc ? 'شراء كسر' : 'بيع'}{no ? ' ' + no : ''}</h2>
-      {no ? null : <p className="rounded-ctl border border-dashed border-gold px-2 py-1 text-center text-[14px] text-gold-ink">الرقم يُعطى عند المزامنة</p>}
+      {no ? null : <p className="rounded-ctl border border-dashed border-gold px-2 py-1 text-center text-[14px] text-gold-ink">{queued ? 'الرقم يُعطى عند المزامنة' : 'يظهر الرقم في الفواتير'}</p>}
       <p className="text-center text-[13px] text-muted num">{dt(inv.t)} · {tm(inv.t)} · البائع: {inv.by}</p>
       {inv.lines.map((l, i) => (
         <div key={i} className="flex flex-col gap-0.5 border-t border-dashed border-line pt-2">
