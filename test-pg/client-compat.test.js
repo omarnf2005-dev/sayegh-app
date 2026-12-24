@@ -1309,7 +1309,7 @@ test('variance() and receivePo() compute and queue what rcVar(), rcCalc() and rc
     assert.equal(SP.suppliersOf(after).pos[0].pending, 'receive', 'waits for the sync');
   }
   const v = SP.suppliersOf(s), one = (o = {}) => ({ lines: [[{ id: 'r1', name: 'سلسلة', w: '30', stamped: true, ...o }], []], close: false, confirm: false, note: '' });
-  for (const [fm, msg] of [[one({ name: ' ' }), 'اسم كل قطعة مطلوب'], [one({ w: '' }), 'أدخل قطعة واحدة على الأقل'], [{ ...one({ w: '55' }), close: true }, 'أكّد فرق الوزن وأضف ملاحظة'],
+  for (const [fm, msg] of [[one({ name: ' ' }), 'اسم كل قطعة مطلوب'], [one({ name: '', w: '' }), 'أدخل قطعة واحدة على الأقل'], [{ ...one({ w: '55' }), close: true }, 'أكّد فرق الوزن وأضف ملاحظة'],
     [{ ...one({ w: '55' }), close: true, confirm: true, note: '  ' }, 'أكّد فرق الوزن وأضف ملاحظة']]) {
     assert.equal(SP.receiveProblem(s, v, po, fm), msg, msg);
     const r = JSON.parse(ev(dom, `(()=>{const r=${JSON.stringify(fm.lines[0][0])};D.outbox=[];poRecv('po-1');$('#rc_n0_0').value=r.name;$('#rc_w0_0').value=r.w;$('#rc_close').checked=${fm.close};rcRead();rcCalc();
@@ -1330,6 +1330,13 @@ test('variance() and receivePo() compute and queue what rcVar(), rcCalc() and rc
   const neg = { ...edge, lines: [[{ id: 'r1', name: 'طقم', w: '59.8', stamped: true }, { id: 'r3', name: 'x', w: '-5', stamped: true }, { id: 'r4', name: 'y', w: '0', stamped: true }], edge.lines[1]] };
   assert.equal(SP.variance(s, v, po, neg)[0].got, 99.8, 'a row with no weight or a negative one is not sent, so it is not counted');
   assert.deepEqual(SP.receivePayload(s, v, po, neg).items.map((x) => x.id), ['r1', 'r2'], 'and it is left out of the payload');
+  // review of #256: a row with a name or a weight but no valid weight is refused at its place, never dropped; a wholly empty row is left out
+  const rowsOf = (extra) => ({ lines: [[{ id: 'r1', name: 'طقم', w: '30', stamped: true }, { id: 'r5', stamped: true, ...extra }], [{ id: 'r2', name: '', w: '', stamped: true }]], close: false, confirm: false, note: '' });
+  for (const x of [{ name: 'سوار', w: '' }, { name: 'سوار', w: '0' }, { name: 'سوار', w: '-2' }, { name: '', w: 'abc' }, { name: ' ', w: '0' }, { name: '', w: ' -1 ' }])
+    assert.equal(SP.receiveProblem(s, v, po, rowsOf(x)), 'وزن القطعة 2 في البند 1 غير صالح', JSON.stringify(x));
+  assert.equal(SP.receiveProblem(s, v, po, { ...rowsOf({ name: '', w: '' }), lines: [[{ id: 'r1', name: 'طقم', w: '30', stamped: true }], [{ id: 'r2', name: 'حلق', w: '0', stamped: true }]] }), 'وزن القطعة 1 في البند 2 غير صالح', 'the line is named too');
+  assert.equal(SP.receiveProblem(s, v, po, rowsOf({ name: '  ', w: '  ' })), null, 'a wholly empty row is left out');
+  assert.equal(ev(dom, `(()=>{D.outbox=[];poRecv('po-1');RC_.lines[0].push({id:uid(),name:'',w:'',stamped:true});rcDraw();$('#rc_n0_0').value='طقم';$('#rc_w0_0').value='30';$('#rc_n0_1').value='سوار';$('#rc_w0_1').value='';rcSubmit();return String(D.outbox.at(-1).payload.items.length)})()`), '1', 'the old app drops the named row with no weight');
   assert.deepEqual([SP.tolOf({ ...s, st: {} }), SP.tolOf({ ...s, st: { po_tol_pct: 2 } })], [0.5, 2]);
   assert.deepEqual(SP.emptyRc(po).lines.map((rs) => rs.map((r) => [r.name, r.w, r.stamped])), [[['', '', true]], [['', '', true]]], 'a row for each line, as poRecv');
   // spPay: the amount, its note trimmed, the amount in the currency as its description
@@ -1388,7 +1395,7 @@ test('what the suppliers screen refuses before the queue, the server refuses wit
   let v = SP.suppliersOf(s), po = v.pos.find((x) => x.id === made.id);
   assert.ok(/^P/.test(po.no) && !po.pending && po.status === 'open' && po.fx_rate === 1310.5 && po.shipping === 30000, JSON.stringify(po));
   // po.receive: refused as the screen refuses it, and the server's own variance refusal when the confirmation is left out
-  const rows = (w0, w1) => ({ lines: [[{ id: C.uid(), name: 'سبيكة', w: w0, stamped: true }], [{ id: C.uid(), name: 'خاتم', w: w1, stamped: false }]], close: false, confirm: false, note: '' });
+  const rows = (w0, w1) => ({ lines: [[{ id: C.uid(), name: 'سبيكة', w: w0, stamped: true }], [{ id: C.uid(), name: w1 ? 'خاتم' : '', w: w1, stamped: false }]], close: false, confirm: false, note: '' });
   let fr = rows('100001', ''); assert.equal(SP.receiveProblem(s, v, po, fr), 'وزن القطعة غير صالح'); C.enqueue(storage, 'po.receive', SP.receivePayload(s, v, po, fr));
   fr = { ...rows('9', '6.5'), close: true }; assert.equal(SP.receiveProblem(s, v, po, fr), 'أكّد فرق الوزن وأضف ملاحظة'); C.enqueue(storage, 'po.receive', SP.receivePayload(s, v, po, fr));
   r = await C.pushAll(storage, api);
