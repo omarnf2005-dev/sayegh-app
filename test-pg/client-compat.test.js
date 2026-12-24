@@ -1604,3 +1604,251 @@ test('reports.ts periods, their source and the server\'s limit', () => {
   assert.equal(RP.archiveConfirm(U(2026, 12, 24)), 'أرشفة الأشهر المغلقة حتى 2026-11؟ يُنشئ الخادم نسخة محمية ببصمة لكل شهر فيه فواتير ولم يُؤرشف بعد، ولا تُحذف النسخة ولا تُعدَّل.');
   assert.equal(RP.goamlConfirm('S-9', ' GA-1 '), 'تسجيل العملية S-9 في سجل GoAML برقم المرجع GA-1؟ تُحفظ حالتها «سُجِّل» مع هذا الرقم في سجل الامتثال.');
 });
+
+// M3.7b.0: the analytics' base (web/src/app/analytics.ts) against V.an, sendWeekly, V.fc, sugPO, sgGo, recFb, V.wi, V.vz and V.ao in the real
+// old interface (public/mods3.js), on one real analytics read: compute() on golden's full dataset, as golden/fixtures/analytics.json keeps it.
+const AN = require('../web/src/app/analytics.ts');
+const goldenAn = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, '../golden/fixtures/analytics.json'), 'utf8')).cases.find((c) => c.id === name).output.value;
+const anFull = goldenAn('compute/full'), anEmpty = goldenAn('compute/full/branch=unknown-empties-invoices');
+const anOrgs = [...new Set(anFull.reorder.map((r) => r.origin))].map((name) => ({ name, active: 1 }));
+const anOps = () => ({ ...C.emptyOps(),
+  suppliers: [{ id: 'sp-a', name: 'مورد الإمارات', active: true }, { id: 'sp-b', name: 'مورد تركيا', active: true }, { id: 'sp-z', name: 'مورد مغلق', active: false }],
+  // po-a: the first order of need[0]'s category (after a line of the same origin and another carat); po-c: a later one of the same category
+  // by a supplier with no actual cost; po-d: need[2]'s category in dinars, its rate not 1
+  pos: (([r0, , r2]) => [
+    { id: 'po-a', no: 'P-1', supplier_id: 'sp-b', currency: 'USD', fx_rate: 1312.5, lines: [{ w: 3, k: r0.k === 21 ? 18 : 21, origin: r0.origin, price: 99 }, { w: 10, k: r0.k, origin: r0.origin, price: 72.25 }], shipping: 0, fees: 0, due: '2030-01-01', status: 'open' },
+    { id: 'po-c', no: 'P-2', supplier_id: 'sp-a', currency: 'USD', fx_rate: 1400, lines: [{ w: 5, k: r0.k, origin: r0.origin, price: 80 }], shipping: 0, fees: 0, due: '2030-01-01', status: 'open' },
+    { id: 'po-d', no: 'P-3', supplier_id: 'sp-a', currency: 'IQD', fx_rate: 1310, lines: [{ w: 5, k: r2.k, origin: r2.origin, price: 150000 }], shipping: 0, fees: 0, due: '2030-01-01', status: 'open' },
+  ])(anFull.reorder.filter((r) => r.trigger && r.suggest_qty_g > 0)),
+  eval: { suppliers: [{ id: 'sp-a', name: 'مورد الإمارات', eff_cost_g: null }, { id: 'sp-b', name: 'مورد تركيا', eff_cost_g: 95000 }], workshops: [] } });
+const anSyn = (() => {
+  const one = anFull.reorder.find((r) => r.trigger && r.suggest_qty_g > 0);
+  return { ...anFull,
+    reorder: [...anFull.reorder, { ...one, cat: one.origin + '|18', k: 18, suggest_qty_g: 0 }],
+    yoy: [...anFull.yoy, { m: '2026-07', total: 100, prev_total: 100 }],
+    concentration: { ...anFull.concentration, stock: Array.from({ length: 7 }, (_, i) => ({ name: 'منشأ ' + i, pct: 20 - i, value: 1000 - i })) },
+    baseline: [...anFull.baseline,
+      { cat: 'المحلي|21', origin: 'المحلي', k: 21, daily_g: 0, avg_price_g: 90000, avg_cost_g: 10000, avg_wage_g: 5000, stock_g: 30, cover_days: null },
+      { cat: 'المحلي|18', origin: 'المحلي', k: 18, daily_g: 2, avg_price_g: 80000, avg_cost_g: 70000, avg_wage_g: 6000, stock_g: 5, cover_days: null }] };
+})();
+const anState = (over = {}) => wkState({ an: anFull, an_b: '', _t_an: Date.now(), brSel: '', orgs: anOrgs, ops: anOps(), st: { name: 'متجر', currency: 'د.ع', manager_wa: '9647701234567' }, ...over });
+const oldAn = (dom, s, view = 'an') => { oldSet(dom, s); ev(dom, `D.an=${JSON.stringify(s.an)};D.an_b='';D._t_an=Date.now();D.brSel='';D.ops=${JSON.stringify(s.ops)};D._t_ops=Date.now();D.orgs=${JSON.stringify(s.orgs)};D.st=${JSON.stringify(s.st)};window.open=(u)=>{window.__open=u};toast=(m)=>{window.__toast=m};go(${JSON.stringify(view)})`); };
+const anHtml = (dom, v) => rpText(dom, ev(dom, `V.${v}()`));
+const anMoney = (n) => FM.f(n) + ' د.ع';
+const cardsOf = (el) => [...el.querySelectorAll('.grid .card')].map((c) => [...c.children].map((x) => x.textContent));
+const tableOf = (el, h3) => { const c = [...el.querySelectorAll('.card')].find((x) => x.querySelector('h3')?.textContent.startsWith(h3)); return [...c.querySelectorAll('tr')].slice(1).map((r) => [...r.children].map((x) => x.textContent)); };
+
+test('analytics.ts shows what V.an shows from one analytics read: the cards, turnover, aging, margins, months, year on year and concentration', async () => {
+  const dom = await oldApp(saved), s = anState(); oldAn(dom, s);
+  const el = anHtml(dom, 'an'), r = AN.readOf(s), a = r.an, c = AN.cards(a);
+  assert.deepEqual(cardsOf(el), [
+    ['آخر شهر مسجَّل', anMoney(c.last.total), c.last.m + ' · ' + I.g(c.last.grams) + ' غ'],
+    ['مخزون ميت (+180 يوم)', anMoney(c.dead), c.deadN + ' قطعة'],
+    ['أصناف تحتاج شراءً الآن', String(c.trig), c.red + ' على وشك النفاد'],
+    ['تنبيهات شذوذ', String(c.anomalies)]], 'the four cards');
+  assert.deepEqual([c.trig, c.red, c.anomalies, c.deadN], [a.reorder.filter((x) => x.trigger).length, a.turnover.filter((x) => x.level === 'red').length, 9, 5]);
+  assert.ok(el.querySelector('pre.rp').textContent === a.weekly.text, 'the weekly text as the server wrote it');
+  assert.deepEqual(tableOf(el, 'دوران المخزون'), a.turnover.map((t) => [t.origin + ' ع' + t.k, String(t.sold_g), String(t.stock_g), t.turnover === null ? '—' : t.turnover + '×', t.cover_days === null ? '—' : String(t.cover_days), AN.levelOf(t.level)[0], anMoney(t.stock_value)]), 'turnover row for row');
+  assert.deepEqual([AN.levelOf('red'), AN.levelOf('yellow'), AN.levelOf('normal'), AN.catName('التركي|21')], [['نفاد قريب', 'bad'], ['مخزون زائد/راكد', 'warn'], ['طبيعي', ''], 'التركي ع21']);
+  // aging and months: the same bars, the same widths
+  const card = (h3) => [...el.querySelectorAll('.card')].find((x) => x.querySelector('h3')?.textContent.startsWith(h3));
+  const bars = (h3) => [...card(h3).querySelectorAll(':scope > .it')].filter((x) => x.querySelector('.bar')).map((x) => [x.children[0].textContent, x.querySelector('.bar').style.width, x.children[2].textContent]);
+  const mA = AN.maxOf(a.aging.map((x) => x.value));
+  assert.deepEqual(bars('أعمار المخزون'), a.aging.map((x) => [x.label + ' يوم', AN.barPct(x.value, mA) + '%', `${x.count} قطعة · ${I.g(x.grams)}غ · ${FM.f(x.value)}`]));
+  const ms = AN.months(a), mM = AN.maxOf(ms.map((x) => x.total));
+  assert.deepEqual(bars('الموسمية'), ms.map((x) => [x.m, AN.barPct(x.total, mM) + '%', FM.f(x.total) + (x.occ.length ? ' · ' + x.occ.join('، ') : '')]), 'the last 14 months');
+  assert.equal(ms.length, 14);
+  assert.deepEqual(tableOf(el, 'الموسمية'), AN.yoyRows(a).map((x) => [x.m, FM.f(x.total), FM.f(x.prev_total), I.g(x.change) + '%']), 'year on year, the last 8');
+  assert.deepEqual(AN.yoyRows(a).map((x) => x.up), a.yoy.slice(-8).map((x) => x.total >= x.prev_total));
+  assert.deepEqual(tableOf(el, 'هامش الربح'), a.margins.map((x) => [x.origin, String(x.grams), FM.f(x.avg_price_g), FM.f(x.avg_cost_g), FM.f(x.net_g), x.margin_pct + '%' + (x.est ? ' تقديري' : ''), x.prev_net_g === null ? '—' : FM.f(x.prev_net_g)]));
+  // concentration: four groups, the first five of each
+  const cc = card('مخاطر التركّز'), heads = [...cc.querySelectorAll('h3')].slice(1).map((h) => h.textContent);
+  assert.deepEqual(heads, AN.concentration(a).map(([t]) => t));
+  assert.deepEqual([...cc.querySelectorAll('.it')].map((x) => [x.children[0].textContent, x.children[2].textContent]), AN.concentration(a).flatMap(([, xs]) => xs.map((x) => [x.name, x.pct + '%'])));
+  assert.deepEqual([...cc.querySelectorAll('.al.warn')].map((x) => x.textContent), a.concentration.alerts);
+  // the dead stock: the first 8 rows
+  assert.equal([...card('أعمار المخزون').querySelectorAll(':scope > .it')].filter((x) => !x.querySelector('.bar')).length, Math.min(8, a.dead.length));
+  // a read of the empty branch: nothing fails, no month card
+  const e = AN.cards(anEmpty);
+  assert.deepEqual([e.last, e.trig, AN.months(anEmpty), AN.yoyRows(anEmpty), AN.needs(anEmpty)], [null, 0, [], [], []]);
+  assert.deepEqual([AN.barPct(0, 0), AN.barPct(1, 1000), AN.barPct(5, 10), AN.maxOf([]), AN.maxOf([0, -3])], [2, 2, 50, 1, 1]);
+  // a triggered row with nothing to order counts in the card and is no suggestion; an equal year is up; five of seven origins
+  const sy = anState({ an: anSyn }); oldAn(dom, sy);
+  const e2 = anHtml(dom, 'an'), c2 = AN.cards(anSyn);
+  assert.equal(cardsOf(e2)[2][1], String(c2.trig));
+  assert.equal(c2.trig, AN.needs(anSyn).length + 1);
+  oldAn(dom, sy, 'fc'); assert.equal(anHtml(dom, 'fc').querySelector('h3').textContent, `اقتراحات الشراء (${AN.needs(anSyn).length})`);
+  const eq = AN.yoyRows(anSyn).at(-1), eqOld = [...rpText(dom, ev(dom, 'V.an()')).querySelectorAll('tr')].find((r) => r.children[0].textContent === '2026-07').children[3].querySelector('b').getAttribute('style');
+  assert.deepEqual([eq.up, eq.change, eqOld], [true, 0, 'color:var(--ok)'], 'an equal year is up, as total>=prev_total');
+  const sc = [...rpText(dom, ev(dom, 'V.an()')).querySelectorAll('.card')].find((x) => x.querySelector('h3')?.textContent.startsWith('مخاطر التركّز'));
+  assert.deepEqual([...sc.querySelectorAll('.it')].slice(0, 5).map((x) => x.children[0].textContent), AN.concentration(anSyn)[0][1].map((x) => x.name));
+  assert.equal(AN.concentration(anSyn)[0][1].length, 5, 'the first five of seven');
+});
+
+test('analytics.ts reads /analytics as ensure() does, for the chosen branch, and never shows another branch\'s read', async () => {
+  const calls = [], api = async (m, p) => { calls.push(m + ' ' + p); if (p.includes('fail')) throw new C.ApiError('فرع غير صالح', 400, 'BAD'); if (p.includes('net')) throw new C.ApiError('net', 0, '', true); return { body: { ...anFull, generated: 7 }, next: null }; };
+  const mk = (over) => memStorage({ [C.KEY]: JSON.stringify({ ...C.defaults(), auth: { token: 't', store_id: 'st1', user: { name: 'م', role: 'owner' } }, ...over }) });
+  let st = mk({ brSel: '' }), t = 1000;
+  assert.equal(await AN.pullAnalytics(st, api, false, () => t), null);
+  let s = C.load(st);
+  assert.deepEqual([calls, s.an.generated, s.an_b, s._t_an, s._e_an, s._n_an], [['GET /analytics'], 7, '', 1000, '', null], 'as ensure: an, _t_an, _e_an, _n_an; and an_b with it');
+  t = 1000 + 59999; await AN.pullAnalytics(st, api, false, () => t); assert.equal(calls.length, 1, 'under 60 seconds: not read again');
+  t = 1000 + 60000; await AN.pullAnalytics(st, api, false, () => t); assert.equal(calls.length, 2, 'at 60 seconds: read again');
+  await AN.pullAnalytics(st, api, true, () => t); assert.equal(calls.length, 3, 'forced');
+  // another branch: the read is not shown, and is read again at once, with ?branch=
+  st = mk({ brSel: 'بغداد', an: anFull, an_b: '', _t_an: 5 });
+  assert.equal(AN.readOf(C.load(st)), null, 'a read of another branch is not shown');
+  assert.equal(AN.due(C.load(st), 6), true);
+  await AN.pullAnalytics(st, api, false, () => 10);
+  assert.equal(calls.at(-1), 'GET /analytics?branch=' + encodeURIComponent('بغداد'));
+  assert.deepEqual([C.load(st).an_b, AN.readOf(C.load(st)).t], ['بغداد', 10]);
+  // refused: the message kept, the old read kept, tried again after 8 seconds; offline: it throws and the old read stays
+  st = mk({ brSel: 'fail', an: anFull, an_b: 'fail', _t_an: 1 });
+  assert.equal(await AN.pullAnalytics(st, api, true, () => 100000), 'فرع غير صالح');
+  s = C.load(st); assert.deepEqual([s._e_an, s._t_an, s.an.generated], ['فرع غير صالح', 100000 - 60000 + 8000, anFull.generated]);
+  st = mk({ brSel: 'net', an: anFull, an_b: 'net', _t_an: 1, _e_an: 'x' });
+  await assert.rejects(AN.pullAnalytics(st, api, true, () => 100000), (e) => e.net);
+  s = C.load(st); assert.deepEqual([s._e_an, s._t_an, AN.readOf(s).an.generated], ['x', 48000, anFull.generated], 'offline: the last read is still shown');
+  // a seller reads nothing; with no session nothing
+  const n = calls.length;
+  await AN.pullAnalytics(mk({ auth: { token: 't', store_id: 'st1', user: { name: 'ب', role: 'seller' } } }), api, true);
+  await AN.pullAnalytics(mk({ auth: null }), api, true);
+  assert.equal(calls.length, n);
+  // the branch changed while it read: nothing written
+  st = mk({ brSel: '' });
+  await AN.pullAnalytics(st, async () => { C.update(st, (x) => { x.brSel = 'other'; }); return { body: anFull, next: null }; }, true);
+  assert.equal(C.load(st).an, null);
+  assert.deepEqual([AN.tabsOf({ auth: { user: { role: 'owner' } } }), AN.tabsOf({ auth: { user: { role: 'accountant' } } }), AN.tabsOf({ auth: { user: { role: 'seller' } } })], [['an', 'fc', 'wi', 'vz', 'ao', 'ai'], ['an', 'fc', 'vz'], []], 'as NAV in mods1.js');
+  const nav = await (async () => { const dom = await oldApp(saved); return JSON.parse(ev(dom, "JSON.stringify({o:NAV.owner.find(g=>g[0]==='التحليلات')[1],a:NAV.accountant.find(g=>g[0]==='التحليلات')[1],s:NAV.seller.some(g=>g[0]==='التحليلات')})")); })();
+  assert.deepEqual(nav, { o: AN.tabsOf({ auth: { user: { role: 'owner' } } }), a: AN.tabsOf({ auth: { user: { role: 'accountant' } } }), s: false });
+});
+
+test('sendWeekly() queues what sendWeekly() queues and opens the same WhatsApp link; what wa.queue refuses is refused before the queue', async () => {
+  const dom = await oldApp(saved), s = anState(); oldAn(dom, s);
+  const old = JSON.parse(ev(dom, 'sendWeekly();JSON.stringify({ops:D.outbox.slice(-2),au:D.auL.slice(0,2).map(x=>[x.type,x.det]),open:window.__open})'));
+  const storage = newStorage(s), link = AN.sendWeekly(storage, s, anFull.weekly.text, old.ops[0].payload.id), n = C.load(storage);
+  assert.deepEqual(n.outbox.map((o) => [o.type, o.payload]), old.ops.map((o) => [o.type, o.payload]), 'wa.queue then wa.mark, the same id');
+  assert.deepEqual(n.auL.map((x) => [x.type, x.det]), old.au, 'the same device log');
+  assert.equal(link, old.open, 'the same link');
+  // no number: the old message; a bad number or a too long text: the server's
+  oldAn(dom, { ...s, st: { ...s.st, manager_wa: '' } });
+  ev(dom, 'sendWeekly()'); assert.equal(AN.weeklyProblem({ ...s, st: { ...s.st, manager_wa: '' } }, 'x'), ev(dom, '__toast'));
+  assert.deepEqual([AN.weeklyProblem({ ...s, st: { manager_wa: '1234567' } }, 'x'), AN.weeklyProblem({ ...s, st: { manager_wa: '1234567890123456' } }, 'x'), AN.weeklyProblem(s, 'x'.repeat(1501)), AN.weeklyProblem(s, '  '), AN.weeklyProblem(s, 'x'.repeat(1500))],
+    ['رقم واتساب غير صالح', 'رقم واتساب غير صالح', 'نص الرسالة مطلوب (حتى 1500 حرف)', 'نص الرسالة مطلوب (حتى 1500 حرف)', null]);
+  assert.throws(() => AN.sendWeekly(newStorage(s), { ...s, auth: { ...s.auth, user: { name: 'م', role: 'accountant' } } }, 'x'), /للمالك وحده/, 'the server refuses it to the accountant');
+  const empty = newStorage(s); assert.throws(() => AN.sendWeekly(empty, s, 'x'.repeat(1501)), /1500/); assert.equal(C.load(empty).outbox.length, 0, 'nothing queued');
+});
+
+test('analytics.ts lists the purchase suggestions as V.fc, fills the order as sugPO and queues what sgGo() and recFb() queue', async () => {
+  const dom = await oldApp(saved), s = anState(); oldAn(dom, s, 'fc');
+  const el = anHtml(dom, 'fc'), need = AN.needs(anFull);
+  assert.equal(el.querySelector('h3').textContent, `اقتراحات الشراء (${need.length})`);
+  const rows = [...el.querySelector('.card').querySelectorAll(':scope > .it')];
+  assert.deepEqual(rows.map((r) => r.querySelector('b').textContent), need.map((r) => r.origin + ' عيار ' + r.k));
+  assert.deepEqual(rows.map((r) => r.querySelector('.tag').textContent), need.map((r) => (r.critical ? 'حرج' : 'وصل نقطة الطلب')));
+  assert.deepEqual(rows.map((r) => /المورد الأفضل تكلفة: (.+)$/.exec(r.querySelector('.k').textContent)?.[1] ?? null), need.map((r) => AN.bestSupplier(s, r.cat)?.name ?? null), 'the best supplier: an actual cost and an order of this category');
+  assert.equal(AN.bestSupplier(s, need[0].cat).id, 'sp-b');
+  assert.deepEqual(tableOf(el, 'توقع'), anFull.forecast.map((x) => [x.origin + ' ع' + x.k, String(x.f), `${x.lo} – ${x.hi}`, x.acc === null ? '—' : x.acc + '%', AN.methodOf(x.method), String(x.n)]), 'the forecast, with the method by name');
+  assert.deepEqual([AN.methodOf('holt'), AN.methodOf('mean'), AN.methodOf('x')], ['هولت (اتجاه)', 'متوسط', 'متوسط']);
+  // sugPO: the last price of the category, its supplier, currency and rate; else today's price in dinars, the first supplier
+  for (const i of [0, 1, 2]) {
+    oldAn(dom, s, 'fc');
+    const o = JSON.parse(ev(dom, `sugPO(${i});JSON.stringify(['#sg_s','#sg_w','#sg_c','#sg_fx','#sg_p','#sg_d'].map(x=>$(x).value))`)), fm = AN.poDraft(s, need[i]);
+    assert.deepEqual([fm.supplier_id, fm.lines[0].w, fm.currency, fm.fx, fm.lines[0].price, fm.due], o, 'the order of suggestion ' + i);
+    const old = JSON.parse(ev(dom, 'sgGo();JSON.stringify({ops:D.outbox.slice(-2),au:D.auL.slice(0,2).map(x=>[x.type,x.det]),t:D._t_an})'));
+    const st = newStorage(s), p = AN.approvePo(st, s, need[i].cat, fm, old.ops[0].payload.id), n = C.load(st);
+    assert.deepEqual(n.outbox.map((x) => [x.type, x.payload]), old.ops.map((x) => [x.type, x.payload]), 'po.create then rec.feedback, as sgGo');
+    assert.deepEqual([n.auL.map((x) => [x.type, x.det]), n._t_an, old.t], [old.au, 0, 0], 'the same device log; the analytics read again');
+    assert.deepEqual(p, old.ops[0].payload);
+  }
+  assert.deepEqual(AN.poDraft(s, need[0]).lines[0], { origin: need[0].origin, k: need[0].k, w: String(need[0].suggest_qty_g), price: '72.25' }, 'the first order of this category and carat; the price in the currency, not rounded');
+  assert.deepEqual([AN.poDraft(s, need[0]).supplier_id, AN.poDraft(s, need[0]).fx, AN.poDraft(s, need[1]).supplier_id, AN.poDraft(s, need[1]).currency, AN.poDraft(s, need[2]).currency, AN.poDraft(s, need[2]).fx], ['sp-b', '1312.5', 'sp-a', 'IQD', 'IQD', '1'], 'in dinars the rate is 1, as sugPO');
+  assert.equal(AN.poDraft({ ...s, ops: { ...anOps(), suppliers: [{ id: 'sp-z', name: 'x', active: false }] } }, need[0]), null, 'no active supplier: the old message');
+  assert.equal(AN.NO_SUPPLIER, 'أضف مورداً أولاً من تبويب الموردون');
+  // what po.create refuses is refused before the queue, and nothing is written
+  const st = newStorage(s), bad = { ...AN.poDraft(s, need[1]), lines: [{ ...AN.poDraft(s, need[1]).lines[0], price: '0' }] };
+  assert.throws(() => AN.approvePo(st, s, need[1].cat, bad), /أكمل وزن وسعر كل بند/);
+  assert.equal(C.load(st).outbox.length, 0, 'not even the feedback');
+  // recFb: rejected, the same operation
+  oldAn(dom, s, 'fc');
+  const fb = JSON.parse(ev(dom, `recFb(${JSON.stringify(need[0].cat)},false);JSON.stringify({op:D.outbox.at(-1),au:[D.auL[0].type,D.auL[0].det]})`)), st2 = newStorage({ ...s, _t_an: 5 });
+  AN.feedback(st2, s, need[0].cat, false);
+  assert.deepEqual([C.load(st2).outbox[0].type, C.load(st2).outbox[0].payload, [C.load(st2).auL[0].type, C.load(st2).auL[0].det], C.load(st2)._t_an], [fb.op.type, fb.op.payload, fb.au, 0]);
+  const acc = { ...s, auth: { ...s.auth, user: { name: 'م', role: 'accountant' } } };
+  assert.throws(() => AN.feedback(newStorage(acc), acc, 'x|21', true), /للمالك وحده/);
+  assert.throws(() => AN.approvePo(newStorage(acc), acc, need[0].cat, AN.poDraft(acc, need[0])), /للمالك وحده/);
+});
+
+test('whatIf() gives what V.wi gives for its three scenarios, with fractions in the assumptions', async () => {
+  const dom = await oldApp(saved);
+  for (const an of [anFull, anSyn]) {
+    const s = anState({ an }); oldAn(dom, s, 'wi');
+    const res = (sc, pct, el, org) => { ev(dom, `WI_=${JSON.stringify({ sc, pct, el, org })}`); return [...rpText(dom, ev(dom, 'V.wi()')).querySelector('#wi_r').children].map((x) => x.textContent); };
+    const cmp = (t, a, b) => `${t}${anMoney(a)} ← ${anMoney(b)} (${I.g(AN.change(a, b))}%)`;
+    for (const [pct, el] of [[10, -0.5], [-12.5, -1.25], [0, 0], [33, 0.4], [400, -20]]) {
+      const x = AN.whatIf(an, 'wage', pct, el, '');
+      assert.deepEqual(res('wage', pct, el, ''), [cmp('الإيراد المتوقع (30 يوماً)', ...x.rev), cmp('الربح المتوقع (30 يوماً)', ...x.profit)], `wage ${pct}% at ${el}`);
+    }
+    for (const pct of [10, 7.5, 0]) {
+      const x = AN.whatIf(an, 'scrap', pct, 0, ''), [bd, tot] = res('scrap', pct, 0, '');
+      assert.equal(bd, `كسر مشترى آخر 30 يوماً${I.g(x.grams)} غ بسعر ${FM.f(x.price)}الوفر من خفض السعر ${pct}%+${anMoney(x.save)}انخفاض متوقع في حجم الكسر (مرونة العرض 0.5)−${I.g(x.lostG)} غربح ضائع تقديري على المبيعات المرتبطة−${anMoney(x.lostProfit)}`, 'scrap ' + pct);
+      assert.equal(tot, 'الأثر الصافي' + anMoney(x.net));
+    }
+    const orgs = AN.originsOf(an);
+    assert.deepEqual(orgs, JSON.parse(ev(dom, 'JSON.stringify([...new Set(D.an.baseline.map(x=>x.origin))])')));
+    for (const org of orgs) {
+      const x = AN.whatIf(an, 'stop', 0, 0, org), [bd] = res('stop', 10, -0.5, org);
+      assert.equal(bd, `أصناف ${org}${x.n}إيراد ضائع خلال 30 يوماً (نفاد المخزون)−${anMoney(x.lostRev)}ربح ضائع−${anMoney(x.lostProfit)}رأس مال لا يُصرف على الشراء (مخزون حالي بالتكلفة)${anMoney(x.freed)}`, 'stop ' + org);
+    }
+  }
+  assert.ok(AN.originsOf(anSyn).includes('المحلي'), 'a row with no sales and no cover');
+  const w = AN.whatIf(anSyn, 'wage', 400, -20, '');
+  assert.ok(w.rev[1] < w.rev[0], 'a large rise sells less, never below zero');
+  assert.deepEqual(AN.whatIf(anEmpty, 'wage', 10, -0.5, ''), { sc: 'wage', rev: [0, 0], profit: [0, 0] });
+  assert.deepEqual(AN.whatIf(anEmpty, 'stop', 10, -0.5, 'x'), { sc: 'stop', n: 0, lostRev: 0, lostProfit: 0, freed: 0 });
+  assert.deepEqual([AN.change(0, 5), AN.change(100, 125)], [0, 25]);
+  assert.deepEqual([AN.wiNum('12.5'), AN.wiNum(''), AN.wiNum('x'), AN.wiNum('-0.5', 9), AN.wiNum(' ', 9)], [12.5, 0, 0, -0.5, 9], 'a fraction kept, empty or not a number the fallback');
+  assert.deepEqual(AN.SCENARIOS.map(([k]) => k), ['wage', 'scrap', 'stop']);
+  assert.ok(fs.readFileSync(path.join(__dirname, '../public/mods3.js'), 'utf8').includes(`let WI_={sc:'${AN.WI_DEFAULT.sc}',pct:${AN.WI_DEFAULT.pct},el:${AN.WI_DEFAULT.el},org:''}`), 'the old defaults');
+  assert.match(AN.WI_NOTE, /تقدير/); assert.match(AN.WI_NOTE, /لا يُكتب/);
+});
+
+test('heat(), flow() and the year bars give what V.vz draws, for each filter', async () => {
+  const dom = await oldApp(saved), s = anState(); oldAn(dom, s, 'vz');
+  for (const [o, k] of [['', ''], ['التركي', ''], ['', '21'], ['السعودي', '9'], ['لا', '']]) {
+    ev(dom, `VZ_=${JSON.stringify({ o, k })}`);
+    const el = rpText(dom, ev(dom, 'V.vz()')), h = AN.heat(anFull, o, k);
+    const rects = [...el.querySelectorAll('#svg_heat rect')].map((r) => [r.getAttribute('opacity'), r.querySelector('title').textContent]);
+    assert.deepEqual(rects, h.cats.flatMap((c) => h.months.map((m) => { const v = h.value(m, c); return [String(h.opacity(v)), `${m.m} · ${c} · ${v} غ`]; })), `heat ${o}|${k}`);
+    assert.deepEqual([...el.querySelectorAll('#svg_heat text')].slice(h.months.length).map((t) => t.textContent), h.cats.map(AN.catName), 'the row labels');
+  }
+  const el = rpText(dom, ev(dom, 'V.vz()')), fl = AN.flow(anFull);
+  assert.deepEqual([...el.querySelectorAll('#svg_wf text')].filter((_, i) => i % 2).map((t) => t.textContent), [fl.revenue, fl.cost, fl.profit].map((v) => FM.f(Math.abs(v))), 'revenue, cost, profit');
+  assert.ok(el.textContent.includes('منها مصنعية ' + anMoney(fl.wage)));
+  assert.deepEqual([...el.querySelectorAll('#svg_yoy rect')].map((r) => r.getAttribute('height')), AN.yoyRows(anFull).flatMap((x) => { const my = AN.maxOf(AN.yoyRows(anFull).flatMap((y) => [y.total, y.prev_total])); return [String((x.prev_total / my) * 90), String((x.total / my) * 90)]; }), 'last year then this year, the last 8');
+  assert.deepEqual([...el.querySelectorAll('select')[0].options].slice(1).map((x) => x.value), AN.vzOrigins(anFull));
+  assert.deepEqual([AN.heat(anEmpty).cats, AN.flow(anEmpty)], [[], { revenue: 0, cost: 0, wage: 0, profit: 0 }]);
+});
+
+test('anomalies() and the recommendations as V.ao; ask() as aiAsk, against the real /assistant', async () => {
+  const dom = await oldApp(saved), s = anState(); oldAn(dom, s, 'ao');
+  const el = rpText(dom, ev(dom, 'V.ao()')), its = [...el.querySelectorAll('.card')[0].querySelectorAll('.it')];
+  assert.deepEqual(its.map((x) => [x.querySelector('.tag').textContent, x.querySelector('b').textContent, x.querySelector('.k').textContent]), AN.anomalies(anFull).map((a) => [AN.anomalyOf(a.type)[0], a.title, a.detail]));
+  assert.deepEqual(its.map((x) => x.querySelector('.tag').className.trim()), AN.anomalies(anFull).map((a) => ('tag ' + ({ bad: 'b', warn: 'w', '': '' })[AN.anomalyOf(a.type)[1]]).trim()), 'the same tone: bad is b, warn is w');
+  assert.equal(AN.anomalies({ anomalies: Array.from({ length: 40 }, (_, i) => ({ type: 'error', title: '' + i, detail: '', t: 0 })) }).length, 30, 'the first 30');
+  const recs = [...el.querySelectorAll('.card')[1].querySelectorAll('.it')];
+  assert.deepEqual(recs.map((x) => x.querySelector('b').textContent + '|' + x.querySelector('.tag').textContent), anFull.recs.map((r) => `${r.origin} عيار ${r.k}|درجة ${r.score}`));
+  assert.equal(AN.AI_HELLO, JSON.parse(ev(dom, 'JSON.stringify(AI_.log[0].t)')));
+  // ask(): refused before the request; offline as aiAsk; the server's answer otherwise
+  const token = C.load(memStorage({ [C.KEY]: saved })).auth.token, api = C.createApi(nodeFetch, () => token, base), seen = [];
+  const bodies = [], spy = async (m, p, b) => { seen.push(p); bodies.push(b); return api(m, p, b); };
+  assert.deepEqual([await AN.ask(spy, '   '), await AN.ask(spy, 'x'.repeat(300)), seen], ['اكتب سؤالاً قصيراً', 'اكتب سؤالاً قصيراً', []], 'no request');
+  const direct = await (await fetch(base + '/assistant', { method: 'POST', headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' }, body: JSON.stringify({ q: 'كم أمانة مفتوحة؟' }) })).json();
+  assert.equal(await AN.ask(spy, '  كم أمانة مفتوحة؟ '), direct.text, 'the server\'s own words, the question trimmed');
+  assert.deepEqual(bodies.at(-1), { q: 'كم أمانة مفتوحة؟' }, 'sent trimmed, as aiAsk');
+  assert.ok(direct.text.length > 0);
+  assert.equal(await AN.ask(spy, 'x'.repeat(299)), (await api('POST', '/assistant', { q: 'x'.repeat(299) })).body.text, '299 is short enough');
+  assert.equal(await AN.ask(async () => { throw new C.ApiError('net', 0, '', true); }, 'كم؟'), 'يتطلب اتصالاً بالإنترنت');
+  assert.equal(await AN.ask(async () => { throw new C.ApiError('غير مسموح', 403, 'FORBIDDEN'); }, 'كم؟'), 'غير مسموح');
+  await assert.rejects(api('POST', '/assistant', { q: '   ' }), (e) => e.message === 'اكتب سؤالاً قصيراً', 'the same message as the server');
+});
