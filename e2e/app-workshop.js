@@ -141,5 +141,21 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
  assert.ok(s.wsRow(w1)&&opsNow.workshops.find(x=>x.id===w1).token,'the token is stored');assert.equal(s.btn('نسخ رابط بوابة الورشة',s.wsRow(w1)),undefined,'no portal link for the accountant');s.w.close();
  s=await screen(seedFor(r),'/app/workshop',true);await wait(300);
  assert.ok(/لم تُقرأ بيانات المتجر على هذا الجهاز بعد/.test(s.text())&&/لم تُحمَّل البيانات بعد/.test(s.text()));assert.equal(s.btn('+ أمر شغل'),undefined,'no writing before the first read');s.w.close();
+
+ // «الورشة» في ترويسة المخزون للمالك والمحاسب، لا للبائع (M3.5.4)
+ for(const [who,x,has] of [['owner',r,true],['accountant',ac,true],['seller',se,false]]){
+  s=await screen(seedFor(x),'/app/inventory');assert.ok(await until(()=>s.$('h1')&&s.$('h1').textContent==='المخزون'));await wait(200);
+  const a=[...s.d.querySelectorAll('main a')].find(l=>l.textContent==='الورشة');
+  if(has)assert.equal(a&&a.getAttribute('href'),'/app/workshop','the workshop link: '+who);else assert.equal(a,undefined,'no workshop link: '+who);
+  if(who==='owner'){a.dispatchEvent(new s.w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));assert.ok(await until(()=>s.w.location.pathname==='/app/workshop'&&s.$('h1').textContent.startsWith('الورشة')),'it opens the workshop');}
+  s.w.close();
+ }
+
+ // «جرّب الشاشة الجديدة» في ورشة القديمة (M3.5.4)
+ {const old=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,y)=>fetch(new URL(u,base+'/'),y);w.localStorage.setItem(C.KEY,seedFor(r))}});
+ assert.ok(await until(()=>old.window.eval('!!D.auth&&!syncing')));const od=old.window.document;old.window.eval("view='wk';render()");
+ assert.ok(await until(()=>od.querySelector('#nwk a')),'the link in the old wk');
+ assert.deepEqual([od.querySelector('#nwk a').getAttribute('href'),od.querySelector('#nwk a').textContent],['/app/workshop','جرّب الشاشة الجديدة']);} // تبقى مفتوحة: مزامنتها الخلفية تكتب في النافذة بعد إغلاقها، والعملية تنتهي بعدها
+
  srv.close();console.log('app-workshop OK');process.exit(0);
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});

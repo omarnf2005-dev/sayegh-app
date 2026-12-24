@@ -2,11 +2,12 @@
 // والاسم والوزن، والتصفية بالعيار والمنشأ والحالة، وشرائح بعدد كل حالة و«غير موسومة» (من التصميم)، والسعر المتوقع من المحرك (expected في
 // items.ts، القرار 1)، وعدد ما يملكه المتجر وغراماته ومثاقيله. وعلى الحاسوب جدول، وعلى الهاتف بطاقات. والقطع كلها في التخزين من /state،
 // فالصفحات محلية من 100 و«عرض المزيد» (القرار 3). ولمن له أكثر من فرع، كما updBr وsetBr، اختيار الفرع، ويُحفظ في brSel المشترك مع القديمة.
-// ومنذ M3.4b.1 تفتح بشريحة «غير موسومة» من ?f=unstamped، وبنموذج الإضافة من ?add=1 (روابط الرئيسية)، ومنذ M3.5.1 بتفاصيل قطعة من ?id= (اسم القطعة في الأمانات). ومنذ M3.3.2 اسم القطعة زر يفتح تفاصيلها وحالتها (ItemPanel)، ومنذ M3.3.3 «+ إضافة قطعة» لغير المحاسب بعد القراءة الأولى (AddItem)، والبيع في M3.4؛ و«استيراد من Excel» رابط إلى القديمة (#imp) للمالك حتى M3.9.
+// ومنذ M3.4b.1 تفتح بشريحة «غير موسومة» من ?f=unstamped، وبنموذج الإضافة من ?add=1 (روابط الرئيسية)، ومنذ M3.5.1 بتفاصيل قطعة من ?id= (اسم القطعة في الأمانات). ومنذ M3.3.2 اسم القطعة زر يفتح تفاصيلها وحالتها (ItemPanel)، ومنذ M3.3.3 «+ إضافة قطعة» لغير المحاسب بعد القراءة الأولى (AddItem)، والبيع في M3.4؛ و«استيراد من Excel» رابط إلى القديمة (#imp) للمالك حتى M3.9. ومنذ M3.5.4 «الورشة» في الترويسة للمالك والمحاسب إلى /workshop (لا قسم لها في الهيكل، القرار 8).
 import { useState } from 'react';
 import { update } from '../client/index.ts';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
+import { Link } from '../ui/Link.tsx';
 import { AppShell } from './AppShell.tsx';
 import { ItemPanel } from './ItemPanel.tsx';
 import { AddItem } from './AddItem.tsx';
@@ -79,6 +80,7 @@ export function Inventory() {
           <p className="text-[13px] text-muted num">{t.n.toLocaleString('en-US')} قطعة · {weight(t.w)} غ · {weight(t.w / mqg)} مثقال</p>
         </div>
         {role !== 'accountant' && hasRead(s) ? <Button tone="primary" aria-expanded={adding} aria-controls="ai_f" onClick={() => { setAdding(!adding); setAdded(null); }}>+ إضافة قطعة</Button> : null}
+        {owner || role === 'accountant' ? <Link to="/workshop" className="inline-flex min-h-[46px] items-center rounded-ctl border border-line bg-card px-5 font-bold text-ink no-underline">الورشة</Link> : null}
         {owner ? <a href="/#imp" className="inline-flex min-h-[46px] items-center rounded-ctl border border-line bg-card px-5 font-bold text-ink no-underline">استيراد من Excel</a> : null}
       </div>
       {adding && role !== 'accountant' && hasRead(s) ? <AddItem onDone={(text, id) => { setAdding(false); setAdded({ text, id }); reset(); }} /> : null}

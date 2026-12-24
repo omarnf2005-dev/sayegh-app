@@ -7,7 +7,7 @@ const OST={open:'جديد',in_production:'قيد التصنيع',ready:'جاهز
 const lateD=(due,st)=>st!=='received'&&due&&Date.parse(due+'T23:59:59')<Date.now();
 /* ---------- الورشة ---------- */
 V.wk=()=>{ensure('ops','/ops/overview',30000);const o=D.ops||emptyOps(),W=isOwner(),ev=o.eval.workshops;
- return `${opsBar()}<h2>الورشة والهدر والتكاليف ${W?`<span style="float:left;display:flex;gap:6px"><button class="btn" onclick="WK_.ws=!WK_.ws;render()">+ ورشة</button><button class="btn g" onclick="WK_.no=!WK_.no;render()">+ أمر شغل</button></span>`:''}</h2>
+ return `${opsBar()}<h2>الورشة والهدر والتكاليف ${W?`<span style="float:left;display:flex;gap:6px"><button class="btn" onclick="WK_.ws=!WK_.ws;render()">+ ورشة</button><button class="btn g" onclick="WK_.no=!WK_.no;render()">+ أمر شغل</button></span>`:''}</h2><div id="nwk">${newApp('nwk')}</div>
  ${WK_.ws?`<div class="card"><h3>ورشة جديدة</h3><div class="row"><div><label>الاسم</label><input id="ws_n"></div><div><label>هاتف / واتساب</label><input id="ws_p"></div></div><button class="btn g" style="margin-top:10px" onclick="wsSave()">حفظ</button></div>`:''}
  ${WK_.no?woForm():''}
  <div class="card"><h3>الورش (${o.workshops.length})</h3>${o.workshops.map(w=>`<div class="it"><div><b>${E(w.name)}</b> ${w.phone?`<span class="tag">📱 ${E(w.phone)}</span>`:''} ${w.active?'':'<span class="tag b">معطَّلة</span>'}</div>${W&&w.token?`<button class="btn" onclick="copyTxt(location.origin+'/w/${w.token}')">رابط بوابة الورشة</button>`:''}</div>`).join('')||'<div class="k">لا ورش بعد</div>'}${moreBtn("moreOf('ops','/ops/overview',['workshops','suppliers'])",D._n_ops)}<div class="k">بوابة الورشة: رابط سري يرى منه الصائغ أوامره (بلا أسعار) ويحدّث الحالة «قيد التصنيع/جاهز».</div></div>

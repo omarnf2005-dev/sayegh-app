@@ -79,7 +79,7 @@ export function needs(s: State, now = Date.now()): Need[] {
   if (owner && si.pending) out.push({ text: 'أسعار IQWealth الجديدة تغيّرت أكثر من 15% وتنتظر اعتمادك', tag: 'اعتماد', tone: 'bad', to: '/price-source' });
   else if (owner && st.price_source === 'iqwealth' && si.ok === false && si.msg) out.push({ text: 'تعذّر الجلب التلقائي للأسعار: ' + String(si.msg) + ' — يُستخدم آخر سعر ناجح', tag: 'عرض', tone: 'warn', to: '/price-source' });
   for (const a of dueAmanat(s, now)) {
-    out.push({ text: 'أمانة ' + a.customer + (a.name ? ' · ' + a.name + ' ' + g(a.w) + ' غ' : ''), tag: a.late ? 'متأخرة ' + days(a.late) : 'مستحقة اليوم', tone: a.late ? 'bad' : 'warn', to: acc ? null : '/#am' });
+    out.push({ text: 'أمانة ' + a.customer + (a.name ? ' · ' + a.name + ' ' + g(a.w) + ' غ' : ''), tag: a.late ? 'متأخرة ' + days(a.late) : 'مستحقة اليوم', tone: a.late ? 'bad' : 'warn', to: '/amanat' }); // M3.5.4: الشاشة الجديدة، والمحاسب يراها بلا كتابة
   }
   const rej = arr(s.rej).length;
   if (rej) out.push({ text: rej + ' عملية رُفضت أو تعارضت عند المزامنة', tag: 'مراجعة', tone: 'bad', to: acc ? null : '/#rv' });

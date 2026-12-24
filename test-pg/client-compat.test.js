@@ -833,18 +833,19 @@ test('home.ts sums what V.home and V.tr show, and lists what homeExtra lists', a
 });
 test('needs(): its lines, tones and links by role; the price alert; the latest invoices', () => {
   const x = homeState(), owner = { ...x, auth: { user: { role: 'owner' } } }, acc = { ...x, auth: { user: { role: 'accountant' } } }, sel = { ...x, auth: { user: { role: 'seller' } } };
-  assert.deepEqual(H.needs(owner).filter((n) => n.to === '/#am').map((n) => [n.text, n.tag, n.tone]), [
+  assert.deepEqual(H.needs(owner).filter((n) => n.to === '/amanat').map((n) => [n.text, n.tag, n.tone]), [
     ['أمانة أم علي · سلسلة أمانة 7 غ', 'متأخرة يومين', 'bad'], ['أمانة حسين · سلسلة أمانة 7 غ', 'مستحقة اليوم', 'warn'], ['أمانة سلمى · سلسلة أمانة 7 غ', 'متأخرة 9 أيام', 'bad']]);
   assert.deepEqual(H.needs(owner).find((n) => n.to === '/inventory?f=unstamped'), { text: '3 قطع بانتظار الوسم', tag: 'عرض', tone: 'warn', to: '/inventory?f=unstamped' });
-  assert.ok(H.needs(acc).filter((n) => /أمانة|رُفضت/.test(n.text)).every((n) => n.to === null), 'no link the accountant cannot open');
+  assert.ok(H.needs(acc).filter((n) => /رُفضت/.test(n.text)).every((n) => n.to === null), 'no link the accountant cannot open');
+  assert.deepEqual(H.needs(acc).filter((n) => /^أمانة/.test(n.text)).map((n) => n.to), ['/amanat', '/amanat', '/amanat'], 'the amanat screen, which the accountant reads (M3.5.4)');
   for (const r of [acc, sel]) for (const iqw of [{}, { pending: true }, { ok: false, msg: 'خطأ' }]) {
     const st = { ...x.st, price_source: 'iqwealth', iqw_status: iqw };
     assert.ok(!H.needs({ ...r, st }, new Date('2026-12-27T12:00:00').getTime()).some((n) => n.to === '/#wa' || n.to === '/#an' || n.to === '/price-source'), 'homeExtra is the owner’s');
   }
   assert.ok(!H.needs({ ...owner, st: { ...x.st, iqw_status: { ok: false, msg: 'خطأ' } } }).some((n) => n.to === '/price-source'), 'a failed fetch is shown only when IQWealth is the source');
   const ago = (n) => { const q = new Date(Date.now() - n * 864e5); return q.getFullYear() + '-' + String(q.getMonth() + 1).padStart(2, '0') + '-' + String(q.getDate()).padStart(2, '0'); };
-  assert.deepEqual(H.needs({ ...owner, am: [10, 11, 1].map((n) => ({ item_id: 'h-5', customer: 'ع', due: ago(n) })) }).filter((n) => n.to === '/#am').map((n) => n.tag), ['متأخرة 10 أيام', 'متأخرة 11 يوماً', 'متأخرة يوماً']);
-  assert.ok(H.needs(sel).some((n) => n.to === '/#am') && H.needs(sel).some((n) => n.to === '/#rv'));
+  assert.deepEqual(H.needs({ ...owner, am: [10, 11, 1].map((n) => ({ item_id: 'h-5', customer: 'ع', due: ago(n) })) }).filter((n) => n.to === '/amanat').map((n) => n.tag), ['متأخرة 10 أيام', 'متأخرة 11 يوماً', 'متأخرة يوماً']);
+  assert.ok(H.needs(sel).some((n) => n.to === '/amanat') && H.needs(sel).some((n) => n.to === '/#rv'));
   assert.deepEqual(H.needs({ ...owner, rej: [], am: [], wa: [], items: [] }, new Date('2026-12-28T12:00:00').getTime()), [], 'nothing waits');
   assert.equal(H.needs({ ...owner, items: x.items.slice(0, 2) }).find((n) => /بانتظار الوسم/.test(n.text)).text, 'قطعة واحدة بانتظار الوسم');
   assert.equal(H.needs({ ...owner, items: [x.items[1], x.items[5]] }).find((n) => /بانتظار الوسم/.test(n.text)).text, 'قطعتان بانتظار الوسم');
