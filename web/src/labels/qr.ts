@@ -5,7 +5,9 @@
 import qrcode from 'qrcode-generator';
 
 /** نص كل حرف فيه بايت من ترميز UTF-8 للنص s. */
-export const utf8Binary = (s: string): string => Array.from(new TextEncoder().encode(s), (b) => String.fromCharCode(b)).join('');
+// بلا TextEncoder (لا يوجد في كل بيئة، ومنها jsdom): encodeURIComponent يكتب بايتات UTF-8 بصيغة %XX. وحرف بديل منفرد يرمي URIError،
+// فيُلتقط في qrMatrix ويعطي null.
+export const utf8Binary = (s: string): string => encodeURIComponent(s).replace(/%([0-9A-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
 
 /** مصفوفة وحدات QR (true وحدة داكنة) لنص، أو null. */
 export function qrMatrix(text: string): boolean[][] | null {

@@ -1,7 +1,7 @@
 const $=s=>document.querySelector(s),f=n=>Math.round(n).toLocaleString('en-US'),g=n=>(+n).toFixed(2).replace(/\.?0+$/,''),E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const uid=()=>crypto.randomUUID?crypto.randomUUID():[...Array(32)].map(()=>(Math.random()*16|0).toString(16)).join('');
 const CAR=[9,14,18,21,22,24],REQ=[18,21,24],BLK=['أمانة','محجوزة','عند الورشة','مُسلَّمة'],ST=['جديد','كسر','أمانة','محجوزة','عند الورشة'],OWNED=['جديد','كسر','محجوزة','عند الورشة'],RL={owner:'مالك',seller:'بائع',accountant:'محاسب'};
-const LBL={'item.add':'إضافة مخزون','item.stamp':'وسم قطعة','price.set':'تحديث سعر','wage.set':'تعديل أجور',sale:'بيع','scrap.buy':'شراء كسر','attempt.log':'تسجيل محاولة','item.setstatus':'تغيير حالة','amanah.add':'استلام أمانة','amanah.return':'تسليم أمانة','settings.set':'تعديل إعدادات','origin.set':'تعديل منشأ','review.mark':'تمت المراجعة'};
+const LBL={'item.add':'إضافة مخزون','item.stamp':'وسم قطعة','price.set':'تحديث سعر','wage.set':'تعديل أجور',sale:'بيع','scrap.buy':'شراء كسر','attempt.log':'تسجيل محاولة','item.setstatus':'تغيير حالة','amanah.add':'استلام أمانة','amanah.return':'تسليم أمانة','settings.set':'تعديل إعدادات','origin.set':'تعديل منشأ','review.mark':'تمت المراجعة','labels.set':'إعدادات الملصقات','label.printed':'طباعة ملصق'};
 const K='dhahab_client_v1';
 let D;try{D=JSON.parse(localStorage.getItem(K))}catch(e){}
 D=Object.assign({auth:null,dev:uid(),items:[],wages:{},prices:{},pt:0,ptk:{},st:{name:'',stamp_fee:2000,aml_usd:4000,usd_rate:1310,scrap_pct:93},orgs:[],am:[],ph:[],sl:[],cu:[],br:[],brSel:'',wa:[],ops:null,an:null,cst:null,pinh:'',outbox:[],invS:[],invL:[],au:[],auL:[],rej:[],cf:[],sid:'',dig:0,hc:0},D||{});
