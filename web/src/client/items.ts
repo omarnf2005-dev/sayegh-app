@@ -3,6 +3,8 @@
 // عمليات القطع التي ما زالت في الطابور على قائمة الخادم بالترتيب، بالتحديث المحلي نفسه الذي تطبّقه القديمة عند الإضافة إلى الطابور:
 // item.add كما addItem (الباركود GD وأول ثمانية أحرف من المعرّف، وبلا رقم وسمة)، وitem.setstatus كما setSt، وitem.stamp كما stamp.
 // ومنذ M3.4.0 (خطة M3.4، القرار 6): sale يحذف قطعه كما sell، وscrap.buy يضيف قطعة الكسر كما exBuy.
+// ومنذ M3.5.0 (خطة M3.5، القرار 3): amanah.add يضيف قطعة الأمانة كما amAdd (باركود AM وآخر ستة أحرف من المعرّف)، وamanah.return
+// يحذفها كما amRet. وwithQueuedAm يفعل ذلك بقائمة الأمانات (am) نفسها، مرتّبة بالاستحقاق كما amAdd.
 import type { Op } from './store.ts';
 
 export type ItemRow = Record<string, unknown> & { id: string };
@@ -28,11 +30,32 @@ export function withQueued(items: unknown, outbox: readonly Op[]): ItemRow[] {
       const id = 'ks-' + op.op_id;
       if (out.some((i) => i.id === id)) continue;
       out.unshift({ id, name: 'كسر', w: p.w, k: p.k, origin: 'كسر', status: 'كسر', stamped: true, barcode: 'KS' + op.op_id.slice(0, 6), note: '', ver: 1 });
+    } else if (op.type === 'amanah.add') {
+      const id = p.item_id;
+      if (typeof id !== 'string' || out.some((i) => i.id === id)) continue;
+      out.unshift({ id, name: p.name, w: p.w, k: p.k, origin: 'غير محدد', status: 'أمانة', stamped: true, barcode: 'AM' + id.slice(-6), note: 'أمانة لدى الزبون ' + String(p.customer ?? ''), ver: 1 });
+    } else if (op.type === 'amanah.return') {
+      const j = out.findIndex((x) => x.id === p.item_id);
+      if (j >= 0) out.splice(j, 1);
     } else if (op.type === 'item.stamp') {
       const i = out.find((x) => x.id === p.item_id);
       if (!i) continue;
       i.stamped = true; i.stamp_no = String(p.stamp_no ?? '').trim();
     }
+  }
+  return out;
+}
+
+export type AmRow = Record<string, unknown> & { item_id: string; due: string };
+/** الأمانات كما يعرضها الجهاز ريثما تُرسل عملياتها: الجديدة كما يضيفها amAdd إلى D.am، والمسلَّمة تخرج كما amRet، والترتيب بالاستحقاق. */
+export function withQueuedAm(am: unknown, outbox: readonly Op[]): AmRow[] {
+  let out = (Array.isArray(am) ? am : []).filter((a): a is AmRow => !!a && typeof (a as Obj).item_id === 'string');
+  for (const op of outbox) {
+    const p = obj(op.payload);
+    if (op.type === 'amanah.add' && typeof p.item_id === 'string' && !out.some((a) => a.item_id === p.item_id)) {
+      out.push({ item_id: p.item_id, customer: p.customer, phone: p.phone, reason: p.reason, due: String(p.due ?? ''), has_sig: !!p.signature, t: op.t });
+      out.sort((a, b) => (a.due < b.due ? -1 : 1));
+    } else if (op.type === 'amanah.return') out = out.filter((a) => a.item_id !== p.item_id);
   }
   return out;
 }
