@@ -19,6 +19,7 @@ import { aboveLimit, cancelSale, cartTotal, emptyCart, lines, logAttempt, over, 
 import { activeCustomers, customerOf, quickCustomer } from './customers.ts';
 import { changed, hasRead, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
+import { SaleTabs } from './SaleTabs.tsx';
 
 const TAG = 'inline-flex whitespace-nowrap rounded-full border px-3 py-1 text-[12px] font-bold';
 const IN = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3.5 text-ink';
@@ -38,6 +39,9 @@ export function Sale() {
   const all = items(s), found = search(all, q), ls = lines(s, c), { t } = cartTotal(s, c);
   const problem = c.ids.length ? saleProblem(s, c) : null, limit = threshold(s);
   const edit = (fn: (c: Cart) => Cart) => setC((x) => ({ ...fn(x), ok: false }));
+  // M3.4.3: في الخطوة الثانية من الاستبدال رقم فاتورة شراء الكسر بمعرّف عمليتها وحده (لا بتخمين، كما الإيصال). وفواتير الخادم بلا
+  // معرّف العملية حتى M3.4.4، فالرقم يظهر منذ تلك الخطوة.
+  const exNo = c.exOp ? ([...(Array.isArray(s.invL) ? s.invL : []), ...(Array.isArray(s.invS) ? s.invS : [])] as { op_id?: string; no?: string | null }[]).find((x) => x.op_id === c.exOp && x.no)?.no || '' : '';
 
   const add = (i: Item) => {
     const p = pickProblem(i);
@@ -75,12 +79,14 @@ export function Sale() {
 
   return (
     <AppShell section="sale">
-      <nav aria-label="البيع والاستبدال" className="no-print flex flex-wrap items-center gap-2">
-        <span aria-current="page" className="inline-flex min-h-[38px] items-center rounded-ctl border border-gold bg-gold px-4 font-bold text-[#1c1912]">بيع</span>
-        <a href="/#ex" className="inline-flex min-h-[38px] items-center rounded-ctl border border-line bg-card px-4 font-bold text-ink no-underline">استبدال (شراء كسر ثم بيع)</a>
-        <a href="/#iv" className="inline-flex min-h-[38px] items-center rounded-ctl border border-line bg-card px-4 font-bold text-ink no-underline">الفواتير</a>
-      </nav>
-      <h1 className="text-screen font-extrabold no-print">بيع جديد</h1>
+      <SaleTabs at={c.exOp ? 'exchange' : 'sale'} />
+      <h1 className="text-screen font-extrabold no-print">{c.exOp ? 'الاستبدال — الخطوة ٢ من ٢: بيع الذهب الجديد' : 'بيع جديد'}</h1>
+      {c.exOp && !done ? (
+        <>
+          <Alert tone="ok">✓ تم شراء الكسر{exNo ? ' (' + exNo + ')' : ''}</Alert>
+          <Alert>تذكير شرعي: لا يجوز مقايضة الذهب بالذهب مع فرق نقدي. هذا هو العقد الثاني: تدفع ثمن الجديد كاملاً نقداً، ولا يُخصم منه أي «فرق».</Alert>
+        </>
+      ) : null}
       {missing ? <Alert tone="bad">لم تُدخَل أسعار العيارات الإلزامية (24 و21 و18) بعد{owner ? <> — <Link to="/prices">أدخلها الآن</Link></> : '. اطلب من المالك إدخالها.'}</Alert>
         : stale ? <Alert tone="warn">سعر اليوم لم يُحدَّث (آخر تحديث {s.pt ? dt(s.pt as number) + ' ' + tm(s.pt as number) : '—'}){owner ? <> — <Link to="/prices">حدّثه</Link></> : null}</Alert> : null}
       {!hasRead(s) ? <Alert tone="warn">لم تُقرأ بيانات المتجر على هذا الجهاز بعد: اتصل بالخادم مرة لتظهر القطع.</Alert> : null}

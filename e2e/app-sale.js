@@ -129,7 +129,7 @@ const fm=n=>Math.round(n).toLocaleString('en-US');
  // 9) المحاسب، وروابط القسم
  s=await screen(seedFor(ac));await say(s,'البيع والاستبدال للمالك والبائع','accountant');assert.equal(s.$('input[type=search]'),null);s.w.close();
  s=await screen(seedFor(r));const bar=s.d.querySelectorAll('nav[aria-label=الأقسام]')[1];assert.equal(bar.querySelector('a[aria-label="بيع جديد"]').getAttribute('href'),'/app/sale','the phone «+»');
- assert.deepEqual([...s.d.querySelectorAll('nav[aria-label="البيع والاستبدال"] a')].map(a=>a.getAttribute('href')),['/#ex','/#iv'],'exchange and invoices in the old app for now');
+ assert.deepEqual([...s.d.querySelectorAll('nav[aria-label="البيع والاستبدال"] a')].map(a=>a.getAttribute('href')),['/app/sale','/app/exchange','/#iv'],'sale, exchange, and invoices in the old app for now');
  assert.equal(s.d.querySelector('nav[aria-label=الأقسام] [aria-current=page]').textContent,'البيع والاستبدال');s.w.close();
  srv.close();console.log('app-sale OK');process.exit(0);
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});
