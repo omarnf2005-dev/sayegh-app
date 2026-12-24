@@ -886,7 +886,8 @@ test('addAmanah() and returnAmanah() queue and show what amAdd() and amRet() do'
     const { barcode: nb, ...ni } = after.items[0], { barcode: ob, ...oi } = old.item;
     assert.deepEqual(swap(ni, p.item_id, oid), oi, 'the amanah item as amAdd unshifts it');
     assert.deepEqual([nb, ob], ['AM' + p.item_id.slice(-6), 'AM' + oid.slice(-6)], 'its barcode: AM and the last six characters of its id');
-    assert.deepEqual(swap(after.am.map(({ t, ...a }) => a), p.item_id, oid), old.am.map(({ t, ...a }) => a), 'the amanat sorted by due date, as amAdd sorts them');
+    assert.deepEqual(swap(after.am.map(({ t, cust_id, ...a }) => a), p.item_id, oid), old.am.map(({ t, cust_id, ...a }) => a), 'the amanat sorted by due date, as amAdd sorts them');
+    assert.equal(after.am.find((a) => a.item_id === p.item_id).cust_id, f.cust_id || null, 'and the saved customer, which D.am leaves out (review of #247)');
     ev(dom, `D.items=${JSON.stringify(s.items)};D.am=${JSON.stringify(s.am)};D.outbox=[];D.auL=[]`);
   }
   // amRet: amanah.return with the customer, and both gone
@@ -956,4 +957,8 @@ test('pullState keeps the queued amanat, and drops a queued return, as amAdd and
   assert.deepEqual(C.withQueuedAm(null, []), []);
   assert.deepEqual(C.withQueuedAm([{ item_id: 'x', due: '2030-01-01', customer: 'من الخادم' }], [op('amanah.add', { item_id: 'x', customer: 'محلي', due: '2031-01-01' })]), [{ item_id: 'x', due: '2030-01-01', customer: 'من الخادم' }], 'not twice');
   assert.deepEqual(C.withQueuedAm([{ item_id: 'b', due: '2030-02-01' }, { nope: 1 }], [op('amanah.add', { item_id: 'a', customer: 'ع', phone: '', reason: 'فحص', due: '2030-01-01' })]).map((a) => a.item_id), ['a', 'b'], 'sorted by due, rows without an id left out');
+  // equal due dates keep their order (the comparator gives 0), the newest last
+  const same = [{ item_id: 'p', due: '2030-01-01' }, { item_id: 'q', due: '2030-01-01' }, { item_id: 'r', due: '2030-03-01' }];
+  assert.deepEqual(C.withQueuedAm(same, [op('amanah.add', { item_id: 'n', due: '2030-01-01', cust_id: 'cu-1' })]).map((a) => [a.item_id, a.cust_id ?? '-']), [['p', '-'], ['q', '-'], ['n', 'cu-1'], ['r', '-']]);
+  assert.equal(C.withQueuedAm([], [op('amanah.add', { item_id: 'n', due: '2030-01-01', cust_id: 7 })])[0].cust_id, null, 'no saved customer: null');
 });

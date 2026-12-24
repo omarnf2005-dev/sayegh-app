@@ -4,7 +4,7 @@
 // item.add كما addItem (الباركود GD وأول ثمانية أحرف من المعرّف، وبلا رقم وسمة)، وitem.setstatus كما setSt، وitem.stamp كما stamp.
 // ومنذ M3.4.0 (خطة M3.4، القرار 6): sale يحذف قطعه كما sell، وscrap.buy يضيف قطعة الكسر كما exBuy.
 // ومنذ M3.5.0 (خطة M3.5، القرار 3): amanah.add يضيف قطعة الأمانة كما amAdd (باركود AM وآخر ستة أحرف من المعرّف)، وamanah.return
-// يحذفها كما amRet. وwithQueuedAm يفعل ذلك بقائمة الأمانات (am) نفسها، مرتّبة بالاستحقاق كما amAdd.
+// يحذفها كما amRet. وwithQueuedAm يفعل ذلك بقائمة الأمانات (am) نفسها، مرتّبة بالاستحقاق كما amAdd، ومعها الزبون المحفوظ.
 import type { Op } from './store.ts';
 
 export type ItemRow = Record<string, unknown> & { id: string };
@@ -53,8 +53,9 @@ export function withQueuedAm(am: unknown, outbox: readonly Op[]): AmRow[] {
   for (const op of outbox) {
     const p = obj(op.payload);
     if (op.type === 'amanah.add' && typeof p.item_id === 'string' && !out.some((a) => a.item_id === p.item_id)) {
-      out.push({ item_id: p.item_id, customer: p.customer, phone: p.phone, reason: p.reason, due: String(p.due ?? ''), has_sig: !!p.signature, t: op.t });
-      out.sort((a, b) => (a.due < b.due ? -1 : 1));
+      // والزبون المحفوظ (cust_id) كما يرسله الخادم في /state، وليس في D.am بالقديمة، فلا تفقد المعلّقة ربطها (مراجعة المنسّق على #247)
+      out.push({ item_id: p.item_id, customer: p.customer, phone: p.phone, reason: p.reason, due: String(p.due ?? ''), cust_id: typeof p.cust_id === 'string' ? p.cust_id : null, has_sig: !!p.signature, t: op.t });
+      out.sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
     } else if (op.type === 'amanah.return') out = out.filter((a) => a.item_id !== p.item_id);
   }
   return out;
