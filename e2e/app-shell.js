@@ -20,7 +20,7 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  // 1) البداية
  const home=await load('/app/');
  assert.equal(home.window.document.documentElement.lang,'ar');assert.equal(home.window.document.documentElement.dir,'rtl');
- assert.equal(h1(home),'ذَهَب');home.window.close();
+ assert.ok(await until(()=>home.window.location.pathname==='/app/login'&&h1(home)==='تسجيل الدخول'),'the home needs a session: to the login (M3.4b.1)');home.window.close();
  // 2) رابط مباشر إلى شاشة غير موجودة: الصفحة نفسها، والموجّه يعرض «غير موجودة»
  const nf=await load('/app/no-such/screen');const w=nf.window;
  assert.equal(h1(nf),'الصفحة غير موجودة');
@@ -30,8 +30,7 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  assert.equal(w.location.pathname,'/app/no-such/screen','Ctrl+click does not navigate inside the app');
  // 3) نقرة عادية: تنقّل بلا إعادة تحميل
  w.__same=1;a.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));
- assert.ok(await until(()=>h1(nf)==='ذَهَب'),'navigated home');
- assert.equal(w.location.pathname,'/app/');assert.equal(w.__same,1,'no reload');
+ assert.ok(await until(()=>w.location.pathname==='/app/login'&&h1(nf)==='تسجيل الدخول'),'navigated home, then to the login without a session');assert.equal(w.__same,1,'no reload');
  // 4) الرجوع
  w.history.back();assert.ok(await until(()=>h1(nf)==='الصفحة غير موجودة'),'back');
  assert.equal(w.location.pathname,'/app/no-such/screen');w.close();
