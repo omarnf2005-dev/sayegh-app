@@ -19,7 +19,7 @@ export async function pullState(storage: Storage, api: Api): Promise<void> {
   if (!auth) return;
   const role = auth.user.role;
   const s = (await api('GET', '/state')).body;
-  const inv = rows((await api('GET', '/invoices')).body);
+  const inv = rows((await api('GET', '/invoices?op=1')).body);
   const ph = rows((await api('GET', '/prices/history?days=30')).body);
   const au = role !== 'seller' ? rows((await api('GET', '/audit?limit=300')).body) : null;
   const cf = role === 'owner' ? await api('GET', '/conflicts') : null;

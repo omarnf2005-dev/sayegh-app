@@ -77,9 +77,12 @@ function registerCore(R?: any, { db, need }: any = {}) {
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('GET', '/invoices', async (q?: any, b?: any, a?: any) => {
     const fromIn = optInt(q.from), toIn = optInt(q.to); need(!Number.isNaN(fromIn) && !Number.isNaN(toIn), 'from/to عدد صحيح'); // القاعدة R (M1.2b-H1b، N4): قبل حساب Math.max
+    // M3.4.4: ?op=1 يضيف معرّف عملية الفاتورة (op_id، من id = 'inv-' + op_id في ops.ts) حقلاً أخيراً، فيعرف العميل فاتورته بالمعرّف لا
+    // بمحتواها. وبلا op تبقى الحقول كما هي (عقد test8.js)، وأي قيمة غير 1 تُرفض.
+    need(q.op === undefined || q.op === '' || q.op === '1', 'op يجب أن يكون 1'); const withOp = q.op === '1';
     const own = a.role === 'seller', to = toIn || Date.now() + 1, from = Math.max(fromIn || to - 7 * 864e5, to - (own ? 62 : 366) * 864e5);
-    const rows = await clientOf(db).all(`SELECT no,type,t,by,lines,total,pay,card_no,customer,cust_id,branch_id,ex_ref FROM invoices WHERE store_id=? AND t>=? AND t<? ${own ? 'AND by=?' : ''} ORDER BY t DESC LIMIT 1000`, [a.store_id, from, to, ...(own ? [a.name] : [])]);
-    return { rows: rows.map((r?: any) => ({ ...r, lines: JSON.parse(r.lines).map((l?: any) => (own ? (({ cost, ...x }) => x)(l) : l)), customer: r.customer ? JSON.parse(r.customer) : null })) };
+    const rows = await clientOf(db).all(`SELECT id,no,type,t,by,lines,total,pay,card_no,customer,cust_id,branch_id,ex_ref FROM invoices WHERE store_id=? AND t>=? AND t<? ${own ? 'AND by=?' : ''} ORDER BY t DESC LIMIT 1000`, [a.store_id, from, to, ...(own ? [a.name] : [])]);
+    return { rows: rows.map(({ id, ...r }: any) => ({ ...r, lines: JSON.parse(r.lines).map((l?: any) => (own ? (({ cost, ...x }) => x)(l) : l)), customer: r.customer ? JSON.parse(r.customer) : null, ...(withOp ? { op_id: String(id).slice(4) } : {}) })) };
   });
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('GET', '/prices/history', async (q?: any, b?: any, a?: any) => {
