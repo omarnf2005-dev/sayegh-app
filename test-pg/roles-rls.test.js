@@ -121,7 +121,7 @@ test('as dhahab_app, statements without a store_id condition see and change only
         assert.equal((await inStore(app, null, (tx) => tx.unsafe(`SELECT COUNT(*)::int n FROM ${ident(t)}`)))[0].n, 0, `${t}: no context, no row`);
         assert.equal((await inStore(app, '', (tx) => tx.unsafe(`SELECT COUNT(*)::int n FROM ${ident(t)}`)))[0].n, 0, `${t}: an empty context, no row`);
       }
-      assert.equal(PLAIN.length, 33);
+      assert.equal(PLAIN.length, 34); // M3.4c.0: item_labels (0005_labels.sql)
       // with data in both stores (withDb): items, branches, workshops, suppliers, origins, price_history, subscriptions
       for (const t of ['items', 'branches', 'workshops', 'suppliers', 'origins', 'price_history', 'subscriptions']) {
         assert.equal((await sql.unsafe(`SELECT COUNT(DISTINCT store_id)::int n FROM ${ident(t)}`))[0].n, 2, `${t} has rows of both stores`);

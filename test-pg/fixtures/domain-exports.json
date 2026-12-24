@@ -571,6 +571,16 @@
           "name": "",
           "length": 2
         },
+        "label.printed": {
+          "type": "function",
+          "name": "label.printed",
+          "length": 2
+        },
+        "labels.set": {
+          "type": "function",
+          "name": "labels.set",
+          "length": 2
+        },
         "origin.set": {
           "type": "function",
           "name": "origin.set",
@@ -689,6 +699,8 @@
             "item.setstatus",
             "item.stamp",
             "item.transfer",
+            "label.printed",
+            "labels.set",
             "origin.set",
             "po.create",
             "po.receive",
@@ -719,6 +731,7 @@
             "item.add",
             "item.setstatus",
             "item.stamp",
+            "label.printed",
             "sale",
             "scrap.buy",
             "wa.queue"
