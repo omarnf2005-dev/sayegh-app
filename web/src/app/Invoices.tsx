@@ -1,0 +1,62 @@
+// M3.4.4 (خطة M3.4): الفواتير /app/invoices للأدوار الثلاثة، بسلوك V.iv وivl في public/core.js: «آخر 7 أيام — نسخ غير قابلة للتعديل»، والبحث
+// بالرقم والقطعة والبائع، والتصفية بالنوع واليوم، وأول 150 (invoices.ts). ولكل فاتورة رقمها أو «بانتظار الترقيم»، ونوعها والدفع بالبطاقة،
+// والوقت والبائع والقطع، والإجمالي، و«عرض / طباعة» يفتح الإيصال نفسه (Receipt). والبائع يرى فواتيره وحده كما يعيدها الخادم.
+import { useState } from 'react';
+import { Alert } from '../ui/Alert.tsx';
+import { Button } from '../ui/Button.tsx';
+import { AppShell } from './AppShell.tsx';
+import { dt, f, tm } from './format.ts';
+import { allInvoices, filterInvoices, type InvFilter } from './invoices.ts';
+import { g } from './items.ts';
+import { Receipt, type Invoice } from './Receipt.tsx';
+import { SaleTabs } from './SaleTabs.tsx';
+import { hasRead, useStored } from './store-hook.ts';
+
+const SEL = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3 text-ink';
+const TAG = 'inline-flex whitespace-nowrap rounded-full border border-line bg-card px-2.5 text-[12px] font-bold text-muted';
+
+export function Invoices() {
+  const s = useStored();
+  const role = s.auth?.user.role;
+  const [q, setQ] = useState(''), [t, setT] = useState<InvFilter['t']>(''), [d, setD] = useState('');
+  const [open, setOpen] = useState<Invoice | null>(null);
+  const list = filterInvoices(allInvoices(s), { q, t, d });
+  return (
+    <AppShell section={role === 'accountant' ? 'rp' : 'sale'}>
+      {role === 'accountant' ? null : <SaleTabs at="invoices" />}
+      <h1 className="text-screen font-extrabold">الفواتير <span className={TAG}>آخر 7 أيام — نسخ غير قابلة للتعديل</span></h1>
+      {!hasRead(s) ? <Alert tone="warn">لم تُقرأ بيانات المتجر على هذا الجهاز بعد: اتصل بالخادم مرة لتظهر الفواتير.</Alert> : null}
+      {open ? <Receipt inv={open} onClose={() => setOpen(null)} closeLabel="رجوع إلى الفواتير" /> : (
+        <>
+          <section aria-label="البحث والتصفية" className="no-print grid gap-2 md:grid-cols-[minmax(0,2fr)_repeat(2,minmax(0,1fr))]">
+            <input id="iv_q" type="search" aria-label="بحث" placeholder="رقم / قطعة / بائع" value={q} onChange={(e) => setQ(e.target.value)} className={SEL} />
+            <select id="iv_t" aria-label="النوع" value={t} onChange={(e) => setT(e.target.value as InvFilter['t'])} className={SEL}>
+              <option value="">كل الأنواع</option><option value="sale">بيع</option><option value="scrap">شراء كسر</option>
+            </select>
+            <input id="iv_d" type="date" aria-label="اليوم" value={d} onChange={(e) => setD(e.target.value)} className={SEL} />
+          </section>
+          <section aria-label="الفواتير" className="rounded-[14px] border border-line bg-card">
+            {!list.length ? <p className="p-4 text-muted">لا فواتير</p> : (
+              <ul className="flex flex-col">
+                {list.map((x, i) => (
+                  <li key={x.op_id || x.no || i} data-op={x.op_id || ''} data-no={x.no || ''} className="flex flex-wrap items-center gap-3 border-b border-line p-3 last:border-b-0">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <b className="num">{x.no || '⏳ بانتظار الترقيم'}</b>
+                        <span className={TAG}>{x.type === 'sale' ? 'بيع' : 'شراء كسر'}</span>
+                        {x.pay === 'card' ? <span className={TAG}>POS</span> : null}
+                      </div>
+                      <p className="text-[13px] text-muted"><span className="num">{dt(x.t)} {tm(x.t)}</span> · {x.by} · {(Array.isArray(x.lines) ? x.lines : []).map((l) => l.item.name + ' ' + g(l.item.w) + 'غ').join('، ')}</p>
+                    </div>
+                    <b className="num">{f(x.total)}</b>
+                    <Button onClick={() => setOpen(x)}>عرض / طباعة</Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </>
+      )}
+    </AppShell>
+  );
+}

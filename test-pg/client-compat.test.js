@@ -259,8 +259,9 @@ async function richStore(token) {
   C.enqueue(storage, 'wage.set', { origin, k: 21, fee: 7000 });
   C.enqueue(storage, 'item.add', { item: { id: C.uid(), name: 'خاتم الطبقة', w: 4.2, k: 21, origin, stamped: true } });
   C.enqueue(storage, 'settings.set', { stamp_fee: 2500, aml_usd: 4000, usd_rate: 1310, scrap_pct: 92 });
+  C.enqueue(storage, 'scrap.buy', { w: 2, k: 21, price: 114000, received: true }); // M3.4.4: an invoice, so both sides read /invoices?op=1
   const r = await C.pushAll(storage, api);
-  assert.equal(r.applied, 4, JSON.stringify(r));
+  assert.equal(r.applied, 5, JSON.stringify(r));
 }
 test('pullState writes what refresh() writes: owner, then seller', async () => {
   const owner = JSON.parse(saved).auth;
@@ -293,6 +294,7 @@ test('pullState writes what refresh() writes: owner, then seller', async () => {
   const o = await compare(JSON.stringify(os), 'owner');
   assert.equal(o.prices['21'], 124000); assert.equal(o.st.stamp_fee, 2500); assert.ok(o.items.some((i) => i.name === 'خاتم الطبقة'));
   assert.equal(o.readSid, owner.store_id, 'both mark the read with its store (hasRead)');
+  assert.ok(o.invS.length && o.invS.every((v) => typeof v.op_id === 'string' && v.op_id), 'both read the invoices with their operation ids (M3.4.4)');
   assert.ok(o.au.length > 0, 'the owner reads the audit log'); assert.deepEqual([o.cf, o._n_cf], [[], null], 'and the conflicts');
   // a seller: no audit log, no conflicts
   await fetch(base + '/users', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + owner.token }, body: JSON.stringify({ name: 'بائع الطبقة', role: 'seller', password: 'seller-pass-1' }) });
@@ -308,7 +310,7 @@ test('pullState writes nothing when a read fails; with no session it reads nothi
   const failing = async (m, p, b) => { seen.push(p); if (p.startsWith('/audit')) throw new C.ApiError('net', 0, '', true); return real(m, p, b); };
   await assert.rejects(C.pullState(storage, failing), (e) => e.net === true);
   assert.equal(storage.getItem(C.KEY), before, 'nothing was written');
-  assert.deepEqual(seen, ['/state', '/invoices', '/prices/history?days=30', '/audit?limit=300']);
+  assert.deepEqual(seen, ['/state', '/invoices?op=1', '/prices/history?days=30', '/audit?limit=300']);
   const out = memStorage(); const calls = [];
   await C.pullState(out, async (m, p) => { calls.push(p); return { body: {}, next: null }; });
   assert.deepEqual(calls, []); assert.equal(out.getItem(C.KEY), null);
@@ -350,7 +352,7 @@ test('pullState writes nothing when the session changed while it read', async ()
   for (const change of [(s) => { s.auth = null; }, (s) => { s.auth = { ...s.auth, store_id: 'S-other' }; }]) {
     const storage = memStorage({ [C.KEY]: saved });
     const real = C.createApi(nodeFetch, () => JSON.parse(saved).auth.token, base);
-    const api = async (m, p, b) => { if (p === '/invoices') C.update(storage, change); return real(m, p, b); };
+    const api = async (m, p, b) => { if (p === '/invoices?op=1') C.update(storage, change); return real(m, p, b); };
     const before = C.load(storage);
     C.update(storage, (s) => { s.prices = { 21: 7 }; });
     await C.pullState(storage, api);

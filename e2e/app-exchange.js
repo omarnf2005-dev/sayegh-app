@@ -60,6 +60,11 @@ const fm=n=>Math.round(n).toLocaleString('en-US');
  assert.ok(/تم شراء الكسر/.test(s.text())&&/هذا هو العقد الثاني/.test(s.text()));
  assert.ok(!/تم شراء الكسر \(/.test(s.text()),'no number before it is sent');
  assert.equal(s.d.querySelector('nav[aria-label="البيع والاستبدال"] [aria-current=page]').textContent,'استبدال (شراء كسر ثم بيع)');
+ // M3.4.4: رقم فاتورة الشراء يظهر في سطر «تم شراء الكسر» حين تُقرأ من الخادم بمعرّف عمليتها، ولا يُؤخذ من فاتورة تشبهها
+ s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.stored().outbox.length===0&&s.stored().invS.some(v=>v.op_id===op.op_id&&v.no)),'the purchase is sent and read back');
+ const ksNo=s.stored().invS.find(v=>v.op_id===op.op_id).no;assert.ok(await until(()=>s.text().includes('تم شراء الكسر ('+ksNo+')')),'its number by its operation id: '+ksNo);
+ {const x=s.stored();x.invS=x.invS.filter(v=>v.op_id!==op.op_id);x.invS.unshift({no:'KS-OLD',type:'scrap',t:op.t,by:'أحمد',total:Math.round(3.3*111780),lines:[]});s.w.localStorage.setItem(C.KEY,JSON.stringify(x));s.w.dispatchEvent(new s.w.Event('dhahab:store'))}
+ assert.ok(await until(()=>!/تم شراء الكسر \(/.test(s.text())),'a look-alike invoice gives no number');s.w.__off=true;
  const ks=s.d.querySelector(`li[data-id="ks-${op.op_id}"]`);assert.ok(ks&&!ks.querySelector('button')&&/لا يدخل فاتورة بيع/.test(ks.textContent),'the scrap just bought is locked');
  await s.press(s.d.querySelector(`li[data-id="${ring}"] button`));assert.ok(await until(()=>s.d.querySelector(`[data-line="${ring}"]`)));s.click(s.box());
  await s.press(s.btn('إتمام البيع'));assert.ok(await until(()=>/فاتورة بيع/.test(s.text())));const sale=s.stored().outbox.at(-1);

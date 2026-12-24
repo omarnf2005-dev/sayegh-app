@@ -1,4 +1,4 @@
-// M3.1.0: قشرة التطبيق: جدول الشاشات حسب المسار. ومنذ M3.1.1 شاشة الدخول (/login)، ومنذ M3.1.2 متجر جديد (/register)، ومنذ M3.1.3 التحقق الثنائي (/security)، ومنذ M3.2.0 هيكل التطبيق وقسم «الإدارة» (/settings)، ومنذ M3.2.1 سعر اليوم (/prices)، ومنذ M3.2.2 الأجور والمنشأ (/wages)، ومنذ M3.2.3 مصدر الأسعار (/price-source)، ومنذ M3.2.4 إعدادات المتجر (/store-settings)، ومنذ M3.2.5 حسابي (/account)، ومنذ M3.2.6 المستخدمون (/users)، ومنذ M3.3.1 المخزون (/inventory)، ومنذ M3.4.1 البيع (/sale)، ومنذ M3.4.3 الاستبدال (/exchange)، ويصل إليها رابط «جرّب الدخول الجديد» في القديمة.
+// M3.1.0: قشرة التطبيق: جدول الشاشات حسب المسار. ومنذ M3.1.1 شاشة الدخول (/login)، ومنذ M3.1.2 متجر جديد (/register)، ومنذ M3.1.3 التحقق الثنائي (/security)، ومنذ M3.2.0 هيكل التطبيق وقسم «الإدارة» (/settings)، ومنذ M3.2.1 سعر اليوم (/prices)، ومنذ M3.2.2 الأجور والمنشأ (/wages)، ومنذ M3.2.3 مصدر الأسعار (/price-source)، ومنذ M3.2.4 إعدادات المتجر (/store-settings)، ومنذ M3.2.5 حسابي (/account)، ومنذ M3.2.6 المستخدمون (/users)، ومنذ M3.3.1 المخزون (/inventory)، ومنذ M3.4.1 البيع (/sale)، ومنذ M3.4.3 الاستبدال (/exchange)، ومنذ M3.4.4 الفواتير (/invoices)، ويصل إليها رابط «جرّب الدخول الجديد» في القديمة.
 import { useRoute } from './route.ts';
 import { Link } from '../ui/Link.tsx';
 import { Login } from './Login.tsx';
@@ -14,6 +14,7 @@ import { Users } from './Users.tsx';
 import { Inventory } from './Inventory.tsx';
 import { Sale } from './Sale.tsx';
 import { Exchange } from './Exchange.tsx';
+import { Invoices } from './Invoices.tsx';
 
 function Home() {
   return (
@@ -35,7 +36,7 @@ function NotFound() {
   );
 }
 
-const ROUTES: Record<string, () => React.JSX.Element> = { '/': Home, '/login': Login, '/register': Register, '/security': Security, '/settings': Settings, '/prices': Prices, '/wages': Wages, '/price-source': PriceSource, '/store-settings': StoreSettings, '/account': Account, '/users': Users, '/inventory': Inventory, '/sale': Sale, '/exchange': Exchange };
+const ROUTES: Record<string, () => React.JSX.Element> = { '/': Home, '/login': Login, '/register': Register, '/security': Security, '/settings': Settings, '/prices': Prices, '/wages': Wages, '/price-source': PriceSource, '/store-settings': StoreSettings, '/account': Account, '/users': Users, '/inventory': Inventory, '/sale': Sale, '/exchange': Exchange, '/invoices': Invoices };
 
 export function App() {
   const route = useRoute();

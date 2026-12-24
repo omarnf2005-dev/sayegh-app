@@ -21,12 +21,9 @@ export function Receipt({ inv, onClose, closeLabel = 'إغلاق' }: { inv: Invo
   const s = useStored(), st = (s.st || {}) as { name?: string; price_source?: string };
   const [sent, setSent] = useState<{ ok: boolean; message: string } | null>(null);
   const all = [...(Array.isArray(s.invL) ? s.invL : []), ...(Array.isArray(s.invS) ? s.invS : [])] as Invoice[];
-  // رقم الفاتورة وثيقة قانونية فلا يُعرض بتخمين (مراجعة المنسّق على #225): من الفاتورة المحلية بمعرّف عمليتها، وإلا من فاتورة الخادم
-  // (بلا معرّف العملية حتى M3.4.4) بنوعها ووقتها (وقت العملية، ما لم يسبق وقت الخادم) والبائع والإجمالي، إن طابقت فاتورة واحدة بالضبط.
-  // وإن طابقت أكثر من واحدة، أو أُرسلت العملية ولم تُقرأ فاتورتها بعد، فلا رقم: «يظهر الرقم في الفواتير».
-  const local = all.find((x) => x.op_id === inv.op_id && x.no);
-  const rows = all.filter((x) => !x.op_id && x.type === inv.type && x.t === inv.t && x.by === inv.by && x.total === inv.total);
-  const no = inv.no || local?.no || (rows.length === 1 ? rows[0]!.no : null), sc = inv.type === 'scrap';
+  // رقم الفاتورة وثيقة قانونية فلا يُعرض بتخمين (مراجعة المنسّق على #225): من فاتورته في التخزين بمعرّف عمليتها وحده، المحلية أو فاتورة
+  // الخادم (op_id في /invoices?op=1 منذ M3.4.4). وإن أُرسلت العملية ولم تُقرأ فاتورتها بعد فلا رقم: «يظهر الرقم في الفواتير».
+  const no = inv.no || all.find((x) => x.op_id === inv.op_id && x.no)?.no || null, sc = inv.type === 'scrap';
   const queued = (Array.isArray(s.outbox) ? s.outbox : []).some((o) => o.op_id === inv.op_id);
   // M3.4.2: «شكر عبر واتساب» لفاتورة بيع مرتبطة بزبون، لغير المحاسب، كما waThanks (القرار 10)، برقم الفاتورة الذي يعرضه الإيصال وحده.
   const thanks = !sc && !!inv.cust_id && s.auth?.user.role !== 'accountant';
