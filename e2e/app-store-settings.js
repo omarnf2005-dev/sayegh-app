@@ -20,7 +20,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const screen=async(seed,at='/app/store-settings',off=false)=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
-   w.__confirm=[];w.__yes=true;w.confirm=m=>{w.__confirm.push(m);return w.__yes};w.__off=off;w.fetch=(u,o)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed)}});
+   w.__confirm=[];w.__yes=true;w.confirm=m=>{w.__confirm.push(m);return w.__yes};w.__off=off;w.__fly=0;w.fetch=(u,o)=>{if(w.__off)return Promise.reject(new TypeError('offline'));w.__fly++;return fetch(new URL(u,base+'/'),o&&{...o,signal:undefined}).finally(()=>{w.__fly--})};w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const set=(q,v)=>{const el=$(q),P=el.tagName==='TEXTAREA'?w.HTMLTextAreaElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(P,'value').set.call(el,v);el.dispatchEvent(new w.Event('input',{bubbles:true}))};
   const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));
@@ -69,6 +69,8 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.ok(await until(()=>s.$('#st_mwa').value==='9647701234567'),'the fields follow what was read back');
  // 5) ما يقرؤه الجهاز لا يمحو ما يكتبه المالك
  const put=fn=>{const x=JSON.parse(s.w.localStorage.getItem(C.KEY));fn(x);s.w.localStorage.setItem(C.KEY,JSON.stringify(x));s.w.dispatchEvent(new s.w.Event('dhahab:store'))};
+ // الكتابة في التخزين بعد أن تنتهي القراءة الجارية، وإلا كتبت القراءة فوقها قيمة الخادم (فشل متقطّع تحت الحمل، M3.3.2)
+ assert.ok(await until(async()=>{if(s.w.__fly)return false;await wait(150);return !s.w.__fly}),'no read in flight');
  put(x=>{x.st.lead_days=9});assert.ok(await until(()=>s.$('#st_lead_days').value==='9'),'follows the store while untouched');
  s.set('#st_conc_pct','60');put(x=>{x.st.lead_days=11});await wait(150);
  assert.deepEqual([s.$('#st_lead_days').value,s.$('#st_conc_pct').value],['9','60'],'keeps what is being edited');s.w.close();

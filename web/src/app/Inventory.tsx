@@ -2,12 +2,13 @@
 // والاسم والوزن، والتصفية بالعيار والمنشأ والحالة، وشرائح بعدد كل حالة و«غير موسومة» (من التصميم)، والسعر المتوقع من المحرك (expected في
 // items.ts، القرار 1)، وعدد ما يملكه المتجر وغراماته ومثاقيله. وعلى الحاسوب جدول، وعلى الهاتف بطاقات. والقطع كلها في التخزين من /state،
 // فالصفحات محلية من 100 و«عرض المزيد» (القرار 3). ولمن له أكثر من فرع، كما updBr وsetBr، اختيار الفرع، ويُحفظ في brSel المشترك مع القديمة.
-// والتفاصيل وتغيير الحالة في M3.3.2، والإضافة في M3.3.3، والبيع في M3.4؛ و«استيراد من Excel» رابط إلى القديمة (#imp) للمالك حتى M3.9.
+// ومنذ M3.3.2 اسم القطعة زر يفتح تفاصيلها وحالتها (ItemPanel). والإضافة في M3.3.3، والبيع في M3.4؛ و«استيراد من Excel» رابط إلى القديمة (#imp) للمالك حتى M3.9.
 import { useState } from 'react';
 import { update } from '../client/index.ts';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { AppShell } from './AppShell.tsx';
+import { ItemPanel } from './ItemPanel.tsx';
 import { CAR, f } from './format.ts';
 import { counts, expected, filterItems, g, items, mq, mithqal, SCRAP, STATUSES, totals, UNKNOWN, type Filter, type Item } from './items.ts';
 import { changed, hasRead, useStored } from './store-hook.ts';
@@ -35,7 +36,7 @@ export function Inventory() {
   const s = useStored();
   const role = s.auth?.user.role, owner = role === 'owner';
   const [q, setQ] = useState(''), [k, setK] = useState(''), [o, setO] = useState(''), [st, setSt] = useState(''), [unstamped, setUnstamped] = useState(false);
-  const [shown, setShown] = useState(PAGE), [more, setMore] = useState(false);
+  const [shown, setShown] = useState(PAGE), [more, setMore] = useState(false), [sel, setSel] = useState('');
   const all = items(s);
   const filter: Filter = { q, k, o, s: st, unstamped };
   const list = filterItems(all, filter);
@@ -45,6 +46,11 @@ export function Inventory() {
   const branches = (Array.isArray(s.br) ? s.br : []) as { id: string; name: string; active?: unknown }[];
   const brSel = typeof s.brSel === 'string' ? s.brSel : '';
   const page = list.slice(0, shown);
+  const picked = sel ? all.find((i) => i.id === sel) : undefined;
+  const close = () => setSel('');
+  const open = (i: Item) => (
+    <button type="button" aria-haspopup="dialog" aria-expanded={sel === i.id} onClick={() => setSel(sel === i.id ? '' : i.id)} className="text-start font-extrabold text-ink underline decoration-line underline-offset-4">{i.name}</button>
+  );
   const reset = () => setShown(PAGE);
   const set = (fn: (v: string) => void) => (v: string) => { fn(v); reset(); };
   const chip = (on: boolean) => 'inline-flex min-h-[36px] items-center rounded-full border px-3 text-[13px] font-bold ' + (on ? 'border-gold bg-gold/20 text-ink' : 'border-line bg-card text-muted');
@@ -92,7 +98,8 @@ export function Inventory() {
           {c.unstamped ? <button type="button" aria-pressed={unstamped} onClick={() => { setUnstamped(!unstamped); reset(); }} className={chip(unstamped)}>غير موسومة {c.unstamped}</button> : null}
         </div>
       </section>
-      <section aria-label="القطع" className="flex flex-col gap-2">
+      <div className={picked ? 'grid gap-3 md:grid-cols-[minmax(0,1fr)_340px]' : ''}>
+      <section aria-label="القطع" className="flex min-w-0 flex-col gap-2">
         {!list.length ? <p className="rounded-[14px] border border-line bg-card p-4 text-muted">لا توجد قطع</p> : (
           <>
             <div className="hidden overflow-x-auto rounded-[14px] border border-line bg-card md:block">
@@ -105,8 +112,8 @@ export function Inventory() {
                 </thead>
                 <tbody>
                   {page.map((i) => { const p = expected(s, i); return (
-                    <tr key={i.id} data-id={i.id}>
-                      <td className="border-b border-line px-2.5 py-2.5"><div className="font-extrabold">{i.name}</div><div className="text-[13px] text-muted">{i.barcode}</div></td>
+                    <tr key={i.id} data-id={i.id} className={sel === i.id ? 'bg-gold/10' : ''}>
+                      <td className="border-b border-line px-2.5 py-2.5">{open(i)}<div className="text-[13px] text-muted">{i.barcode}</div></td>
                       <td className="border-b border-line px-2.5 py-2.5 num">{g(i.w)} غ<div className="text-[13px] text-muted">{mq(s, i.w)} مثقال</div></td>
                       <td className="border-b border-line px-2.5 py-2.5 num">{i.k}</td>
                       <td className="border-b border-line px-2.5 py-2.5">{i.origin}</td>
@@ -120,7 +127,7 @@ export function Inventory() {
             <ul className="flex flex-col gap-2 md:hidden">
               {page.map((i) => { const p = expected(s, i); return (
                 <li key={i.id} data-id={i.id} className="flex justify-between gap-2 rounded-[14px] border border-line bg-card px-3 py-2.5">
-                  <div><b>{i.name}</b><div className="text-[13px] text-muted num">{g(i.w)} غ · {i.k} · {i.origin}</div></div>
+                  <div>{open(i)}<div className="text-[13px] text-muted num">{g(i.w)} غ · {i.k} · {i.origin}</div></div>
                   <div className="flex flex-col items-end gap-1"><b className="num">{p ? f(p.total) : <span className="text-warn">لا سعر</span>}</b><Status i={i} /></div>
                 </li>
               ); })}
@@ -130,6 +137,8 @@ export function Inventory() {
           </>
         )}
       </section>
+      {picked ? <ItemPanel key={picked.id} item={picked} onClose={close} /> : null}
+      </div>
     </AppShell>
   );
 }
