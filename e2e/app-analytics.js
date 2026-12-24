@@ -57,7 +57,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.ok(await until(()=>s.stored().an&&s.stored().an_b===''&&/آخر قراءة من الخادم \d\d\/\d\d\/\d{4} \d\d:\d\d/.test(s.text())),'the server\'s read');
  assert.equal(s.anCalls().length,1);assert.ok(s.anCalls()[0].endsWith('/analytics'),'no branch');
  assert.equal(s.stored()._e_an,'');assert.ok(Math.abs(s.stored()._t_an-Date.now())<10000);
- assert.deepEqual(s.tabs(),[['لوحة التحليلات','true',null],['التنبؤ والشراء','false',null],['ماذا لو','false',null],['الرسوم','false',null],['الشذوذ والتوصيات',null,'/#ao'],['المساعد',null,'/#ai']],'the owner\'s six, the last two in the old one until M3.7b.3');
+ assert.deepEqual(s.tabs(),[['لوحة التحليلات','true',null],['التنبؤ والشراء','false',null],['ماذا لو','false',null],['الرسوم','false',null],['الشذوذ والتوصيات','false',null],['المساعد','false',null]],'the owner\'s six');
  await s.press(s.btn('تحديث'));assert.ok(await until(()=>s.anCalls().length===2),'«تحديث» reads again');
  s.w.close();
 
@@ -128,6 +128,33 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const svgSrc=decodeURIComponent(s.w.__img[0].replace('data:image/svg+xml;charset=utf-8,',''));
  assert.ok(svgSrc.startsWith('<svg')&&!svgSrc.includes('var(--'),'the colours resolved for the picture');
  await s.press(s.btn('التنبؤ والشراء'));assert.ok(await until(()=>s.$('#fc_sg')));await s.press(s.btn('لوحة التحليلات'));assert.ok(await until(()=>s.$('#an_wkt')));
+
+ // 2d) «الشذوذ والتوصيات»: the anomalies by type, the recommendations; «رفض» and «قبول» (rec.feedback), «قبول» opens the forecast
+ s.w.close();s=await screen(seeded(),'/app/analytics?tab=ao',true);assert.ok(await until(()=>s.$('#ao_list')),'anomalies');
+ const axs=AN.anomalies(an);
+ assert.deepEqual([...s.d.querySelectorAll('#ao_list li')].map(li=>[li.querySelector('span').textContent,li.querySelector('b').textContent,li.querySelector('div > div').textContent,li.lastChild.textContent]),axs.map(x=>[AN.anomalyOf(x.type)[0],x.title,x.detail,FM.dt(x.t)]),'as V.ao');
+ assert.ok([...s.d.querySelectorAll('#ao_list li')].every((li,i)=>li.querySelector('span').className.includes({bad:'text-bad',warn:'text-warn','':'text-muted'}[AN.anomalyOf(axs[i].type)[1]])),'the tone by type');
+ assert.deepEqual([...s.d.querySelectorAll('#ao_recs li')].map(li=>[li.dataset.rec,li.querySelector('b').textContent,li.querySelector('span').textContent,li.querySelector('div > div').textContent]),an.recs.map(r=>[r.cat,r.origin+' عيار '+r.k,'درجة '+r.score,r.reason+' · توقع '+r.forecast_g+' غ']));
+ await s.press(s.btn('رفض',s.$(`li[data-rec="${an.recs[0].cat}"]`)));assert.ok(await until(()=>s.$('#ao_msg')?.textContent==='سُجّل الرفض — ستنخفض درجته'));
+ await s.press(s.btn('قبول',s.$(`li[data-rec="${an.recs[1].cat}"]`)));assert.ok(await until(()=>s.$('#fc_sg')&&s.w.location.search==='?tab=fc'),'«قبول» opens the forecast');
+ assert.deepEqual(s.stored().outbox.map(o=>[o.type,o.payload]),[['rec.feedback',{cat:an.recs[0].cat,accepted:false}],['rec.feedback',{cat:an.recs[1].cat,accepted:true}]]);
+ assert.deepEqual(s.stored().auL.slice(0,2).map(x=>x.det),['تغذية راجعة','تغذية راجعة']);
+ s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>!s.stored().outbox.length),'sent');
+ s.w.close();
+ // 2e) «المساعد»: the greeting, a question trimmed to the server and its answer, nothing sent for an empty one, offline as aiAsk
+ s=await screen(seedFor(r),'/app/analytics?tab=ai');assert.ok(await until(()=>s.$('#ai_l')),'the assistant');
+ assert.equal(s.$('#ai_l li').textContent,'المساعد:'+AN.AI_HELLO);
+ const direct=(await call('POST','/assistant',{q:'كم أمانة مفتوحة؟'},r.token)).text;assert.ok(direct.length>0);
+ const asked=()=>s.w.__calls.filter(u=>u.includes('/assistant')).length;
+ s.set('#ai_q','   ');await s.press(s.btn('اسأل'));await wait(200);assert.equal(asked(),0,'an empty question is not sent');
+ s.set('#ai_q','  كم أمانة مفتوحة؟ ');await s.press(s.btn('اسأل'));
+ assert.ok(await until(()=>s.d.querySelectorAll('#ai_l li').length===3),'the question and the answer');
+ assert.deepEqual([...s.d.querySelectorAll('#ai_l li')].slice(1).map(li=>li.textContent),['أنت:كم أمانة مفتوحة؟','المساعد:'+direct],'the server\'s own words');
+ assert.equal(s.$('#ai_q').value,'','the field emptied');assert.equal(s.$('#ai_q').getAttribute('maxlength'),'299','under the server\'s 300');
+ s.w.__off=true;s.set('#ai_q','كم بعت اليوم؟');await s.press(s.btn('اسأل'));
+ assert.ok(await until(()=>s.d.querySelectorAll('#ai_l li').length===5&&s.d.querySelectorAll('#ai_l li')[4].textContent==='المساعد:يتطلب اتصالاً بالإنترنت'),'offline');
+ assert.equal(s.stored().outbox.length,0,'nothing written');
+ s.w.close();s=await screen(seeded());assert.ok(await until(()=>s.$('#an_wkt')));
 
  // 3) the weekly report: no number, then the manager's number; wa.queue then wa.mark, the link, the server
  assert.ok(s.text().includes('اضبط رقم المدير من إعدادات المتجر'));assert.equal(s.d.querySelector('a[href="/app/store-settings"]').textContent,'إعدادات المتجر');
@@ -223,6 +250,8 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  await s.press(s.btn('الرسوم'));assert.ok(await until(()=>s.$('#svg_heat')),'the accountant sees the charts');await s.press(s.btn('لوحة التحليلات'));assert.ok(await until(()=>s.$('#an_wkt')));
  assert.ok(!s.btn('إرسال إلى واتساب المدير')&&s.btn('نسخ النص'),'copy, no send');
  await s.press(s.btn('التنبؤ والشراء'));assert.ok(await until(()=>s.$('#fc_sg')));assert.ok(!s.btn('موافقة')&&!s.btn('رفض'),'no approve or reject');
+ s.w.close();
+ s.w.close();s=await screen(seedFor(ac,{an,an_b:'',_t_an:Date.now()}),'/app/analytics?tab=ao');assert.ok(await until(()=>s.$('#an_wkt')),'the accountant\'s ?tab=ao opens the dashboard');assert.ok(!s.$('#ao_list')&&!s.btn('قبول'));
  s.w.close();
  s=await screen(seedFor(se));await wait(400);
  assert.ok(s.text().includes('التحليلات للمالك والمحاسب.'));assert.equal(s.anCalls().length,0,'the seller reads nothing');
