@@ -1,6 +1,6 @@
 // M3.2.1 (خطة M3.2): سعر اليوم، بسلوك V.pr وsavePr وspark وSC0 في public/core.js. الأسعار بالغرام والمثقال (st.mithqal_g)، وتنبيه حين
 // تغيب العيارات الإلزامية أو لم يُحدَّث السعر اليوم، وآخر تحديث ومصدره. والمالك وحده يعدّل (price.set للمالك وحده في الخادم): العيارات
-// الإلزامية 18 و21 و24، وتحقّق savePr نفسه، ثم price.set في الطابور مع التحديث المحلي نفسه (prices وptk وpt وph)، ثم المزامنة.
+// الإلزامية 18 و21 و24، وتحقّق savePr نفسه بلا تقريب (الكسر يُرفض)، ثم price.set في الطابور مع التحديث المحلي نفسه (prices وptk وpt وph)، ثم المزامنة.
 // ومخطط آخر 7 أيام لعيار واحد، وآخر 8 تحديثات. ومصدر الأسعار التلقائي في M3.2.3، والأجور والمنشأ في M3.2.2.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { enqueue, update } from '../client/index.ts';
@@ -55,7 +55,9 @@ export function Prices() {
     for (const c of CAR) {
       const raw = (vals[c] ?? '').trim();
       if (raw === '') { if (REQ.includes(c)) { setErr('سعر عيار ' + c + ' إلزامي'); return; } continue; }
-      v[c] = Math.round(+raw);
+      // بلا تقريب (القرار 36): savePr في القديمة يقرّب بصمت، وهنا يُرفض الكسر ويُطلب عدد صحيح بالدينار
+      if (!Number.isSafeInteger(+raw)) { setErr('سعر عيار ' + c + ' يجب أن يكون عدداً صحيحاً بالدينار'); return; }
+      v[c] = +raw;
       if (!(v[c]! > 0)) { setErr('سعر عيار ' + c + ' غير صالح'); return; }
     }
     setErr('');

@@ -1,5 +1,5 @@
 // M3.2.1 (خطة M3.2): شاشة سعر اليوم (/app/prices) في jsdom على الخادم الحقيقي، من نسخة الاختبار web/dist-e2e/ (تفشل إن غابت). يثبت:
-// تنبيه غياب العيارات الإلزامية، وتحقّق savePr (الإلزامي، وغير الصالح، والتقريب)، وprice.set في الطابور بشكل core.js (الحمولة واسم السجل
+// تنبيه غياب العيارات الإلزامية، وتحقّق savePr (الإلزامي، وغير الصالح، والكسر مرفوض بلا تقريب)، وprice.set في الطابور بشكل core.js (الحمولة واسم السجل
 // وتفصيله) مع التحديث المحلي (prices وptk وpt وph)، ثم وصوله إلى الخادم، والأسعار بالغرام والمثقال (mithqal_g)، وتنبيه السعر القديم،
 // والمخطط والسجل، وأن غير المالك يرى بلا نموذج تعديل، وشريحة السعر في الترويسة، وبطاقة «الإدارة»، ورابط القديمة.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
@@ -39,14 +39,17 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  s.type('#p24','148000');s.submit();assert.ok(await until(()=>s.alerts().includes('سعر عيار 18 إلزامي')),'18 first, in the order of CAR');
  s.type('#p18','111000');s.submit();assert.ok(await until(()=>s.alerts().includes('سعر عيار 21 إلزامي')),'21 required');
  s.type('#p21','-5');s.submit();assert.ok(await until(()=>s.alerts().includes('سعر عيار 21 غير صالح')),'21 invalid');
- s.type('#p21','0.4');s.submit();assert.ok(await until(()=>s.alerts().includes('سعر عيار 21 غير صالح')),'rounds to 0: invalid');
+ s.type('#p21','0.4');s.submit();assert.ok(await until(()=>s.alerts().includes('سعر عيار 21 يجب أن يكون عدداً صحيحاً بالدينار')),'a fraction is refused, not rounded');
+ s.type('#p21','129500.6');s.submit();assert.ok(await until(()=>s.alerts().includes('سعر عيار 21 يجب أن يكون عدداً صحيحاً بالدينار')),'no rounding');
+ s.type('#p21','9007199254740993');s.submit();assert.ok(await until(()=>s.alerts().includes('سعر عيار 21 يجب أن يكون عدداً صحيحاً بالدينار')),'above 2^53');
+ s.type('#p21','0');s.submit();assert.ok(await until(()=>s.alerts().includes('سعر عيار 21 غير صالح')),'zero');
  assert.equal(s.stored().outbox.length,0,'nothing queued yet');
- s.type('#p21','129500.6');s.type('#p14','-3');s.submit();
+ s.type('#p21','129501');s.type('#p14','-3');s.submit();
  assert.ok(await until(()=>s.alerts().includes('سعر عيار 14 غير صالح')),'optional but invalid');
  s.type('#p14','');s.submit();
  assert.ok(await until(()=>s.stored().outbox.length===1),'queued');
  let st=s.stored(),op=st.outbox[0];
- assert.deepEqual([op.type,op.payload,op.sid],['price.set',{prices:{18:111000,21:129501,24:148000}},A],'the payload as savePr: rounded, optional karats left out');
+ assert.deepEqual([op.type,op.payload,op.sid],['price.set',{prices:{18:111000,21:129501,24:148000}},A],'the payload as savePr, optional karats left out');
  assert.deepEqual([st.auL[0].type,st.auL[0].det],['تحديث سعر','24: 148,000 · 21: 129,501 · 18: 111,000'],'the device log as enq');
  assert.deepEqual(st.prices,{18:111000,21:129501,24:148000});assert.ok(st.pt>0&&st.ptk['21']===st.pt&&st.ptk['24']===st.pt&&!st.ptk['22'],'ptk and pt');
  assert.deepEqual([st.ph[0].by,st.ph[0].source,st.ph[0].prices],['أحمد','manual',{18:111000,21:129501,24:148000}],'the history row');
