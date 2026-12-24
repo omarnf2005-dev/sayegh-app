@@ -16,6 +16,7 @@ import { changed, hasRead, useStored } from './store-hook.ts';
 import { setJob } from '../labels/job.ts';
 import { labelsOf } from '../labels/state.ts';
 import { navigate } from './route.ts';
+import { findByBarcode } from '../labels/scan.ts';
 
 // ومنذ M3.4c.3، والملصقات مفعّلة ولغير المحاسب: خانة اختيار لكل قطعة، و«طباعة المحددة» و«طباعة غير المطبوعة» (من القائمة المصفّاة، وما
 // طُبع من item_labels وطابور الجهاز في labelsOf)، و«طباعة ملصقها» بعد إضافة قطعة. وهي معطّلة لا خانة ولا زر، والشاشة كما كانت.
@@ -46,7 +47,9 @@ export function Inventory() {
   const [picks, setPicks] = useState<string[]>([]);
   const all = items(s);
   const filter: Filter = { q, k, o, s: st, unstamped };
-  const list = filterItems(all, filter);
+  // M3.4c.4: إن لم يجد البحث شيئاً، يُجرَّب الباركود بعد تطبيع لوحة المفاتيح العربية والأرقام وحالة الأحرف (findByBarcode)، بالتصفية الأخرى نفسها
+  const typed = filterItems(all, filter), byScan = !typed.length && q.trim() ? findByBarcode(filterItems(all, { ...filter, q: '' }), q.trim()) : undefined;
+  const list = byScan ? [byScan] : typed;
   const c = counts(all), t = totals(all), mqg = mithqal(s);
   const wages = (s.wages && typeof s.wages === 'object' ? s.wages : {}) as Record<string, unknown>;
   const origins = [...Object.keys(wages), SCRAP, UNKNOWN];
@@ -80,6 +83,7 @@ export function Inventory() {
       </div>
       {adding && role !== 'accountant' && hasRead(s) ? <AddItem onDone={(text, id) => { setAdding(false); setAdded({ text, id }); reset(); }} /> : null}
       {added ? <Alert tone="ok">{added.text}{labels ? <> · <button type="button" id="inv_lbl_new" onClick={() => toPrint([added.id])} className="font-bold underline">طباعة ملصقها</button></> : null}</Alert> : null}
+      {byScan ? <Alert tone="ok">وُجدت بالباركود {byScan.barcode} بعد تصحيح ما كتبه القارئ (لغة لوحة المفاتيح أو الأرقام أو حالة الأحرف).</Alert> : null}
       {!hasRead(s) ? <Alert tone="warn">لم تُقرأ بيانات المتجر على هذا الجهاز بعد: اتصل بالخادم مرة لتظهر القطع.</Alert> : null}
       <section aria-label="البحث والتصفية" className="flex flex-col gap-2">
         <div className="grid gap-2 md:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]">
