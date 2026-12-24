@@ -38,7 +38,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.ok(await until(()=>s.$('h1')&&s.$('h1').textContent==='الإدارة'),'the admin section');
  const navs=[...s.d.querySelectorAll('nav[aria-label=الأقسام]')];assert.equal(navs.length,2,'sidebar and bottom bar');
  const side=[...navs[0].querySelectorAll('a')].map(a=>[a.textContent,a.getAttribute('href')]);
- assert.deepEqual(side,[['الرئيسية','/app/'],['البيع والاستبدال','/app/sale'],['المخزون','/app/inventory'],['الأمانات','/#am'],['الزبائن','/#cu'],['التقارير','/#rp'],['الإدارة','/app/settings']],'the sections, old ones to their tab in the old app');
+ assert.deepEqual(side,[['الرئيسية','/app/'],['البيع والاستبدال','/app/sale'],['المخزون','/app/inventory'],['الأمانات','/app/amanat'],['الزبائن','/#cu'],['التقارير','/#rp'],['الإدارة','/app/settings']],'the sections, old ones to their tab in the old app (the amanat in the new one since M3.5.1)');
  assert.equal(navs[0].querySelector('[aria-current=page]').textContent,'الإدارة');
  assert.ok(await until(()=>s.stored().outbox.length===0),'the queue was sent');
  assert.ok(await until(()=>s.stored().prices['21']===130000&&s.stored().st.name==='مجوهرات الهيكل'),'read back from the server');

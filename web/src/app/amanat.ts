@@ -5,6 +5,8 @@
 import { enqueue, uid, update, withQueued, withQueuedAm, type State, type Storage } from '../client/index.ts';
 import { ymd } from './format.ts';
 import { g } from './items.ts';
+import { amStage, days } from './home.ts';
+import { customerOf, fillT, tpl, waNum, waSend, type Customer, type Sent } from './customers.ts';
 
 export const REASONS = ['فحص', 'إصلاح', 'ضمان', 'أخرى'] as const;
 export const SIG_MAX = 150000;
@@ -70,4 +72,27 @@ export function addAmanah(storage: Storage, f: Form): Payload {
 export function returnAmanah(storage: Storage, a: { item_id: string; customer: string }): void {
   const op = enqueue(storage, 'amanah.return', { item_id: a.item_id }, undefined, a.customer);
   update(storage, (x) => { x.items = withQueued(x.items, [op]); x.am = withQueuedAm(x.am, [op]); });
+}
+
+// M3.5.1: ما تعرضه شاشة الأمانات وتذكيرها، بلا React.
+const MONTHS = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
+/** تاريخ الاستحقاق كما في التصميم المعتمد («21 كانون الأول»)، وبالسنة حين لا يكون في سنة اليوم. والتاريخ بغير شكله يُعرض كما هو. */
+export function arDate(due: string, now = Date.now()): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(due);
+  if (!m || +m[2]! < 1 || +m[2]! > 12) return due;
+  return +m[3]! + ' ' + MONTHS[+m[2]! - 1] + (+m[1]! === new Date(now).getFullYear() ? '' : ' ' + m[1]);
+}
+/** سطر الاستحقاق: المتأخرة «كان مستحقاً …»، ومستحقة اليوم بلا تاريخ (وسمها «اليوم»)، والقادمة بتاريخها. */
+export const dueLine = (a: Amanah, now = Date.now()): string => (a.days < 0 ? 'كان مستحقاً ' + arDate(a.due, now) : a.days === 0 ? '' : arDate(a.due, now));
+/** وسم المتأخرة («متأخرة يومين») ومستحقة اليوم («اليوم»)، والقادمة بلا وسم. */
+export const lateTag = (a: Amanah): string => (a.days < 0 ? 'متأخرة ' + days(-a.days) : a.days === 0 ? 'اليوم' : '');
+
+/** «تذكير واتساب» كما amWa في mods1.js: الزبون المحفوظ إن رُبط وإلا الاسم والهاتف في الأمانة، ومرحلة amStage (وإلا «قبل الاستحقاق»)
+ *  وقالبها، والمرجع am:<القطعة>:<المرحلة>، ثم waSend نفسه الذي يرسل «شكر عبر واتساب». */
+export function remind(storage: Storage, s: State, a: Amanah, now = Date.now()): Sent {
+  const c: Customer = (a.cust_id && customerOf(s, a.cust_id)) || { id: '', name: a.customer, phone: a.phone };
+  if (!waNum(s, c.phone)) return { ok: false, message: 'لا يوجد رقم واتساب لهذا الزبون — أضفه أولاً' };
+  const kind = amStage(a.due, now) || 'amanat_before', st = (s.st && typeof s.st === 'object' ? s.st : {}) as Record<string, unknown>;
+  const text = fillT(tpl(s, kind), { 'الاسم': c.name, 'المتجر': String(st.name || ''), 'القطعة': a.name || 'قطعتكم', 'التاريخ': a.due });
+  return waSend(storage, s, c, kind, text, 'am:' + a.item_id + ':' + kind);
 }

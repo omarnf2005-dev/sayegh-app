@@ -69,7 +69,7 @@ export function priceAlert(s: State): 'missing' | 'stale' | null {
   return REQ.some((k) => !ptk[k] || !isT(ptk[k] as number)) ? 'stale' : null;
 }
 
-const days = (n: number) => (n === 1 ? 'يوماً' : n === 2 ? 'يومين' : n <= 10 ? n + ' أيام' : n + ' يوماً');
+export const days = (n: number) => (n === 1 ? 'يوماً' : n === 2 ? 'يومين' : n <= 10 ? n + ' أيام' : n + ' يوماً');
 const pieces = (n: number) => (n === 1 ? 'قطعة واحدة' : n === 2 ? 'قطعتان' : n <= 10 ? n + ' قطع' : n + ' قطعة');
 export type Need = { text: string; tag: string; tone: 'bad' | 'warn' | 'info'; to: string | null };
 /** «يحتاجك الآن» (القرار 4): ما في التصميم، ومعه homeExtra للمالك، كل بند برابطه (القديمة حيث لا شاشة جديدة بعد). */

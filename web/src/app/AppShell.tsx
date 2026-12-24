@@ -2,7 +2,7 @@
 // («المزيد» يفتح بقية الأقسام)، وترويسة باسم المتجر والفرع وسعر عيار 21 (رابط سعر اليوم منذ M3.2.1) ومؤشر الاتصال بعدد العمليات المعلّقة، والمستخدم ودوره والخروج.
 // والدخول شرط: بلا جلسة يُفتح /login. والأقسام التي لم تُبنَ بعد روابط إلى الواجهة القديمة على /، فلا رابط ميت. والمزامنة في useSync.
 // ومنذ M3.4b.1 «الرئيسية» إلى /، وكل قسم قديم إلى قسمه في القديمة (/#am و/#cu و/#rp، يفتحه boot.js لمن يراه دوره)، وشارة بعدد
-// الأمانات المستحقة اليوم أو قبله على «الأمانات» (القرار 8 في خطة M3.4b، كما badge في mods1.js).
+// الأمانات المستحقة اليوم أو قبله على «الأمانات» (القرار 8 في خطة M3.4b، كما badge في mods1.js). ومنذ M3.5.1 «الأمانات» إلى /amanat.
 import { useEffect, useState, type ReactNode } from 'react';
 import { mine, ROLE, update } from '../client/index.ts';
 import { Button } from '../ui/Button.tsx';
@@ -49,7 +49,7 @@ export const SECTIONS: Section[] = [
   { key: 'home', label: 'الرئيسية', to: '/' },
   { key: 'sale', label: 'البيع والاستبدال', to: '/sale' },
   { key: 'inv', label: 'المخزون', to: '/inventory' },
-  { key: 'am', label: 'الأمانات', old: '/#am' },
+  { key: 'am', label: 'الأمانات', to: '/amanat' },
   { key: 'cu', label: 'الزبائن', old: '/#cu' },
   { key: 'rp', label: 'التقارير', old: '/#rp' },
   { key: 'admin', label: 'الإدارة', to: '/settings' },
@@ -115,7 +115,7 @@ export function AppShell({ section, children }: { section: string; children: Rea
         <Link to="/" current={section === 'home'} className={'no-underline ' + (section === 'home' ? 'text-gold-ink' : 'text-muted')}>الرئيسية</Link>
         <Link to="/inventory" current={section === 'inv'} className={'no-underline ' + (section === 'inv' ? 'text-gold-ink' : 'text-muted')}>المخزون</Link>
         <Link to="/sale" aria-label="بيع جديد" current={section === 'sale'} className="flex justify-center no-underline"><span className="-mt-6 flex size-[58px] items-center justify-center rounded-full bg-gold text-[30px] font-extrabold text-[#1c1912]">+</span></Link>
-        <a href="/#am" className="relative text-muted no-underline">الأمانات{due ? <span aria-label={due + ' مستحقة'} className="absolute -top-1 ms-1 rounded-full bg-warn px-1.5 text-[11px] text-bg">{due}</span> : null}</a>
+        <Link to="/amanat" current={section === 'am'} className={'relative no-underline ' + (section === 'am' ? 'text-gold-ink' : 'text-muted')}>الأمانات{due ? <span aria-label={due + ' مستحقة'} className="absolute -top-1 ms-1 rounded-full bg-warn px-1.5 text-[11px] text-bg">{due}</span> : null}</Link>
         <button type="button" aria-expanded={more} aria-controls="more" onClick={() => setMore(!more)} className="font-bold text-muted">المزيد</button>
       </nav>
       {more ? (

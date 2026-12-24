@@ -909,6 +909,9 @@ test('groups() puts the amanat late, due today or later by the device date; form
   assert.deepEqual([gr.late[0].name, gr.late[0].w, gr.late[0].has_sig, gr.later[1].name], ['خاتم', 6.1, true, ''], 'an amanah with no item still shows');
   assert.deepEqual(AM.groups({}, now), { late: [], today: [], later: [], n: 0, w: 0 });
   assert.deepEqual(AM.emptyForm(now), { customer: '', phone: '', name: 'خاتم', w: '', k: 21, reason: 'فحص', due: '2030-01-12', signature: null }, 'due in seven days, as amForm');
+  // M3.5.1: the dates as the approved design shows them (the Iraqi month names), with the year only when it is not this year
+  assert.deepEqual(['2030-01-08', '2030-12-21', '2031-01-03', '2030-13-01', '5/1/2030'].map((d) => AM.arDate(d, now)), ['8 كانون الثاني', '21 كانون الأول', '3 كانون الثاني 2031', '2030-13-01', '5/1/2030']);
+  assert.deepEqual([gr.late[0], gr.today[0], gr.later[0]].map((a) => [AM.dueLine(a, now), AM.lateTag(a)]), [['كان مستحقاً 3 كانون الثاني', 'متأخرة يومين'], ['', 'اليوم'], ['8 كانون الثاني', '']]);
   // the server's own refusals (lib/domain/ops.ts amanah.add), checked against it
   const f = { ...AM.emptyForm(now), customer: 'علي', w: '5' };
   const cases = [
