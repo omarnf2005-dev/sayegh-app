@@ -1,7 +1,7 @@
 // M3.7b.1 (خطة M3.7b): «التحليلات» /app/analytics بأرقام analytics.ts (M3.7b.0) وسلوك V.an وsendWeekly وV.fc وsugPO وsgGo وrecFb في
 // public/mods3.js، بعناصر التصاميم المعتمدة وحدها (القرار 1: البطاقات والأشرطة والجداول والتنبيهات والتبويبات والوسوم).
-// - شاشة واحدة بتبويبات كـ NAV (القرار 2): هنا «لوحة التحليلات» و«التنبؤ والشراء»، والباقية تأتي في M3.7b.2 وM3.7b.3، ورابط التبويب في
-//   ?tab=. والبائع «التحليلات للمالك والمحاسب.» بلا طلب.
+// - شاشة واحدة بتبويبات كـ NAV (القرار 2): «لوحة التحليلات» و«التنبؤ والشراء» (M3.7b.1)، و«ماذا لو» و«الرسوم» (M3.7b.2)، و«الشذوذ
+//   والتوصيات» و«المساعد» (M3.7b.3)، ورابط التبويب في ?tab=. والبائع «التحليلات للمالك والمحاسب.» بلا طلب.
 // - القراءة (القرار 3): pullAnalytics كل 60 ثانية للفرع المختار، و«آخر قراءة من الخادم»، ودون اتصال آخر قراءة مع تنبيه، وبلا قراءة للفرع
 //   «جارٍ حساب التحليلات… (يتطلب اتصالاً بالخادم)». ولا تُعرض قراءة فرع آخر.
 // - الأرقام من الخادم كما هي بالدينار كاملاً (القرار 4). والكتابة للمالك وحده (القرار 5): التقرير الأسبوعي إلى واتساب المدير، و«موافقة»
@@ -12,7 +12,7 @@ import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Link } from '../ui/Link.tsx';
 import {
-  approvePo, bestSupplier, branchOf, cards, catName, change, concentration, feedback, levelOf, maxOf, barPct, methodOf, months, needs, NO_SUPPLIER,
+  AI_HELLO, anomalies, anomalyOf, approvePo, ask, bestSupplier, branchOf, cards, catName, change, concentration, feedback, levelOf, maxOf, barPct, methodOf, months, needs, NO_SUPPLIER,
   flow, heat, originsOf, poDraft, pullAnalytics, readOf, SCENARIOS, sendWeekly, TABS, tabsOf, vzOrigins, WI_DEFAULT, WI_NOTE, whatIf, wiNum, yoyRows, type An,
   type Reorder, type Tab, type WiScenario,
 } from './analytics.ts';
@@ -346,11 +346,79 @@ function Charts({ a, cur }: { a: An; cur: string }) {
   );
 }
 
+/** «الشذوذ والتوصيات» كـ V.ao: الشذوذ بنوعه (أول 30)، وتوصيات الشراء بدرجتها وسببها، و«قبول» و«رفض» للمالك (rec.feedback كما
+ *  recFb)، و«قبول» يفتح «التنبؤ والشراء» كـ go('fc'). */
+function Anomalies({ a, owner, after, toFc }: { a: An; owner: boolean; after: () => void; toFc: () => void }) {
+  const s = useStored(), xs = anomalies(a), [msg, setMsg] = useState('');
+  const fb = (cat: string, ok: boolean) => { feedback(localStorage, s, cat, ok); changed(); after(); if (ok) toFc(); else setMsg('سُجّل الرفض — ستنخفض درجته'); };
+  return (
+    <>
+      <Card title="كشف الشذوذ" id="ao_an">
+        {!xs.length ? <Alert tone="ok">لا شذوذ مرصود ✓</Alert> : (
+          <ul id="ao_list">
+            {xs.map((x, i) => { const [l, tone] = anomalyOf(x.type); return (
+              <li key={i} className="flex flex-wrap items-start justify-between gap-2 border-b border-line py-2 last:border-b-0">
+                <div><Tag t={l} tone={tone} /> <b>{x.title}</b><div className="text-[13px] text-muted">{x.detail}</div></div>
+                <span className="num text-[13px] text-muted">{dt(x.t)}</span>
+              </li>
+            ); })}
+          </ul>
+        )}
+        <p className="mt-1 text-[13px] text-muted">يفحص: المبيعات اليومية (انحراف إحصائي)، أجور المصنعية المعدّلة، نشاط البائعين في ساعات غير معتادة، محاولات المنع المتكررة، وحركات المخزون. هي تنبيهات للمراجعة وليست اتهاماً.</p>
+      </Card>
+      <Card title="توصيات الشراء الذكية" id="ao_rc">
+        {!a.recs.length ? <p className="text-muted">لا توصيات بعد (تحتاج مبيعات مرتبطة بزبائن)</p> : (
+          <ul id="ao_recs">
+            {a.recs.map((r) => (
+              <li key={r.cat} data-rec={r.cat} className="flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 last:border-b-0">
+                <div><b>{r.origin} عيار {r.k}</b> <Tag t={'درجة ' + r.score} tone="" /><div className="text-[13px] text-muted">{r.reason} · توقع {r.forecast_g} غ</div></div>
+                {owner ? <span className="no-print flex gap-2"><Button tone="primary" onClick={() => fb(r.cat, true)}>قبول</Button><Button onClick={() => fb(r.cat, false)}>رفض</Button></span> : null}
+              </li>
+            ))}
+          </ul>
+        )}
+        {msg ? <p id="ao_msg" role="status" className="mt-1 text-[13px] text-ok">{msg}</p> : null}
+        <p className="mt-1 text-[13px] text-muted">الدرجة = (عدد الزبائن الذين يفضّلون الصنف × 2) + ضغط التغطية + التوقع، وتُعدَّل بقراراتك السابقة (قبول/رفض) لهذا الصنف.</p>
+      </Card>
+    </>
+  );
+}
+
+/** «المساعد» كـ V.ai: السؤال إلى /assistant والجواب نصاً، والسجل في الذاكرة وحدها كالقديمة، وبلا رموز تعبيرية (القرار 8). */
+function Assistant() {
+  const [log, setLog] = useState<{ me: boolean; t: string }[]>([{ me: false, t: AI_HELLO }]), [q, setQ] = useState(''), [busy, setBusy] = useState(false), end = useRef<HTMLLIElement>(null);
+  useEffect(() => { end.current?.scrollIntoView?.({ block: 'nearest' }); }, [log]);
+  const send = async () => {
+    const t = q.trim(); if (!t || busy) return;
+    setLog((l) => [...l, { me: true, t }]); setQ(''); setBusy(true);
+    const ans = await ask(api, t);
+    setLog((l) => [...l, { me: false, t: ans }]); setBusy(false);
+  };
+  return (
+    <Card title="المساعد الذكي" id="ai_h">
+      <ul id="ai_l" aria-live="polite" className="flex max-h-[340px] flex-col gap-2 overflow-auto">
+        {log.map((m, i) => (
+          <li key={i} ref={i === log.length - 1 ? end : undefined} className={'whitespace-pre-wrap rounded-ctl border px-3 py-2 text-[14px] ' + (m.me ? 'border-info' : 'border-line bg-bg')}>
+            <b className="me-1">{m.me ? 'أنت:' : 'المساعد:'}</b>{m.t}
+          </li>
+        ))}
+      </ul>
+      {busy ? <p className="text-[13px] text-muted">جارٍ البحث…</p> : null}
+      <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+        <label htmlFor="ai_q" className="sr-only">سؤالك</label>
+        <input id="ai_q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="اكتب سؤالك…" maxLength={299} className={IN} />
+        <Button tone="primary" type="submit" disabled={busy}>اسأل</Button>
+      </form>
+      <p className="mt-1 text-[13px] text-muted">يفهم أسئلة عربية بسيطة عن المبيعات والمخزون والأمانات والأسعار والهوامش بقواعد لغوية صريحة (ليس نموذجاً لغوياً خارجياً)، ويقرأ بيانات متجرك فقط.</p>
+    </Card>
+  );
+}
+
 const tabFromUrl = (all: Tab[]): Tab => { const t = new URLSearchParams(location.search).get('tab') as Tab | null; return t && all.includes(t) ? t : all[0]!; };
 
 export function Analytics() {
-  const s = useStored(), role = s.auth?.user.role, owner = role === 'owner', all = tabsOf(s), ready: Tab[] = all.filter((t) => t === 'an' || t === 'fc' || t === 'wi' || t === 'vz');
-  const [tab, setTab] = useState<Tab>(() => tabFromUrl(ready.length ? ready : all));
+  const s = useStored(), role = s.auth?.user.role, owner = role === 'owner', all = tabsOf(s);
+  const [tab, setTab] = useState<Tab>(() => tabFromUrl(all));
   const d = useAnalytics(), r = readOf(s), cur = String((s.st as { currency?: string } | undefined)?.currency || 'د.ع');
   if (!all.length) return <AppShell section="an"><h1 className="text-screen font-extrabold">التحليلات</h1><Alert>التحليلات للمالك والمحاسب.</Alert></AppShell>;
   const branches = (Array.isArray(s.br) ? s.br : []) as { id: string; name: string; active?: unknown }[], br = branchOf(s);
@@ -369,19 +437,19 @@ export function Analytics() {
         <Button onClick={() => print()}>طباعة</Button>
       </div>
       <nav role="tablist" aria-label="التحليلات" className="no-print flex flex-wrap gap-1 border-b border-line">
-        {all.map((t) => ready.includes(t)
-          ? <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => pick(t)} className={TAB + (tab === t ? 'border-b-[3px] border-gold text-ink' : 'text-muted')}>{TABS[t]}</button>
-          : <a key={t} href={'/#' + t} className={TAB + 'text-muted'}>{TABS[t]}</a>)}
+        {all.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => pick(t)} className={TAB + (tab === t ? 'border-b-[3px] border-gold text-ink' : 'text-muted')}>{TABS[t]}</button>)}
       </nav>
       <div className="print-area flex flex-col gap-3">
         <p className="text-[13px] text-muted">{String((s.st as { name?: string } | undefined)?.name || '')} · {TABS[tab]}{r ? ' · ' + dt(r.t) : ''}</p>
         {r ? <p id="an_t" className="no-print num text-[13px] text-muted">آخر قراءة من الخادم {dt(r.t)} {tm(r.t)}{d.busy ? ' · جارٍ التحديث…' : ''}</p> : null}
         {r && d.off ? <Alert tone="warn">دون اتصال: هذه آخر قراءة، والتحديث يحتاج اتصالاً.</Alert> : null}
         {err ? <Alert tone="bad">تعذّر تحميل التحليلات: {err}</Alert> : null}
-        {!r ? <Alert>جارٍ حساب التحليلات… (يتطلب اتصالاً بالخادم)</Alert>
+        {tab === 'ai' ? <Assistant />
+          : !r ? <Alert>جارٍ حساب التحليلات… (يتطلب اتصالاً بالخادم)</Alert>
           : tab === 'fc' ? <Forecast a={r.an} owner={owner} after={d.after} />
             : tab === 'wi' ? <WhatIf a={r.an} cur={cur} />
             : tab === 'vz' ? <Charts a={r.an} cur={cur} />
+            : tab === 'ao' ? <Anomalies a={r.an} owner={owner} after={d.after} toFc={() => pick('fc')} />
             : <Dashboard a={r.an} owner={owner} cur={cur} />}
       </div>
     </AppShell>
