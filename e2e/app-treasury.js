@@ -1,7 +1,7 @@
 // M3.4b.2 (خطة M3.4b): الخزينة /app/treasury في jsdom على الخادم الحقيقي من نسخة الاختبار web/dist-e2e/. يثبت: المجاميع والجدولان حسب العيار
 // والمنشأ كما V.tr الحقيقية في القديمة على التخزين نفسه (صفاً بصف، بالدينار كاملاً)، وأن الأمانات والمسلَّمة لا تدخل، والفرع المختار،
 // وتنبيه القطع التي لا سعر لعيارها وأنها لا تدخل القيمة (القرار 1)، وتنبيه الأسعار، وبطاقة الخزينة في الرئيسية إليها، والمحاسب يراها،
-// والبائع لا.
+// والبائع لا. (M3.4b.3) و«جرّب الشاشة الجديدة» في رئيسية القديمة وخزينتها.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -70,5 +70,13 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  s=await screen(seedFor(ac));assert.ok(await until(()=>s.stored().readSid===A&&s.rows('tr_k').length===4),'the accountant sees it');s.w.close();
  s=await screen(seedFor(se));assert.ok(/الخزينة للمالك والمحاسب/.test(s.text())&&!s.$('table'),'not the seller');s.w.close();
  s=await screen(seedFor(r,x=>{x.readSid=A;x.prices={21:121000};x.ptk={}}),true);assert.ok(/لم تُدخَل أسعار العيارات الإلزامية/.test(s.text()));s.w.close();
+ // 5) «جرّب الشاشة الجديدة» في رئيسية القديمة وخزينتها (M3.4b.3)
+ const old=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,y)=>fetch(new URL(u,base+'/'),y);w.localStorage.setItem(C.KEY,seedFor(r))}});
+ assert.ok(await until(()=>old.window.eval('!!D.auth&&!syncing')));const od=old.window.document;
+ for(const [v,id,href] of [['home','nwh','/app/'],['tr','nwr','/app/treasury']]){
+  old.window.eval(`view='${v}';render()`);assert.ok(await until(()=>od.querySelector('#'+id+' a')),'the link in the old '+v);
+  assert.deepEqual([od.querySelector('#'+id+' a').getAttribute('href'),od.querySelector('#'+id+' a').textContent],[href,'جرّب الشاشة الجديدة']);
+ }
+ old.window.close();
  srv.close();console.log('app-treasury OK');process.exit(0);
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});
