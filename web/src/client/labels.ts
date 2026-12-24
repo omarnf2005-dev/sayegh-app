@@ -9,4 +9,6 @@ export const label = (t: string): string => LBL[t] || t;
 
 /** اسم العملية في سجل الجهاز كما enq في core.js: attempt.log باسم نوعه، والباقي من LBL. */
 export const auLabel = (type: string, payload: unknown): string =>
-  type === 'attempt.log' ? ((payload as { kind?: string } | null)?.kind === 'abandoned' ? 'قبض غير مؤكد' : 'محاولة منع') : label(type);
+  type === 'attempt.log'
+    ? (((k) => (k === 'abandoned' ? 'قبض غير مؤكد' : k === 'unstamped' ? 'تنبيه وسم' : 'محاولة منع'))((payload as { kind?: string } | null)?.kind))
+    : label(type);

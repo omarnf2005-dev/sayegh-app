@@ -46,7 +46,7 @@ export function ItemPanel({ item, onClose }: { item: Item; onClose: () => void }
     addEventListener('keydown', esc); return () => removeEventListener('keydown', esc);
   }, [onClose]);
   const p = expected(s, item), sid = s.auth?.store_id || '';
-  const sell = () => { const c = getCart(sid); setCart(sid, c.ids.includes(item.id) ? c : { ...c, ids: [...c.ids, item.id], ok: false }); navigate('/sale'); };
+  const sell = () => { const c = getCart(sid); setCart(sid, c.ids.includes(item.id) ? c : { ...c, ids: [...c.ids, item.id], ok: false, us: false }); navigate('/sale'); };
   const act = (status: string, note: string, ok: string) => { setStatus(item, status, note); setErr(''); setCust(''); setDone(ok); };
   const stamp = (e: FormEvent) => { e.preventDefault();
     if (!sno.trim()) { setSerr('أدخل رقم الوسمة'); return; }
