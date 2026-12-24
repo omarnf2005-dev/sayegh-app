@@ -25,8 +25,8 @@ const LBL = 'mb-0.5 block text-[13px] text-muted';
 const TAG = 'inline-flex whitespace-nowrap rounded-full border px-2.5 text-[12px] font-bold';
 const TD = 'border-b border-line px-2.5 py-2';
 
-/** يقرأ الورشة الآن، ثم بعد أن تُرسل عمليات الطابور كلها، كما ensure وafterSync في القديمة. */
-function useOps() {
+/** يقرأ الورشة الآن، ثم بعد أن تُرسل عمليات الطابور كلها، كما ensure وafterSync في القديمة. وتستعمله شاشة الموردين أيضاً (M3.6.1). */
+export function useOps() {
   const [loading, setLoading] = useState(false), alive = useRef(true);
   const read = async () => {
     setLoading(true);
