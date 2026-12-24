@@ -3,7 +3,8 @@
 // browser and no database: run with test:pg (separate from the 412). What it proves:
 //  1. before any read for the store of the session: the default, off, and labelsRead is false; a read saved for another store is not
 //     this store's;
-//  2. pullLabels reads every page of GET /labels (?after= from x-next-cursor) into dhahab_labels_v1, for the store of the session,
+//  2. pullLabels reads every page of GET /labels (?after= from x-next-cursor) into dhahab_labels_v1 when labels are on, the first
+//     page alone when they are off, for the store of the session,
 //     and writes nothing when the session changed store during the read;
 //  3. labelsOf lays the queued operations of this store over what was read, in order: labels.set (only the values the server accepts)
 //     and label.printed (one more per piece, a piece twice in one operation once); another store's operations are ignored.
@@ -40,6 +41,11 @@ test('pullLabels: every page, for the store of the session; nothing written when
   await L.pullLabels(s2, async (m, p) => { login(s2, 'S9'); const [body, next] = pages[p]; return { body, next }; });
   assert.equal(s2.getItem(L.LKEY), null, 'the session moved to another store: nothing written');
   const s3 = mem(); await L.pullLabels(s3, async () => assert.fail('no request without a session'));
+  // off: the first page alone, even with a cursor (no heavy sync for a store that does not use labels)
+  const s4 = mem(); login(s4, 'S1'); const seen4 = [];
+  await L.pullLabels(s4, async (m, p) => { seen4.push(p); return { body: { settings: { on: false, size: '40x25', code: 'auto', dpi: 203, dx: 0 }, printed: [{ item_id: 'a', t: 1, n: 1, by: 'x' }] }, next: 'c1' }; });
+  assert.deepEqual(seen4, ['/labels'], 'off: one page');
+  assert.deepEqual(Object.keys(JSON.parse(s4.getItem(L.LKEY)).printed), ['a']);
 });
 
 test('labelsOf: the queued operations of this store over what was read, in order', () => {

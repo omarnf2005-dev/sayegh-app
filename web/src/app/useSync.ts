@@ -23,11 +23,15 @@ export function useSync(): { online: boolean; syncing: boolean; now: () => void 
   async function run() {
     if (busy.current) return;
     busy.current = true; setSyncing(true);
-    // M3.4c.2: وبعد المزامنة إعداد الملصقات وما طُبع (GET /labels)، ليعرف الجهاز ما فعّله المالك على جهاز آخر
-    try { await syncAll(localStorage, api); await pullLabels(localStorage, api); on.current = true; setOnline(true); } catch (x) {
+    try { await syncAll(localStorage, api); on.current = true; setOnline(true); } catch (x) {
       if (x instanceof ApiError && x.status === 401) { expire(localStorage); changed(); navigate('/login', true); }
       else if (x instanceof ApiError && x.net) { on.current = false; setOnline(false); }
-    } finally { busy.current = false; setSyncing(false); changed(); }
+      busy.current = false; setSyncing(false); changed(); return;
+    }
+    // M3.4c.2: وبعد المزامنة إعداد الملصقات وما طُبع (GET /labels)، ليعرف الجهاز ما فعّله المالك على جهاز آخر. وفشله لا يُفشل المزامنة
+    // ولا يُظهر خطأ، ويبقى آخر إعداد محفوظ (مراجعة المنسّق على #242).
+    try { await pullLabels(localStorage, api); } catch { /* يبقى آخر ما قُرئ */ }
+    busy.current = false; setSyncing(false); changed();
   }
   async function check() {
     const ok = await ping();

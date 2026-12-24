@@ -24,7 +24,8 @@ const LKEY='dhahab_labels_v1';
  const screen=async(seed,off=false,labels=null)=>{
   const at='/app/store-settings',html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
-   w.__off=off;w.__seen=[];w.fetch=(u,o)=>{if(w.__off)return Promise.reject(new TypeError('offline'));w.__seen.push(String(u));return fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};
+   w.__off=off;w.__seen=[];w.__badLabels=false;w.fetch=(u,o)=>{if(w.__off)return Promise.reject(new TypeError('offline'));w.__seen.push(String(u));
+   if(w.__badLabels&&String(u).startsWith('/labels'))return Promise.resolve(new Response(JSON.stringify({error:'BOOM',message:'عطل في الملصقات'}),{status:500,headers:{'content-type':'application/json'}}));return fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};
    w.localStorage.setItem(C.KEY,seed);if(labels)w.localStorage.setItem(LKEY,labels)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const set=(q,v)=>{const el=$(q),P=el.tagName==='SELECT'?w.HTMLSelectElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(P,'value').set.call(el,v);el.dispatchEvent(new w.Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}))};
@@ -67,10 +68,17 @@ const LKEY='dhahab_labels_v1';
  assert.ok(await until(()=>s.lab().settings.dx===30),'read back');assert.deepEqual(vals(s),[true,'50x30','code128','300','3.0']);
  const au=(await call('GET','/audit?type='+encodeURIComponent('إعدادات الملصقات'),null,r.token)).rows.map(a=>a.det);
  assert.deepEqual(au.sort(),['label_dx: -15 ← 30','labels_on: 0 ← 1 · label_size: 40x25 ← 50x30 · label_code: auto ← code128 · label_dpi: 203 ← 300 · label_dx: 0 ← -15'].sort(),'audited');s.w.close();
+ // 4ب) فشل GET /labels لا يُفشل المزامنة ولا يُظهر خطأ، ويبقى آخر ما قُرئ (مراجعة المنسّق على #242)
+ s=await screen(seedFor(r));assert.ok(await until(()=>s.$('#lb_on')&&s.lab()&&s.lab().settings.dx===30));
+ s.w.__badLabels=true;s.set('#lb_dx','-0.5');await s.save();assert.ok(await until(()=>s.stored().outbox.length===0),'the sync went through');
+ assert.ok(await until(()=>s.w.__seen.filter(u=>u==='/labels').length>=2),'GET /labels asked, and failed');await wait(150);
+ assert.equal(s.lab().settings.dx,30,'the last labels read are kept');assert.ok(!/عطل في الملصقات/.test(s.d.body.textContent),'no error shown');
+ assert.ok(!/دون اتصال/.test(s.d.body.textContent),'still online');
+ s.w.__badLabels=false;s.w.dispatchEvent(new s.w.Event('dhahab:sync'));assert.ok(await until(()=>s.lab().settings.dx===-5),'read again once /labels answers');s.w.close();
  // 5) جهاز آخر يقرؤه، وقبل القراءة لا نموذج (الصفحة مقروءة والملصقات لا)
  s=await screen(seedFor(r,x=>{x.readSid=A}),true);await wait(300);
  assert.ok(s.sec()&&!s.$('#lb_on'),'no form before the labels are read');assert.ok(/لم يُقرأ إعداد الملصقات على هذا الجهاز بعد/.test(s.text()));
- s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.$('#lb_on')&&JSON.stringify(vals(s))===JSON.stringify([true,'50x30','code128','300','3.0'])),'read: what the owner set on the other device '+(s.$('#lb_on')&&JSON.stringify(vals(s))));
+ s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.$('#lb_on')&&JSON.stringify(vals(s))===JSON.stringify([true,'50x30','code128','300','-0.5'])),'read: what the owner set on the other device '+(s.$('#lb_on')&&JSON.stringify(vals(s))));
  s.w.close();
  // 6) إعداد محفوظ لمتجر آخر على الجهاز لا يُعدّ قراءة لهذا المتجر
  s=await screen(seedFor(r,x=>{x.readSid=A}),true,JSON.stringify({sid:'another-store',settings:{on:true,size:'72x10',code:'qr',dpi:300,dx:5},printed:{}}));await wait(300);

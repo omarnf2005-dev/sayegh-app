@@ -51,7 +51,8 @@ export function labelsOf(storage: Storage): Labels {
   return { sid, settings, printed };
 }
 
-/** يقرأ GET /labels بكل صفحاته لمتجر الجلسة ويحفظه، ولا يكتب شيئاً إن تغيّر المتجر أثناء القراءة. */
+/** يقرأ GET /labels لمتجر الجلسة ويحفظه، ولا يكتب شيئاً إن تغيّر المتجر أثناء القراءة. والملصقات مفعّلة تُقرأ كل الصفحات، ومعطّلة
+ * الصفحة الأولى وحدها، فلا تثقل المزامنة على متجر لا يستعملها (مراجعة المنسّق على #242). */
 export async function pullLabels(storage: Storage, api: Api): Promise<void> {
   const sid = sidOf(load(storage));
   if (!sid) return;
@@ -62,7 +63,7 @@ export async function pullLabels(storage: Storage, api: Api): Promise<void> {
     const b = r.body as { settings?: Settings; printed?: { item_id: string; t: number; n: number; by: string }[] };
     if (b.settings) settings = apply(DEFAULT, b.settings as unknown as Record<string, unknown>);
     for (const x of b.printed || []) printed[x.item_id] = { t: x.t, n: x.n, by: x.by };
-    if (!r.next) break;
+    if (!r.next || !settings.on) break;
     after = r.next;
   }
   if (sidOf(load(storage)) !== sid) return;
