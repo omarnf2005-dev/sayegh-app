@@ -1,6 +1,6 @@
 // M3.4b.1 (خطة M3.4b): الرئيسية /app/ على تصميم «الرئيسية وأسعار اليوم» المعتمد، بأرقام home.ts (M3.4b.0) وتعريف V.home في public/core.js:
 // «صورة يومك» وتاريخ اليوم، وأزرار «استبدال» و«إضافة قطعة» و«استلام أمانة» و«+ بيع جديد» (لغير المحاسب)، وتنبيه الأسعار كما SC، وشريط
-// سعر اليوم (من حدّثه ومتى، وعيارات 24 و22 و21 و18 بالغرام والمثقال)، وأربع بطاقات (مبيعات اليوم، والخزينة لغير البائع بالدينار كاملاً،
+// سعر اليوم (من حدّثه ومتى، وعيارات 24 و22 و21 و18 بالغرام والمثقال)، وأربع بطاقات (مبيعات اليوم، والخزينة لغير البائع بالدينار كاملاً، ومنذ M3.4b.2 رابطها /treasury،
 // القرار 2، والأمانات المستحقة، وغير الموسومة بعبارة القرار 3)، و«يحتاجك الآن» بروابطه (القرار 4)، وآخر خمس فواتير (القرار 7).
 import type { ReactNode } from 'react';
 import { Alert } from '../ui/Alert.tsx';
@@ -67,12 +67,12 @@ export function Home() {
           <div className="text-[13px] text-muted">{sa.n} فاتورة{sa.card ? ' · ' + sa.card + ' بالبطاقة' : ''}</div>
         </To>
         {seller ? null : (
-          <a href="/#tr" className={CARD + ' text-ink no-underline'} data-card="treasury">
+          <Link to="/treasury" className={CARD + ' text-ink no-underline'}>
             <div className="text-[13px] text-muted">الخزينة بسعر اليوم</div>
             <div className="num text-[24px] font-extrabold">{f(tr.total)} <small className="text-[13px] text-muted">د.ع</small></div>
             <div className="num text-[13px] text-muted">{g(tr.w)} غ · {mq(s, tr.w)} مثقال</div>
             {tr.missing ? <div className="text-[13px] text-warn">⚠ قطع بعيارات بلا سعر لا تُحتسب قيمتها</div> : null}
-          </a>
+          </Link>
         )}
         <To to={acc ? null : '/#am'} className={CARD + ' text-ink no-underline'}>
           <div className="text-[13px] text-muted">أمانات مستحقة اليوم</div>
