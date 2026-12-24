@@ -1,0 +1,172 @@
+// M3.4.1 (خطة M3.4): شاشة البيع على تصميم «بيع جديد» المعتمد، بسلوك V.pos وplist وpick وsell وcancelSale في public/core.js، ومنطقها في
+// sale.ts (M3.4.0): البحث بالاسم والباركود والمنشأ والوزن والعيار (أول ثماني نتائج كما plist)، وقارئ الباركود يكتب ثم Enter فتُضاف القطعة
+// بباركودها (القرار 8: لا كاميرا). والقطع الممنوعة والكسر مقفلة بسببها بلا زر، ومسح باركودها يسجّل المحاولة كما pick (القرار 3). وفي
+// الفاتورة تفصيل كل قطعة من المحرك، وتنبيه سعر لم يُحدَّث اليوم ومنع عيار بلا سعر، والتكلفة والهامش للمالك، وتعديل أجرة المثقال لهذه
+// القطعة بعدد صحيح (القرار 4)، والإجمالي، ونقدي أو بطاقة برقم العملية، وسطر التقابض الثابت بدل «لاحقاً» (القرار 2)، والحد القانوني،
+// و«قبضت كامل المبلغ»، و«إتمام البيع» معطّلاً حتى لا يمنعه شيء (saleProblem)، و«إلغاء» يسجّل السلة غير المقبوضة كما cancelSale. ثم
+// الإيصال. وإضافة قطعة أو إزالتها أو تعديل أجرتها يرفع تأكيد القبض لأن المبلغ تغيّر، والدفع ورقم العملية لا يرفعانه. والسلة في الذاكرة (cart.ts، القرار 7). والزبون والهوية في M3.4.2،
+// والاستبدال والفواتير روابط إلى القديمة حتى M3.4.3 وM3.4.4.
+import { useState } from 'react';
+import { Alert } from '../ui/Alert.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Link } from '../ui/Link.tsx';
+import { AppShell } from './AppShell.tsx';
+import { useCart } from './cart.ts';
+import { REQ, dt, f, isT, tm } from './format.ts';
+import { expected, g, items, mq, type Item } from './items.ts';
+import { Receipt, type Invoice } from './Receipt.tsx';
+import { aboveLimit, cancelSale, cartTotal, emptyCart, lines, logAttempt, parseWage, pickProblem, saleProblem, sell, threshold, type Cart } from './sale.ts';
+import { changed, hasRead, useStored } from './store-hook.ts';
+import { requestSync } from './useSync.ts';
+
+const TAG = 'inline-flex whitespace-nowrap rounded-full border px-3 py-1 text-[12px] font-bold';
+const IN = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3.5 text-ink';
+/** نتائج البحث كما plist في core.js: النص في الاسم والباركود والمنشأ والوزن والعيار، وأول ثمانٍ. */
+export const search = (list: readonly Item[], q: string): Item[] =>
+  list.filter((i) => !q || (String(i.name) + String(i.barcode) + String(i.origin) + String(i.w) + String(i.k)).includes(q)).slice(0, 8);
+
+export function Sale() {
+  const s = useStored(), role = s.auth?.user.role, owner = role === 'owner', sid = s.auth?.store_id || '';
+  const [c, setC] = useCart(sid);
+  const [q, setQ] = useState(''), [note, setNote] = useState<{ tone: 'bad' | 'ok'; text: string } | null>(null);
+  const [wt, setWt] = useState<Record<string, string>>({}), [wo, setWo] = useState<Record<string, boolean>>({});
+  const [done, setDone] = useState<Invoice | null>(null), [more, setMore] = useState(false);
+  const prices = (s.prices || {}) as Record<string, number>, ptk = (s.ptk || {}) as Record<string, number>;
+  const wages = (s.wages || {}) as Record<string, Record<string, number> | undefined>;
+  const all = items(s), found = search(all, q), ls = lines(s, c), { t } = cartTotal(s, c);
+  const problem = c.ids.length ? saleProblem(s, c) : null, limit = threshold(s);
+  const edit = (fn: (c: Cart) => Cart) => setC((x) => ({ ...fn(x), ok: false }));
+
+  const add = (i: Item) => {
+    const p = pickProblem(i);
+    if (p) { logAttempt(localStorage, p.kind, p.detail); changed(); requestSync(); setNote({ tone: 'bad', text: p.message }); return; }
+    setNote(null); setMore(false);
+    if (!c.ids.includes(i.id)) edit((x) => ({ ...x, ids: [...x.ids, i.id] }));
+  };
+  const scan = () => {
+    const code = q.trim(), i = code ? all.find((x) => x.barcode === code) : undefined;
+    if (!i) { if (code) setNote({ tone: 'bad', text: 'لا قطعة بهذا الباركود: ' + code }); return; }
+    setQ(''); add(i);
+  };
+  const remove = (id: string) => edit((x) => { const wg = { ...x.wg }; delete wg[id]; return { ...x, ids: x.ids.filter((y) => y !== id), wg }; });
+  const wage = (id: string, v: string) => {
+    setWt({ ...wt, [id]: v });
+    const r = parseWage(v);
+    edit((x) => ({ ...x, wg: { ...x.wg, [id]: 'value' in r ? r.value : NaN } }));
+  };
+  const reset = () => { setC(() => emptyCart()); setWt({}); setWo({}); };
+  const cancel = () => { if (cancelSale(localStorage, s, c)) { changed(); requestSync(); } reset(); setNote(null); };
+  const complete = () => {
+    try { const { inv } = sell(localStorage, s, c); changed(); requestSync(); reset(); setNote(null); setDone(inv as unknown as Invoice); }
+    catch (e) { setNote({ tone: 'bad', text: (e as Error).message }); }
+  };
+
+  if (role === 'accountant') return <AppShell section="sale"><h1 className="text-screen font-extrabold">بيع جديد</h1><Alert>البيع والاستبدال للمالك والبائع.</Alert></AppShell>;
+  const missing = REQ.some((k) => !(prices[k]! > 0)), stale = REQ.some((k) => !ptk[k] || !isT(ptk[k]!));
+  const errOf = (id: string) => { const v = wt[id]; if (v === undefined) return ''; const r = parseWage(v); return 'error' in r ? r.error : ''; };
+
+  return (
+    <AppShell section="sale">
+      <nav aria-label="البيع والاستبدال" className="no-print flex flex-wrap items-center gap-2">
+        <span aria-current="page" className="inline-flex min-h-[38px] items-center rounded-ctl border border-gold bg-gold px-4 font-bold text-[#1c1912]">بيع</span>
+        <a href="/#ex" className="inline-flex min-h-[38px] items-center rounded-ctl border border-line bg-card px-4 font-bold text-ink no-underline">استبدال (شراء كسر ثم بيع)</a>
+        <a href="/#iv" className="inline-flex min-h-[38px] items-center rounded-ctl border border-line bg-card px-4 font-bold text-ink no-underline">الفواتير</a>
+      </nav>
+      <h1 className="text-screen font-extrabold no-print">بيع جديد</h1>
+      {missing ? <Alert tone="bad">لم تُدخَل أسعار العيارات الإلزامية (24 و21 و18) بعد{owner ? <> — <Link to="/prices">أدخلها الآن</Link></> : '. اطلب من المالك إدخالها.'}</Alert>
+        : stale ? <Alert tone="warn">سعر اليوم لم يُحدَّث (آخر تحديث {s.pt ? dt(s.pt as number) + ' ' + tm(s.pt as number) : '—'}){owner ? <> — <Link to="/prices">حدّثه</Link></> : null}</Alert> : null}
+      {!hasRead(s) ? <Alert tone="warn">لم تُقرأ بيانات المتجر على هذا الجهاز بعد: اتصل بالخادم مرة لتظهر القطع.</Alert> : null}
+      {note ? <Alert tone={note.tone}>{note.text}</Alert> : null}
+      {done ? <Receipt inv={done} onClose={() => setDone(null)} closeLabel="بيع جديد" /> : (
+      <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_470px] md:items-start">
+        <section aria-label="القطع" className={(more || !c.ids.length ? 'flex' : 'hidden') + ' min-w-0 flex-col gap-2.5 md:flex'}>
+          <input type="search" aria-label="بحث عن قطعة" placeholder="امسح الباركود أو اكتب اسم القطعة أو وزنها" value={q} autoFocus
+            onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); scan(); } }} className={IN + ' min-h-[52px] text-[17px]'} />
+          <ul className="flex flex-col rounded-[14px] border border-line bg-card px-4">
+            {found.length ? found.map((i) => {
+              const p = pickProblem(i), price = expected(s, i), inCart = c.ids.includes(i.id);
+              return (
+                <li key={i.id} data-id={i.id} className="flex items-center gap-3 border-b border-line py-3 last:border-0">
+                  <div className="min-w-0 flex-1">
+                    <div className="font-extrabold">{i.name}</div>
+                    <div className="text-[13px] text-muted num">{g(i.w)} غ ({mq(s, i.w)} مثقال) · عيار {i.k} · {i.origin} · {i.barcode}</div>
+                    {p ? <div className="text-[13px] font-bold text-bad">{p.kind === 'mixed' ? 'لا يدخل فاتورة بيع: يُشترى في الاستبدال' : 'لا يُباع: ' + (i.note || i.status)}</div> : null}
+                  </div>
+                  {p ? <span className={TAG + ' border-gold text-gold-ink'}>{i.status}</span> : (
+                    <>
+                      <div className="text-end"><div className="font-extrabold num">{price ? f(price.total) : <span className="text-warn">لا سعر</span>}</div><div className="text-[13px] text-muted">{inCart ? 'في الفاتورة' : 'السعر المتوقع'}</div></div>
+                      {inCart ? <span className={TAG + ' border-ok text-ok'}>أُضيفت ✓</span> : <Button tone="primary" className="min-h-[40px]" onClick={() => add(i)}>إضافة</Button>}
+                    </>
+                  )}
+                </li>
+              );
+            }) : <li className="py-3 text-muted">لا نتائج</li>}
+          </ul>
+        </section>
+        <section aria-labelledby="sl_t" className="flex flex-col gap-2.5 rounded-[14px] border border-line bg-card p-4">
+          <div className="flex items-center justify-between">
+            <h2 id="sl_t" className="text-[18px] font-extrabold">الفاتورة · {c.ids.length ? c.ids.length + ' قطعة' : 'فارغة'}</h2>
+            {c.ids.length ? <button type="button" onClick={cancel} className="text-[13px] text-gold-ink underline">إفراغ</button> : null}
+          </div>
+          {!c.ids.length ? <p className="text-muted">ابحث عن قطعة أو امسح باركودها لتُضاف هنا.</p> : null}
+          {ls.map(({ item: i, gp, price }) => {
+            const cost = (i as Item & { cost?: { total?: number } | null }).cost, err = errOf(i.id), def = (wages[i.origin] || {})[String(i.k)] ?? 0;
+            return (
+              <div key={i.id} data-line={i.id} className="flex flex-col gap-1 rounded-ctl border border-line px-3 py-2.5">
+                <div className="flex justify-between gap-2 font-extrabold"><span>{i.name}</span><span className="flex items-center gap-2"><span className="num">{price ? f(price.total) : '—'}</span>
+                  <button type="button" aria-label={'إزالة ' + i.name} onClick={() => remove(i.id)} className="text-muted">✕</button></span></div>
+                <div className="text-[13px] text-muted num">{g(i.w)} غ · عيار {i.k} · {i.origin}</div>
+                {!price ? <Alert tone="bad">لا سعر لعيار {i.k} — لا يمكن البيع.</Alert> : (
+                  <>
+                    {!ptk[i.k] || !isT(ptk[i.k]!) ? <Alert tone="warn">سعر عيار {i.k} لم يُحدَّث اليوم.</Alert> : null}
+                    <div className="flex justify-between text-[14px] text-muted"><span>معدن {g(i.w)} × {f(gp)}</span><span className="num">{f(price.metal)}</span></div>
+                    <div className="flex justify-between text-[14px] text-muted"><span>مصنعية {f(c.wg[i.id] != null && Number.isSafeInteger(c.wg[i.id]) ? c.wg[i.id]! : def)} للمثقال</span><span className="num">{f(price.wage)}</span></div>
+                    <div className="flex justify-between text-[14px] text-muted"><span>وسم ودمغة</span><span className="num">{f(price.stamp)}</span></div>
+                    {owner && cost && cost.total ? <p className="text-[13px] text-muted num">التكلفة {f(cost.total)} · الهامش {f(price.total - cost.total)} ({g((price.total - cost.total) / price.total * 100)}%)</p> : null}
+                  </>
+                )}
+                {wo[i.id] ? (
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor={'wo_' + i.id} className="text-[13px] text-muted">أجرة المثقال لهذه القطعة فقط (فارغ = أجرة المنشأ)</label>
+                    <input id={'wo_' + i.id} inputMode="numeric" placeholder={String(def)} value={wt[i.id] ?? ''} onChange={(e) => wage(i.id, e.target.value)}
+                      aria-invalid={err ? true : undefined} aria-describedby={err ? 'wo_' + i.id + '-note' : undefined} className={IN + ' num' + (err ? ' border-bad' : '')} />
+                    {err ? <span id={'wo_' + i.id + '-note'} className="text-[13px] text-bad">{err}</span> : null}
+                  </div>
+                ) : <button type="button" onClick={() => setWo({ ...wo, [i.id]: true })} className="self-start text-[13px] text-gold-ink underline">تعديل أجرة هذه القطعة</button>}
+              </div>
+            );
+          })}
+          {c.ids.length ? (
+            <>
+              <button type="button" onClick={() => setMore(true)} className="min-h-[46px] rounded-ctl border border-dashed border-line px-4 text-start font-bold md:hidden">+ إضافة قطعة أخرى</button>
+              <div className="sticky bottom-[76px] flex flex-col gap-2.5 bg-card md:static">
+                <div className="flex justify-between border-t border-dashed border-line pt-2 text-[24px] font-extrabold text-gold-ink"><span>الإجمالي</span><span className="num">{f(t)} د.ع</span></div>
+                <div role="group" aria-label="طريقة الدفع" className="grid grid-cols-2 gap-2">
+                  <Button tone={c.pay === 'cash' ? 'primary' : 'plain'} aria-pressed={c.pay === 'cash'} onClick={() => setC((x) => ({ ...x, pay: 'cash' }))}>نقدي</Button>
+                  <Button tone={c.pay === 'card' ? 'primary' : 'plain'} aria-pressed={c.pay === 'card'} onClick={() => setC((x) => ({ ...x, pay: 'card' }))}>بطاقة / POS</Button>
+                </div>
+                {c.pay === 'card' ? (
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="sl_card" className="text-[13px] text-muted">رقم عملية جهاز POS (الخصم والتحويل لحظيان)</label>
+                    <input id="sl_card" value={c.card} onChange={(e) => setC((x) => ({ ...x, card: e.target.value }))} className={IN} />
+                  </div>
+                ) : null}
+                <p className="text-[13px] text-muted">البيع بالتقابض في المجلس، نقداً أو بطاقة فقط. {Number.isFinite(limit) && limit > 0 ? <span className="num">{aboveLimit(s, t) ? 'فوق' : 'دون'} حد طلب الهوية ({f(limit)} د.ع).</span> : null}</p>
+                <label className="flex items-center gap-2.5 rounded-ctl border border-gold bg-gold/10 px-3 py-2.5 font-bold">
+                  <input type="checkbox" checked={c.ok} onChange={(e) => setC((x) => ({ ...x, ok: e.target.checked }))} className="size-[22px] accent-gold" />
+                  <span>قبضت كامل المبلغ <span className="num">{f(t)}</span> د.ع</span>
+                </label>
+                {problem ? <p id="sl_why" className="text-[13px] text-muted">{problem}</p> : null}
+                <div className="flex gap-2">
+                  <Button tone="primary" disabled={!!problem} aria-describedby={problem ? 'sl_why' : undefined} onClick={complete} className="min-h-[52px] flex-1 text-[17px]">إتمام البيع</Button>
+                  <Button onClick={cancel} className="min-h-[52px]">إلغاء</Button>
+                </div>
+              </div>
+            </>
+          ) : null}
+        </section>
+      </div>
+      )}
+    </AppShell>
+  );
+}

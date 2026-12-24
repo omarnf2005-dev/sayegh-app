@@ -41,3 +41,11 @@
 html { color-scheme: light dark; }
 body { margin: 0; background: var(--color-bg); color: var(--color-ink); font-family: var(--font-sans); font-size: var(--text-body); line-height: 1.6; }
 .num { font-variant-numeric: tabular-nums; }
+
+/* M3.4.1: «طباعة» في الإيصال تطبع الإيصال وحده (القرار 9). */
+@media print {
+  body * { visibility: hidden; }
+  .print-area, .print-area * { visibility: visible; }
+  .print-area { position: absolute; inset: 0 0 auto 0; border: 0; }
+  .no-print { display: none !important; }
+}
