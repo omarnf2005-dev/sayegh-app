@@ -826,8 +826,8 @@ test('home.ts sums what V.home and V.tr show, and lists what homeExtra lists', a
   assert.ok(e.includes(`${H.waPending(s)} رسالة واتساب جاهزة للإرسال · ${H.amSuggestions(s)} تذكير أمانة مقترح`), 'WhatsApp and reminders: ' + e);
   assert.ok(nd({}).includes(`${H.waPending(s)} رسالة واتساب جاهزة للإرسال · ${H.amSuggestions(s)} تذكير أمانة مقترح`));
   assert.equal(e.includes('اليوم الأحد'), new Date().getDay() === 0, 'Sunday’s report, as the old app');
-  assert.equal(H.needs(s, new Date('2026-12-27T12:00:00').getTime()).some((n) => n.to === '/#an'), true, 'Sunday');
-  assert.equal(H.needs(s, new Date('2026-12-28T12:00:00').getTime()).some((n) => n.to === '/#an'), false, 'not Monday');
+  assert.equal(H.needs(s, new Date('2026-12-27T12:00:00').getTime()).some((n) => n.to === '/analytics'), true, 'Sunday: to the analytics, M3.7b.4');
+  assert.equal(H.needs(s, new Date('2026-12-28T12:00:00').getTime()).some((n) => n.to === '/analytics'), false, 'not Monday');
   assert.ok(text(ev(dom, 'V.home()')).includes(`${x.rej.length} عملية رُفضت أو تعارضت عند المزامنة`)); assert.ok(nd({}).includes(`${x.rej.length} عملية رُفضت أو تعارضت عند المزامنة`));
   dom.window.close();
 });
@@ -840,7 +840,7 @@ test('needs(): its lines, tones and links by role; the price alert; the latest i
   assert.deepEqual(H.needs(acc).filter((n) => /^أمانة/.test(n.text)).map((n) => n.to), ['/amanat', '/amanat', '/amanat'], 'the amanat screen, which the accountant reads (M3.5.4)');
   for (const r of [acc, sel]) for (const iqw of [{}, { pending: true }, { ok: false, msg: 'خطأ' }]) {
     const st = { ...x.st, price_source: 'iqwealth', iqw_status: iqw };
-    assert.ok(!H.needs({ ...r, st }, new Date('2026-12-27T12:00:00').getTime()).some((n) => n.to === '/#wa' || n.to === '/#an' || n.to === '/price-source'), 'homeExtra is the owner’s');
+    assert.ok(!H.needs({ ...r, st }, new Date('2026-12-27T12:00:00').getTime()).some((n) => n.to === '/#wa' || n.to === '/analytics' || n.to === '/price-source'), 'homeExtra is the owner’s');
   }
   assert.ok(!H.needs({ ...owner, st: { ...x.st, iqw_status: { ok: false, msg: 'خطأ' } } }).some((n) => n.to === '/price-source'), 'a failed fetch is shown only when IQWealth is the source');
   const ago = (n) => { const q = new Date(Date.now() - n * 864e5); return q.getFullYear() + '-' + String(q.getMonth() + 1).padStart(2, '0') + '-' + String(q.getDate()).padStart(2, '0'); };

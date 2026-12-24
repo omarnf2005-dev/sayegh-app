@@ -88,7 +88,7 @@ export function needs(s: State, now = Date.now()): Need[] {
   if (owner) {
     const p = waPending(s), sg = amSuggestions(s, now);
     if (p || sg) out.push({ text: [p ? p + ' رسالة واتساب جاهزة للإرسال' : '', sg ? sg + ' تذكير أمانة مقترح' : ''].filter(Boolean).join(' · '), tag: 'فتح', tone: 'warn', to: '/#wa' });
-    if (new Date(now).getDay() === 0) out.push({ text: 'اليوم الأحد: تقرير الشراء الأسبوعي جاهز — افتحه وأرسله إلى واتساب المدير', tag: 'فتح', tone: 'info', to: '/#an' });
+    if (new Date(now).getDay() === 0) out.push({ text: 'اليوم الأحد: تقرير الشراء الأسبوعي جاهز — افتحه وأرسله إلى واتساب المدير', tag: 'فتح', tone: 'info', to: '/analytics' });
   }
   return out;
 }
