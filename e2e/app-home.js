@@ -47,8 +47,9 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
   const leaves=el=>{const tw=d.createTreeWalker(el,4),out=[];while(tw.nextNode()){const t=tw.currentNode.textContent.trim();if(t)out.push(t)}return out};
   const stored=()=>JSON.parse(w.localStorage.getItem(C.KEY));
   const sec=l=>d.querySelector(`section[aria-label="${l}"]`),link=(t,root=d.querySelector('main'))=>[...root.querySelectorAll('a')].find(a=>a.textContent.trim()===t);
+  const trCard=()=>[...d.querySelectorAll('section[aria-label="أرقام اليوم"] > *')].find(c=>/الخزينة بسعر اليوم/.test(c.textContent))||null;
   const needs=()=>[...d.querySelectorAll('section[aria-labelledby=hm_n] li')].map(l=>[...l.querySelectorAll('span')].map(x=>x.textContent).concat(l.querySelector('a')?l.querySelector('a').getAttribute('href'):null));
-  return {w,d,$,click,press,leaves,stored,sec,link,needs,text:()=>$('main').textContent}};
+  return {w,d,$,click,press,leaves,stored,sec,link,needs,trCard,text:()=>$('main').textContent}};
 
  // 1) المالك: العنوان والأزرار وشريط السعر
  let s=await screen(seedFor(r));assert.ok(await until(()=>s.stored().readSid===A&&s.stored().am.length===3&&s.stored().invS.length===7),'read');
@@ -65,7 +66,7 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
  assert.ok(cards.includes('الخزينة بسعر اليوم'+fm(tr.total)+' د.ع37 غ · 7.4 مثقال')&&tr.missing===1&&cards.includes('⚠ قطع بعيارات بلا سعر لا تُحتسب قيمتها'),'the treasury in whole dinars, and the warning: '+cards);
  assert.ok(!/مليون/.test(cards),'never rounded to millions (decision 2)');
  assert.ok(cards.includes('أمانات مستحقة اليوم2 ⚠من أصل 3 أمانة')&&cards.includes('قطع غير موسومة2 ⚠يجب وسمها قبل عرضها للبيع'),cards);
- assert.equal(s.d.querySelector('[data-card=treasury]').getAttribute('href'),'/#tr','the treasury in the old app until M3.4b.2');
+ assert.equal(s.trCard().getAttribute('href'),'/app/treasury','the treasury card opens the treasury (M3.4b.2)');
  // 3) يحتاجك الآن، وشارة الأمانات
  let nd=s.needs();assert.deepEqual(nd,[['أمانة حسين كاظم · خاتم أمانة 6.1 غ','متأخرة يومين','/#am'],['أمانة أم علي · سوار أمانة 18.2 غ','مستحقة اليوم','/#am'],['قطعتان بانتظار الوسم','عرض','/app/inventory?f=unstamped'],['2 تذكير أمانة مقترح','فتح','/#wa']],'the lines, oldest due first, then the owner’s reminders');
  assert.ok(/يحتاجك الآن · \d/.test(s.$('#hm_n').textContent));
@@ -86,13 +87,13 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
  s=await screen(seedFor(r));assert.ok(await until(()=>s.stored().readSid===A));await s.press(s.link('إضافة قطعة'));assert.ok(await until(()=>s.w.location.pathname==='/app/inventory'&&s.$('#ai_f')),'the add form');s.w.close();
  // 6) البائع: بلا الخزينة، ومبيعاته فواتيره
  s=await screen(seedFor(se));assert.ok(await until(()=>s.stored().readSid===A&&s.stored().invS.length===1));
- assert.equal(s.d.querySelector('[data-card=treasury]'),null,'no treasury for a seller');const sc=[...s.sec('أرقام اليوم').children].map(c=>c.textContent).join(' | ');
+ assert.equal(s.trCard(),null,'no treasury for a seller');const sc=[...s.sec('أرقام اليوم').children].map(c=>c.textContent).join(' | ');
  assert.ok(sc.includes('مبيعات اليوم (فواتيرك)'+fm(H.salesToday(s.stored()).total)+' د.ع1 فاتورة')&&H.salesToday(s.stored()).n===1,sc);assert.ok(s.link('+ بيع جديد'));assert.equal(s.link('تحديث السعر'),undefined,'only the owner updates prices');
  assert.ok(!s.needs().some(n=>n[2]==='/#wa'),'WhatsApp is the owner’s');s.w.close();
  // 7) المحاسب: بلا أزرار، ولا رابط لما لا يفتحه
  s=await screen(seedFor(ac));assert.ok(await until(()=>s.stored().readSid===A&&s.stored().am.length===3));
  for(const t of ['استبدال','إضافة قطعة','استلام أمانة','+ بيع جديد'])assert.equal(s.link(t),undefined,'no '+t);
- assert.ok(s.d.querySelector('[data-card=treasury]'),'the accountant sees the treasury');
+ assert.ok(s.trCard(),'the accountant sees the treasury');
  assert.deepEqual(s.needs().filter(n=>/^أمانة/.test(n[0])).map(n=>n[2]),[null,null],'the amanat without a link');
  assert.equal([...s.sec('أرقام اليوم').children].find(c=>/أمانات مستحقة/.test(c.textContent)).tagName,'DIV','nor the amanat card');s.w.close();
  // 8) تنبيه الأسعار، وما قبل القراءة
