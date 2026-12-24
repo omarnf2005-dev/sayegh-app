@@ -21,6 +21,7 @@ import { activeCustomers, customerOf, quickCustomer } from './customers.ts';
 import { changed, hasRead, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
 import { SaleTabs } from './SaleTabs.tsx';
+import { findByBarcode } from '../labels/scan.ts';
 
 const TAG = 'inline-flex whitespace-nowrap rounded-full border px-3 py-1 text-[12px] font-bold';
 const IN = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3.5 text-ink';
@@ -51,8 +52,9 @@ export function Sale() {
     setNote(null); setMore(false);
     if (!c.ids.includes(i.id)) edit((x) => ({ ...x, ids: [...x.ids, i.id] }));
   };
+  // M3.4c.4: المطابقة الحرفية أولاً، ثم بعد تطبيع لوحة المفاتيح العربية والأرقام وحالة الأحرف (findByBarcode)، والإعداد مفعّل أو معطّل
   const scan = () => {
-    const code = q.trim(), i = code ? all.find((x) => x.barcode === code) : undefined;
+    const code = q.trim(), i = findByBarcode(all, code);
     if (!i) { if (code) setNote({ tone: 'bad', text: 'لا قطعة بهذا الباركود: ' + code }); return; }
     setQ(''); add(i);
   };

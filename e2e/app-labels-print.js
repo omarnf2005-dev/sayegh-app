@@ -113,7 +113,9 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.ok(await until(()=>s.$('#inv_lbl_un').textContent===`طباعة غير المطبوعة (${un.length})`),s.$('#inv_lbl_un').textContent);
  await s.press(s.$('#inv_lbl_un'));assert.ok(await until(()=>s.sheet()));
  const pl=P.plan(un.map(item),Z,X);
- assert.deepEqual(pl.none.map(i=>i.id),['itm-004']);assert.deepEqual(pl.qr.map(p=>[p.item.id,p.fit.why]).sort(),[['itm-003','not_ascii'],...un.filter(id=>!['itm-003','itm-004'].includes(id)).map(id=>[id,'too_wide'])].sort());
+ assert.deepEqual(pl.none.map(i=>i.id),['itm-004']);// والقطعة المضافة في الخطوة 1 باركودها من معرّف عشوائي (GD وأول ثمانية)، فقد يتّسع Code128 أو لا: تُستثنى هنا، وموضعها في plan() يُفحص أدناه
+ assert.deepEqual(pl.qr.filter(p=>p.item.id!==added0).map(p=>[p.item.id,p.fit.why]).sort(),[['itm-002','too_wide'],['itm-003','not_ascii'],['itm-005','too_wide']]);
+ assert.ok(pl.print.some(p=>p.item.id===added0),'the added piece is printed, as Code128 or QR');
  const al=s.alerts().join(' | ');
  assert.ok(al.includes(S.WHY.too_wide+': ')&&al.includes('سوار مخرّم')&&al.includes(S.WHY.not_ascii+': خاتم عربي ذهب-٣')&&al.includes(S.WHY.too_long+': طقم برمز طويل'),al);
  L=[...s.sheet().querySelectorAll('.lbl')];assert.deepEqual(L.map(x=>x.dataset.id),pl.print.map(p=>p.item.id),'the labels, and none for the long barcode');
