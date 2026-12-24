@@ -75,19 +75,22 @@ function Receive({ po, onDone, onClose }: { po: Po; onDone: (text: string) => vo
   );
 }
 
-function NewPo({ onDone, onClose }: { onDone: (text: string) => void; onClose: () => void }) {
+/** نموذج أمر الشراء. والتحليلات (M3.7b.1) تفتحه بافتراضيات أمر مقترح (init) وعنوانه وإصداره (submit)، فلا نموذج ثانٍ للأمر. */
+export function NewPo({ onDone, onClose, init, title = 'أمر شراء جديد', submit: send }: {
+  onDone: (text: string) => void; onClose: () => void; init?: PoForm; title?: string; submit?: (fm: PoForm) => void;
+}) {
   const s = useStored(), v = suppliersOf(s), orgs = activeOrigins(s.orgs, s.wages);
-  const [fm, setFm] = useState<PoForm>(() => emptyPo(s)), [err, setErr] = useState('');
+  const [fm, setFm] = useState<PoForm>(() => init || emptyPo(s)), [err, setErr] = useState('');
   const set = (x: Partial<PoForm>) => { setFm({ ...fm, ...x }); setErr(''); };
   const setLine = (i: number, x: Partial<PoForm['lines'][number]>) => set({ lines: fm.lines.map((l, j) => (j === i ? { ...l, ...x } : l)) });
   const k = poCalc(fm), cur = String((s.st as { currency?: string } | undefined)?.currency || 'د.ع');
   const submit = () => {
-    try { createPo(localStorage, s, fm); changed(); onDone('أُصدر الأمر'); }
+    try { if (send) send(fm); else createPo(localStorage, s, fm); changed(); onDone('أُصدر الأمر'); }
     catch (e) { setErr((e as Error).message); }
   };
   return (
     <section id="sp_po" aria-labelledby="sp_pot" className={CARD + ' flex flex-col gap-2'}>
-      <h2 id="sp_pot" className="text-[18px] font-extrabold">أمر شراء جديد</h2>
+      <h2 id="sp_pot" className="text-[18px] font-extrabold">{title}</h2>
       <div className="grid gap-2 md:grid-cols-3">
         <div><label htmlFor="po_s" className={LBL}>المورد</label><select id="po_s" value={fm.supplier_id} onChange={(e) => set({ supplier_id: e.target.value })} className={IN}>
           {v.suppliers.filter((x) => x.active).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
