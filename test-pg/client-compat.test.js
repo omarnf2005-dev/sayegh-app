@@ -369,3 +369,91 @@ test('pullState keeps the local invoices whose operation is still queued', async
   await C.pullState(storage, api);
   assert.deepEqual(C.load(storage).invL, [{ op_id: 'q1', mark: 'queued' }]);
 });
+
+// M3.3.0 (the M3.3 plan, decisions 1 and 2): the inventory helpers in web/src/app/items.ts against the real core.js in jsdom. The
+// expected price comes from priceItem in lib/domain/engine.ts, and must show what calc shows for every carat and origin (with a wage,
+// without one, scrap, and «غير محدد», whose stamp is 0 in calc), weight and mithqal; a carat with no price is null where calc shows a
+// metal of 0. The filter keeps what ilist keeps, branch included. And pullState keeps the items whose operations are still queued.
+const I = require('../web/src/app/items.ts');
+test('expected() shows what calc shows, from the engine; a carat with no price is null', async () => {
+  const dom = await oldApp(saved);
+  const cases = [];
+  for (const mithqal_g of [undefined, 4.25]) {
+    const st = { name: 'x', stamp_fee: 2500, ...(mithqal_g ? { mithqal_g } : {}) };
+    const prices = { 18: 98000, 21: 121500, 22: 127333, 24: 141000 }; // 9 and 14 have no price
+    const wages = { 'تركي': { 18: 6000, 21: 7500, 22: 7000, 24: 3000, 9: 5000 }, 'عراقي': { 21: 4333 } };
+    ev(dom, `D.st=${JSON.stringify(st)};D.prices=${JSON.stringify(prices)};D.wages=${JSON.stringify(wages)}`);
+    const s = { st, prices, wages };
+    for (const k of [9, 14, 18, 21, 22, 24]) for (const origin of ['تركي', 'عراقي', 'إماراتي', 'كسر', 'غير محدد']) for (const w of [0.1, 3.33, 18.4, 46.37, 100000]) {
+      const item = { w, k, origin };
+      const old = JSON.parse(ev(dom, `JSON.stringify(calc(${JSON.stringify(item)}))`)), mine = I.expected(s, item);
+      if (old.gp > 0) assert.deepEqual(mine, { metal: old.m, wage: old.w, stamp: old.s, total: old.t }, JSON.stringify({ item, mithqal_g }));
+      else assert.equal(mine, null, JSON.stringify(item));
+      cases.push(item);
+    }
+  }
+  assert.equal(cases.length, 300);
+  assert.deepEqual(I.expected({ st: {}, prices: { 21: 0 }, wages: {} }, { w: 1, k: 21, origin: 'تركي' }), null, 'a price of 0 is no price');
+  dom.window.close();
+});
+test('filterItems keeps what ilist keeps, for the selected branch; counts and totals', async () => {
+  const dom = await oldApp(saved);
+  const list = [
+    { id: 'it-a1', name: 'خاتم', w: 4.6, k: 21, origin: 'تركي', status: 'جديد', stamped: true, barcode: 'GD5E0A13', branch: 'main' },
+    { id: 'it-a2', name: 'سوار', w: 12, k: 21, origin: 'عراقي', status: 'محجوزة', stamped: true, barcode: 'GD91B7C2', branch: 'b2' },
+    { id: 'it-a3', name: 'محبس', w: 9.1, k: 18, origin: 'عراقي', status: 'جديد', stamped: false, barcode: 'X18', branch: 'main' },
+    { id: 'it-a4', name: 'كسر خاتم', w: 3, k: 18, origin: 'كسر', status: 'كسر', stamped: true, barcode: 'GD00000004', branch: 'main' },
+    { id: 'it-a5', name: 'أمانة', w: 5, k: 21, origin: 'غير محدد', status: 'أمانة', stamped: true, barcode: 'AM000005', branch: 'main' },
+    { id: 'it-a6', name: 'طقم 21', w: 46.3, k: 22, origin: 'تركي', status: 'عند الورشة', stamped: true, barcode: 'GD2F81AA', branch: 'b2' },
+  ];
+  ev(dom, `D.items=${JSON.stringify(list)};D.prices={18:98000,21:121000,22:127000,24:141000}`);
+  const filters = [{}, { q: '21' }, { q: 'GD9' }, { q: '9.1' }, { q: 'خاتم' }, { k: '21' }, { k: '18' }, { o: 'عراقي' }, { o: 'كسر' }, { s: 'جديد' }, { s: 'أمانة' }, { k: '21', o: 'تركي', s: 'جديد' }, { q: 'لا شيء' }];
+  for (const brSel of ['', 'main', 'b2']) for (const f0 of filters) {
+    const f = { q: '', k: '', o: '', s: '', ...f0 };
+    ev(dom, `D.brSel=${JSON.stringify(brSel)};I_=Object.assign(I_,${JSON.stringify(f)})`);
+    const old = [...ev(dom, 'ilist()').matchAll(/itemModal\('([^']+)'\)/g)].map((m) => m[1]);
+    assert.deepEqual(I.filterItems(I.items({ items: list, brSel }), f).map((i) => i.id), old, JSON.stringify({ brSel, f }));
+  }
+  assert.deepEqual(I.filterItems(list, { q: '', k: '', o: '', s: '', unstamped: true }).map((i) => i.id), ['it-a3']);
+  assert.deepEqual(I.counts(list), { status: { 'جديد': 2, 'محجوزة': 1, 'كسر': 1, 'أمانة': 1, 'عند الورشة': 1 }, unstamped: 1 });
+  const t = I.totals(list);
+  assert.equal(t.n, 5, 'the amanat are not the store’s'); assert.equal(Math.round(t.w * 100), 7500);
+  assert.equal(I.mq({ st: {} }, 18.4), '3.68'); assert.equal(I.mq({ st: { mithqal_g: 4.25 } }, 8.5), '2'); assert.equal(I.g(12), '12');
+  dom.window.close();
+});
+test('pullState keeps the items whose operations are still queued, as core.js shows them when it queues them', async () => {
+  const storage = memStorage({ [C.KEY]: saved });
+  const api = C.createApi(nodeFetch, () => C.load(storage).auth.token, base);
+  const auth = C.load(storage).auth;
+  const s0 = await stateOf(auth.token), origin = (s0.origins[0] || {}).name;
+  // an item on the server, then three queued operations on it and two new items, as if added while a sync was on its way
+  const onServer = C.uid();
+  C.enqueue(storage, 'item.add', { item: { id: onServer, name: 'قلادة الخادم', w: 18.4, k: 21, origin, stamped: false, status: 'جديد', note: '' } });
+  assert.equal((await C.pushAll(storage, api)).applied, 1);
+  const a = C.uid(), b = C.uid();
+  C.enqueue(storage, 'item.add', { item: { id: a, name: 'خاتم معلّق', w: 4.6, k: 21, origin, stamped: true, status: 'جديد', note: '' } });
+  C.enqueue(storage, 'item.add', { item: { id: b, name: 'سوار معلّق', w: 12, k: 18, origin, stamped: false, status: 'محجوزة', note: 'أم علي', barcode: 'MY-CODE' } });
+  C.enqueue(storage, 'item.setstatus', { item_id: onServer, status: 'محجوزة', note: '  أبو حسن ' });
+  C.enqueue(storage, 'item.stamp', { item_id: onServer, stamp_no: ' 004182 ' });
+  C.enqueue(storage, 'item.setstatus', { item_id: a, status: 'عند الورشة', note: '' });
+  C.enqueue(storage, 'item.setstatus', { item_id: 'gone', status: 'جديد', note: '' });
+  await C.pullState(storage, api);
+  const items = C.load(storage).items, by = (id) => items.find((i) => i.id === id);
+  assert.deepEqual(items.slice(0, 2).map((i) => i.id), [b, a], 'the queued items first, the newest on top, as core.js unshifts them');
+  assert.deepEqual(by(a), { status: 'عند الورشة', note: '', id: a, name: 'خاتم معلّق', w: 4.6, k: 21, origin, stamped: true, stamp_no: null, barcode: 'GD' + a.slice(0, 8) });
+  assert.deepEqual([by(b).barcode, by(b).status, by(b).note], ['MY-CODE', 'محجوزة', 'أم علي']);
+  assert.deepEqual([by(onServer).status, by(onServer).note, by(onServer).stamped, by(onServer).stamp_no], ['محجوزة', 'أبو حسن', true, '004182'], 'the queued status and stamp on the server’s item');
+  assert.ok(!by('gone'), 'an operation on an item that is not there adds nothing');
+  // once they are sent, the server's own items replace them
+  assert.equal((await C.pushAll(storage, api)).applied, 5);
+  await C.pullState(storage, api);
+  const after = C.load(storage).items;
+  assert.equal(after.filter((i) => [a, b].includes(i.id)).length, 2);
+  assert.equal(after.find((i) => i.id === a).status, 'عند الورشة');
+  assert.equal(after.find((i) => i.id === onServer).stamp_no, '004182');
+  assert.deepEqual(C.withQueued(null, []), []);
+  const op = (type, payload) => ({ op_id: C.uid(), type, payload, t: 1, sid: 's' });
+  assert.deepEqual(C.withQueued([{ id: 'x1', status: 'محجوزة', note: 'n' }], [op('item.setstatus', { item_id: 'x1', status: 'جديد', note: 'y' })]), [{ id: 'x1', status: 'جديد', note: '' }], 'back to new clears the note, as setSt');
+  assert.deepEqual(C.withQueued([{ id: 'x1', name: 'من الخادم' }], [op('item.add', { item: { id: 'x1', name: 'محلي' } })]), [{ id: 'x1', name: 'من الخادم' }], 'an item the server already has is not added twice');
+  assert.deepEqual(C.withQueued([{ id: 'x1' }, { nope: 1 }], [op('sale', { items: ['x1'] })]), [{ id: 'x1' }], 'other operations and rows without an id are left out of the replay');
+});
