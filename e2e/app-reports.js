@@ -1,8 +1,8 @@
 // M3.7.1 (خطة M3.7): التقارير /app/reports في jsdom على الخادم الحقيقي من نسخة الاختبار web/dist-e2e/. يثبت: «اليوم» افتراضياً من الجهاز
 // والبطاقات الأربع وحسب العيار وحسب المنشأ بأرقام reports.ts وبالدينار كاملاً، و«يحتاج انتباهك» وروابطه، وشريط مطابقة الصندوق وتبويبها،
 // و«تصدير Excel» بأسطر csv() و«طباعة» برأس المتجر والفترة، و«هذا الشهر» من /invoices، والفترة المخصّصة ورفضها قبل أي طلب ورسالة الاتصال،
-// وحد الألف، والقبض غير المؤكد و«تمت المراجعة» للمالك دون اتصال ثم في الخادم، والمحاولات بنوعها، وتبويبا الامتثال والتدقيق إلى القديمة
-// حتى M3.7.2 وM3.7.3، والمحاسب بلا أزرار، والبائع بلا تقارير ولا طلب.
+// وحد الألف، والقبض غير المؤكد و«تمت المراجعة» للمالك دون اتصال ثم في الخادم، والمحاولات بنوعها، وتبويب التدقيق إلى القديمة حتى M3.7.3
+// (والامتثال في e2e/app-compliance.js منذ M3.7.2)، والمحاسب بلا أزرار، والبائع بلا تقارير ولا طلب.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),RP=require('../web/src/app/reports.ts'),FM=require('../web/src/app/format.ts'),I=require('../web/src/app/items.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -85,7 +85,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.ok(!s.btn('ابدأ المطابقة',s.d),'no counting the till');assert.ok(s.$('.print-area').textContent.includes('مطابقة الصندوق · '));
  await s.press(s.btn('المبيعات',s.d));assert.ok(await until(()=>s.card('المبيعات')));
  // الامتثال والتدقيق في القديمة حتى خطوتيهما
- assert.deepEqual([...s.d.querySelectorAll('nav[aria-label="التقارير"] a')].map(a=>[a.textContent,a.getAttribute('href')]),[['الامتثال القانوني','/#lg'],['سجل التدقيق','/#au']]);
+ assert.deepEqual([...s.d.querySelectorAll('nav[aria-label="التقارير"] a')].map(a=>[a.textContent,a.getAttribute('href')]),[['سجل التدقيق','/#au']],'the audit log in the old one until M3.7.3');
  assert.ok(!s.w.__calls.some(u=>u.startsWith('/invoices?from')),'today needs no request');
 
  // 2) «تمت المراجعة» دون اتصال ثم في الخادم

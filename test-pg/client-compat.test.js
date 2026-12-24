@@ -1547,11 +1547,11 @@ test('reports.ts exports csv() and lgCsv line for line, and its attention rows a
   assert.deepEqual(RP.overLimit(s, inv.map((i) => (i.no === 'S-1' ? { ...i, total: 5240000 } : i))).n, 2, 'at the limit counts, as total>=lim on the server');
   assert.deepEqual(RP.overLimit({ ...s, st: { ...s.st, aml_usd: 0 } }, inv).n, 0);
   const a = RP.attention(s, p, inv, 1);
-  assert.deepEqual(a.map((r) => [r.text, r.tone, r.to]), [['1 قطعة غير موسومة', 'warn', '/inventory?f=unstamped'], ['2 محاولة ممنوعة في الفترة', 'bad', 'audit'], ['1 قبض غير مؤكد بانتظار المراجعة', 'bad', 'unconfirmed'], ['1 بيع فوق حد الهوية بلا هوية', 'warn', 'compliance']]);
+  assert.deepEqual(a.map((r) => [r.text, r.tone, r.to]), [['1 قطعة غير موسومة', 'warn', '/inventory?f=unstamped'], ['2 محاولة ممنوعة في الفترة', 'bad', 'audit'], ['1 قبض غير مؤكد بانتظار المراجعة', 'bad', 'unconfirmed'], ['1 بيع فوق حد الهوية بلا هوية (بحسب الحد الحالي)', 'warn', 'compliance']]);
   const quiet = RP.attention({ ...s, au: [] }, p, [], 0);
   assert.deepEqual(quiet.map((r) => [r.tone, r.to]), [['ok', null], ['ok', null], ['ok', null], ['ok', null]]);
   assert.equal(RP.attention(s, p, inv.filter((i) => i.no !== 'S-3'), 0)[3].text, 'لا بيع فوق حد الهوية في الفترة');
-  assert.equal(RP.attention(s, p, inv.map((i) => (i.no === 'S-3' ? { ...i, customer: { name: 'زيد', id_no: 'Z9' } } : i)), 0)[3].text, '1 بيع فوق حد الهوية · مكتملة');
+  assert.equal(RP.attention(s, p, inv.map((i) => (i.no === 'S-3' ? { ...i, customer: { name: 'زيد', id_no: 'Z9' } } : i)), 0)[3].text, '1 بيع فوق حد الهوية · مكتملة (بحسب الحد الحالي)');
 });
 
 test('reports.ts filters the audit log as V.au, in the period', async () => {
@@ -1597,4 +1597,10 @@ test('reports.ts periods, their source and the server\'s limit', () => {
   assert.equal(RP.complianceBadge([L(true, null), L(true, { status: 'exported' }), L(false, null), L(true, null)]), 2, 'over the limit with no GoAML status');
   assert.deepEqual([RP.goamlProblem('  '), RP.goamlProblem('GA-1'), RP.goamlPayload('S-1'), RP.goamlPayload('S-1', ' GA-1 ')],
     ['أدخل رقم المرجع من منصة GoAML', null, { invoice_no: 'S-1', status: 'exported' }, { invoice_no: 'S-1', status: 'reported', ref: 'GA-1' }], 'as gaExport and gaMark');
+  // the confirmations before what touches compliance: the months the server archives now, as archiveMonths (UTC months, 7 days after they end)
+  const U = (y, m, d, h = 0) => Date.UTC(y, m - 1, d, h);
+  assert.deepEqual([RP.lastArchivable(U(2026, 12, 8)), RP.lastArchivable(U(2026, 12, 7, 23)), RP.lastArchivable(U(2026, 1, 8)), RP.lastArchivable(U(2026, 1, 3)), RP.lastArchivable(U(2026, 3, 8))],
+    ['2026-11', '2026-10', '2025-12', '2025-11', '2026-02'], 'at seven days after the month ends, and across a year');
+  assert.equal(RP.archiveConfirm(U(2026, 12, 24)), 'أرشفة الأشهر المغلقة حتى 2026-11؟ يُنشئ الخادم نسخة محمية ببصمة لكل شهر فيه فواتير ولم يُؤرشف بعد، ولا تُحذف النسخة ولا تُعدَّل.');
+  assert.equal(RP.goamlConfirm('S-9', ' GA-1 '), 'تسجيل العملية S-9 في سجل GoAML برقم المرجع GA-1؟ تُحفظ حالتها «سُجِّل» مع هذا الرقم في سجل الامتثال.');
 });

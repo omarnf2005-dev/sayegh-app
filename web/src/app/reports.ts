@@ -130,8 +130,8 @@ export function attention(s: State, p: Period, inv: readonly Invoice[], unstampe
     at ? { text: at + ' محاولة ممنوعة في الفترة', tone: 'bad', to: 'audit', action: 'عرض' } : { text: 'لا محاولات ممنوعة في الفترة', tone: 'ok', to: null, action: null },
     u ? { text: u + ' قبض غير مؤكد بانتظار المراجعة', tone: 'bad', to: 'unconfirmed', action: 'مراجعة' } : { text: 'لا قبض غير مؤكد', tone: 'ok', to: null, action: null },
     !o.n ? { text: 'لا بيع فوق حد الهوية في الفترة', tone: 'ok', to: null, action: null }
-      : o.noId ? { text: o.noId + ' بيع فوق حد الهوية بلا هوية', tone: 'warn', to: 'compliance', action: 'الامتثال' }
-        : { text: o.n + ' بيع فوق حد الهوية · مكتملة', tone: 'ok', to: null, action: null },
+      : o.noId ? { text: o.noId + ' بيع فوق حد الهوية بلا هوية (بحسب الحد الحالي)', tone: 'warn', to: 'compliance', action: 'الامتثال' }
+        : { text: o.n + ' بيع فوق حد الهوية · مكتملة (بحسب الحد الحالي)', tone: 'ok', to: null, action: null },
   ];
 }
 
@@ -167,3 +167,14 @@ export const complianceBadge = (rows: readonly Large[]): number => rows.filter((
 /** حمولة goaml.mark كما gaMark وgaExport، والرفض قبل الطابور. */
 export function goamlProblem(ref: string): string | null { return ref.trim() ? null : 'أدخل رقم المرجع من منصة GoAML'; }
 export const goamlPayload = (no: string, ref?: string) => (ref === undefined ? { invoice_no: no, status: 'exported' } : { invoice_no: no, status: 'reported', ref: ref.trim() });
+
+/** آخر شهر يؤرشفه الخادم الآن كـ archiveMonths: شهر UTC انتهى قبل 7 أيام أو أكثر (ARCHIVE_DELAY_DAYS)، لتأكيد «أرشفة الأشهر المغلقة الآن». */
+export function lastArchivable(now = Date.now()): string {
+  const d = new Date(now);
+  let y = d.getUTCFullYear(), m = d.getUTCMonth(); // الشهر الجاري، 0 أولاً
+  for (;;) { m--; if (m < 0) { m = 11; y--; } if (now >= Date.UTC(y, m + 1, 1) + 7 * DAY) return y + '-' + String(m + 1).padStart(2, '0'); }
+}
+export const archiveConfirm = (now = Date.now()): string =>
+  'أرشفة الأشهر المغلقة حتى ' + lastArchivable(now) + '؟ يُنشئ الخادم نسخة محمية ببصمة لكل شهر فيه فواتير ولم يُؤرشف بعد، ولا تُحذف النسخة ولا تُعدَّل.';
+export const goamlConfirm = (no: string, ref: string): string =>
+  'تسجيل العملية ' + no + ' في سجل GoAML برقم المرجع ' + ref.trim() + '؟ تُحفظ حالتها «سُجِّل» مع هذا الرقم في سجل الامتثال.';
