@@ -15,6 +15,7 @@ import { withStore } from '../db/store-context.ts';
 import { cross, scopedOrCross } from '../db/cross-store.ts';
 import { dbErrorKind } from '../db/errors.ts';
 import { strictNum } from '../../validate.js';
+import { pageOf } from './cursor.ts'; // M3.2.6: أداة المؤشّر المشتركة مع lib/api/page.ts
 const require = createRequire(import.meta.url);
 
 type Rec = Record<string, any>;
@@ -57,8 +58,8 @@ async function listMethodsPage(db?: any, { reveal = false, onlyActive = false, a
   if (onlyActive) w.push('active=1');
   if (after) { w.push('(sort>? OR (sort=? AND (created_at>? OR (created_at=? AND id>?))))'); args.push(after[0], after[0], after[1], after[1], after[2]); }
   const got = await clientOf(db).all('SELECT * FROM payment_methods ' + (w.length ? 'WHERE ' + w.join(' AND ') + ' ' : '') + 'ORDER BY sort,created_at,id LIMIT 51', args);
-  const page: any[] = got.slice(0, 50), last: any = page[page.length - 1];
-  return { methods: page.map((m?: any) => methodView(m, reveal)), next: got.length > 50 ? Buffer.from(JSON.stringify([last.sort, last.created_at, last.id]), 'utf8').toString('base64url') : null };
+  const pg = pageOf(got, 50, (m?: any) => [m.sort, m.created_at, m.id]); // M3.2.6 (ملاحظة المنسّق على M1.6.12): أداة المؤشّر المشتركة بدل بنائه هنا
+  return { methods: pg.rows.map((m?: any) => methodView(m, reveal)), next: pg.next };
 }
 async function saveMethod(db?: any, b?: any, id?: any, now: any = Date.now()) {
   // R5: القراءة (cur) ثم الكتابة ثم قراءة النتيجة معاملة واحدة (كانت كتلة متزامنة بلا await بينها)

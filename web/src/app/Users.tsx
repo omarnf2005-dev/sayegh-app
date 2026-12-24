@@ -1,0 +1,110 @@
+// M3.2.6 (خطة M3.2): المستخدمون، بسلوك V.us وloadUs وaddUs وtogUs وresetPw وtotpReset في public/core.js وmods1.js، للمالك وحده كما
+// القديمة والخادم: القائمة (الاسم والدور، والمعطَّل، والتحقق الثنائي) بصفحات من 500 و«عرض المزيد» (x-next-cursor)، وإضافة بائع أو
+// محاسب، وتعطيل غير نفسه وتفعيله، وإعادة تعيين كلمة المرور، وإعادة ضبط التحقق الثنائي بتأكيد. وكلها طلبات مباشرة لا تعمل دون اتصال
+// كما القديمة. والقديمة تسأل عن كلمة المرور الجديدة بنافذة prompt، والجديدة بحقل في صف المستخدم، وتتحقّق من الاسم وطول كلمة المرور
+// قبل الإضافة لأن رفض الخادم عام.
+import { useEffect, useState, type FormEvent } from 'react';
+import { ROLE } from '../client/index.ts';
+import { Alert } from '../ui/Alert.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Field } from '../ui/Field.tsx';
+import { Link } from '../ui/Link.tsx';
+import { PasswordField } from '../ui/PasswordField.tsx';
+import { AppShell } from './AppShell.tsx';
+import { api, msg } from './session.ts';
+import { useStored } from './store-hook.ts';
+
+type U = { id: string; name: string; role: string; active: number | boolean; branch_id?: string; totp_on?: number | boolean };
+type Note = { bad: boolean; text: string } | null;
+const BOX = 'flex flex-col gap-3 rounded-[14px] border border-line bg-card p-4';
+const TAG = 'rounded-full border border-line px-2 text-[12px]';
+
+export function Users() {
+  const s = useStored();
+  const owner = s.auth?.user.role === 'owner', me = s.auth?.user.name;
+  const [list, setList] = useState<U[] | null>(null), [next, setNext] = useState<string | null>(null), [loadErr, setLoadErr] = useState(false);
+  const [note, setNote] = useState<Note>(null), [busy, setBusy] = useState(false);
+  const [name, setName] = useState(''), [role, setRole] = useState('seller'), [pw, setPw] = useState('');
+  const [resetFor, setResetFor] = useState<string | null>(null), [newPw, setNewPw] = useState('');
+
+  async function load(after?: string) {
+    try {
+      const { body, next: n } = await api('GET', after ? '/users?after=' + encodeURIComponent(after) : '/users');
+      const rows = (Array.isArray(body.users) ? body.users : []) as U[];
+      setList((l) => (after && l ? l.concat(rows) : rows)); setNext(n || null); setLoadErr(false);
+    } catch { setLoadErr(true); }
+  }
+  useEffect(() => { if (owner) void load(); }, [owner]);
+
+  async function run(fn: () => Promise<string>, reload = true) {
+    setBusy(true); setNote(null);
+    try { const ok = await fn(); setNote({ bad: false, text: ok }); if (reload) await load(); } catch (x) { setNote({ bad: true, text: msg(x) }); } finally { setBusy(false); }
+  }
+  const add = (e: FormEvent) => { e.preventDefault();
+    // قبل الطلب، لأن رفض الخادم عام («بيانات المستخدم غير صالحة»)
+    if (!name.trim()) { setNote({ bad: true, text: 'اكتب اسم المستخدم' }); return; }
+    if (pw.length < 8) { setNote({ bad: true, text: 'كلمة المرور 8 أحرف على الأقل' }); return; }
+    void run(async () => {
+    await api('POST', '/users', { name: name.trim(), role, password: pw });
+    setName(''); setPw(''); return 'تمت الإضافة';
+  }); };
+  const toggle = (u: U) => void run(async () => { await api('POST', '/users/update', { id: u.id, active: !u.active }); return !u.active ? 'تم التفعيل' : 'تم التعطيل — انقطعت جلساته فوراً'; });
+  const resetPw = (e: FormEvent, u: U) => { e.preventDefault();
+    if (newPw.length < 8) { setNote({ bad: true, text: 'كلمة المرور الجديدة 8 أحرف على الأقل' }); return; }
+    void run(async () => { await api('POST', '/users/update', { id: u.id, password: newPw }); setResetFor(null); setNewPw(''); return 'تمت إعادة تعيين كلمة المرور'; }, false);
+  };
+  const totpReset = (u: U) => {
+    if (!confirm('إعادة ضبط التحقق الثنائي لهذا المستخدم؟ سيدخل بكلمة المرور فقط حتى يعيد التفعيل.')) return;
+    void run(async () => { await api('POST', '/users/update', { id: u.id, totp_reset: true }); return 'أُعيد الضبط'; });
+  };
+
+  const head = <><p><Link to="/settings">الإدارة</Link></p><h1 className="text-screen font-extrabold">المستخدمون</h1></>;
+  if (!owner) return <AppShell section="admin">{head}<p className="text-muted">المالك وحده يدير المستخدمين.</p></AppShell>;
+  return (
+    <AppShell section="admin">
+      {head}
+      {note ? <Alert tone={note.bad ? 'bad' : 'ok'}>{note.text}</Alert> : null}
+      <section aria-label="قائمة المستخدمين" className={BOX}>
+        {loadErr ? <p className="text-muted">تعذّر التحميل (أوفلاين)</p> : list === null ? <p className="text-muted">جارٍ التحميل…</p> : (
+          <ul className="flex flex-col">
+            {list.map((u) => (
+              <li key={u.id} className="flex flex-col gap-2 border-b border-line py-2.5 last:border-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex flex-wrap items-center gap-1.5"><b>{u.name}</b><span className={TAG}>{ROLE[u.role] ?? u.role}</span>
+                    {u.active ? null : <span className={TAG + ' border-bad text-bad'}>معطَّل</span>}{u.totp_on ? <span className={TAG}>2FA</span> : null}</span>
+                  <span className="flex flex-wrap gap-1.5">
+                    {u.totp_on ? <Button type="button" disabled={busy} onClick={() => totpReset(u)}>إعادة ضبط 2FA</Button> : null}
+                    <Button type="button" disabled={busy} onClick={() => { setResetFor(resetFor === u.id ? null : u.id); setNewPw(''); }}>إعادة كلمة المرور</Button>
+                    {u.name !== me ? <Button type="button" disabled={busy} onClick={() => toggle(u)}>{u.active ? 'تعطيل' : 'تفعيل'}</Button> : null}
+                  </span>
+                </div>
+                {resetFor === u.id ? (
+                  <form noValidate onSubmit={(e) => resetPw(e, u)} className="flex flex-wrap items-end gap-2">
+                    <PasswordField id={'rp_' + u.id} label={'كلمة المرور الجديدة لـ ' + u.name + ' (8 أحرف على الأقل)'} autoComplete="new-password" value={newPw} onChange={(e) => setNewPw(e.target.value)} />
+                    <Button type="submit" tone="primary" disabled={busy}>حفظ</Button>
+                  </form>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+        {next ? <Button type="button" className="self-start" onClick={() => void load(next)}>عرض المزيد</Button> : null}
+      </section>
+      <form noValidate onSubmit={add} className={BOX} aria-labelledby="h_add">
+        <h2 id="h_add" className="text-card font-bold">إضافة مستخدم</h2>
+        <div className="grid gap-3 md:grid-cols-3">
+          <Field id="un" label="الاسم" value={name} onChange={(e) => setName(e.target.value)} />
+          <div className="flex flex-col gap-1">
+            <label htmlFor="ur" className="text-[13px] text-muted">الدور</label>
+            <select id="ur" value={role} onChange={(e) => setRole(e.target.value)} className="min-h-[46px] rounded-ctl border border-line bg-bg px-3">
+              <option value="seller">بائع</option><option value="accountant">محاسب</option>
+            </select>
+          </div>
+          <PasswordField id="up" label="كلمة المرور (8+)" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+        </div>
+        <Button type="submit" tone="primary" className="self-start" disabled={busy}>إضافة</Button>
+        <p className="text-[13px] text-muted">يتطلب اتصالاً بالإنترنت. البائع لا يرى الخزينة ولا يعدّل الأسعار، والمحاسب يقرأ التقارير فقط.</p>
+      </form>
+    </AppShell>
+  );
+}
