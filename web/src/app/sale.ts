@@ -1,0 +1,164 @@
+// M3.4.0 (خطة M3.4): أساس البيع والاستبدال، بلا React. السلة كما P_ في public/core.js (في الذاكرة لا في التخزين، القرار 7)، والسعر
+// من expected (priceItem في lib/domain/engine.ts، M3.3.0)، وقواعد البيع من المحرك نفسه الذي يرفض به الخادم (checkSaleItems
+// وcheckPayment وcheckAml وMSG، القرار 1)، فما يرفضه الخادم يُرفض قبل الطابور بالرسالة نفسها. والحمولة والوصف والفاتورة المحلية
+// كما sell وexBuy في core.js، ويثبت تطابقها مع الدالتين الحقيقيتين test-pg/client-compat.test.js. والفرق المقصود عن القديمة:
+// لا تقريب لما يكتبه المستخدم (القرار 4: أجرة المثقال المعدّلة وسعر غرام الكسر عددان صحيحان، والكسر يُرفض بدل Math.round)، والهوية
+// فوق الحد تُرسل وإن كان aml_enforce معطّلاً حين يكتبها البائع (القرار 5)، وما لا يقبله الخادم يُرفض قبل الطابور.
+import { checkAml, checkPayment, checkSaleItems, MSG } from '../../../lib/domain/engine.ts';
+import { enqueue, type Op, type State, type Storage, update, withQueued } from '../client/index.ts';
+import { f, CAR } from './format.ts';
+import { BLOCKED, expected, type Expected, g, type Item, SCRAP } from './items.ts';
+
+export type Pay = 'cash' | 'card';
+/** السلة كما P0() في core.js: القطع، والدفع، ورقم عملية الجهاز، والأجور المعدّلة، والتأكيد، وعملية شراء الكسر في الاستبدال،
+ *  واسم الزبون وهويته، والزبون المحفوظ. */
+export type Cart = {
+  ids: string[]; pay: Pay; card: string; wg: Record<string, number | null>; ok: boolean;
+  exOp: string | null; exNo: string; cn: string; ci: string; cu: string;
+};
+export const emptyCart = (): Cart => ({ ids: [], pay: 'cash', card: '', wg: {}, ok: false, exOp: null, exNo: '', cn: '', ci: '', cu: '' });
+
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj => (v && typeof v === 'object' ? (v as Obj) : {});
+const num = (v: unknown): number => (typeof v === 'number' ? v : Number(v));
+const all = (s: State): Item[] => (Array.isArray(s.items) ? (s.items as Item[]) : []);
+const me = (s: State): string => (s.auth ? s.auth.user.name : '');
+
+/** قطع السلة من قطع الجهاز كلها، كما cart() في core.js (لا من الفرع المختار وحده). */
+export const cartItems = (s: State, c: Pick<Cart, 'ids'>): Item[] =>
+  c.ids.map((id) => all(s).find((i) => i.id === id)).filter((i): i is Item => !!i);
+
+export type Line = { item: Item; gp: number; price: Expected | null };
+/** سطر لكل قطعة في السلة: سعر الغرام وتفصيل السعر بالأجرة المعدّلة إن وُجدت، كما calc(i, P_.wg[i.id]). */
+export function lines(s: State, c: Pick<Cart, 'ids' | 'wg'>): Line[] {
+  const prices = obj(s.prices);
+  return cartItems(s, c).map((item) => ({ item, gp: num(prices[String(item.k)]) || 0, price: expected(s, item, c.wg[item.id]) }));
+}
+/** الإجمالي وهل في السلة عيار بلا سعر، كما cartTot() في core.js. وقطعة بلا سعر لا تدخل الإجمالي، ولا يُباع ما دامت في السلة. */
+export function cartTotal(s: State, c: Pick<Cart, 'ids' | 'wg'>): { t: number; miss: boolean } {
+  let t = 0, miss = false;
+  for (const l of lines(s, c)) { if (l.price) t += l.price.total; else miss = true; }
+  return { t, miss };
+}
+
+/** الحد القانوني بالدينار: حد الدولار × سعر الصرف من إعدادات المتجر. */
+export function threshold(s: State): number { const st = obj(s.st); return num(st.aml_usd) * num(st.usd_rate); }
+/** فوق الحد وقاعدة الهوية مفعّلة، فالاسم والهوية إلزاميان: over() في core.js. */
+export const over = (s: State, t: number): boolean => !!obj(s.st).aml_enforce && t >= threshold(s);
+/** فوق الحد، مفعّلة القاعدة أو معطّلة: يظهر حقلا الهوية (القرار 5)، إلزاميين مع over واختياريين بدونه. */
+export const aboveLimit = (s: State, t: number): boolean => t >= threshold(s);
+
+export type Attempt = { kind: 'blocked_item' | 'mixed'; detail: string; message: string };
+/** لماذا لا تدخل القطعة فاتورة بيع، كما pick() في core.js: الممنوعة بحالتها أو ملاحظتها، والكسر برسالة المقايضة. وإلا null. */
+export function pickProblem(i: Pick<Item, 'name' | 'status' | 'origin' | 'note'>): Attempt | null {
+  if (BLOCKED.includes(i.status)) return { kind: 'blocked_item', detail: `${i.name}: ${i.note || i.status}`, message: 'لا يمكن بيعها: ' + (i.note || i.status) };
+  if (i.status === SCRAP || i.origin === SCRAP) {
+    return { kind: 'mixed', detail: 'محاولة إضافة كسر إلى فاتورة بيع: ' + i.name, message: 'لا يجوز مقايضة الذهب بالذهب مع فرق نقدي. أتمم عمليتين منفصلتين (الاستبدال).' };
+  }
+  return null;
+}
+/** يسجّل المحاولة الممنوعة في الطابور كما pick() وcancelSale() في core.js. */
+export const logAttempt = (storage: Storage, kind: string, detail: string): Op => enqueue(storage, 'attempt.log', { kind, detail });
+
+/** أجرة المثقال المعدّلة كما تُكتب: الفارغ يلغي التعديل، وغير ذلك عدد صحيح غير سالب بلا تقريب (القرار 4). */
+export function parseWage(v: string): { value: number | null } | { error: string } {
+  const t = v.trim();
+  if (!t) return { value: null };
+  const n = Number(t);
+  return /^\d+$/.test(t) && Number.isSafeInteger(n) ? { value: n } : { error: 'اكتب أجرة المثقال عدداً صحيحاً بلا كسور' };
+}
+
+const reason = (fn: () => void): string | null => { try { fn(); return null; } catch (e) { return (e as Error).message; } };
+/** الزبون الذي يُرسل مع البيع: فوق الحد وحده وبالاسم والهوية معاً، كما p.customer في sell() (القرار 5). */
+function customerOf(s: State, c: Pick<Cart, 'cn' | 'ci'>, t: number): { name: string; id_no: string } | null {
+  const name = c.cn.trim(), id_no = c.ci.trim();
+  return aboveLimit(s, t) && name && id_no ? { name, id_no } : null;
+}
+
+/** ما يمنع إتمام البيع، بالترتيب الذي يرفض به sale في lib/domain/ops.ts وبرسائله، وإلا null. */
+export function saleProblem(s: State, c: Cart): string | null {
+  if (!c.ids.length || c.ids.length > 20 || new Set(c.ids).size !== c.ids.length) return c.ids.length ? 'قائمة القطع غير صالحة' : 'أضف قطعة إلى الفاتورة';
+  const its = cartItems(s, c);
+  if (its.length !== c.ids.length) return 'قطعة غير موجودة';
+  const bad = reason(() => checkSaleItems(its)) || reason(() => checkPayment({ pay: c.pay, received: c.ok, card: c.card }));
+  if (bad) return bad;
+  const mine = typeof s.myBr === 'string' && s.myBr ? s.myBr : 'main', br = (i: Item) => i.branch || mine;
+  if (new Set(its.map(br)).size > 1) return 'لا يمكن جمع قطع من فروع مختلفة في فاتورة واحدة';
+  if (s.auth && s.auth.user.role !== 'owner' && br(its[0]!) !== mine) return 'هذه القطعة في فرع آخر';
+  for (const i of its) { const o = c.wg[i.id]; if (o != null && !(Number.isSafeInteger(o) && o >= 0)) return 'أجرة معدّلة غير صالحة'; }
+  const { t, miss } = cartTotal(s, c);
+  if (miss) return MSG.PRICE;
+  if (!Number.isSafeInteger(t)) return 'الإجمالي يتجاوز الحد المسموح';
+  const st = obj(s.st);
+  return reason(() => checkAml(t, { amlUsd: st.aml_usd as number, usdRate: st.usd_rate as number, enforce: !!st.aml_enforce }, customerOf(s, c, t)));
+}
+
+/** حمولة sale كما sell() في core.js. */
+export function salePayload(s: State, c: Cart): Obj {
+  const its = cartItems(s, c), { t } = cartTotal(s, c), p: Obj = { item_ids: its.map((i) => i.id), pay: c.pay, received: true }, ov: Record<string, number> = {};
+  for (const i of its) { const o = c.wg[i.id]; if (o != null) ov[i.id] = o; }
+  if (Object.keys(ov).length) p.wage_overrides = ov;
+  if (c.pay === 'card') p.card_no = c.card.trim();
+  if (c.exOp) p.ex_op = c.exOp;
+  const cu = customerOf(s, c, t);
+  if (cu) p.customer = cu;
+  if (c.cu) p.cust_id = c.cu;
+  return p;
+}
+
+/** يضع البيع في الطابور كما sell() في core.js: الوصف، والفاتورة المحلية بلا رقم في invL، وحذف القطع المباعة. ويرمي إن منعه شيء. */
+export function sell(storage: Storage, s: State, c: Cart): { op: Op; inv: Obj } {
+  const bad = saleProblem(s, c);
+  if (bad) throw new Error(bad);
+  const ls = lines(s, c), { t } = cartTotal(s, c), p = salePayload(s, c), ptk = obj(s.ptk);
+  const op = enqueue(storage, 'sale', p, undefined, `${ls.map((l) => l.item.name).join('، ')} · ${f(t)} د.ع · قبض مؤكد`);
+  const inv: Obj = {
+    op_id: op.op_id, no: null, type: 'sale', t: op.t, by: me(s),
+    lines: ls.map((l) => ({ item: { ...l.item }, gp: l.gp, gp_t: ptk[String(l.item.k)], metal: l.price!.metal, wage: l.price!.wage, stamp: l.price!.stamp, total: l.price!.total })),
+    total: t, pay: c.pay, card_no: c.card, customer: (p.customer as Obj | undefined) || null, cust_id: c.cu || null,
+  };
+  update(storage, (x) => { x.invL.unshift(inv as never); x.items = withQueued(x.items, [op]); });
+  return { op, inv };
+}
+
+/** «إلغاء» كما cancelSale() في core.js: سلة فيها قطع لم يُؤكَّد قبضها تُسجَّل محاولةً من نوع abandoned. وإلا لا شيء. */
+export function cancelSale(storage: Storage, s: State, c: Cart): Op | null {
+  if (!c.ids.length || c.ok) return null;
+  return logAttempt(storage, 'abandoned', `${c.ids.length} قطعة · ${f(cartTotal(s, c).t)} د.ع · أُلغيت قبل تأكيد القبض`);
+}
+
+/** سعر غرام الكسر المقترح كما scrapDef() في core.js: نسبة شراء الكسر من سعر اليوم، مقرّباً لأنه اقتراح لا ما يكتبه المستخدم. */
+export function scrapDefault(s: State, k: number): number {
+  const st = obj(s.st);
+  return Math.round((num(obj(s.prices)[String(k)]) || 0) * (num(st.scrap_pct) || 93) / 100);
+}
+/** ثمن الكسر كما يحسبه scrap.buy في الخادم وexBuy في القديمة. */
+export const scrapTotal = (w: number, price: number): number => Math.round(w * price);
+
+export type Scrap = { w: number; k: number; price: number; cn: string; ci: string };
+/** ما يمنع شراء الكسر، كما scrap.buy في الخادم (needPos وneedCarat وcheckAml) وexBuy في القديمة، بلا تقريب للسعر (القرار 4). */
+export function scrapProblem(s: State, x: Scrap): string | null {
+  if (!(x.w > 0) || !(x.price > 0)) return 'أدخل الوزن والسعر';
+  if (x.w > 100000) return 'الوزن 100,000 غرام على الأكثر';
+  if (!CAR.includes(x.k)) return 'عيار غير صالح';
+  if (!Number.isSafeInteger(x.price)) return 'اكتب سعر الغرام عدداً صحيحاً بلا كسور';
+  if (x.price > 1e9) return 'سعر الغرام غير صالح';
+  const t = scrapTotal(x.w, x.price), st = obj(s.st);
+  return reason(() => checkAml(t, { amlUsd: st.aml_usd as number, usdRate: st.usd_rate as number, enforce: !!st.aml_enforce }, customerOf(s, x, t)));
+}
+
+/** يضع شراء الكسر في الطابور كما exBuy() في core.js: الحمولة والوصف، وقطعة الكسر المحلية، والفاتورة المحلية. ويرمي إن منعه شيء. */
+export function buyScrap(storage: Storage, s: State, x: Scrap): { op: Op; inv: Obj } {
+  const bad = scrapProblem(s, x);
+  if (bad) throw new Error(bad);
+  const total = scrapTotal(x.w, x.price), p: Obj = { w: x.w, k: x.k, price: x.price, received: true }, cu = customerOf(s, x, total);
+  if (cu) p.customer = cu;
+  const op = enqueue(storage, 'scrap.buy', p, undefined, `${g(x.w)}غ عيار ${x.k} · ${f(total)} د.ع`);
+  const it = withQueued([], [op])[0]!;
+  const inv: Obj = {
+    op_id: op.op_id, no: null, type: 'scrap', t: op.t, by: me(s),
+    lines: [{ item: it, gp: x.price, gp_t: op.t, metal: total, wage: 0, stamp: 0, total }], total, pay: 'cash', customer: cu,
+  };
+  update(storage, (y) => { y.invL.unshift(inv as never); y.items = withQueued(y.items, [op]); });
+  return { op, inv };
+}

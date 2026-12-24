@@ -53,13 +53,14 @@ export function totals(list: readonly Item[]): { n: number; w: number } {
 }
 
 export type Expected = { metal: number; wage: number; stamp: number; total: number };
-/** السعر المتوقع كما calc في core.js، من priceItem. null حين لا سعر لعيار القطعة. */
-export function expected(s: State, i: Pick<Item, 'w' | 'k' | 'origin'>): Expected | null {
+/** السعر المتوقع كما calc في core.js، من priceItem. null حين لا سعر لعيار القطعة. وفي البيع (M3.4.0) أجرة مثقال معدّلة لهذه
+ *  القطعة وحدها تحلّ محل أجرة المنشأ، كما calc(i, o): null أو غيابها يعني أجرة المنشأ. */
+export function expected(s: State, i: Pick<Item, 'w' | 'k' | 'origin'>, override?: number | null): Expected | null {
   const prices = (s.prices && typeof s.prices === 'object' ? s.prices : {}) as Record<string, unknown>;
   const gp = num(prices[String(i.k)]) || 0;
   if (!(gp > 0)) return null;
   const wages = (s.wages && typeof s.wages === 'object' ? s.wages : {}) as Record<string, Record<string, unknown> | undefined>;
-  const fee = num((wages[i.origin] || {})[String(i.k)] ?? 0);
+  const fee = num(override ?? (wages[i.origin] || {})[String(i.k)] ?? 0);
   const p = priceItem({ w: num(i.w), origin: i.origin }, gp, fee, num(st(s).stamp_fee), mithqal(s));
   return i.origin === UNKNOWN ? { ...p, stamp: 0, total: p.metal + p.wage } : p;
 }

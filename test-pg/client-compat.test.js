@@ -455,5 +455,207 @@ test('pullState keeps the items whose operations are still queued, as core.js sh
   const op = (type, payload) => ({ op_id: C.uid(), type, payload, t: 1, sid: 's' });
   assert.deepEqual(C.withQueued([{ id: 'x1', status: 'محجوزة', note: 'n' }], [op('item.setstatus', { item_id: 'x1', status: 'جديد', note: 'y' })]), [{ id: 'x1', status: 'جديد', note: '' }], 'back to new clears the note, as setSt');
   assert.deepEqual(C.withQueued([{ id: 'x1', name: 'من الخادم' }], [op('item.add', { item: { id: 'x1', name: 'محلي' } })]), [{ id: 'x1', name: 'من الخادم' }], 'an item the server already has is not added twice');
-  assert.deepEqual(C.withQueued([{ id: 'x1' }, { nope: 1 }], [op('sale', { items: ['x1'] })]), [{ id: 'x1' }], 'other operations and rows without an id are left out of the replay');
+  assert.deepEqual(C.withQueued([{ id: 'x1' }, { nope: 1 }], [op('price.set', { item_id: 'x1' })]), [{ id: 'x1' }], 'other operations and rows without an id are left out of the replay');
+});
+
+// M3.4.0 (خطة M3.4): أساس البيع. الحمولة والوصف والفاتورة المحلية وحذف القطع كما sell() وexBuy() الحقيقيتين في core.js، والمحاولات
+// الممنوعة كما pick() وcancelSale()، وما يمنعه saleProblem هو ما يرفضه الخادم برسالته نفسها، والبيع والكسر المعلّقان في pullState.
+const S = require('../web/src/app/sale.ts');
+const saleState = (over = {}) => ({
+  auth: { token: 't', store_id: 'st1', user: { name: 'البائع أحمد', role: 'seller' } }, sid: 'st1', myBr: 'main', outbox: [], auL: [], invL: [],
+  st: { name: 'x', stamp_fee: 2500, aml_usd: 4000, usd_rate: 1310, scrap_pct: 92, aml_enforce: 0 },
+  prices: { 18: 98000, 21: 121500, 22: 127333, 24: 141000 }, ptk: { 18: 1700000000000, 21: 1700000300000, 24: 1700000000000 },
+  wages: { 'تركي': { 18: 6000, 21: 7500 }, 'عراقي': { 21: 4333 } },
+  items: [
+    { id: 'it-s1', name: 'قلادة', w: 18.4, k: 21, origin: 'تركي', status: 'جديد', stamped: true, barcode: 'GD000001', note: '', branch: 'main' },
+    { id: 'it-s2', name: 'حلق', w: 6.2, k: 21, origin: 'عراقي', status: 'جديد', stamped: true, barcode: 'GD000002', note: '', branch: 'main' },
+    { id: 'it-s3', name: 'محبس', w: 9.15, k: 18, origin: 'إماراتي', status: 'جديد', stamped: false, barcode: 'GD000003', note: '', branch: 'main' },
+    { id: 'it-s4', name: 'طقم كبير', w: 400, k: 24, origin: 'تركي', status: 'جديد', stamped: true, barcode: 'GD000004', note: '', branch: 'main' },
+    { id: 'it-s5', name: 'سوار', w: 12, k: 21, origin: 'تركي', status: 'محجوزة', stamped: true, barcode: 'GD000005', note: 'سارة محمود', branch: 'main' },
+    { id: 'it-s6', name: 'كسر خاتم', w: 3, k: 18, origin: 'كسر', status: 'كسر', stamped: true, barcode: 'KS000006', note: '', branch: 'main' },
+    { id: 'it-s7', name: 'خاتم عيار 9', w: 2, k: 9, origin: 'تركي', status: 'جديد', stamped: true, barcode: 'GD000007', note: '', branch: 'main' },
+  ],
+  ...over,
+});
+const strip = (inv) => { const { op_id, t, ...rest } = inv; return rest; };
+const oldSet = (dom, s) => ev(dom, `syncing=true;D.auth.user.name=${JSON.stringify(s.auth.user.name)};D.items=${JSON.stringify(s.items)};D.prices=${JSON.stringify(s.prices)};D.ptk=${JSON.stringify(s.ptk)};D.wages=${JSON.stringify(s.wages)};D.st=${JSON.stringify(s.st)};D.outbox=[];D.invL=[];D.auL=[]`);
+const newStorage = (s) => memStorage({ [C.KEY]: JSON.stringify({ ...C.defaults(), ...s }) });
+
+test('sell() queues the sale, its description and its local invoice as core.js does, and drops the sold items', async () => {
+  const dom = await oldApp(saved);
+  const carts = [
+    { ids: ['it-s1'] },
+    { ids: ['it-s1', 'it-s2', 'it-s3'], pay: 'card', card: '  POS-77 ' },
+    { ids: ['it-s2', 'it-s1'], wg: { 'it-s1': 9000, 'it-s2': null } },
+    { ids: ['it-s1'], wg: { 'it-s1': 0 }, exOp: 'op-scrap-1', cu: 'cu-1' },
+    { ids: ['it-s4'], enforce: 1, cn: ' علي حسن ', ci: ' A123 ' },
+    { ids: ['it-s3'], cn: 'علي', ci: 'A1' }, // under the limit: no customer, as old
+  ];
+  for (const c0 of carts) {
+    const s = saleState();
+    if (c0.enforce) s.st.aml_enforce = 1;
+    const cart = { ...S.emptyCart(), ok: true, ...c0 }; delete cart.enforce;
+    oldSet(dom, s);
+    const old = JSON.parse(ev(dom, `P_=Object.assign(P0(),${JSON.stringify({ ...cart, ok: 1 })});sell();JSON.stringify({op:D.outbox[D.outbox.length-1],au:D.auL[0],inv:D.invL[0],ids:D.items.map(i=>i.id)})`));
+    assert.equal(S.saleProblem(s, cart), null, JSON.stringify(c0));
+    const storage = newStorage(s), { op, inv } = S.sell(storage, s, cart), after = C.load(storage);
+    assert.deepEqual([op.type, op.payload], [old.op.type, old.op.payload], JSON.stringify(c0));
+    assert.deepEqual([after.auL[0].type, after.auL[0].det], [old.au.type, old.au.det]);
+    assert.deepEqual(strip(inv), strip(old.inv));
+    assert.deepEqual(strip(after.invL[0]), strip(old.inv), 'the local invoice is in invL');
+    assert.equal(after.invL[0].op_id, op.op_id);
+    assert.deepEqual(after.items.map((i) => i.id), old.ids, 'the sold items are gone, as sell() drops them');
+  }
+  // above the limit with the identity rule off: old sends nothing; the new screen sends what the seller wrote (decision 5)
+  const s = saleState(), cart = { ...S.emptyCart(), ok: true, ids: ['it-s4'], cn: ' علي ', ci: ' A9 ' };
+  assert.deepEqual(S.salePayload(s, cart).customer, { name: 'علي', id_no: 'A9' });
+  assert.equal(S.salePayload(s, { ...cart, ci: '' }).customer, undefined, 'only both together');
+  dom.window.close();
+});
+
+test('buyScrap() queues scrap.buy, its scrap item and its local invoice as exBuy() does; the price is never rounded', async () => {
+  const dom = await oldApp(saved);
+  for (const x of [{ w: 3.3, k: 21, price: 111780 }, { w: 1000, k: 24, price: 130000, enforce: 1, cn: ' أم علي ', ci: ' Z77 ' }, { w: 0.05, k: 18, price: 90160 }]) {
+    const s = saleState();
+    if (x.enforce) s.st.aml_enforce = 1;
+    oldSet(dom, s);
+    const old = JSON.parse(ev(dom, `view='ex';render();$('#xw').value='${x.w}';$('#xk').value='${x.k}';$('#xg').value='${x.price}';xp();`
+      + (x.enforce ? `$('#xcn').value=${JSON.stringify(x.cn)};$('#xci').value=${JSON.stringify(x.ci)};` : '')
+      + "exBuy();JSON.stringify({op:D.outbox[D.outbox.length-1],au:D.auL[0],inv:D.invL[0],it:D.items[0],ex:P_.exOp})"));
+    const sc = { w: x.w, k: x.k, price: x.price, cn: x.cn || '', ci: x.ci || '' };
+    assert.equal(S.scrapProblem(s, sc), null);
+    const storage = newStorage(s), { op, inv } = S.buyScrap(storage, s, sc), after = C.load(storage);
+    assert.equal(old.ex, old.op.op_id, 'step 2 sells with this operation');
+    assert.deepEqual([op.type, op.payload], [old.op.type, old.op.payload], JSON.stringify(x));
+    assert.deepEqual([after.auL[0].type, after.auL[0].det], [old.au.type, old.au.det]);
+    const norm = (v, id) => JSON.parse(JSON.stringify(v).split(id).join('OP').split(id.slice(0, 6)).join('OP6'));
+    const { gp_t: a, ...l1 } = old.inv.lines[0], { gp_t: b, ...l2 } = inv.lines[0];
+    assert.deepEqual(norm({ ...strip(inv), lines: [l2] }, op.op_id), norm({ ...strip(old.inv), lines: [l1] }, old.op.op_id));
+    assert.ok(Math.abs(a - old.op.t) < 1000 && b === op.t);
+    assert.deepEqual(norm(after.items[0], op.op_id), norm(old.it, old.op.op_id), 'the scrap item on top, as exBuy() adds it');
+    assert.equal(after.invL[0].op_id, op.op_id);
+  }
+  const s = saleState();
+  assert.equal(S.scrapDefault(s, 21), Math.round(121500 * 92 / 100));
+  assert.equal(S.scrapDefault(s, 21), JSON.parse(ev(dom, `D.prices=${JSON.stringify(s.prices)};D.st=${JSON.stringify(s.st)};scrapDef(21)`)));
+  assert.equal(S.scrapDefault({ st: {}, prices: { 21: 100000 } }, 21), 93000, 'scrap_pct 93 when unset');
+  const base0 = { w: 3, k: 21, price: 111000, cn: '', ci: '' };
+  assert.equal(S.scrapProblem(s, { ...base0, price: 111000.5 }), 'اكتب سعر الغرام عدداً صحيحاً بلا كسور', 'old rounds; the new screen refuses');
+  assert.equal(S.scrapProblem(s, { ...base0, w: 0 }), 'أدخل الوزن والسعر');
+  assert.equal(S.scrapProblem(s, { ...base0, price: 0 }), 'أدخل الوزن والسعر');
+  assert.equal(S.scrapProblem(s, { ...base0, w: 100000 }), null);
+  assert.equal(S.scrapProblem(s, { ...base0, w: 100000.01 }), 'الوزن 100,000 غرام على الأكثر');
+  assert.equal(S.scrapProblem(s, { ...base0, k: 20 }), 'عيار غير صالح');
+  assert.equal(S.scrapProblem(s, { ...base0, price: 1e9 + 1 }), 'سعر الغرام غير صالح');
+  const big = { ...base0, w: 1000 }, sOn = saleState({ st: { ...s.st, aml_enforce: 1 } });
+  assert.equal(S.scrapProblem(sOn, big), 'تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان.');
+  assert.equal(S.scrapProblem(sOn, { ...big, cn: 'علي', ci: 'A1' }), null);
+  assert.equal(S.scrapProblem(s, big), null, 'the rule off: flagged by the server, not refused');
+  assert.throws(() => S.buyScrap(newStorage(s), s, { ...base0, w: 0 }), /أدخل الوزن والسعر/);
+  dom.window.close();
+});
+
+test('pickProblem() and cancelSale() log the attempts that pick() and cancelSale() log', async () => {
+  const dom = await oldApp(saved);
+  const s = saleState();
+  for (const id of ['it-s5', 'it-s6', 'it-s1']) {
+    oldSet(dom, s);
+    const old = JSON.parse(ev(dom, `const n0=D.outbox.length;pick('${id}');JSON.stringify({op:D.outbox.length>n0?D.outbox[D.outbox.length-1]:null,toast:$('#toast').textContent,au:D.auL[0]||null})`));
+    const it = s.items.find((i) => i.id === id), mine = S.pickProblem(it);
+    if (!old.op) { assert.equal(mine, null, id); continue; }
+    assert.deepEqual({ kind: mine.kind, detail: mine.detail }, old.op.payload, id);
+    assert.equal('⛔ ' + mine.message, old.toast.trim());
+    const storage = newStorage(s), op = S.logAttempt(storage, mine.kind, mine.detail), au = C.load(storage).auL[0];
+    assert.deepEqual([op.type, op.payload, au.type, au.det], [old.op.type, old.op.payload, old.au.type, old.au.det]);
+  }
+  assert.equal(S.pickProblem({ name: 'x', status: 'مُسلَّمة', origin: 'تركي' }).kind, 'blocked_item');
+  assert.equal(S.pickProblem({ name: 'x', status: 'جديد', origin: 'كسر' }).kind, 'mixed', 'a scrap origin is scrap whatever its status');
+  for (const c of [{ ids: ['it-s1', 'it-s2'], ok: 0 }, { ids: ['it-s1'], ok: 1 }, { ids: [], ok: 0 }]) {
+    oldSet(dom, s);
+    const old = JSON.parse(ev(dom, `P_=Object.assign(P0(),${JSON.stringify(c)});const n0=D.outbox.length;cancelSale();JSON.stringify({op:D.outbox.length>n0?D.outbox[D.outbox.length-1]:null,au:D.auL[0]||null})`));
+    const storage = newStorage(s), op = S.cancelSale(storage, s, { ...S.emptyCart(), ...c, ok: !!c.ok }), au = C.load(storage).auL[0];
+    if (!old.op) { assert.equal(op, null); continue; }
+    assert.deepEqual([op.type, op.payload, au.type, au.det], [old.op.type, old.op.payload, old.au.type, old.au.det]);
+  }
+  dom.window.close();
+});
+
+test('saleProblem() refuses before the queue what the server refuses, with its message', async () => {
+  const storage = memStorage({ [C.KEY]: saved });
+  const api = C.createApi(nodeFetch, () => C.load(storage).auth.token, base);
+  const s0 = await stateOf(C.load(storage).auth.token), origin = (s0.origins[0] || {}).name;
+  const id = () => C.uid(), ok = id(), held = id(), nine = id(), big = id();
+  C.enqueue(storage, 'price.set', { prices: { 18: 104000, 21: 124000, 24: 144000 } });
+  C.enqueue(storage, 'settings.set', { aml_usd: 4000, usd_rate: 1310, aml_enforce: true });
+  for (const [iid, name, w, k, o, status, note] of [[ok, 'خاتم', 4.2, 21, origin, 'جديد', ''], [held, 'سوار', 12, 21, origin, 'محجوزة', 'أم علي'], [nine, 'عيار 9', 2, 9, origin, 'جديد', ''], [big, 'طقم', 1000, 21, origin, 'جديد', '']]) {
+    C.enqueue(storage, 'item.add', { item: { id: iid, name, w, k, origin: o, stamped: true, status, note } });
+  }
+  const scrapIt = 'ks-' + C.enqueue(storage, 'scrap.buy', { w: 2, k: 18, price: 95000, received: true }).op_id;
+  const r0 = await C.pushAll(storage, api);
+  assert.equal(r0.applied, 7, JSON.stringify(r0));
+  await C.pullState(storage, api);
+  const cases = [
+    [{ ids: [held] }], [{ ids: [scrapIt] }], [{ ids: [ok], pay: 'card', card: '  ' }], [{ ids: [ok], wg: { [ok]: 1.5 } }], [{ ids: [ok], wg: { [ok]: -1 } }],
+    [{ ids: [nine] }], [{ ids: [big] }], [{ ids: [big], cn: 'علي', ci: '' }], [{ ids: [ok, held] }],
+  ];
+  for (const [c0] of cases) {
+    const s = C.load(storage), cart = { ...S.emptyCart(), ok: true, ...c0 }, mine = S.saleProblem(s, cart);
+    assert.ok(mine, JSON.stringify(c0));
+    C.enqueue(storage, 'sale', S.salePayload(s, cart));
+    const r = await C.pushAll(storage, api);
+    assert.equal(r.applied, 0, JSON.stringify(c0));
+    assert.equal(r.rejected[0].message, mine, JSON.stringify(c0));
+  }
+  const s = C.load(storage);
+  const good = { ...S.emptyCart(), ok: true, ids: [big], cn: ' علي حسن ', ci: ' A123 ' };
+  assert.equal(S.saleProblem(s, good), null);
+  const { op } = S.sell(storage, s, good);
+  await C.pullState(storage, api);
+  assert.ok(!C.load(storage).items.some((i) => i.id === big), 'a queued sale keeps its item out of the list read meanwhile');
+  const r = await C.pushAll(storage, api);
+  assert.equal(r.applied, 1, JSON.stringify(r));
+  assert.ok(C.load(storage).invS.some((v) => v.op_id === op.op_id && v.no), 'the local invoice gets its number');
+  // the rest are local, with no server message to match
+  const t = saleState();
+  assert.equal(S.saleProblem(t, S.emptyCart()), 'أضف قطعة إلى الفاتورة');
+  assert.equal(S.saleProblem(t, { ...S.emptyCart(), ok: true, ids: ['it-s1', 'it-s1'] }), 'قائمة القطع غير صالحة');
+  assert.equal(S.saleProblem(t, { ...S.emptyCart(), ok: true, ids: Array.from({ length: 21 }, (_, i) => 'x' + i) }), 'قائمة القطع غير صالحة');
+  assert.equal(S.saleProblem(t, { ...S.emptyCart(), ok: true, ids: ['nope'] }), 'قطعة غير موجودة');
+  assert.equal(S.saleProblem(t, { ...S.emptyCart(), ids: ['it-s1'] }), 'لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ.');
+  const two = saleState({ items: [{ ...t.items[0] }, { ...t.items[1], branch: 'b2' }] });
+  assert.equal(S.saleProblem(two, { ...S.emptyCart(), ok: true, ids: ['it-s1', 'it-s2'] }), 'لا يمكن جمع قطع من فروع مختلفة في فاتورة واحدة');
+  assert.equal(S.saleProblem(two, { ...S.emptyCart(), ok: true, ids: ['it-s2'] }), 'هذه القطعة في فرع آخر');
+  const owner = saleState({ items: two.items, auth: { ...t.auth, user: { name: 'المالك', role: 'owner' } } });
+  assert.equal(S.saleProblem(owner, { ...S.emptyCart(), ok: true, ids: ['it-s2'] }), null, 'the owner sells from any branch');
+  assert.equal(S.saleProblem(saleState({ items: [{ ...t.items[0], branch: undefined }] }), { ...S.emptyCart(), ok: true, ids: ['it-s1'] }), null, 'a local item is in the device’s branch');
+  const huge = saleState({ items: [{ ...t.items[0], w: 1e11 }] });
+  assert.equal(S.saleProblem(huge, { ...S.emptyCart(), ok: true, ids: ['it-s1'] }), 'الإجمالي يتجاوز الحد المسموح');
+  assert.equal(S.saleProblem(saleState({ st: { ...t.st, aml_enforce: 1, usd_rate: 0 } }), { ...S.emptyCart(), ok: true, ids: ['it-s1'] }), 'إعداد الحد القانوني غير صالح: لا يمكن التحقق من هوية الزبون. راجع حد الدولار وسعر الصرف في الإعدادات.', 'fail closed');
+  assert.throws(() => S.sell(newStorage(t), t, S.emptyCart()), /أضف قطعة/);
+});
+
+test('cart totals, the limit and the wage field', () => {
+  const s = saleState(), c = { ...S.emptyCart(), ids: ['it-s1', 'it-s7'], wg: { 'it-s1': 9000 } };
+  const [l1, l2] = S.lines(s, c);
+  assert.deepEqual(l1.price, I.expected(s, s.items[0], 9000));
+  assert.equal(l1.gp, 121500);
+  assert.equal(l2.price, null);
+  assert.deepEqual(S.cartTotal(s, c), { t: l1.price.total, miss: true });
+  assert.deepEqual(S.cartTotal(s, { ...c, ids: ['it-s1'] }), { t: l1.price.total, miss: false });
+  assert.equal(S.threshold(s), 4000 * 1310);
+  assert.equal(S.over(s, 5240000), false, 'the rule off');
+  assert.equal(S.aboveLimit(s, 5240000), true);
+  assert.equal(S.aboveLimit(s, 5239999), false);
+  const on = saleState({ st: { ...s.st, aml_enforce: 1 } });
+  assert.equal(S.over(on, 5240000), true); assert.equal(S.over(on, 5239999), false);
+  assert.deepEqual(S.parseWage(''), { value: null }); assert.deepEqual(S.parseWage(' 0 '), { value: 0 }); assert.deepEqual(S.parseWage('9000'), { value: 9000 });
+  for (const v of ['1.5', '-1', '1e3', 'abc', '99999999999999999']) assert.ok('error' in S.parseWage(v), v);
+  assert.equal(I.expected(s, s.items[0], null).wage, I.expected(s, s.items[0]).wage, 'null is the origin’s wage');
+  assert.equal(I.expected(s, s.items[0], 0).wage, 0);
+  const op = (type, payload, op_id = C.uid()) => ({ op_id, type, payload, t: 1, sid: 's' });
+  assert.deepEqual(C.withQueued([{ id: 'a' }, { id: 'b' }, { id: 'c' }], [op('sale', { item_ids: ['a', 'c'] })]), [{ id: 'b' }]);
+  assert.deepEqual(C.withQueued([{ id: 'a' }], [op('sale', { item_id: 'a' })]), [], 'one item, as sale reads p.item_id');
+  const sc = op('scrap.buy', { w: 2.5, k: 21, price: 1 }, 'abcdef123456');
+  assert.deepEqual(C.withQueued([{ id: 'a' }], [sc]), [{ id: 'ks-abcdef123456', name: 'كسر', w: 2.5, k: 21, origin: 'كسر', status: 'كسر', stamped: true, barcode: 'KSabcdef', note: '', ver: 1 }, { id: 'a' }]);
+  assert.equal(C.withQueued([{ id: 'ks-abcdef123456', name: 'من الخادم' }], [sc]).length, 1, 'the server’s scrap item is not added twice');
 });
