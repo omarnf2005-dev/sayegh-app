@@ -4,7 +4,9 @@
 // وتُطبع نسخة في عنصر مستقل تحت body (لا في #root)، و@page بمقاس الملصق وملصق لكل صفحة، فلا تخرج صفحات فارغة من الهيكل. وقبل
 // الطباعة يُقال ما يُطبع QR لأن Code128 لا يتّسع أو لا يكتبه، وما لا يُطبع له ملصق. وبعد print() تُسجَّل label.printed في الطابور
 // (دفعات من 500)، فيعرف كل جهاز في المتجر ما طُبع، والملصق التجريبي لا يُسجَّل. والطباعة لمن يضيف القطع (المالك والبائع) والإعداد مفعّل،
-// والتجريبي للمالك ولو كان الإعداد معطّلاً ليعاير قبل التفعيل.
+// والتجريبي للمالك ولو كان الإعداد معطّلاً ليعاير قبل التفعيل. وبعد التسجيل يتعطّل الزر لهذه المهمة، فلا تضاعف ضغطة ثانية العدّ
+// (مراجعة المنسّق على #243)؛ وإعادة الطباعة تُفتح من جديد من التفاصيل أو المخزون. وإلغاء نافذة الطباعة يُسجَّل طباعةً أيضاً، لأن
+// المتصفح لا يقول هل طُبعت (حدّ معروف في CLAUDE.md).
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { enqueue } from '../client/index.ts';
@@ -96,7 +98,7 @@ export function PrintLabels() {
           {why('not_ascii').length ? <Alert tone="warn">{WHY.not_ascii}: {names(why('not_ascii'))}</Alert> : null}
           {pl.none.length ? <Alert tone="bad">{WHY.too_long}: {names(pl.none)}</Alert> : null}
           {done ? <Alert tone="ok">{done}</Alert> : null}
-          {pl.print.length ? <Button tone="primary" className="self-start" onClick={go}>{pl.print.length === 1 ? 'طباعة الملصق' : `طباعة ${pl.print.length} من الملصقات`}</Button> : null}
+          {pl.print.length ? <Button tone="primary" className="self-start" disabled={!!done} onClick={go}>{pl.print.length === 1 ? 'طباعة الملصق' : `طباعة ${pl.print.length} من الملصقات`}</Button> : null}
           <section aria-label="معاينة الملصقات" className="flex flex-wrap gap-3">
             {pl.print.map((p) => <div key={p.item.id} className="rounded-[6px] border border-line p-1"><Label p={p} size={size} x={x} store={store} /></div>)}
           </section>

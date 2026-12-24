@@ -92,6 +92,9 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  s.w.localStorage.setItem('dhahab_labels_v1',keep);s.w.dispatchEvent(new s.w.Event('dhahab:store'));assert.ok(await until(()=>s.sheet()&&s.btn('طباعة الملصق')));
  s.w.__off=true;await s.press(s.btn('طباعة الملصق'));assert.ok(await until(()=>s.alerts().includes('سُجّلت طباعة الملصق')));
  assert.equal(s.w.__printed,1,'print() called');
+ // ضغطة ثانية بعد التسجيل لا تطبع ولا تضاعف العدّ (مراجعة المنسّق على #243)
+ assert.equal(s.btn('طباعة الملصق').disabled,true,'the button is off once recorded');s.btn('طباعة الملصق').disabled=false;await s.press(s.btn('طباعة الملصق'));await wait(100);
+ assert.equal(s.w.__printed,1,'not printed again');
  let ops=s.stored().outbox.filter(o=>o.type==='label.printed');assert.deepEqual(ops.map(o=>o.payload),[{item_ids:['itm-001']}],'queued offline');
  assert.equal(s.stored().auL[0].det,'قلادة فينيسي · GD3A91F0');
  await s.press(s.btn('رجوع'));assert.ok(await until(()=>s.path()==='/app/inventory'&&s.name('itm-001')));
