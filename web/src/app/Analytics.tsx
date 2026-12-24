@@ -12,11 +12,12 @@ import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Link } from '../ui/Link.tsx';
 import {
-  approvePo, bestSupplier, branchOf, cards, concentration, feedback, levelOf, maxOf, barPct, methodOf, months, needs, NO_SUPPLIER,
-  poDraft, pullAnalytics, readOf, sendWeekly, TABS, tabsOf, yoyRows, type An, type Reorder, type Tab,
+  approvePo, bestSupplier, branchOf, cards, catName, change, concentration, feedback, levelOf, maxOf, barPct, methodOf, months, needs, NO_SUPPLIER,
+  flow, heat, originsOf, poDraft, pullAnalytics, readOf, SCENARIOS, sendWeekly, TABS, tabsOf, vzOrigins, WI_DEFAULT, WI_NOTE, whatIf, wiNum, yoyRows, type An,
+  type Reorder, type Tab, type WiScenario,
 } from './analytics.ts';
 import { AppShell } from './AppShell.tsx';
-import { dt, f, tm } from './format.ts';
+import { CAR, dt, f, tm } from './format.ts';
 import { g } from './items.ts';
 import { api } from './session.ts';
 import { changed, useStored } from './store-hook.ts';
@@ -29,6 +30,7 @@ const TAB = 'inline-flex min-h-[44px] items-center px-4 font-bold no-underline '
 const TAG = 'inline-flex whitespace-nowrap rounded-full border px-2.5 text-[12px] font-bold ';
 const TONE = { bad: 'border-bad text-bad', warn: 'border-warn text-warn', '': 'border-line text-muted' } as const;
 const SEL = 'min-h-[42px] rounded-ctl border border-line bg-bg px-3 text-ink';
+const IN = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3 text-ink', LBL = 'mb-1 block text-[13px] text-muted';
 const TH = 'border-b border-line px-2.5 py-2 text-start font-bold', TD = 'border-b border-line px-2.5 py-2';
 const money = (n: number, cur: string) => f(n) + ' ' + cur;
 
@@ -209,10 +211,145 @@ function Forecast({ a, owner, after }: { a: An; owner: boolean; after: () => voi
   );
 }
 
+/** «ماذا لو» كـ V.wi: السيناريو، والنسبة (والمرونة للمصنعية) أو المنشأ، والنتيجة تقدير لا يُحفظ ولا يُكتب منه شيء (القرار 6). */
+function WhatIf({ a, cur }: { a: An; cur: string }) {
+  const orgs = originsOf(a), [sc, setSc] = useState<WiScenario>(WI_DEFAULT.sc), [pct, setPct] = useState(String(WI_DEFAULT.pct)), [el, setEl] = useState(String(WI_DEFAULT.el)), [org, setOrg] = useState(orgs[0] || '');
+  const x = whatIf(a, sc, wiNum(pct), wiNum(el), org);
+  const line = (k: string, v: ReactNode, tone = '') => <div className="flex justify-between gap-3 border-b border-line py-1.5 last:border-b-0"><span>{k}</span><span className={'num ' + tone}>{v}</span></div>;
+  const cmp = (k: string, [a0, a1]: [number, number]) => line(k, <>{money(a0, cur)} ← <b className={a1 >= a0 ? 'text-ok' : 'text-bad'}>{money(a1, cur)}</b> ({g(change(a0, a1))}%)</>);
+  return (
+    <>
+      <Card title="تحليل «ماذا لو»" id="wi_h">
+        <p id="wi_note" className="mb-2 rounded-ctl border border-warn px-3 py-2 text-[14px] font-bold text-warn">{WI_NOTE}</p>
+        <div className="grid gap-2 md:grid-cols-3">
+          <div><label htmlFor="wi_sc" className={LBL}>السيناريو</label>
+            <select id="wi_sc" value={sc} onChange={(e) => setSc(e.target.value as WiScenario)} className={IN}>{SCENARIOS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+          {sc === 'stop' ? (
+            <div><label htmlFor="wi_o" className={LBL}>المنشأ</label>
+              <select id="wi_o" value={org} onChange={(e) => setOrg(e.target.value)} className={IN}>{orgs.map((o) => <option key={o}>{o}</option>)}</select></div>
+          ) : (
+            <div><label htmlFor="wi_p" className={LBL}>{sc === 'wage' ? 'نسبة التغيير % (+ رفع / − خفض)' : 'نسبة خفض السعر %'}</label>
+              <input id="wi_p" inputMode="decimal" value={pct} onChange={(e) => setPct(e.target.value)} className={IN + ' num'} /></div>
+          )}
+          {sc === 'wage' ? (
+            <div><label htmlFor="wi_e" className={LBL}>مرونة الطلب السعرية (افتراض)</label>
+              <input id="wi_e" inputMode="decimal" value={el} onChange={(e) => setEl(e.target.value)} className={IN + ' num'} /></div>
+          ) : null}
+        </div>
+      </Card>
+      <section id="wi_r" aria-label="النتيجة التقديرية" aria-live="polite" className={CARD + ' text-[14px]'}>
+        {x.sc === 'wage' ? <>{cmp('الإيراد المتوقع (30 يوماً)', x.rev)}{cmp('الربح المتوقع (30 يوماً)', x.profit)}</>
+          : x.sc === 'scrap' ? (
+            <>
+              {line('كسر مشترى آخر 30 يوماً', `${g(x.grams)} غ بسعر ${f(x.price)}`)}
+              {line(`الوفر من خفض السعر ${wiNum(pct)}%`, '+' + money(x.save, cur), 'text-ok')}
+              {line('انخفاض متوقع في حجم الكسر (مرونة العرض 0.5)', '−' + g(x.lostG) + ' غ')}
+              {line('ربح ضائع تقديري على المبيعات المرتبطة', '−' + money(x.lostProfit, cur), 'text-bad')}
+              <div className="flex justify-between gap-3 pt-2 font-extrabold"><span>الأثر الصافي</span><span className="num">{money(x.net, cur)}</span></div>
+            </>
+          ) : (
+            <>
+              {line('أصناف ' + org, String(x.n))}
+              {line('إيراد ضائع خلال 30 يوماً (نفاد المخزون)', '−' + money(x.lostRev, cur), 'text-bad')}
+              {line('ربح ضائع', '−' + money(x.lostProfit, cur), 'text-bad')}
+              {line('رأس مال لا يُصرف على الشراء (مخزون حالي بالتكلفة)', money(x.freed, cur))}
+              <p className="mt-1 text-[13px] text-muted">إيقاف الشراء يوفّر السيولة لكنه يخسر المبيعات بعد نفاد المخزون الحالي.</p>
+            </>
+          )}
+      </section>
+      <Alert>النتائج تقدير يعتمد على مبيعات آخر 30 يوماً وافتراض المرونة؛ جرّب قيماً مختلفة قبل أي قرار.</Alert>
+    </>
+  );
+}
+
+/** «تصدير صورة PNG» كـ svgPng: يرسم الرسم على لوحة بضعف حجمه بخلفية الصفحة. ورموز الألوان (var(--color-…)) تُحلّ إلى قيمها في الوضع
+ *  الحالي، لأن الصورة المنفصلة لا تعرف رموز الصفحة. */
+export function svgPng(svg: SVGSVGElement | null, name: string): void {
+  if (!svg) return;
+  const css = getComputedStyle(document.documentElement);
+  const xml = new XMLSerializer().serializeToString(svg).replace(/var\((--color-[a-z-]+)\)/g, (_, v: string) => css.getPropertyValue(v).trim() || '#000');
+  const vb = svg.viewBox.baseVal, im = new Image();
+  im.onload = () => {
+    const c = document.createElement('canvas'); c.width = vb.width * 2; c.height = vb.height * 2;
+    const x = c.getContext('2d'); if (!x) return;
+    x.fillStyle = css.getPropertyValue('--color-bg').trim() || '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+    const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = 'dhahab-' + name + '.png'; document.body.appendChild(a); a.click(); a.remove();
+  };
+  im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
+}
+
+/** «الرسوم» كـ V.vz: الخريطة الحرارية والشلال والمقارنة السنوية بـ SVG وألوان رموز التصميم وحدها، ولكل رسم عنوان وبديل نصي (جدول مختصر)
+ *  و«تصدير صورة PNG» (القرار 7). */
+function Charts({ a, cur }: { a: An; cur: string }) {
+  const [o, setO] = useState(''), [k, setK] = useState(''), h = heat(a, o, k), fl = flow(a), yy = yoyRows(a), my = maxOf(yy.flatMap((x) => [x.total, x.prev_total]));
+  const heatRef = useRef<SVGSVGElement>(null), wfRef = useRef<SVGSVGElement>(null), yoyRef = useRef<SVGSVGElement>(null);
+  const cw = 46, ch = 26, W = 110 + h.months.length * cw, H = 40 + h.cats.length * ch;
+  const wf: [string, number, number][] = [['الإيراد', fl.revenue, 0], ['− التكلفة', -fl.cost, fl.revenue], ['= الربح', fl.profit, 0]], mw = Math.max(1, fl.revenue);
+  const png = (r: React.RefObject<SVGSVGElement | null>, n: string) => <Button className="no-print" onClick={() => svgPng(r.current, n)}>تصدير صورة PNG</Button>;
+  return (
+    <>
+      <div className="no-print flex flex-wrap gap-2">
+        <select id="vz_o" aria-label="المنشأ" value={o} onChange={(e) => setO(e.target.value)} className={SEL}><option value="">كل المناشئ</option>{vzOrigins(a).map((x) => <option key={x}>{x}</option>)}</select>
+        <select id="vz_k" aria-label="العيار" value={k} onChange={(e) => setK(e.target.value)} className={SEL}><option value="">كل العيارات</option>{CAR.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+      </div>
+      <Card title="خريطة حرارية: المبيعات (غرام) حسب الصنف والشهر" id="vz_ht">
+        <div className="overflow-x-auto">
+          <svg id="svg_heat" ref={heatRef} xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby="vz_ht" direction="ltr" style={{ width: '100%', minWidth: Math.min(W, 620) + 'px' }}>
+            {h.months.map((m, i) => <text key={m.m} x={110 + i * cw + cw / 2} y={24} textAnchor="middle" fontSize={10} fill="var(--color-ink)">{m.m.slice(2)}</text>)}
+            {h.cats.map((c, r) => (
+              <g key={c}>
+                <text x={104} y={40 + r * ch + 17} textAnchor="end" fontSize={11} fill="var(--color-ink)">{catName(c)}</text>
+                {h.months.map((m, i) => { const v = h.value(m, c); return <rect key={m.m} x={110 + i * cw} y={34 + r * ch} width={cw - 3} height={ch - 3} rx={4} fill="var(--color-gold)" opacity={h.opacity(v)}><title>{`${m.m} · ${c} · ${v} غ`}</title></rect>; })}
+              </g>
+            ))}
+          </svg>
+        </div>
+        {png(heatRef, 'heatmap')}
+        <Table label="بديل الخريطة الحرارية" head={['الصنف', 'مجموع 12 شهراً (غ)', 'أعلى شهر']}
+          rows={h.cats.map((c) => { const vs = h.months.map((m) => h.value(m, c)), top = vs.indexOf(Math.max(...vs)); return [catName(c), g(vs.reduce((x, y) => x + y, 0)), h.months[top] && vs[top] ? h.months[top]!.m + ' · ' + g(vs[top]!) + ' غ' : '—']; })} />
+      </Card>
+      <Card title="مخطط الشلال: من الإيراد إلى الربح (30 يوماً)" id="vz_wt">
+        <svg id="svg_wf" ref={wfRef} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 130" role="img" aria-labelledby="vz_wt" direction="ltr" style={{ width: '100%', maxWidth: '520px' }}>
+          {wf.map(([l, v, base], i) => {
+            const y = 20 + i * 38, x0 = base ? (base + v) / mw : 0, w = Math.abs(v) / mw, left = Math.min(x0, (base + v) / mw);
+            return (
+              <g key={l}>
+                <text x={4} y={y + 14} fontSize={12} fill="var(--color-ink)">{l}</text>
+                <rect x={110 + left * 300} y={y} width={Math.max(2, w * 300)} height={22} rx={4} fill={v < 0 ? 'var(--color-bad)' : i === 2 ? 'var(--color-ok)' : 'var(--color-gold)'} />
+                <text x={116 + (left + w) * 300} y={y + 15} fontSize={11} fill="var(--color-ink)">{f(Math.abs(v))}</text>
+              </g>
+            );
+          })}
+        </svg>
+        <p className="text-[13px] text-muted">منها مصنعية {money(fl.wage, cur)}.</p>
+        {png(wfRef, 'waterfall')}
+        <Table label="بديل مخطط الشلال" head={['البند', 'تقدير 30 يوماً']} rows={[['الإيراد', money(fl.revenue, cur)], ['التكلفة', money(fl.cost, cur)], ['منها مصنعية', money(fl.wage, cur)], ['الربح', money(fl.profit, cur)]]} />
+      </Card>
+      <Card title="مقارنة سنوية (رمادي = السنة السابقة، ذهبي = هذه السنة)" id="vz_yt">
+        {yy.length ? (
+          <>
+            <svg id="svg_yoy" ref={yoyRef} xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${14 + yy.length * 50} 130`} role="img" aria-labelledby="vz_yt" direction="ltr" style={{ width: '100%', maxWidth: '560px' }}>
+              {yy.map((x, i) => (
+                <g key={x.m}>
+                  <rect x={14 + i * 50} y={110 - (x.prev_total / my) * 90} width={18} height={(x.prev_total / my) * 90} fill="var(--color-muted)" />
+                  <rect x={33 + i * 50} y={110 - (x.total / my) * 90} width={18} height={(x.total / my) * 90} fill="var(--color-gold)" />
+                  <text x={33 + i * 50} y={124} textAnchor="middle" fontSize={9} fill="var(--color-ink)">{x.m.slice(2)}</text>
+                </g>
+              ))}
+            </svg>
+            {png(yoyRef, 'yoy')}
+            <Table label="بديل المقارنة السنوية" head={['الشهر', 'هذا العام', 'السابق', 'التغيّر']} rows={yy.map((x) => [x.m, f(x.total), f(x.prev_total), g(x.change) + '%'])} />
+          </>
+        ) : <p className="text-muted">تحتاج بيانات سنتين لعرض المقارنة</p>}
+      </Card>
+    </>
+  );
+}
+
 const tabFromUrl = (all: Tab[]): Tab => { const t = new URLSearchParams(location.search).get('tab') as Tab | null; return t && all.includes(t) ? t : all[0]!; };
 
 export function Analytics() {
-  const s = useStored(), role = s.auth?.user.role, owner = role === 'owner', all = tabsOf(s), ready: Tab[] = all.filter((t) => t === 'an' || t === 'fc');
+  const s = useStored(), role = s.auth?.user.role, owner = role === 'owner', all = tabsOf(s), ready: Tab[] = all.filter((t) => t === 'an' || t === 'fc' || t === 'wi' || t === 'vz');
   const [tab, setTab] = useState<Tab>(() => tabFromUrl(ready.length ? ready : all));
   const d = useAnalytics(), r = readOf(s), cur = String((s.st as { currency?: string } | undefined)?.currency || 'د.ع');
   if (!all.length) return <AppShell section="an"><h1 className="text-screen font-extrabold">التحليلات</h1><Alert>التحليلات للمالك والمحاسب.</Alert></AppShell>;
@@ -243,6 +380,8 @@ export function Analytics() {
         {err ? <Alert tone="bad">تعذّر تحميل التحليلات: {err}</Alert> : null}
         {!r ? <Alert>جارٍ حساب التحليلات… (يتطلب اتصالاً بالخادم)</Alert>
           : tab === 'fc' ? <Forecast a={r.an} owner={owner} after={d.after} />
+            : tab === 'wi' ? <WhatIf a={r.an} cur={cur} />
+            : tab === 'vz' ? <Charts a={r.an} cur={cur} />
             : <Dashboard a={r.an} owner={owner} cur={cur} />}
       </div>
     </AppShell>

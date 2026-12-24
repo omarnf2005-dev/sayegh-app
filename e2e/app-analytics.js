@@ -57,7 +57,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.ok(await until(()=>s.stored().an&&s.stored().an_b===''&&/آخر قراءة من الخادم \d\d\/\d\d\/\d{4} \d\d:\d\d/.test(s.text())),'the server\'s read');
  assert.equal(s.anCalls().length,1);assert.ok(s.anCalls()[0].endsWith('/analytics'),'no branch');
  assert.equal(s.stored()._e_an,'');assert.ok(Math.abs(s.stored()._t_an-Date.now())<10000);
- assert.deepEqual(s.tabs(),[['لوحة التحليلات','true',null],['التنبؤ والشراء','false',null],['ماذا لو',null,'/#wi'],['الرسوم',null,'/#vz'],['الشذوذ والتوصيات',null,'/#ao'],['المساعد',null,'/#ai']],'the owner\'s six, the last four in the old one until M3.7b.2 and M3.7b.3');
+ assert.deepEqual(s.tabs(),[['لوحة التحليلات','true',null],['التنبؤ والشراء','false',null],['ماذا لو','false',null],['الرسوم','false',null],['الشذوذ والتوصيات',null,'/#ao'],['المساعد',null,'/#ai']],'the owner\'s six, the last two in the old one until M3.7b.3');
  await s.press(s.btn('تحديث'));assert.ok(await until(()=>s.anCalls().length===2),'«تحديث» reads again');
  s.w.close();
 
@@ -89,6 +89,45 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  await s.press(s.btn('طباعة'));assert.equal(s.w.__printed,1);
  assert.ok(s.$('.print-area').textContent.startsWith('مجوهرات التحليلات · لوحة التحليلات'),'the print header');
  assert.ok(s.btn('تحديث').closest('.no-print')&&s.btn('إرسال إلى واتساب المدير').closest('.no-print'),'no buttons in the print');
+
+ // 2b) «ماذا لو»: an estimate, said so; the three scenarios as whatIf(), fractions in the assumptions; nothing written
+ await s.press(s.btn('ماذا لو'));assert.ok(await until(()=>s.$('#wi_r')),'what if');assert.equal(s.w.location.search,'?tab=wi');
+ assert.equal(s.$('#wi_note').textContent,AN.WI_NOTE);assert.ok(!s.$('#wi_note').hidden&&!s.$('#wi_note').closest('[hidden]'),'shown');assert.ok(/تقدير/.test(s.$('#wi_note').textContent)&&/لا يُكتب/.test(s.$('#wi_note').textContent),'it says it is an estimate and nothing is saved');
+ const wiRows=()=>[...s.$('#wi_r').children].map(x=>x.textContent);
+ const cmp=(t,[a,b])=>`${t}${money(a)} ← ${money(b)} (${I.g(AN.change(a,b))}%)`;
+ let x=AN.whatIf(an,'wage',10,-0.5,'');assert.deepEqual(wiRows(),[cmp('الإيراد المتوقع (30 يوماً)',x.rev),cmp('الربح المتوقع (30 يوماً)',x.profit)],'the defaults: 10% at −0.5');
+ s.set('#wi_p','-12.5');s.set('#wi_e','-1.25');x=AN.whatIf(an,'wage',-12.5,-1.25,'');
+ assert.ok(await until(()=>wiRows()[0]===cmp('الإيراد المتوقع (30 يوماً)',x.rev)),'a fraction kept');
+ assert.ok(s.$('#wi_r b').className.includes(x.rev[1]>=x.rev[0]?'text-ok':'text-bad'));
+ s.set('#wi_p','0');assert.ok(await until(()=>wiRows()[0]===cmp('الإيراد المتوقع (30 يوماً)',AN.whatIf(an,'wage',0,-1.25,'').rev)));assert.ok(s.$('#wi_r b').className.includes('text-ok'),'no change: not worse');
+ s.set('#wi_sc','scrap');assert.ok(await until(()=>!s.$('#wi_e')&&s.$('label[for=wi_p]').textContent==='نسبة خفض السعر %'));
+ s.set('#wi_p','7.5');x=AN.whatIf(an,'scrap',7.5,0,'');
+ assert.ok(await until(()=>wiRows().at(-1)==='الأثر الصافي'+money(x.net)&&wiRows()[1]==='الوفر من خفض السعر 7.5%+'+money(x.save)),'scrap');
+ s.set('#wi_sc','stop');assert.ok(await until(()=>s.$('#wi_o')&&!s.$('#wi_p')));
+ const org=AN.originsOf(an)[1];s.set('#wi_o',org);x=AN.whatIf(an,'stop',0,0,org);
+ assert.ok(await until(()=>wiRows()[0]==='أصناف '+org+x.n&&wiRows()[1]==='إيراد ضائع خلال 30 يوماً (نفاد المخزون)−'+money(x.lostRev)),'stop');
+ s.set('#wi_sc','wage');s.set('#wi_p','x');assert.ok(await until(()=>wiRows()[0]===cmp('الإيراد المتوقع (30 يوماً)',AN.whatIf(an,'wage',0,-1.25,'').rev)),'not a number: 0, as +v||0');
+ assert.equal(s.stored().outbox.length,0,'nothing written');
+ // 2c) «الرسوم»: the three charts in SVG with the design's colours only, their text alternatives, the filters, PNG
+ await s.press(s.btn('الرسوم'));assert.ok(await until(()=>s.$('#svg_heat')),'the charts');
+ const hh=AN.heat(an);
+ assert.deepEqual([...s.d.querySelectorAll('#svg_heat rect')].map(r=>[r.getAttribute('opacity'),r.querySelector('title').textContent]),hh.cats.flatMap(c=>hh.months.map(m=>[String(hh.opacity(hh.value(m,c))),`${m.m} · ${c} · ${hh.value(m,c)} غ`])),'the heat cells as V.vz');
+ assert.equal(s.$('#svg_heat').getAttribute('aria-labelledby'),'vz_ht');assert.equal(s.$('#svg_heat').getAttribute('role'),'img');
+ const fills=[...s.d.querySelectorAll('svg rect, svg text')].map(e=>e.getAttribute('fill'));assert.ok(fills.every(c=>/^var\(--color-(gold|ink|bad|ok|muted)\)$/.test(c)),'the design\'s colours only: '+[...new Set(fills)]);
+ assert.deepEqual(s.rows('بديل الخريطة الحرارية').map(r=>r[0]),hh.cats.map(AN.catName),'a text alternative');
+ const fl=AN.flow(an);assert.deepEqual([...s.d.querySelectorAll('#svg_wf rect')].map(r=>r.getAttribute('fill')),['var(--color-gold)','var(--color-bad)','var(--color-ok)']);
+ assert.deepEqual([...s.d.querySelectorAll('#svg_wf text')].filter((_,i)=>i%2).map(t=>t.textContent),[fl.revenue,fl.cost,fl.profit].map(v=>FM.f(Math.abs(v))));
+ assert.deepEqual(s.rows('بديل مخطط الشلال'),[['الإيراد',money(fl.revenue)],['التكلفة',money(fl.cost)],['منها مصنعية',money(fl.wage)],['الربح',money(fl.profit)]]);
+ const yy=AN.yoyRows(an),my=AN.maxOf(yy.flatMap(y=>[y.total,y.prev_total]));
+ assert.deepEqual([...s.d.querySelectorAll('#svg_yoy rect')].map(r=>r.getAttribute('height')),yy.flatMap(y=>[String(y.prev_total/my*90),String(y.total/my*90)]),'last year, this year');
+ assert.equal(s.rows('بديل المقارنة السنوية').length,yy.length);
+ s.set('#vz_o',orgs[0]);const ho=AN.heat(an,orgs[0],'');assert.ok(await until(()=>s.d.querySelectorAll('#svg_heat rect').length===ho.cats.length*ho.months.length&&ho.cats.length<hh.cats.length),'the origin filter');
+ s.set('#vz_k','21');const hk=AN.heat(an,orgs[0],'21');assert.ok(await until(()=>s.d.querySelectorAll('#svg_heat rect').length===hk.cats.length*hk.months.length),'and the carat');
+ s.w.__img=[];s.w.Image=class{set src(v){s.w.__img.push(v)}};
+ await s.press(s.btn('تصدير صورة PNG'));assert.ok(await until(()=>s.w.__img.length===1));
+ const svgSrc=decodeURIComponent(s.w.__img[0].replace('data:image/svg+xml;charset=utf-8,',''));
+ assert.ok(svgSrc.startsWith('<svg')&&!svgSrc.includes('var(--'),'the colours resolved for the picture');
+ await s.press(s.btn('التنبؤ والشراء'));assert.ok(await until(()=>s.$('#fc_sg')));await s.press(s.btn('لوحة التحليلات'));assert.ok(await until(()=>s.$('#an_wkt')));
 
  // 3) the weekly report: no number, then the manager's number; wa.queue then wa.mark, the link, the server
  assert.ok(s.text().includes('اضبط رقم المدير من إعدادات المتجر'));assert.equal(s.d.querySelector('a[href="/app/store-settings"]').textContent,'إعدادات المتجر');
@@ -181,6 +220,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  s=await screen(seedFor(ac,{an,an_b:'',_t_an:Date.now()}));
  assert.ok(await until(()=>s.$('#an_wkt')));
  assert.deepEqual(s.tabs().map(x=>x[0]),['لوحة التحليلات','التنبؤ والشراء','الرسوم'],'as NAV');
+ await s.press(s.btn('الرسوم'));assert.ok(await until(()=>s.$('#svg_heat')),'the accountant sees the charts');await s.press(s.btn('لوحة التحليلات'));assert.ok(await until(()=>s.$('#an_wkt')));
  assert.ok(!s.btn('إرسال إلى واتساب المدير')&&s.btn('نسخ النص'),'copy, no send');
  await s.press(s.btn('التنبؤ والشراء'));assert.ok(await until(()=>s.$('#fc_sg')));assert.ok(!s.btn('موافقة')&&!s.btn('رفض'),'no approve or reject');
  s.w.close();
