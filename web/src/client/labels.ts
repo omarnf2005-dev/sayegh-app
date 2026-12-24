@@ -1,0 +1,12 @@
+// M3.2.0: أسماء العمليات كما LBL في public/core.js، لسجل الجهاز (auL) وسجل المزامنة (sl) والمرفوضات (rej).
+/** أسماء العمليات في سجل المزامنة (sl) والمرفوضات (rej)، كما LBL في core.js. */
+export const LBL: Record<string, string> = {
+  'item.add': 'إضافة مخزون', 'item.stamp': 'وسم قطعة', 'price.set': 'تحديث سعر', 'wage.set': 'تعديل أجور', sale: 'بيع', 'scrap.buy': 'شراء كسر',
+  'attempt.log': 'تسجيل محاولة', 'item.setstatus': 'تغيير حالة', 'amanah.add': 'استلام أمانة', 'amanah.return': 'تسليم أمانة',
+  'settings.set': 'تعديل إعدادات', 'origin.set': 'تعديل منشأ', 'review.mark': 'تمت المراجعة',
+};
+export const label = (t: string): string => LBL[t] || t;
+
+/** اسم العملية في سجل الجهاز كما enq في core.js: attempt.log باسم نوعه، والباقي من LBL. */
+export const auLabel = (type: string, payload: unknown): string =>
+  type === 'attempt.log' ? ((payload as { kind?: string } | null)?.kind === 'abandoned' ? 'قبض غير مؤكد' : 'محاولة منع') : label(type);

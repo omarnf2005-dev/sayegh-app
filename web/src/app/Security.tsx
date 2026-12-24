@@ -1,6 +1,7 @@
 // M3.1.3 (خطة M3.1): التحقق الثنائي في الإعدادات، بسلوك totpSetup وtotpEnable وtotpDisable في public/mods1.js، وبما يقبله الخادم اليوم:
 // الإعداد يعيد مفتاحاً ورابط otpauth، والتفعيل برمز من تطبيق المصادقة، والإيقاف بكلمة المرور وحدها (قائمة ما بعد التحويل، SEC-6)، فلا
 // تغيّر الشاشة ذلك. والحالة من /state (totp وme.has_pw)، وتُكتب totp في التخزين المشترك كما تحفظها القديمة، فتعرضها حين تُفتح.
+// ومنذ M3.2.0 داخل هيكل التطبيق (قسم «الإدارة»)، والهيكل يشترط الدخول.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, load, update } from '../client/index.ts';
 import { Alert } from '../ui/Alert.tsx';
@@ -9,9 +10,11 @@ import { Field } from '../ui/Field.tsx';
 import { Link } from '../ui/Link.tsx';
 import { PasswordField } from '../ui/PasswordField.tsx';
 import { api, msg } from './session.ts';
+import { AppShell } from './AppShell.tsx';
+import { changed } from './store-hook.ts';
 
 type Setup = { secret: string; uri: string };
-const remember = (on: boolean) => update(localStorage, (s) => { s.totp = on; });
+const remember = (on: boolean) => { update(localStorage, (s) => { s.totp = on; }); changed(); };
 
 export function Security() {
   const auth = load(localStorage).auth;
@@ -61,11 +64,11 @@ export function Security() {
   };
 
   return (
-    <main className="mx-auto flex max-w-xl flex-col gap-4 p-4">
-      <p><a className="text-gold-ink underline" href="/">العودة إلى التطبيق</a></p>
+    <AppShell section="admin">
+      <p><Link to="/settings">الإدارة</Link></p>
       <h1 className="text-screen font-extrabold">التحقق الثنائي</h1>
       {!auth ? (
-        <Alert tone="warn">سجّل الدخول أولاً لإدارة التحقق الثنائي. <Link to="/login">تسجيل الدخول</Link></Alert>
+        null
       ) : (
         <section aria-labelledby="t2" className="flex flex-col gap-3 rounded-[14px] border border-line bg-card p-5">
           <h2 id="t2" className="text-card font-bold">{auth.user.name}</h2>
@@ -114,6 +117,6 @@ export function Security() {
           ) : null}
         </section>
       )}
-    </main>
+    </AppShell>
   );
 }

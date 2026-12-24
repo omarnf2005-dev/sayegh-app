@@ -246,3 +246,125 @@ test('enqueue refuses an operation with no store and writes nothing', () => {
   C.update(storage, (s) => { s.sid = 'S1'; });
   assert.equal(C.enqueue(storage, 'sale', {}).sid, 'S1', 'with a store on the device, as core.js');
 });
+
+// M3.2.0: pullState reads what refresh() in core.js reads and writes the same fields with the same values. Proved against the real
+// refresh() in jsdom from the same stored state and the same server, for the owner (who also reads the audit log and the conflicts)
+// and for a seller (who reads neither, so the stored audit log stays as it was). And syncAll is sync(): queue, then read, then the
+// device log (auL) is cleared; a failed read writes nothing; and expire() is core.js's: no session, marked expired, queue kept.
+async function richStore(token) {
+  const storage = memStorage({ [C.KEY]: saved });
+  const api = C.createApi(nodeFetch, () => token, base);
+  const s0 = await stateOf(token), origin = (s0.origins[0] || {}).name || Object.keys(s0.wages)[0];
+  C.enqueue(storage, 'price.set', { prices: { 18: 104000, 21: 124000, 24: 144000, 22: 131000 } });
+  C.enqueue(storage, 'wage.set', { origin, k: 21, fee: 7000 });
+  C.enqueue(storage, 'item.add', { item: { id: C.uid(), name: 'خاتم الطبقة', w: 4.2, k: 21, origin, stamped: true } });
+  C.enqueue(storage, 'settings.set', { stamp_fee: 2500, aml_usd: 4000, usd_rate: 1310, scrap_pct: 92 });
+  const r = await C.pushAll(storage, api);
+  assert.equal(r.applied, 4, JSON.stringify(r));
+}
+test('pullState writes what refresh() writes: owner, then seller', async () => {
+  const owner = JSON.parse(saved).auth;
+  await richStore(owner.token);
+  // the stored fields refresh() writes are stale on purpose, and the old app is kept from reading by itself (its reads fail until the
+  // test allows them), so both sides
+  // start from the same stale storage and only the call under test can bring them up to date
+  const stale = (text) => { const x = JSON.parse(text); Object.assign(x, { items: [{ id: 'stale' }], wages: {}, prices: { 21: 1 }, pt: 1, ptk: {}, st: { name: 'قديم' }, orgs: [], am: [], cu: [], br: [], wa: [], myBr: 'x', totp: true, me: null, invS: [{ no: 'stale' }], invL: [{ op_id: 'stale' }], ph: [] }); return JSON.stringify(x); };
+  const compare = async (seedText, what) => {
+    const before = stale(seedText);
+    const dom = await JSDOM.fromURL(base + '/', { runScripts: 'dangerously', pretendToBeVisual: true, beforeParse(w) {
+      w.__allow = false;
+      w.fetch = (u, o) => (!w.__allow && !String(u).includes('/health') ? Promise.reject(new Error('offline')) : fetch(new URL(u, base + '/'), o));
+      w.localStorage.setItem(C.KEY, before);
+    } });
+    doms.push(dom);
+    await wait(200);
+    await until(() => ev(dom, '!syncing'));
+    assert.equal(JSON.parse(dom.window.localStorage.getItem(C.KEY)).prices['21'], 1, 'the old app did not refresh by itself');
+    dom.window.__allow = true;
+    await ev(dom, 'refresh()');
+    const oldWrote = JSON.parse(dom.window.localStorage.getItem(C.KEY));
+    const storage = memStorage({ [C.KEY]: before });
+    await C.pullState(storage, C.createApi(nodeFetch, () => C.load(storage).auth.token, base));
+    assert.deepEqual(C.load(storage), oldWrote, what);
+    dom.window.close();
+    return oldWrote;
+  };
+  const os = JSON.parse(saved); os.cf = [{ t: 9, mark: 'stale' }]; os._n_cf = 'stale';
+  const o = await compare(JSON.stringify(os), 'owner');
+  assert.equal(o.prices['21'], 124000); assert.equal(o.st.stamp_fee, 2500); assert.ok(o.items.some((i) => i.name === 'خاتم الطبقة'));
+  assert.ok(o.au.length > 0, 'the owner reads the audit log'); assert.deepEqual([o.cf, o._n_cf], [[], null], 'and the conflicts');
+  // a seller: no audit log, no conflicts
+  await fetch(base + '/users', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + owner.token }, body: JSON.stringify({ name: 'بائع الطبقة', role: 'seller', password: 'seller-pass-1' }) });
+  const lr = await (await fetch(base + '/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ store_id: owner.store_id, name: 'بائع الطبقة', password: 'seller-pass-1' }) })).json();
+  const seed = JSON.parse(saved); seed.auth = { token: lr.token, user: lr.user, store_id: lr.store_id }; seed.au = [{ t: 1, mark: 'kept' }]; seed.cf = [{ t: 2, mark: 'kept' }];
+  const sl = await compare(JSON.stringify(seed), 'seller');
+  assert.deepEqual([sl.au, sl.cf], [[{ t: 1, mark: 'kept' }], [{ t: 2, mark: 'kept' }]], 'a seller reads neither');
+});
+
+test('pullState writes nothing when a read fails; with no session it reads nothing', async () => {
+  const storage = memStorage({ [C.KEY]: saved }), before = storage.getItem(C.KEY), seen = [];
+  const real = C.createApi(nodeFetch, () => C.load(storage).auth.token, base);
+  const failing = async (m, p, b) => { seen.push(p); if (p.startsWith('/audit')) throw new C.ApiError('net', 0, '', true); return real(m, p, b); };
+  await assert.rejects(C.pullState(storage, failing), (e) => e.net === true);
+  assert.equal(storage.getItem(C.KEY), before, 'nothing was written');
+  assert.deepEqual(seen, ['/state', '/invoices', '/prices/history?days=30', '/audit?limit=300']);
+  const out = memStorage(); const calls = [];
+  await C.pullState(out, async (m, p) => { calls.push(p); return { body: {}, next: null }; });
+  assert.deepEqual(calls, []); assert.equal(out.getItem(C.KEY), null);
+});
+
+test('syncAll is sync(): the queue, then the read, then the device log is cleared; expire keeps the queue', async () => {
+  const storage = memStorage({ [C.KEY]: saved });
+  const api = C.createApi(nodeFetch, () => C.load(storage).auth.token, base);
+  C.enqueue(storage, 'price.set', { prices: { 18: 105000, 21: 125000, 24: 145000 } });
+  assert.equal(C.load(storage).auL[0].type, 'تحديث سعر', 'the device log names it as core.js does');
+  const sum = await C.syncAll(storage, api);
+  assert.deepEqual(sum, { sent: 1, applied: 1, rejected: [] });
+  const s = C.load(storage);
+  assert.deepEqual([s.outbox, s.auL], [[], []]);
+  assert.equal(s.prices['21'], 125000, 'read back from the server');
+  assert.equal(s.sl[0].type, 'تحديث سعر', 'the sync log names it as core.js does');
+  C.enqueue(storage, 'price.set', { prices: { 21: 1 } });
+  C.expire(storage);
+  const e = C.load(storage);
+  assert.deepEqual([e.auth, e.expired, e.outbox.length], [null, 1, 1]);
+  assert.equal(await C.syncAll(storage, api), null, 'no session: nothing');
+  C.update(storage, (x) => { x.sid = 'S1'; });
+  C.enqueue(storage, 'attempt.log', { kind: 'blocked', detail: 'تفصيل من العملية' });
+  assert.deepEqual([C.load(storage).auL[0].type, C.load(storage).auL[0].det], ['محاولة منع', 'تفصيل من العملية'], 'det falls back to payload.detail, as enq');
+  assert.equal(C.auLabel('attempt.log', { kind: 'abandoned' }), 'قبض غير مؤكد'); assert.equal(C.auLabel('attempt.log', {}), 'محاولة منع');
+});
+
+test('pullState fills what the server leaves out as refresh() does: defaults, and the conflicts cursor', async () => {
+  const seed = JSON.parse(saved);
+  const storage = memStorage({ [C.KEY]: JSON.stringify(seed) });
+  await C.pullState(storage, async (m, p) => ({ body: p === '/state' ? { items: [], wages: {}, prices: {}, store: { name: 'x' } } : { rows: [] }, next: p === '/conflicts' ? 'abc' : null }));
+  const s = C.load(storage);
+  assert.deepEqual([s.ptk, s.orgs, s.am, s.cu, s.br, s.wa, s.myBr, s.totp, s.me, s._n_cf], [{}, [], [], [], [], [], 'main', false, null, 'abc']);
+});
+
+// M3.2.0, the coordinator's review of #207: the two interfaces share one storage, so pullState writes nothing when the user logged out
+// or entered another store while it read, and it keeps every local invoice whose operation is still in the queue (refresh() empties invL).
+test('pullState writes nothing when the session changed while it read', async () => {
+  for (const change of [(s) => { s.auth = null; }, (s) => { s.auth = { ...s.auth, store_id: 'S-other' }; }]) {
+    const storage = memStorage({ [C.KEY]: saved });
+    const real = C.createApi(nodeFetch, () => JSON.parse(saved).auth.token, base);
+    const api = async (m, p, b) => { if (p === '/invoices') C.update(storage, change); return real(m, p, b); };
+    const before = C.load(storage);
+    C.update(storage, (s) => { s.prices = { 21: 7 }; });
+    await C.pullState(storage, api);
+    const s = C.load(storage);
+    assert.deepEqual([s.prices, s.items], [{ 21: 7 }, before.items], 'nothing of the store was written');
+  }
+});
+test('pullState keeps the local invoices whose operation is still queued', async () => {
+  const storage = memStorage({ [C.KEY]: saved });
+  const api = C.createApi(nodeFetch, () => C.load(storage).auth.token, base);
+  const sid = C.load(storage).auth.store_id;
+  C.update(storage, (s) => {
+    s.outbox.push({ op_id: 'q1', type: 'sale', payload: {}, t: 1, sid });
+    s.invL = [{ op_id: 'q1', mark: 'queued' }, { op_id: 'sent', mark: 'gone' }, { mark: 'no op' }];
+  });
+  await C.pullState(storage, api);
+  assert.deepEqual(C.load(storage).invL, [{ op_id: 'q1', mark: 'queued' }]);
+});

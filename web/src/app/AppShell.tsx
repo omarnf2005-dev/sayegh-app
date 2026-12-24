@@ -1,0 +1,92 @@
+// M3.2.0 (خطة M3.2): هيكل التطبيق على تصميم «الرئيسية وأسعار اليوم» المعتمد: الأقسام في قائمة جانبية على الحاسوب وشريط سفلي على الهاتف
+// («المزيد» يفتح بقية الأقسام)، وترويسة باسم المتجر والفرع وسعر عيار 21 ومؤشر الاتصال بعدد العمليات المعلّقة، والمستخدم ودوره والخروج.
+// والدخول شرط: بلا جلسة يُفتح /login. والأقسام التي لم تُبنَ بعد روابط إلى الواجهة القديمة على /، فلا رابط ميت. والمزامنة في useSync.
+import { useEffect, useState, type ReactNode } from 'react';
+import { mine, ROLE, update } from '../client/index.ts';
+import { Link } from '../ui/Link.tsx';
+import { NetStatus } from '../ui/NetStatus.tsx';
+import { navigate } from './route.ts';
+import { changed, useStored } from './store-hook.ts';
+import { useSync } from './useSync.ts';
+
+type Section = { key: string; label: string; to?: string };
+/** الأقسام كما في التصميم. ما له to شاشة جديدة، والباقي في الواجهة القديمة حتى تُبنى شاشته. */
+export const SECTIONS: Section[] = [
+  { key: 'home', label: 'الرئيسية' },
+  { key: 'sale', label: 'البيع والاستبدال' },
+  { key: 'inv', label: 'المخزون' },
+  { key: 'am', label: 'الأمانات' },
+  { key: 'cu', label: 'الزبائن' },
+  { key: 'rp', label: 'التقارير' },
+  { key: 'admin', label: 'الإدارة', to: '/settings' },
+];
+const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
+const NAV = 'flex min-h-[44px] items-center gap-3 rounded-ctl px-3.5 font-bold no-underline';
+
+function Item({ s, active, className = '' }: { s: Section; active: boolean; className?: string }) {
+  const cls = NAV + ' ' + (active ? 'bg-gold text-[#1c1912] ' : 'text-ink ') + className;
+  return s.to
+    ? <Link to={s.to} className={cls} current={active}>{s.label}</Link>
+    : <a href="/" className={cls}>{s.label}</a>;
+}
+
+export function AppShell({ section, children }: { section: string; children: ReactNode }) {
+  const s = useStored();
+  const { online, syncing, now } = useSync();
+  const [more, setMore] = useState(false);
+  useEffect(() => { if (!s.auth) navigate('/login', true); }, [s.auth]);
+  if (!s.auth) return null;
+  const auth = s.auth, pending = mine(s).length, st = (s.st || {}) as { name?: string };
+  const prices = (s.prices || {}) as Record<string, number>, p21 = prices['21'];
+  const br = (Array.isArray(s.br) ? s.br : []) as { id: string; name: string }[], myBr = br.find((b) => b.id === s.myBr);
+  const logout = () => {
+    const n = mine(s).length;
+    if (n && !confirm('توجد ' + n + ' عملية لم تُزامَن بعد. ستبقى محفوظة على الجهاز وتُرسل عند عودة الاتصال. متابعة الخروج؟')) return;
+    update(localStorage, (x) => { x.auth = null; }); changed();
+  };
+  const net = <button type="button" onClick={now} title="اضغط لفحص الاتصال بالخادم ومزامنة العمليات الآن" className="rounded-full">
+    <NetStatus state={online ? (syncing || pending ? 'pending' : 'online') : 'offline'} pending={pending} />
+  </button>;
+
+  return (
+    <div className="flex min-h-dvh">
+      <nav aria-label="الأقسام" className="hidden w-[220px] shrink-0 flex-col gap-1 border-e border-line bg-card px-3 py-[18px] md:flex">
+        <p className="px-3.5 pb-3 font-brand text-[36px] leading-none text-gold-ink">ذَهَب</p>
+        {SECTIONS.map((x) => <Item key={x.key} s={x} active={x.key === section} />)}
+        <div className="flex-1" />
+        <div className="flex items-center gap-2.5 border-t border-line p-2.5">
+          <div aria-hidden="true" className="flex size-9 items-center justify-center rounded-full bg-gold/20 font-extrabold text-gold-ink">{auth.user.name.slice(0, 1)}</div>
+          <div className="flex-1"><div className="font-bold">{auth.user.name}</div><div className="text-[13px] text-muted">{ROLE[auth.user.role] ?? ''}</div></div>
+          <button type="button" onClick={logout} className="text-[13px] text-gold-ink underline">خروج</button>
+        </div>
+      </nav>
+      <div className="flex min-w-0 flex-1 flex-col pb-[76px] md:pb-0">
+        <header className="flex min-h-16 flex-wrap items-center gap-3.5 border-b border-line px-4 py-2 md:px-6">
+          <p className="font-brand text-[30px] leading-none text-gold-ink md:hidden">ذَهَب</p>
+          <div className="min-w-0"><b className="text-card">{st.name || ''}</b>{myBr ? <span className="text-[13px] text-muted"> · {myBr.name}</span> : null}</div>
+          <div className="flex-1" />
+          {p21 ? (
+            <span className="inline-flex items-center gap-2 rounded-full border border-line bg-card px-3.5 py-1 text-[14px]">
+              <span className="text-muted">عيار 21</span><b className="num">{fmt(p21)}</b><span className="text-muted">د.ع/غ</span>
+            </span>
+          ) : null}
+          {net}
+        </header>
+        <main className="flex flex-col gap-4 p-4 md:px-6 md:py-[22px]">{children}</main>
+      </div>
+      <nav aria-label="الأقسام" className="fixed inset-x-0 bottom-0 grid h-[76px] grid-cols-5 items-center border-t border-line bg-card text-center text-[12px] font-bold md:hidden">
+        <a href="/" className="text-muted no-underline">الرئيسية</a>
+        <a href="/" className="text-muted no-underline">المخزون</a>
+        <a href="/" aria-label="بيع جديد" className="flex justify-center no-underline"><span className="-mt-6 flex size-[58px] items-center justify-center rounded-full bg-gold text-[30px] font-extrabold text-[#1c1912]">+</span></a>
+        <a href="/" className="text-muted no-underline">الأمانات</a>
+        <button type="button" aria-expanded={more} aria-controls="more" onClick={() => setMore(!more)} className="font-bold text-muted">المزيد</button>
+      </nav>
+      {more ? (
+        <div id="more" className="fixed inset-x-0 bottom-[76px] flex flex-col gap-1 border-t border-line bg-card p-3 md:hidden">
+          {SECTIONS.map((x) => <Item key={x.key} s={x} active={x.key === section} />)}
+          <button type="button" onClick={logout} className={NAV + ' text-bad'}>خروج ({auth.user.name})</button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
