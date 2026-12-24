@@ -167,9 +167,11 @@ const H: Rec = {
     return { status: 'applied' };
   },
   async 'attempt.log'(c?: any, p?: any) {
-    const L: Rec = { later: 'بيع آجل/تقسيط', blocked_item: 'قطعة غير متاحة', mixed: 'كسر مع جديد', abandoned: 'قبض غير مؤكد' };
+    // unstamped (موافقة المالك الصريحة 2026-12-24): بيع قطعة غير موسومة أكّده البائع بعد التنبيه. ليس محاولة منع، فنوعه في التدقيق «تنبيه وسم»،
+    // ولا يغيّر شيئاً في البيع نفسه (الخادم لا يرفض بيع غير الموسومة).
+    const L: Rec = { later: 'بيع آجل/تقسيط', blocked_item: 'قطعة غير متاحة', mixed: 'كسر مع جديد', abandoned: 'قبض غير مؤكد', unstamped: 'بيع قطعة غير موسومة' };
     if (!L[p.kind]) throw bad('نوع المحاولة غير معروف');
-    await audit(c.db, c.store, c.user, p.kind === 'abandoned' ? 'قبض غير مؤكد' : 'محاولة منع', `${L[p.kind]} · ${String(p.detail || '').slice(0, 200)}`, c.t, c.tx);
+    await audit(c.db, c.store, c.user, p.kind === 'abandoned' ? 'قبض غير مؤكد' : p.kind === 'unstamped' ? 'تنبيه وسم' : 'محاولة منع', `${L[p.kind]} · ${String(p.detail || '').slice(0, 200)}`, c.t, c.tx);
     return { status: 'applied' };
   },
   async 'item.setstatus'(c?: any, p?: any) {

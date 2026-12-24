@@ -15,8 +15,13 @@ export type Pay = 'cash' | 'card';
 export type Cart = {
   ids: string[]; pay: Pay; card: string; wg: Record<string, number | null>; ok: boolean;
   exOp: string | null; exNo: string; cn: string; ci: string; cu: string;
+  /** تأكيد بيع القطع غير الموسومة (موافقة المالك الصريحة 2026-12-24)، ويُرفع حين تتغيّر قطع السلة كما P_.us في core.js. */
+  us: boolean;
 };
-export const emptyCart = (): Cart => ({ ids: [], pay: 'cash', card: '', wg: {}, ok: false, exOp: null, exNo: '', cn: '', ci: '', cu: '' });
+export const emptyCart = (): Cart => ({ ids: [], pay: 'cash', card: '', wg: {}, ok: false, exOp: null, exNo: '', cn: '', ci: '', cu: '', us: false });
+/** قطع السلة غير الموسومة: تُباع بعد التنبيه وتأكيد البائع، ويُسجَّل البيع attempt.log من نوع unstamped. */
+export const unstampedIn = (s: State, c: Cart): Item[] => cartItems(s, c).filter((i) => !i.stamped);
+export const UNSTAMPED_CONFIRM = 'أكّد بيع القطع غير الموسومة أولاً';
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' ? (v as Obj) : {});
@@ -90,7 +95,10 @@ export function saleProblem(s: State, c: Cart): string | null {
   if (miss) return MSG.PRICE;
   if (!Number.isSafeInteger(t)) return 'الإجمالي يتجاوز الحد المسموح';
   const st = obj(s.st);
-  return reason(() => checkAml(t, { amlUsd: st.aml_usd as number, usdRate: st.usd_rate as number, enforce: !!st.aml_enforce }, customerOf(s, c, t)));
+  const aml = reason(() => checkAml(t, { amlUsd: st.aml_usd as number, usdRate: st.usd_rate as number, enforce: !!st.aml_enforce }, customerOf(s, c, t)));
+  if (aml) return aml;
+  // بعد كل ما يرفضه الخادم: الخادم لا يرفض غير الموسومة، والتأكيد للواجهة وحدها كما blocked() في core.js
+  return unstampedIn(s, c).length && !c.us ? UNSTAMPED_CONFIRM : null;
 }
 
 /** حمولة sale كما sell() في core.js. */
@@ -110,7 +118,8 @@ export function salePayload(s: State, c: Cart): Obj {
 export function sell(storage: Storage, s: State, c: Cart): { op: Op; inv: Obj } {
   const bad = saleProblem(s, c);
   if (bad) throw new Error(bad);
-  const ls = lines(s, c), { t } = cartTotal(s, c), p = salePayload(s, c), ptk = obj(s.ptk);
+  const ls = lines(s, c), { t } = cartTotal(s, c), p = salePayload(s, c), ptk = obj(s.ptk), un = unstampedIn(s, c);
+  if (un.length) logAttempt(storage, 'unstamped', `${un.map((i) => i.name).join('، ')} · ${f(t)} د.ع · بيعت رغم أنها غير موسومة`);
   const op = enqueue(storage, 'sale', p, undefined, `${ls.map((l) => l.item.name).join('، ')} · ${f(t)} د.ع · قبض مؤكد`);
   const inv: Obj = {
     op_id: op.op_id, no: null, type: 'sale', t: op.t, by: me(s),

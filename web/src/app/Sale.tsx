@@ -6,6 +6,7 @@
 // و«قبضت كامل المبلغ»، و«إتمام البيع» معطّلاً حتى لا يمنعه شيء (saleProblem)، و«إلغاء» يسجّل السلة غير المقبوضة كما cancelSale. ثم
 // الإيصال. ومنذ M3.4.2 «ربط بزبون» (المحفوظون وزبون جديد كما quickCu) وحقلا الهوية فوق الحد (إلزاميان مع aml_enforce، واختياريان بدونه، القرار 5). وإضافة قطعة أو إزالتها أو تعديل أجرتها يرفع تأكيد القبض لأن المبلغ تغيّر، والدفع ورقم العملية لا يرفعانه. والسلة في الذاكرة (cart.ts، القرار 7).
 // والاستبدال (منذ M3.4.3) والفواتير (منذ M3.4.4) تبويبان في SaleTabs.
+// وموافقة المالك الصريحة 2026-12-24: تنبيه على كل قطعة غير موسومة في الفاتورة، وتأكيد صريح قبل «إتمام البيع» يُرفع حين تتغيّر القطع، والبيع المؤكَّد يُسجَّل attempt.log من نوع unstamped.
 import { useState } from 'react';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
@@ -15,7 +16,7 @@ import { useCart } from './cart.ts';
 import { REQ, dt, f, isT, tm } from './format.ts';
 import { expected, g, items, mq, type Item } from './items.ts';
 import { Receipt, type Invoice } from './Receipt.tsx';
-import { aboveLimit, cancelSale, cartTotal, emptyCart, lines, logAttempt, over, parseWage, pickProblem, saleProblem, sell, threshold, type Cart } from './sale.ts';
+import { aboveLimit, cancelSale, cartTotal, emptyCart, lines, logAttempt, over, parseWage, pickProblem, saleProblem, sell, threshold, unstampedIn, type Cart } from './sale.ts';
 import { activeCustomers, customerOf, quickCustomer } from './customers.ts';
 import { changed, hasRead, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
@@ -37,8 +38,9 @@ export function Sale() {
   const prices = (s.prices || {}) as Record<string, number>, ptk = (s.ptk || {}) as Record<string, number>;
   const wages = (s.wages || {}) as Record<string, Record<string, number> | undefined>;
   const all = items(s), found = search(all, q), ls = lines(s, c), { t } = cartTotal(s, c);
-  const problem = c.ids.length ? saleProblem(s, c) : null, limit = threshold(s);
-  const edit = (fn: (c: Cart) => Cart) => setC((x) => ({ ...fn(x), ok: false }));
+  const problem = c.ids.length ? saleProblem(s, c) : null, limit = threshold(s), unstamped = unstampedIn(s, c);
+  // تغيير القطع يرفع تأكيد القبض، ويرفع تأكيد بيع غير الموسومة حين تتغيّر القطع نفسها (موافقة المالك الصريحة 2026-12-24)
+  const edit = (fn: (c: Cart) => Cart) => setC((x) => { const y = fn(x); return { ...y, ok: false, us: y.ids.join() === x.ids.join() ? x.us : false }; });
   // M3.4.3: في الخطوة الثانية من الاستبدال رقم فاتورة شراء الكسر بمعرّف عمليتها وحده (لا بتخمين، كما الإيصال)، ومنذ M3.4.4 فواتير
   // الخادم تحمل معرّف العملية (/invoices?op=1).
   const exNo = c.exOp ? ([...(Array.isArray(s.invL) ? s.invL : []), ...(Array.isArray(s.invS) ? s.invS : [])] as { op_id?: string; no?: string | null }[]).find((x) => x.op_id === c.exOp && x.no)?.no || '' : '';
@@ -130,6 +132,7 @@ export function Sale() {
                 <div className="flex justify-between gap-2 font-extrabold"><span>{i.name}</span><span className="flex items-center gap-2"><span className="num">{price ? f(price.total) : '—'}</span>
                   <button type="button" aria-label={'إزالة ' + i.name} onClick={() => remove(i.id)} className="text-muted">✕</button></span></div>
                 <div className="text-[13px] text-muted num">{g(i.w)} غ · عيار {i.k} · {i.origin}</div>
+                {i.stamped ? null : <Alert tone="warn">⚠ هذه القطعة غير موسومة. يجب وسمها قبل عرضها للبيع.</Alert>}
                 {!price ? <Alert tone="bad">لا سعر لعيار {i.k} — لا يمكن البيع.</Alert> : (
                   <>
                     {!ptk[i.k] || !isT(ptk[i.k]!) ? <Alert tone="warn">سعر عيار {i.k} لم يُحدَّث اليوم.</Alert> : null}
@@ -201,6 +204,12 @@ export function Sale() {
                         <input id="sl_ci" value={c.ci} onChange={(e) => setC((x) => ({ ...x, ci: e.target.value }))} className={IN} /></div>
                     </div>
                   </div>
+                ) : null}
+                {unstamped.length ? (
+                  <label className="flex items-center gap-2.5 rounded-ctl border border-warn px-3 py-2.5 font-bold text-warn">
+                    <input id="sl_us" type="checkbox" checked={c.us} onChange={(e) => setC((x) => ({ ...x, us: e.target.checked }))} className="size-[22px] accent-gold" />
+                    <span>أؤكد بيع {unstamped.length === 1 ? 'قطعة غير موسومة' : unstamped.length + ' قطع غير موسومة'} رغم ذلك (تُسجَّل في سجل التدقيق)</span>
+                  </label>
                 ) : null}
                 <label className="flex items-center gap-2.5 rounded-ctl border border-gold bg-gold/10 px-3 py-2.5 font-bold">
                   <input type="checkbox" checked={c.ok} onChange={(e) => setC((x) => ({ ...x, ok: e.target.checked }))} className="size-[22px] accent-gold" />

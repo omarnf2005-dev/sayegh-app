@@ -496,17 +496,40 @@ test('sell() queues the sale, its description and its local invoice as core.js d
   for (const c0 of carts) {
     const s = saleState();
     if (c0.enforce) s.st.aml_enforce = 1;
-    const cart = { ...S.emptyCart(), ok: true, ...c0 }; delete cart.enforce;
+    const cart = { ...S.emptyCart(), ok: true, us: true, ...c0 }; delete cart.enforce;
     oldSet(dom, s);
-    const old = JSON.parse(ev(dom, `P_=Object.assign(P0(),${JSON.stringify({ ...cart, ok: 1 })});sell();JSON.stringify({op:D.outbox[D.outbox.length-1],au:D.auL[0],inv:D.invL[0],ids:D.items.map(i=>i.id)})`));
+    const old = JSON.parse(ev(dom, `P_=Object.assign(P0(),${JSON.stringify({ ...cart, ok: 1, us: 1 })});sell();JSON.stringify({op:D.outbox[D.outbox.length-1],prev:D.outbox[D.outbox.length-2]||null,au:D.auL[0],au1:D.auL[1]||null,inv:D.invL[0],ids:D.items.map(i=>i.id)})`));
     assert.equal(S.saleProblem(s, cart), null, JSON.stringify(c0));
     const storage = newStorage(s), { op, inv } = S.sell(storage, s, cart), after = C.load(storage);
+    // an unstamped piece (the owner's explicit approval 2026-12-24): attempt.log «unstamped» just before the sale, in both
+    const un = c0.ids.includes('it-s3'), prev = after.outbox[after.outbox.length - 2] || null;
+    assert.equal(!!prev && prev.type === 'attempt.log', un, 'logged only for an unstamped piece: ' + JSON.stringify(c0));
+    if (un) { assert.deepEqual([prev.type, prev.payload], [old.prev.type, old.prev.payload]); assert.deepEqual([after.auL[1].type, after.auL[1].det], [old.au1.type, old.au1.det]); assert.equal(after.auL[1].type, 'تنبيه وسم'); }
     assert.deepEqual([op.type, op.payload], [old.op.type, old.op.payload], JSON.stringify(c0));
     assert.deepEqual([after.auL[0].type, after.auL[0].det], [old.au.type, old.au.det]);
     assert.deepEqual(strip(inv), strip(old.inv));
     assert.deepEqual(strip(after.invL[0]), strip(old.inv), 'the local invoice is in invL');
     assert.equal(after.invL[0].op_id, op.op_id);
     assert.deepEqual(after.items.map((i) => i.id), old.ids, 'the sold items are gone, as sell() drops them');
+  }
+  // the confirmation for an unstamped piece: needed by both, after everything the server refuses
+  {
+    const st = saleState(); oldSet(dom, st);
+    for (const ids of [['it-s3'], ['it-s1', 'it-s3'], ['it-s1']]) for (const us of [0, 1]) {
+      const old = ev(dom, `P_=Object.assign(P0(),${JSON.stringify({ ids, ok: 1, us })});blocked()`), mine = S.saleProblem(st, { ...S.emptyCart(), ids, ok: true, us: !!us });
+      assert.equal(!!mine, old, JSON.stringify({ ids, us }));
+      if (ids.includes('it-s3') && !us) assert.equal(mine, S.UNSTAMPED_CONFIRM);
+    }
+    assert.equal(S.saleProblem(st, { ...S.emptyCart(), ids: ['it-s3'], ok: false, us: false }), 'لا تُعتمد الفاتورة إلا بعد تأكيد قبض كامل المبلغ.', 'what the server refuses comes first');
+    assert.deepEqual(S.unstampedIn(st, { ids: ['it-s1', 'it-s3', 'it-s2'] }).map((i) => i.id), ['it-s3']);
+    { const en = { ...st, st: { ...st.st, aml_enforce: 1 } };
+      const aml = S.saleProblem(en, { ...S.emptyCart(), ids: ['it-s4'], ok: true });
+      assert.ok(aml && aml !== S.UNSTAMPED_CONFIRM, 'the identity rule');
+      assert.equal(S.saleProblem(en, { ...S.emptyCart(), ids: ['it-s4', 'it-s3'], ok: true, us: true }), aml, 'confirming an unstamped piece never skips the identity rule'); }
+    const pos = (ids) => ev(dom, `P_=Object.assign(P0(),${JSON.stringify({ ids, ok: 1 })});V.pos()`);
+    assert.ok(pos(['it-s1', 'it-s3']).includes('هذه القطعة غير موسومة. يجب وسمها قبل عرضها للبيع') && pos(['it-s1', 'it-s3']).includes('id="pus"'), 'the old sale shows the warning and the confirmation');
+    assert.ok(!pos(['it-s1']).includes('id="pus"') && !pos(['it-s1']).includes('غير موسومة'), 'not for stamped pieces');
+    ev(dom, "P_=Object.assign(P0(),{ids:['it-s3'],ok:1,us:1});pick('it-s1')"); assert.equal(ev(dom, 'P_.us'), 0, 'a new piece clears it in the old sale too');
   }
   // above the limit with the identity rule off: old sends nothing; the new screen sends what the seller wrote (decision 5)
   const s = saleState(), cart = { ...S.emptyCart(), ok: true, ids: ['it-s4'], cn: ' علي ', ci: ' A9 ' };

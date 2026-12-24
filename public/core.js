@@ -17,7 +17,7 @@ const save=()=>{try{let s=null;try{s=JSON.parse(localStorage.getItem(K))}catch(e
    if(Array.isArray(s.invL))D.invL=D.invL.concat(s.invL.filter(v=>v&&ids.has(v.op_id))).sort((a,b)=>(b.t||0)-(a.t||0))}}
  localStorage.setItem(K,JSON.stringify(D))}catch(e){}};
 let view='home',online=true,sim=false,netChecking=false,syncing=false,okMsg=0,lastView=null;
-const P0=()=>({ids:[],pay:'cash',ok:0,card:'',wg:{},q:'',exOp:null,exNo:'',later:0,cn:'',ci:'',cu:''});
+const P0=()=>({ids:[],pay:'cash',ok:0,us:0,card:'',wg:{},q:'',exOp:null,exNo:'',later:0,cn:'',ci:'',cu:''});
 let P_=P0(),I_={q:'',k:'',o:'',s:'',add:0},AU_={t:'',u:'',a:'',b:''},AF_='',PC_=21,AM_={open:0},IV_=[],IVF={q:'',t:'',d:''};
 const role=()=>D.auth&&D.auth.user.role,me=()=>D.auth?D.auth.user.name:'';
 const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')},dayStart=s=>new Date(s+'T00:00:00').getTime();
@@ -84,7 +84,7 @@ async function sync(){
     await refresh();D.auL=[];okMsg=1;setTimeout(()=>{okMsg=0;updNet()},2500);
   }catch(e){if(!e.net&&e.status!==401)console.error(e)}
   syncing=false;save();bg()}
-function enq(type,payload,det){const op={op_id:uid(),type,payload,t:Date.now(),sid:(D.auth&&D.auth.store_id)||D.sid||''};D.outbox.push(op);D.auL.unshift({t:op.t,type:type==='attempt.log'?(payload.kind==='abandoned'?'قبض غير مؤكد':'محاولة منع'):LBL[type]||type,user:me(),det:det||payload.detail||''});save();setTimeout(sync,60);return op}
+function enq(type,payload,det){const op={op_id:uid(),type,payload,t:Date.now(),sid:(D.auth&&D.auth.store_id)||D.sid||''};D.outbox.push(op);D.auL.unshift({t:op.t,type:type==='attempt.log'?(payload.kind==='abandoned'?'قبض غير مؤكد':payload.kind==='unstamped'?'تنبيه وسم':'محاولة منع'):LBL[type]||type,user:me(),det:det||payload.detail||''});save();setTimeout(sync,60);return op}
 addEventListener('online',()=>checkNet());addEventListener('offline',()=>checkNet());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkNet()});
 setInterval(()=>{if(D.auth&&online&&!sim)sync()},30000);setInterval(()=>{if(!online&&!sim)checkNet()},8000);
@@ -205,12 +205,12 @@ function setSt(id,st,note){note=String(note||'').trim();if(st==='محجوزة'&&
 /* ---------- البيع (سلة متعددة القطع) ---------- */
 const cart=()=>P_.ids.map(id=>D.items.find(i=>i.id===id)).filter(Boolean);
 const cartTot=()=>{let t=0,miss=false;cart().forEach(i=>{const c=calc(i,P_.wg[i.id]);t+=c.t;if(!hasP(i.k))miss=true});return{t,miss}};
-const blocked=()=>{const{t,miss}=cartTot();return !P_.ids.length||miss||!P_.ok||(P_.pay==='card'&&!P_.card.trim())||(over(t)&&!(P_.cn.trim()&&P_.ci.trim()))};
+const blocked=()=>{const{t,miss}=cartTot();return !P_.ids.length||miss||!P_.ok||(cart().some(i=>!i.stamped)&&!P_.us)||(P_.pay==='card'&&!P_.card.trim())||(over(t)&&!(P_.cn.trim()&&P_.ci.trim()))};
 const plist=()=>IT().filter(i=>!P_.q||(i.name+i.barcode+i.origin+i.w+i.k).includes(P_.q)).slice(0,8).map(i=>`<div class="it"><div><b>${E(i.name)}</b> ${g(i.w)}غ · عيار ${i.k} · ${E(i.origin)} <span class="tag ${BLK.includes(i.status)?'b':''}">${i.status}</span></div><button class="btn" onclick="pick('${i.id}')">إضافة للفاتورة</button></div>`).join('')||'<div class="k">لا نتائج</div>';
 function pick(id){const i=D.items.find(x=>x.id===id);if(!i)return;
  if(BLK.includes(i.status)){enq('attempt.log',{kind:'blocked_item',detail:`${i.name}: ${i.note||i.status}`});toast('⛔ لا يمكن بيعها: '+(i.note||i.status),'bad');return}
  if(i.status==='كسر'||i.origin==='كسر'){enq('attempt.log',{kind:'mixed',detail:'محاولة إضافة كسر إلى فاتورة بيع: '+i.name});toast('⛔ لا يجوز مقايضة الذهب بالذهب مع فرق نقدي. أتمم عمليتين منفصلتين (الاستبدال).','bad');return}
- if(!P_.ids.includes(id))P_.ids.push(id);P_.ok=0;view='pos';$('#mo').innerHTML='';render()}
+ if(!P_.ids.includes(id)){P_.ids.push(id);P_.us=0}P_.ok=0;view='pos';$('#mo').innerHTML='';render()}
 function later(){enq('attempt.log',{kind:'later',detail:'محاولة اختيار الدفع لاحقاً'});P_.later=1;P_.pay='cash';render()}
 function ck(){$('#cb').disabled=blocked()}
 function cancelSale(){if(P_.ids.length&&!P_.ok){enq('attempt.log',{kind:'abandoned',detail:`${P_.ids.length} قطعة · ${f(cartTot().t)} د.ع · أُلغيت قبل تأكيد القبض`})}P_=P0();render()}
@@ -218,7 +218,7 @@ V.pos=()=>{const its=cart(),{t,miss}=cartTot(),step2=!!P_.exOp;
  return `<h2>${step2?'الاستبدال — الخطوة ٢ من ٢: بيع الذهب الجديد':'نقطة البيع'} <span class="tag ${stale()||REQ.some(k=>!hasP(k))?'w':''}" style="font-size:12px">سعر اليوم ${stale()||REQ.some(k=>!hasP(k))?'⚠':'✓'}</span></h2>${step2?'':`<div id="nwo">${newApp('nwo')}</div>`}
  ${step2?`<div class="al ok">✓ تم شراء الكسر ${P_.exNo?'('+P_.exNo+') ':''}</div><div class="al in">ℹ️ تذكير شرعي: لا يجوز مقايضة الذهب بالذهب مع فرق نقدي. هذا هو العقد الثاني: تدفع ثمن الجديد كاملاً نقداً، ولا يُخصم منه أي «فرق».</div>`:''}${SC()}
  <div class="card"><input id="pq" placeholder="🔍 مسح باركود أو بحث…" value="${E(P_.q)}" oninput="P_.q=this.value;$('#pl').innerHTML=plist()"><div id="pl">${plist()}</div></div>
- ${its.length?`<div class="card">${its.map(i=>{const c=calc(i,P_.wg[i.id]);return `<div style="border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:10px"><div class="it" style="border:0;padding:0 0 6px"><h3 style="margin:0">${E(i.name)} — ${g(i.w)}غ · عيار ${i.k} · ${E(i.origin)}</h3><button class="btn" onclick="P_.ids=P_.ids.filter(x=>x!=='${i.id}');P_.ok=0;render()">✕</button></div>${hasP(i.k)?(!D.ptk[i.k]||!isT(D.ptk[i.k])?`<div class="al warn">⚠ سعر عيار ${i.k} لم يُحدَّث اليوم.</div>`:''):`<div class="al bad">⛔ لا سعر لعيار ${i.k} — لا يمكن البيع.</div>`}<div class="bd"><div><span>معدن (${g(i.w)} × ${f(c.gp)})</span><span>${f(c.m)}</span></div><div><span>مصنعية</span><span>${f(c.w)}</span></div><div><span>وسم</span><span>${f(c.s)}</span></div></div><div class="tot" style="font-size:16px"><span>${E(i.name)}</span><span>${f(c.t)}</span></div>${role()==='owner'&&i.cost?`<div class="k">التكلفة ${f(i.cost.total)} · الهامش ${f(c.t-i.cost.total)} (${g((c.t-i.cost.total)/c.t*100)}%)</div>`:''}
+ ${its.length?`<div class="card">${its.map(i=>{const c=calc(i,P_.wg[i.id]);return `<div style="border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:10px"><div class="it" style="border:0;padding:0 0 6px"><h3 style="margin:0">${E(i.name)} — ${g(i.w)}غ · عيار ${i.k} · ${E(i.origin)}</h3><button class="btn" onclick="P_.ids=P_.ids.filter(x=>x!=='${i.id}');P_.ok=0;P_.us=0;render()">✕</button></div>${i.stamped?'':'<div class="al warn">⚠ هذه القطعة غير موسومة. يجب وسمها قبل عرضها للبيع.</div>'}${hasP(i.k)?(!D.ptk[i.k]||!isT(D.ptk[i.k])?`<div class="al warn">⚠ سعر عيار ${i.k} لم يُحدَّث اليوم.</div>`:''):`<div class="al bad">⛔ لا سعر لعيار ${i.k} — لا يمكن البيع.</div>`}<div class="bd"><div><span>معدن (${g(i.w)} × ${f(c.gp)})</span><span>${f(c.m)}</span></div><div><span>مصنعية</span><span>${f(c.w)}</span></div><div><span>وسم</span><span>${f(c.s)}</span></div></div><div class="tot" style="font-size:16px"><span>${E(i.name)}</span><span>${f(c.t)}</span></div>${role()==='owner'&&i.cost?`<div class="k">التكلفة ${f(i.cost.total)} · الهامش ${f(c.t-i.cost.total)} (${g((c.t-i.cost.total)/c.t*100)}%)</div>`:''}
  <label>تعديل أجرة المثقال لهذه القطعة فقط (اختياري)</label><input id="wo_${i.id}" type="number" placeholder="${(D.wages[i.origin]||{})[i.k]??0}" value="${P_.wg[i.id]??''}" onchange="P_.wg['${i.id}']=this.value===''?null:Math.round(+this.value);render()"></div>`}).join('')}
  <div class="tot"><span>الإجمالي (${its.length} قطعة)</span><span>${f(t)} د.ع</span></div>
  <label>طريقة الدفع</label><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn ${P_.pay==='cash'?'g':''}" onclick="P_.pay='cash';render()">نقدي</button><button class="btn ${P_.pay==='card'?'g':''}" onclick="P_.pay='card';render()">بطاقة / POS</button><button class="btn" style="opacity:.5;text-decoration:line-through" onclick="later()">لاحقاً ❌</button></div>
@@ -226,11 +226,13 @@ V.pos=()=>{const its=cart(),{t,miss}=cartTot(),step2=!!P_.exOp;
  ${P_.pay==='card'?`<label>رقم عملية جهاز POS (الخصم والتحويل لحظيان)</label><input id="pcard" value="${E(P_.card)}" oninput="P_.card=this.value;ck()">`:''}
  ${custPick()}
  ${over(t)?`<div class="al warn">العملية فوق الحد القانوني (${f(D.st.aml_usd)}$): اسم الزبون ورقم هويته إلزاميان.</div><div class="row"><div><label>اسم الزبون</label><input id="pcn" value="${E(P_.cn)}" oninput="P_.cn=this.value;ck()"></div><div><label>رقم الهوية</label><input id="pci" value="${E(P_.ci)}" oninput="P_.ci=this.value;ck()"></div></div>`:''}
+ ${its.some(i=>!i.stamped)?`<label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" id="pus" style="width:auto" ${P_.us?'checked':''} onchange="P_.us=this.checked?1:0;ck()"> أؤكد بيع ${its.filter(i=>!i.stamped).length} قطعة غير موسومة رغم ذلك (تُسجَّل في سجل التدقيق)</label>`:''}
  <label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink)"><input type="checkbox" style="width:auto" ${P_.ok?'checked':''} onchange="P_.ok=this.checked;ck()"> تأكيد قبض كامل المبلغ: ${f(t)} د.ع</label>
  <div style="display:flex;gap:8px;margin-top:12px"><button class="btn g" id="cb" ${blocked()?'disabled':''} onclick="sell()">إتمام البيع</button><button class="btn" onclick="cancelSale()">إلغاء</button></div></div>`:''}`};
 function sell(){const its=cart(),{t}=cartTot(),p={item_ids:its.map(i=>i.id),pay:P_.pay,received:true},ov={};
  its.forEach(i=>{if(P_.wg[i.id]!=null)ov[i.id]=P_.wg[i.id]});if(Object.keys(ov).length)p.wage_overrides=ov;
  if(P_.pay==='card')p.card_no=P_.card.trim();if(P_.exOp)p.ex_op=P_.exOp;if(over(t))p.customer={name:P_.cn.trim(),id_no:P_.ci.trim()};if(P_.cu)p.cust_id=P_.cu;
+ const un=its.filter(i=>!i.stamped);if(un.length)enq('attempt.log',{kind:'unstamped',detail:`${un.map(i=>i.name).join('، ')} · ${f(t)} د.ع · بيعت رغم أنها غير موسومة`});
  const op=enq('sale',p,`${its.map(i=>i.name).join('، ')} · ${f(t)} د.ع · قبض مؤكد`),
   inv={op_id:op.op_id,no:null,type:'sale',t:op.t,by:me(),lines:its.map(i=>{const c=calc(i,P_.wg[i.id]);return{item:{...i},gp:c.gp,gp_t:D.ptk[i.k],metal:c.m,wage:c.w,stamp:c.s,total:c.t}}),total:t,pay:P_.pay,card_no:P_.card,customer:p.customer||null,cust_id:P_.cu||null};
  D.invL.unshift(inv);D.items=D.items.filter(i=>!P_.ids.includes(i.id));P_=P0();save();render();show(inv,'home')}
