@@ -1,6 +1,8 @@
 // M3.2.0 (خطة M3.2): المزامنة في هيكل التطبيق كما core.js: الاتصال يُقاس بالوصول إلى الخادم (/health، أربع ثوانٍ) لا بـ navigator.onLine،
 // وعند الفتح وعودة الاتصال وظهور الصفحة يُفحص ثم يُزامَن (syncAll: الطابور ثم القراءة)، وكل 30 ثانية مزامنة ما دام الاتصال، وكل 8 ثوانٍ
-// فحص ما دام الانقطاع. ورفض الخادم للجلسة (401) ينهيها كما expire() ويفتح الدخول، والطابور يبقى.
+// فحص ما دام الانقطاع. ورفض الخادم للجلسة (401) ينهيها كما expire() ويفتح الدخول، والطابور يبقى. ومنذ M3.2.1 تطلب الشاشة
+// مزامنة بعد أن تضيف عملية (requestSync)، كما enq في core.js (setTimeout(sync,60)).
+export const requestSync = (): void => { setTimeout(() => dispatchEvent(new Event('dhahab:sync')), 60); };
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, expire, syncAll } from '../client/index.ts';
 import { navigate } from './route.ts';
@@ -34,10 +36,11 @@ export function useSync(): { online: boolean; syncing: boolean; now: () => void 
   useEffect(() => {
     void check();
     const c = () => { void check(); }, vis = () => { if (!document.hidden) void check(); };
-    addEventListener('online', c); addEventListener('offline', c); document.addEventListener('visibilitychange', vis);
+    const req = () => { if (on.current) void run(); };
+    addEventListener('online', c); addEventListener('offline', c); document.addEventListener('visibilitychange', vis); addEventListener('dhahab:sync', req);
     const a = setInterval(() => { if (on.current) void run(); }, 30000), b = setInterval(() => { if (!on.current) void check(); }, 8000);
     return () => {
-      removeEventListener('online', c); removeEventListener('offline', c); document.removeEventListener('visibilitychange', vis);
+      removeEventListener('online', c); removeEventListener('offline', c); document.removeEventListener('visibilitychange', vis); removeEventListener('dhahab:sync', req);
       clearInterval(a); clearInterval(b);
     };
   }, []);

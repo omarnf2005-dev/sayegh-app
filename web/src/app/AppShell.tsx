@@ -1,5 +1,5 @@
 // M3.2.0 (خطة M3.2): هيكل التطبيق على تصميم «الرئيسية وأسعار اليوم» المعتمد: الأقسام في قائمة جانبية على الحاسوب وشريط سفلي على الهاتف
-// («المزيد» يفتح بقية الأقسام)، وترويسة باسم المتجر والفرع وسعر عيار 21 ومؤشر الاتصال بعدد العمليات المعلّقة، والمستخدم ودوره والخروج.
+// («المزيد» يفتح بقية الأقسام)، وترويسة باسم المتجر والفرع وسعر عيار 21 (رابط سعر اليوم منذ M3.2.1) ومؤشر الاتصال بعدد العمليات المعلّقة، والمستخدم ودوره والخروج.
 // والدخول شرط: بلا جلسة يُفتح /login. والأقسام التي لم تُبنَ بعد روابط إلى الواجهة القديمة على /، فلا رابط ميت. والمزامنة في useSync.
 import { useEffect, useState, type ReactNode } from 'react';
 import { mine, ROLE, update } from '../client/index.ts';
@@ -66,9 +66,9 @@ export function AppShell({ section, children }: { section: string; children: Rea
           <div className="min-w-0"><b className="text-card">{st.name || ''}</b>{myBr ? <span className="text-[13px] text-muted"> · {myBr.name}</span> : null}</div>
           <div className="flex-1" />
           {p21 ? (
-            <span className="inline-flex items-center gap-2 rounded-full border border-line bg-card px-3.5 py-1 text-[14px]">
+            <Link to="/prices" className="inline-flex items-center gap-2 rounded-full border border-line bg-card px-3.5 py-1 text-[14px] text-ink no-underline">
               <span className="text-muted">عيار 21</span><b className="num">{fmt(p21)}</b><span className="text-muted">د.ع/غ</span>
-            </span>
+            </Link>
           ) : null}
           {net}
         </header>
