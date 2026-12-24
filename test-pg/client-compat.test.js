@@ -342,3 +342,29 @@ test('pullState fills what the server leaves out as refresh() does: defaults, an
   const s = C.load(storage);
   assert.deepEqual([s.ptk, s.orgs, s.am, s.cu, s.br, s.wa, s.myBr, s.totp, s.me, s._n_cf], [{}, [], [], [], [], [], 'main', false, null, 'abc']);
 });
+
+// M3.2.0, the coordinator's review of #207: the two interfaces share one storage, so pullState writes nothing when the user logged out
+// or entered another store while it read, and it keeps every local invoice whose operation is still in the queue (refresh() empties invL).
+test('pullState writes nothing when the session changed while it read', async () => {
+  for (const change of [(s) => { s.auth = null; }, (s) => { s.auth = { ...s.auth, store_id: 'S-other' }; }]) {
+    const storage = memStorage({ [C.KEY]: saved });
+    const real = C.createApi(nodeFetch, () => JSON.parse(saved).auth.token, base);
+    const api = async (m, p, b) => { if (p === '/invoices') C.update(storage, change); return real(m, p, b); };
+    const before = C.load(storage);
+    C.update(storage, (s) => { s.prices = { 21: 7 }; });
+    await C.pullState(storage, api);
+    const s = C.load(storage);
+    assert.deepEqual([s.prices, s.items], [{ 21: 7 }, before.items], 'nothing of the store was written');
+  }
+});
+test('pullState keeps the local invoices whose operation is still queued', async () => {
+  const storage = memStorage({ [C.KEY]: saved });
+  const api = C.createApi(nodeFetch, () => C.load(storage).auth.token, base);
+  const sid = C.load(storage).auth.store_id;
+  C.update(storage, (s) => {
+    s.outbox.push({ op_id: 'q1', type: 'sale', payload: {}, t: 1, sid });
+    s.invL = [{ op_id: 'q1', mark: 'queued' }, { op_id: 'sent', mark: 'gone' }, { mark: 'no op' }];
+  });
+  await C.pullState(storage, api);
+  assert.deepEqual(C.load(storage).invL, [{ op_id: 'q1', mark: 'queued' }]);
+});
