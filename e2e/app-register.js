@@ -81,7 +81,11 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  s.w.__cred=gTok('g-reg');fill(s,{rs:''});s.click(s.$('#gfake'));assert.ok(await until(()=>s.alert()==='اكتب اسم المتجر أولاً ثم اضغط زر Google'),'Google needs the store name');
  fill(s,{rs:'متجر بقوقل'});s.click(s.$('#gfake'));assert.ok(await until(()=>/يجب الموافقة على/.test(s.alert()||'')),'Google needs the agreement');
  s.click(s.$('#rlegal'));assert.ok(await until(()=>s.$('#rlegal').checked));
- s.click(s.$('#gfake'));assert.ok(await until(()=>s.nav.length),'registered with Google');
+ s.click(s.$('#gfake'));
+ assert.ok(await until(()=>/أُنشئ متجرك بحساب Google\. يمكنك تعيين كلمة مرور من الإعدادات/.test((s.$('[role=status]')||{}).textContent||'')),'Google: told they can set a password');
+ assert.ok(await until(()=>s.d.activeElement&&s.d.activeElement.textContent==='متابعة'),'focus on continue');
+ assert.equal(s.nav.length,0,'not yet: the app opens on continue');assert.ok(s.stored().auth,'already logged in');
+ s.click(s.d.activeElement);assert.ok(await until(()=>s.nav.length),'registered with Google');
  st=s.stored();assert.equal(st.lastStore,'متجر بقوقل');assert.equal(st.auth.user.role,'owner');
  const acc=await clientOf(db2).all('SELECT kind FROM legal_acceptances WHERE store_id=? ORDER BY kind',[st.auth.store_id]);
  assert.deepEqual(acc.map(x=>x.kind),['privacy','terms'],'the agreement was recorded');s.w.close();

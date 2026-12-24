@@ -6,10 +6,16 @@ export const api = createApi((u, i) => fetch(u, i), () => load(localStorage).aut
 export const NET = 'لا اتصال بالخادم: تأكد أنه يعمل ثم حاول مرة أخرى';
 export const msg = (x: unknown): string => (x instanceof ApiError ? (x.net ? NET : x.message) : 'حدث خطأ غير متوقع، حاول مرة أخرى');
 
-export async function finish(r: LoginResult): Promise<void> {
+/** يكتب الدخول ويرسل الطابور، بلا انتقال (لمن يعرض رسالة قبل فتح التطبيق). */
+export async function enter(r: LoginResult): Promise<void> {
   applyLogin(localStorage, r);
   try { await pushAll(localStorage, api); } catch { /* يبقى في الطابور */ }
-  location.assign('/');
+}
+export const openApp = (): void => location.assign('/');
+
+export async function finish(r: LoginResult): Promise<void> {
+  await enter(r);
+  openApp();
 }
 
 /** معرّف Google من /auth/config، أو null حين لا يضبطه الخادم أو لا يصل. */

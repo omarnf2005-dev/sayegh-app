@@ -9,7 +9,7 @@ import { Field } from '../ui/Field.tsx';
 import { PasswordField } from '../ui/PasswordField.tsx';
 import { AuthLayout } from './AuthLayout.tsx';
 import { googleButton } from './google.ts';
-import { api, finish, googleClientId, msg } from './session.ts';
+import { api, enter, finish, googleClientId, msg, openApp } from './session.ts';
 
 type Doc = { kind: string; title: string; version: number; published_at: number; text: string };
 const KINDS = ['terms', 'privacy'];
@@ -53,6 +53,8 @@ export function Register() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [gid, setGid] = useState<string | null>(null);
+  const [gDone, setGDone] = useState(false);
+  const goEl = useRef<HTMLButtonElement>(null);
   const gEl = useRef<HTMLDivElement>(null);
   const closeEl = useRef<HTMLButtonElement>(null);
   // يقرأ أحدث قيم الحقول من داخل زر Google، لأن Google يحفظ الدالة الأولى
@@ -61,6 +63,7 @@ export function Register() {
 
   useEffect(() => { void loadDocs().then(setDocs); void googleClientId().then(setGid); }, []);
   useEffect(() => { if (open) closeEl.current?.focus(); }, [open]);
+  useEffect(() => { if (gDone) goEl.current?.focus(); }, [gDone]);
 
   const legalOk = (d: Doc[] | null, ok: boolean) => {
     if (!d || !d.length || ok) return true;
@@ -100,7 +103,9 @@ export function Register() {
     setErr('');
     void run(async () => {
       const { body } = await api('POST', '/auth/google/register', { credential, store_name: st, accept_legal: d && d.length ? true : undefined });
-      await finish(body as unknown as LoginResult);
+      // حساب Google بلا كلمة مرور: يعرف المستخدم أنه يستطيع تعيينها قبل أن يفتح التطبيق (رسالة googleCb في core.js، مراجعة #203)
+      await enter(body as unknown as LoginResult);
+      setGDone(true);
     });
   }
   useEffect(() => {
@@ -109,6 +114,12 @@ export function Register() {
   }, [gid]);
 
   const score = pwScore(pw);
+  if (gDone) return (
+    <AuthLayout tab="reg" title="متجر جديد">
+      <Alert tone="ok">أُنشئ متجرك بحساب Google. يمكنك تعيين كلمة مرور من الإعدادات لتدخل بها أيضاً.</Alert>
+      <Button ref={goEl} tone="primary" onClick={openApp} className="min-h-[52px] text-[17px]">متابعة</Button>
+    </AuthLayout>
+  );
   return (
     <AuthLayout tab="reg" title="متجر جديد">
       <p className="text-muted">أنشئ متجرك الجديد؛ ستكون أنت المالك ويمكنك إضافة البائعين والمحاسب لاحقاً.</p>
