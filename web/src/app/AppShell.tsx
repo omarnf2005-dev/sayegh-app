@@ -52,6 +52,7 @@ export const SECTIONS: Section[] = [
   { key: 'am', label: 'الأمانات', to: '/amanat' },
   { key: 'cu', label: 'الزبائن', old: '/#cu' },
   { key: 'rp', label: 'التقارير', to: '/reports', roles: ['owner', 'accountant'] }, // M3.7.4: والبائع بلا قسم كما القديمة (V.rp ليس في أقسامه)
+  { key: 'an', label: 'التحليلات', to: '/analytics', roles: ['owner', 'accountant'] }, // M3.7b.4: كمجموعة «التحليلات» في NAV، والبائع بلا قسم
   { key: 'admin', label: 'الإدارة', to: '/settings' },
 ];
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');

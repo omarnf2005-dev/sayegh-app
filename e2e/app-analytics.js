@@ -58,6 +58,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.equal(s.anCalls().length,1);assert.ok(s.anCalls()[0].endsWith('/analytics'),'no branch');
  assert.equal(s.stored()._e_an,'');assert.ok(Math.abs(s.stored()._t_an-Date.now())<10000);
  assert.deepEqual(s.tabs(),[['لوحة التحليلات','true',null],['التنبؤ والشراء','false',null],['ماذا لو','false',null],['الرسوم','false',null],['الشذوذ والتوصيات','false',null],['المساعد','false',null]],'the owner\'s six');
+ assert.equal(s.d.querySelector('[aria-current=page]').textContent,'التحليلات','the analytics section (M3.7b.4)');
  await s.press(s.btn('تحديث'));assert.ok(await until(()=>s.anCalls().length===2),'«تحديث» reads again');
  s.w.close();
 
@@ -252,10 +253,24 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  await s.press(s.btn('التنبؤ والشراء'));assert.ok(await until(()=>s.$('#fc_sg')));assert.ok(!s.btn('موافقة')&&!s.btn('رفض'),'no approve or reject');
  s.w.close();
  s.w.close();s=await screen(seedFor(ac,{an,an_b:'',_t_an:Date.now()}),'/app/analytics?tab=ao');assert.ok(await until(()=>s.$('#an_wkt')),'the accountant\'s ?tab=ao opens the dashboard');assert.ok(!s.$('#ao_list')&&!s.btn('قبول'));
+ assert.ok([...s.d.querySelectorAll('nav[aria-label=الأقسام] a')].some(a=>a.textContent==='التحليلات'),'the accountant\'s section');
  s.w.close();
  s=await screen(seedFor(se));await wait(400);
+ assert.ok(await until(()=>s.d.querySelector('nav[aria-label=الأقسام] a')));assert.ok(![...s.d.querySelectorAll('nav[aria-label=الأقسام] a')].some(a=>a.textContent==='التحليلات'),'no analytics section for the seller, as NAV');
  assert.ok(s.text().includes('التحليلات للمالك والمحاسب.'));assert.equal(s.anCalls().length,0,'the seller reads nothing');
  s.w.close();
+
+ // «جرّب الشاشة الجديدة» تحت الشاشات الست في القديمة، كل واحدة إلى تبويبها (M3.7b.4)
+ for(const v of ['an','fc','wi','vz','ao','ai']){
+  const old=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,y)=>fetch(new URL(u,base+'/'),y);w.localStorage.setItem(C.KEY,seeded())}});
+  assert.ok(await until(()=>old.window.eval('!!D.auth&&!syncing')));const od=old.window.document;old.window.eval(`view='${v}';render()`);
+  const id={an:'nwn',fc:'nwf',wi:'nwy',vz:'nwz',ao:'nwc',ai:'nwj'}[v];
+  assert.ok(await until(()=>od.querySelector('#'+id+' a')),'the link in the old '+v);
+  assert.deepEqual([od.querySelector('#'+id+' a').getAttribute('href'),od.querySelector('#'+id+' a').textContent],['/app/analytics?tab='+v,'جرّب الشاشة الجديدة']);
+  // تبقى مفتوحة كما في التقارير: إغلاقها وأعمالها الخلفية تعمل يرمي
+ }
+ // the Sunday line on the owner's home: to /analytics
+ assert.equal(require('../web/src/app/home.ts').needs(C.load((()=>{const m=mem();m.setItem(C.KEY,seeded());return m})()),new Date('2026-12-27T12:00:00').getTime()).find(n=>/تقرير الشراء الأسبوعي/.test(n.text)).to,'/analytics');
 
  // 7) two branches: the owner picks one, and it is read for it
  C.enqueue(ns,'branch.set',{id:'karrada',name:'الكرادة'});assert.equal((await C.pushAll(ns,napi)).rejected.length,0);

@@ -38,7 +38,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.ok(await until(()=>s.$('h1')&&s.$('h1').textContent==='الإدارة'),'the admin section');
  const navs=[...s.d.querySelectorAll('nav[aria-label=الأقسام]')];assert.equal(navs.length,2,'sidebar and bottom bar');
  const side=[...navs[0].querySelectorAll('a')].map(a=>[a.textContent,a.getAttribute('href')]);
- assert.deepEqual(side,[['الرئيسية','/app/'],['البيع والاستبدال','/app/sale'],['المخزون','/app/inventory'],['الأمانات','/app/amanat'],['الزبائن','/#cu'],['التقارير','/app/reports'],['الإدارة','/app/settings']],'the sections, old ones to their tab in the old app (the amanat in the new one since M3.5.1, the reports since M3.7.4)');
+ assert.deepEqual(side,[['الرئيسية','/app/'],['البيع والاستبدال','/app/sale'],['المخزون','/app/inventory'],['الأمانات','/app/amanat'],['الزبائن','/#cu'],['التقارير','/app/reports'],['التحليلات','/app/analytics'],['الإدارة','/app/settings']],'the sections, old ones to their tab in the old app (the amanat in the new one since M3.5.1, the reports since M3.7.4)');
  assert.equal(navs[0].querySelector('[aria-current=page]').textContent,'الإدارة');
  assert.ok(await until(()=>s.stored().outbox.length===0),'the queue was sent');
  assert.ok(await until(()=>s.stored().prices['21']===130000&&s.stored().st.name==='مجوهرات الهيكل'),'read back from the server');
@@ -66,7 +66,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const nav2=[...s.d.querySelectorAll('nav[aria-label=الأقسام]')];
  const more=[...nav2[1].querySelectorAll('button')].find(b=>b.textContent==='المزيد');assert.equal(more.getAttribute('aria-expanded'),'false');
  s.click(more);assert.ok(await until(()=>s.$('#more')&&more.getAttribute('aria-expanded')==='true'),'more opens');
- assert.equal([...s.$('#more').querySelectorAll('a')].length,7,'all sections');
+ assert.equal([...s.$('#more').querySelectorAll('a')].length,8,'all sections (with the analytics, M3.7b.4)');
  // الخروج: الجلسة تُمسح ويُفتح الدخول
  s.click([...nav2[0].querySelectorAll('button')].find(b=>b.textContent==='خروج'));
  assert.ok(await until(()=>s.w.location.pathname==='/app/login'),'logged out');assert.equal(s.stored().auth,null);s.w.close();
