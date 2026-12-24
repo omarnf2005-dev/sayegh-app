@@ -1469,3 +1469,131 @@ test('suppliersOf() shows the queued supplier operations on top of what was read
   assert.deepEqual(SP.LIMITS, { pos: 300, receipts: 500, payments: 300 });
   assert.deepEqual([SP.money(s, 1234567.4), SP.PO_ST.partial, SP.CURRENCIES], ['1,234,567 د.ع', 'مستلم جزئياً', ['IQD', 'USD', 'AED', 'SAR', 'EUR']]);
 });
+
+// M3.7.0: the reports' base (web/src/app/reports.ts) against V.rp, csv, V.au and lgCsv in the real old interface (public/core.js and mods4.js).
+const RP = require('../web/src/app/reports.ts');
+const rpDay = (n, h = 12) => { const d = new Date(); d.setHours(h, 0, 0, 0); return d.getTime() + n * 864e5; };
+const rpLine = (name, w, k, origin, total, wage) => ({ item: { name, w, k, origin }, gp: 121500, metal: total - wage - 2500, wage, stamp: 2500, total });
+const rpState = () => {
+  const inv = (no, type, t, pay, ls, customer = null) => ({ op_id: 'op-' + (no || t), no, type, t, by: 'المالك', lines: ls, total: ls.reduce((a, l) => a + l.total, 0), pay, customer });
+  return wkState({
+    st: { name: 'x', stamp_fee: 2500, aml_usd: 4000, usd_rate: 1310, scrap_pct: 92, aml_enforce: 0 },
+    invS: [
+      inv('S-1', 'sale', rpDay(0, 10), 'cash', [rpLine('قلادة "ذهب"', 18.4, 21, 'تركي', 2400000, 138000), rpLine('حلق', 6.2, 21, 'عراقي', 812345, 26855)]),
+      inv('S-2', 'sale', rpDay(0, 11), 'card', [rpLine('محبس', 9.15, 18, 'إماراتي', 990500, 54900)], { name: 'سارة', id_no: 'A1' }),
+      inv('S-3', 'sale', rpDay(0, 9), 'cash', [rpLine('طقم كبير', 400, 24, 'تركي', 60000000, 1200000)], { name: 'زيد', id_no: '' }),
+      inv('KS-1', 'scrap', rpDay(0, 8), 'cash', [rpLine('كسر', 3, 18, 'كسر', 270480, 0)]),
+      inv('S-0', 'sale', rpDay(-2), 'cash', [rpLine('سوار', 12, 21, 'تركي', 1560000, 90000)]),
+    ],
+    invL: [{ ...inv(null, 'sale', rpDay(0, 13), 'cash', [rpLine('خاتم', 4.6, 21, 'تركي', 600000, 34500)]), op_id: 'op-local' }],
+    items: [{ id: 'u1', name: 'أ', w: 1, k: 21, origin: 'تركي', status: 'جديد', stamped: false }, { id: 'u2', name: 'ب', w: 1, k: 21, origin: 'تركي', status: 'جديد', stamped: true }],
+    au: [
+      { seq: 9, t: rpDay(0, 12), type: 'محاولة منع', user: 'علي', det: 'بيع · RIBA_DEFERRED: آجل', reviewed: false },
+      { seq: 8, t: rpDay(0, 11), type: 'قبض غير مؤكد', user: 'علي', det: 'بيع خاتم', reviewed: false },
+      { seq: 7, t: rpDay(0, 10), type: 'محاولة منع', user: 'المالك', det: 'بيع · CARD_REF: رقم', reviewed: true },
+      { seq: 6, t: rpDay(-3), type: 'محاولة منع', user: 'علي', det: 'بيع · ITEM_UNAVAILABLE: محجوزة', reviewed: false },
+      { seq: 5, t: rpDay(-3), type: 'بيع', user: 'المالك', det: 'S-0', reviewed: false },
+    ],
+    auL: [{ t: rpDay(0, 14), type: 'بيع', user: 'المالك', det: 'خاتم' }],
+  });
+};
+const oldRp = (dom, s) => { oldSet(dom, s); ev(dom, `D.invS=${JSON.stringify(s.invS)};D.invL=${JSON.stringify(s.invL)};D.au=${JSON.stringify(s.au)};D.auL=${JSON.stringify(s.auL)};AF_='';AU_={t:'',u:'',a:'',b:''};RP_.d=ymd(Date.now());RP_.rows=null`); };
+const rpText = (dom, html) => { const el = dom.window.document.createElement('div'); el.innerHTML = html; return el; };
+
+test('reports.ts sums what V.rp shows for a day, and its groups row for row', async () => {
+  const dom = await oldApp(saved), s = rpState(); oldRp(dom, s);
+  const p = RP.periodOf('today'), inv = RP.localInvoices(s, p), x = RP.sales(inv), el = rpText(dom, ev(dom, 'V.rp()')), t = el.textContent, fm = FM.f;
+  assert.deepEqual(inv.map((i) => i.op_id), ['op-local', 'op-S-1', 'op-S-2', 'op-S-3', 'op-KS-1'], 'today on the device, the queued sale first, as dayInv; not two days ago');
+  assert.ok(t.includes('الإجمالي' + fm(x.total) + `${x.n} فاتورة · ${I.g(x.w)} غ`), 'the total: ' + t);
+  assert.ok(t.includes('نقدي: ' + fm(x.cash)) && t.includes('بطاقة: ' + fm(x.card)), 'cash and card');
+  assert.ok(t.includes('عمليات شراء الكسر (منفصلة)' + x.scrap.n + fm(x.scrap.paid) + ' د.ع'), 'scrap');
+  assert.deepEqual([x.n, x.total, x.cash, x.card, x.scrap, x.wage], [4, 64802845, 63812345, 990500, { n: 1, paid: 270480, w: 3 }, 138000 + 26855 + 54900 + 1200000 + 34500], 'the scrap is apart, and the wage is the lines\' wage');
+  const card = [...el.querySelectorAll('.card')].find((c) => c.querySelector('h3')?.textContent === 'حسب العيار'), its = [...card.querySelectorAll('.it')].map((r) => [...r.children].map((c) => c.textContent));
+  const want = [...x.byK.map((a) => ['عيار ' + a.key, `${I.g(a.w)} غ — ${fm(a.total)} د.ع`]), ...x.byO.map((a) => [a.key, `${I.g(a.w)} غ — ${fm(a.total)} د.ع`])];
+  assert.deepEqual(its.slice().sort(), want.slice().sort(), 'by carat then by origin, the same rows');
+  assert.deepEqual(x.byK.map((a) => [a.key, a.n]), [['24', 1], ['21', 3], ['18', 1]], 'largest value first, with the count of lines');
+  assert.deepEqual(x.byO.map((a) => a.key), ['تركي', 'إماراتي', 'عراقي']);
+  assert.deepEqual(RP.cashUp(x), { cash: 63812345, card: 990500, scrap: 270480, net: 63812345 - 270480 }, 'the scrap is paid in cash');
+  assert.deepEqual([RP.pct(x.wage, x.total), RP.pct(1, 0), RP.pct(1, 3)], ['2.2', null, '33.3']);
+});
+
+test('reports.ts exports csv() and lgCsv line for line, and its attention rows as V.rp', async () => {
+  const dom = await oldApp(saved), s = rpState(); oldRp(dom, s);
+  ev(dom, `window.__csv=[];window.Blob=class{constructor(p){window.__csv.push(p.join(''))}};URL.createObjectURL=()=>'blob:x';HTMLAnchorElement.prototype.click=function(){window.__dl=this.download}`);
+  const p = RP.periodOf('today'), inv = RP.localInvoices(s, p);
+  ev(dom, 'csv()'); assert.equal(ev(dom, '__csv[0]'), RP.csvText(RP.CSV_HEAD, RP.csvLines(inv)), 'csv(): every line, sales and scrap, quotes doubled');
+  assert.equal(ev(dom, '__dl'), RP.csvName(p), 'the file name of one day');
+  ev(dom, `LG_.rows=${JSON.stringify(inv)};LG_.from=${JSON.stringify(p.from)};LG_.to=${JSON.stringify(p.to)};lgCsv()`);
+  assert.equal(ev(dom, '__csv[1]'), RP.csvText(RP.LG_HEAD, RP.lgLines(inv)), 'lgCsv(): the sale lines only');
+  assert.equal(ev(dom, '__dl'), RP.csvName(p, true));
+  assert.equal(RP.csvName({ kind: 'custom', from: '2026-01-01', to: '2026-01-31' }), 'dhahab-2026-01-01_2026-01-31.csv');
+  // unconfirmed and attempts, as V.rp counts them
+  const t = rpText(dom, ev(dom, 'V.rp()')).textContent, unc = RP.unconfirmed(s), at = RP.attempts(s, p);
+  assert.ok(t.includes(`عمليات لم يؤكد فيها القبض (${unc.filter((a) => !a.done).length} بانتظار المراجعة)`), t);
+  assert.deepEqual(unc.map((a) => [a.seq, a.done]), [[8, false], [7, true]], 'a CARD_REF attempt counts, a reviewed one is done');
+  const labels = [...rpText(dom, ev(dom, 'V.rp()')).querySelectorAll('select option')].slice(1).map((o) => o.textContent);
+  assert.deepEqual([at.all, at.labels], [2, ['بيع آجل/تقسيط', 'قبض غير مؤكد']], 'in the period: not the attempt three days ago, which the old day report still lists');
+  assert.deepEqual(labels, [...at.labels, 'قطعة غير متاحة'], 'the old one lists all it read, the period aside');
+  assert.deepEqual(RP.attempts(s, p, 'قبض غير مؤكد').rows.map((a) => a.seq), [7]);
+  assert.equal(RP.attLabel({ det: 'بيع خاتم · لا رمز', t: 0, type: '', user: '' }), 'بيع خاتم', 'no code: the first part, as attLabel');
+  // a queued review.mark marks it done, for this store only
+  const op = (type, payload, sid = 'st1') => ({ op_id: 'o' + Math.random(), type, payload, t: 1, sid });
+  assert.equal(RP.unconfirmed({ ...s, outbox: [op('review.mark', RP.reviewPayload(8))] }).find((a) => a.seq === 8).done, true);
+  assert.equal(RP.unconfirmed({ ...s, outbox: [op('review.mark', { seq: 8 }, 'st2')] }).find((a) => a.seq === 8).done, false, 'another store\'s review does not count');
+  // over the ID limit (aml_usd × usd_rate = 5,240,000): S-3 has no ID, S-2 is under it
+  assert.equal(RP.amlLimit(s), 5240000);
+  assert.deepEqual(RP.overLimit(s, inv), { n: 1, noId: 1 });
+  assert.deepEqual(RP.overLimit(s, inv.map((i) => (i.no === 'S-3' ? { ...i, customer: { name: 'زيد', id_no: ' Z9 ' } } : i))), { n: 1, noId: 0 });
+  assert.deepEqual(RP.overLimit(s, inv.map((i) => (i.no === 'S-1' ? { ...i, total: 5240000 } : i))).n, 2, 'at the limit counts, as total>=lim on the server');
+  assert.deepEqual(RP.overLimit({ ...s, st: { ...s.st, aml_usd: 0 } }, inv).n, 0);
+  const a = RP.attention(s, p, inv, 1);
+  assert.deepEqual(a.map((r) => [r.text, r.tone, r.to]), [['1 قطعة غير موسومة', 'warn', '/inventory?f=unstamped'], ['2 محاولة ممنوعة في الفترة', 'bad', 'audit'], ['1 قبض غير مؤكد بانتظار المراجعة', 'bad', 'unconfirmed'], ['1 بيع فوق حد الهوية بلا هوية', 'warn', 'compliance']]);
+  const quiet = RP.attention({ ...s, au: [] }, p, [], 0);
+  assert.deepEqual(quiet.map((r) => [r.tone, r.to]), [['ok', null], ['ok', null], ['ok', null], ['ok', null]]);
+  assert.equal(RP.attention(s, p, inv.filter((i) => i.no !== 'S-3'), 0)[3].text, 'لا بيع فوق حد الهوية في الفترة');
+  assert.equal(RP.attention(s, p, inv.map((i) => (i.no === 'S-3' ? { ...i, customer: { name: 'زيد', id_no: 'Z9' } } : i)), 0)[3].text, '1 بيع فوق حد الهوية · مكتملة');
+});
+
+test('reports.ts filters the audit log as V.au, in the period', async () => {
+  const dom = await oldApp(saved), s = rpState(); oldRp(dom, s);
+  const rowsOf = () => { const el = rpText(dom, ev(dom, 'V.au()')); return { rows: [...el.querySelectorAll('tr')].slice(1).map((r) => [...r.children].map((c) => c.textContent)), n: el.textContent.match(/(\d+) سجل/)[1] }; };
+  const p = RP.periodOf('today');
+  for (const f of [{ t: '', u: '' }, { t: 'محاولة منع', u: '' }, { t: '', u: 'علي' }, { t: 'بيع', u: 'المالك' }]) {
+    ev(dom, `AU_={t:${JSON.stringify(f.t)},u:${JSON.stringify(f.u)},a:${JSON.stringify(p.from)},b:${JSON.stringify(p.to)}}`);
+    const o = rowsOf(), x = RP.auditRows(s, p, f);
+    assert.deepEqual(o.rows, x.rows.map((a) => [FM.dt(a.t) + ' ' + FM.tm(a.t), a.type + (a.pend ? ' بانتظار المزامنة' : ''), a.user, a.det]), JSON.stringify(f));
+    assert.equal(+o.n, x.n);
+  }
+  const all = RP.auditRows(s, { kind: 'custom', from: FM.ymd(rpDay(-3)), to: FM.ymd(rpDay(0)) }, { t: '', u: '' });
+  assert.deepEqual([all.n, all.rows[0].pend, all.types, all.users], [6, true, ['بيع', 'محاولة منع', 'قبض غير مؤكد'], ['المالك', 'علي']], 'the queued one first, waiting to sync');
+  const many = { ...s, auL: [], au: Array.from({ length: 250 }, (_, i) => ({ seq: i, t: rpDay(0, 12), type: 'بيع', user: 'x', det: '' })) };
+  assert.deepEqual([RP.auditRows(many, p, { t: '', u: '' }).rows.length, RP.auditRows(many, p, { t: '', u: '' }).n], [200, 250], 'the newest 200 shown, all counted');
+});
+
+test('reports.ts periods, their source and the server\'s limit', () => {
+  const now = new Date(2026, 11, 24, 15, 30).getTime();
+  assert.deepEqual(RP.periodOf('today', now), { kind: 'today', from: '2026-12-24', to: '2026-12-24' });
+  assert.deepEqual(RP.periodOf('month', now), { kind: 'month', from: '2026-12-01', to: '2026-12-24' });
+  assert.deepEqual(RP.periodOf('custom', now, '2026-11-01', '2026-11-30'), { kind: 'custom', from: '2026-11-01', to: '2026-11-30' });
+  const c = (from, to) => RP.periodProblem({ kind: 'custom', from, to }, now);
+  assert.deepEqual([c('', '2026-12-01'), c('2026-12-01', 'x'), c('2026-12-02', '2026-12-01'), c('2026-12-01', '2026-12-25'), c('2025-12-23', '2026-12-24'), c('2025-12-24', '2026-12-24'), c('2026-12-24', '2026-12-24')],
+    ['أدخل تاريخَي البداية والنهاية', 'أدخل تاريخَي البداية والنهاية', 'تاريخ البداية بعد تاريخ النهاية', 'تاريخ النهاية في المستقبل', 'الفترة أطول من سنة', null, null], 'a year of 366 days at most, as the server\'s range');
+  assert.equal(RP.validDay('2026-02-30'), true, 'as dayStart: a date the browser rolls over is still a number');
+  assert.equal(RP.validDay('2026-13-01'), false);
+  assert.deepEqual([RP.validDay('2026-12'), RP.validDay(' 2026-12-01'), RP.validDay('2026-12-01T05')], [false, false, false], 'the date field\'s own form only');
+  const p = RP.periodOf('custom', now, '2026-12-01', '2026-12-02'), r = RP.rangeMs(p);
+  assert.deepEqual([r.from, r.to], [new Date(2026, 11, 1).getTime(), new Date(2026, 11, 2).getTime() + 864e5]);
+  assert.equal(RP.invoicesUrl(p), '/invoices?from=' + r.from + '&to=' + r.to);
+  assert.equal(RP.largeUrl(p), '/reports/large?from=' + r.from + '&to=' + r.to);
+  const startedAgo = (h) => ({ kind: 'custom', from: FM.ymd(now - h * 3600e3), to: FM.ymd(now) });
+  const day = (d) => new Date(d + 'T00:00:00').getTime();
+  assert.equal(RP.onDevice({ kind: 'custom', from: FM.ymd(day('2026-12-18')), to: '2026-12-24' }, day('2026-12-18') + 6.5 * 864e5 - 1), true, 'under six and a half days, as inWin');
+  assert.equal(RP.onDevice({ kind: 'custom', from: '2026-12-18', to: '2026-12-24' }, day('2026-12-18') + 6.5 * 864e5), false);
+  assert.deepEqual([RP.onDevice(RP.periodOf('today', now), now), RP.onDevice(RP.periodOf('month', now), now), RP.onDevice(startedAgo(24), now)], [true, false, true]);
+  const rows = (n) => Array.from({ length: n }, () => ({}));
+  assert.deepEqual([RP.capped(rows(999)), RP.capped(rows(1000)), RP.CAP], [false, true, 1000]);
+  const L = (over, goaml) => ({ no: 'S', type: 'sale', t: 1, total: 1, customer: null, over, goaml });
+  assert.equal(RP.complianceBadge([L(true, null), L(true, { status: 'exported' }), L(false, null), L(true, null)]), 2, 'over the limit with no GoAML status');
+  assert.deepEqual([RP.goamlProblem('  '), RP.goamlProblem('GA-1'), RP.goamlPayload('S-1'), RP.goamlPayload('S-1', ' GA-1 ')],
+    ['أدخل رقم المرجع من منصة GoAML', null, { invoice_no: 'S-1', status: 'exported' }, { invoice_no: 'S-1', status: 'reported', ref: 'GA-1' }], 'as gaExport and gaMark');
+});
