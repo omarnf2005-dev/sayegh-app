@@ -22,9 +22,9 @@ function load(): Promise<Gis> {
   return loading;
 }
 
-export async function googleButton(el: HTMLElement, clientId: string, cb: (credential: string) => void): Promise<void> {
+export async function googleButton(el: HTMLElement, clientId: string, cb: (credential: string) => void, text = 'signin_with'): Promise<void> {
   const g = await load();
   g.accounts.id.initialize({ client_id: clientId, callback: (r) => { if (r && r.credential) cb(r.credential); }, auto_select: false, ux_mode: 'popup' });
   el.innerHTML = '';
-  g.accounts.id.renderButton(el, { theme: 'outline', size: 'large', text: 'signin_with', locale: 'ar', width: 320 });
+  g.accounts.id.renderButton(el, { theme: 'outline', size: 'large', text, locale: 'ar', width: 320 });
 }

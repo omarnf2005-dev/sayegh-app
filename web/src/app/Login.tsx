@@ -3,27 +3,15 @@
 // المتجر حين يعيد choose، وGoogle حين يضبطه /auth/config. ويتذكّر الجهاز آخر متجر ومستخدم، وتظهر العمليات غير المرسلة قبل الدخول.
 // والدخول يكتب ما يكتبه finishLogin (applyLogin)، ثم يرسل طابور المتجر، ثم يعود إلى / لأن بقية الشاشات ما زالت في الواجهة القديمة.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ApiError, ROLE, applyLogin, createApi, load, pushAll, type LoginResult, type StoreChoice } from '../client/index.ts';
+import { ApiError, ROLE, load, type LoginResult, type StoreChoice } from '../client/index.ts';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Field } from '../ui/Field.tsx';
 import { PasswordField } from '../ui/PasswordField.tsx';
 import { googleButton } from './google.ts';
-
-const api = createApi((u, i) => fetch(u, i), () => load(localStorage).auth?.token ?? null);
-const NET = 'لا اتصال بالخادم: تأكد أنه يعمل ثم حاول مرة أخرى';
-const msg = (x: unknown) => (x instanceof ApiError ? (x.net ? NET : x.message) : 'حدث خطأ غير متوقع، حاول مرة أخرى');
-
-/** بعد الدخول: يرسل طابور المتجر (وفشل الإرسال لا يمنع الدخول: ترسله الواجهة القديمة لاحقاً)، ثم يفتح التطبيق. */
-async function finish(r: LoginResult) {
-  applyLogin(localStorage, r);
-  try { await pushAll(localStorage, api); } catch { /* يبقى في الطابور */ }
-  location.assign('/');
-}
-
-const Check = () => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#d8b440" strokeWidth="2" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
-);
+import { AuthLayout } from './AuthLayout.tsx';
+import { api, finish, googleClientId, msg } from './session.ts';
+import { Link } from '../ui/Link.tsx';
 
 export function Login() {
   const first = load(localStorage);
@@ -35,27 +23,20 @@ export function Login() {
   const [changing, setChanging] = useState(!(first.lastStore && first.lastUser));
   const [choose, setChoose] = useState<{ list: StoreChoice[]; pick: (id: string) => void } | null>(null);
   const [err, setErr] = useState('');
+  const [noAcct, setNoAcct] = useState(false);
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState(first.outbox.length);
   const [gid, setGid] = useState<string | null>(null);
   const gEl = useRef<HTMLDivElement>(null);
   const codeEl = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    const on = () => setPending(load(localStorage).outbox.length);
-    addEventListener('storage', on);
-    return () => removeEventListener('storage', on);
-  }, []);
-  useEffect(() => {
-    api('GET', '/auth/config').then(({ body }) => setGid(typeof body.google_client_id === 'string' && body.google_client_id ? body.google_client_id : null), () => setGid(null));
-  }, []);
+  useEffect(() => { void googleClientId().then(setGid); }, []);
   useEffect(() => { if (needCode) codeEl.current?.focus(); }, [needCode]);
 
   async function run(fn: () => Promise<void>) {
-    setErr(''); setBusy(true);
+    setErr(''); setNoAcct(false); setBusy(true);
     try { await fn(); } catch (x) {
-      if (x instanceof ApiError && x.code === 'TOTP_REQUIRED') { setNeedCode(true); setInfo(x.message); } else setErr(msg(x));
+      if (x instanceof ApiError && x.code === 'TOTP_REQUIRED') { setNeedCode(true); setInfo(x.message); } else { setErr(msg(x)); setNoAcct(x instanceof ApiError && x.code === 'NO_ACCOUNT'); }
     } finally { setBusy(false); }
   }
 
@@ -86,30 +67,7 @@ export function Login() {
   const remembered = !changing;
 
   return (
-    <div className="flex min-h-dvh">
-      <aside className="hidden w-[520px] shrink-0 flex-col justify-between bg-[#17140d] p-14 text-[#f4edda] md:flex">
-        <div>
-          <p className="font-brand text-[72px] leading-tight text-[#d8b440]">ذَهَب</p>
-          <p className="mt-2 text-[22px] font-bold">إدارة متاجر المصوغات الذهبية</p>
-        </div>
-        <ul className="flex flex-col gap-[18px] text-[16px] text-[#d6cdb4]">
-          <li className="flex items-center gap-3"><Check />يعمل دون إنترنت ويرسل عند عودة الاتصال</li>
-          <li className="flex items-center gap-3"><Check />بيع بالتقابض فقط وفق الضوابط الشرعية</li>
-          <li className="flex items-center gap-3"><Check />فواتير مرقّمة لا تُعدَّل ولا تُحذف</li>
-        </ul>
-        <span />
-      </aside>
-      <main className="flex flex-1 items-center justify-center px-[22px] py-10">
-        <div className="flex w-full max-w-[420px] flex-col gap-3.5">
-          <div className="text-center md:hidden">
-            <p className="font-brand text-[56px] leading-tight text-gold-ink">ذَهَب</p>
-            <p className="text-[14px] text-muted">إدارة متاجر المصوغات الذهبية</p>
-          </div>
-          <h1 className="sr-only">تسجيل الدخول</h1>
-          <nav aria-label="الدخول أو متجر جديد" className="flex rounded-[14px] bg-line/50 p-1">
-            <span aria-current="page" className="flex min-h-[42px] flex-1 items-center justify-center rounded-ctl bg-gold font-bold text-[#1c1912]">تسجيل الدخول</span>
-            <a href="/" className="flex min-h-[42px] flex-1 items-center justify-center rounded-ctl font-bold text-ink">متجر جديد</a>
-          </nav>
+    <AuthLayout tab="in" title="تسجيل الدخول">
           {first.expired ? <Alert tone="warn">انتهت جلستك، سجّل الدخول من جديد.</Alert> : null}
           {choose ? (
             <section aria-labelledby="ch" className="flex flex-col gap-2.5">
@@ -155,11 +113,7 @@ export function Login() {
               <div ref={gEl} className="flex min-h-[46px] justify-center" />
             </>
           ) : null}
-          {pending ? (
-            <Alert tone="warn">على هذا الجهاز <b className="num">{pending} عملية</b> لم تُرسل بعد. ستُرسل تلقائياً بعد دخولك لمتجرها.</Alert>
-          ) : null}
-        </div>
-      </main>
-    </div>
+          {noAcct ? <p className="text-center"><Link to="/register">إنشاء متجر جديد بحساب Google</Link></p> : null}
+    </AuthLayout>
   );
 }
