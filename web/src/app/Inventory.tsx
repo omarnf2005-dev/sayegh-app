@@ -2,13 +2,14 @@
 // والاسم والوزن، والتصفية بالعيار والمنشأ والحالة، وشرائح بعدد كل حالة و«غير موسومة» (من التصميم)، والسعر المتوقع من المحرك (expected في
 // items.ts، القرار 1)، وعدد ما يملكه المتجر وغراماته ومثاقيله. وعلى الحاسوب جدول، وعلى الهاتف بطاقات. والقطع كلها في التخزين من /state،
 // فالصفحات محلية من 100 و«عرض المزيد» (القرار 3). ولمن له أكثر من فرع، كما updBr وsetBr، اختيار الفرع، ويُحفظ في brSel المشترك مع القديمة.
-// ومنذ M3.3.2 اسم القطعة زر يفتح تفاصيلها وحالتها (ItemPanel). والإضافة في M3.3.3، والبيع في M3.4؛ و«استيراد من Excel» رابط إلى القديمة (#imp) للمالك حتى M3.9.
+// ومنذ M3.3.2 اسم القطعة زر يفتح تفاصيلها وحالتها (ItemPanel)، ومنذ M3.3.3 «+ إضافة قطعة» لغير المحاسب بعد القراءة الأولى (AddItem)، والبيع في M3.4؛ و«استيراد من Excel» رابط إلى القديمة (#imp) للمالك حتى M3.9.
 import { useState } from 'react';
 import { update } from '../client/index.ts';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { AppShell } from './AppShell.tsx';
 import { ItemPanel } from './ItemPanel.tsx';
+import { AddItem } from './AddItem.tsx';
 import { CAR, f } from './format.ts';
 import { counts, expected, filterItems, g, items, mq, mithqal, SCRAP, STATUSES, totals, UNKNOWN, type Filter, type Item } from './items.ts';
 import { changed, hasRead, useStored } from './store-hook.ts';
@@ -36,7 +37,7 @@ export function Inventory() {
   const s = useStored();
   const role = s.auth?.user.role, owner = role === 'owner';
   const [q, setQ] = useState(''), [k, setK] = useState(''), [o, setO] = useState(''), [st, setSt] = useState(''), [unstamped, setUnstamped] = useState(false);
-  const [shown, setShown] = useState(PAGE), [more, setMore] = useState(false), [sel, setSel] = useState('');
+  const [shown, setShown] = useState(PAGE), [more, setMore] = useState(false), [sel, setSel] = useState(''), [adding, setAdding] = useState(false), [added, setAdded] = useState('');
   const all = items(s);
   const filter: Filter = { q, k, o, s: st, unstamped };
   const list = filterItems(all, filter);
@@ -63,8 +64,11 @@ export function Inventory() {
           <h1 className="text-screen font-extrabold">المخزون</h1>
           <p className="text-[13px] text-muted num">{t.n.toLocaleString('en-US')} قطعة · {weight(t.w)} غ · {weight(t.w / mqg)} مثقال</p>
         </div>
+        {role !== 'accountant' && hasRead(s) ? <Button tone="primary" aria-expanded={adding} aria-controls="ai_f" onClick={() => { setAdding(!adding); setAdded(''); }}>+ إضافة قطعة</Button> : null}
         {owner ? <a href="/#imp" className="inline-flex min-h-[46px] items-center rounded-ctl border border-line bg-card px-5 font-bold text-ink no-underline">استيراد من Excel</a> : null}
       </div>
+      {adding && role !== 'accountant' && hasRead(s) ? <AddItem onDone={(t) => { setAdding(false); setAdded(t); reset(); }} /> : null}
+      {added ? <Alert tone="ok">{added}</Alert> : null}
       {!hasRead(s) ? <Alert tone="warn">لم تُقرأ بيانات المتجر على هذا الجهاز بعد: اتصل بالخادم مرة لتظهر القطع.</Alert> : null}
       <section aria-label="البحث والتصفية" className="flex flex-col gap-2">
         <div className="grid gap-2 md:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]">
