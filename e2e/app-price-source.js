@@ -28,7 +28,7 @@ const GOOD={gold:{karat_24:{gram:120000,mithqal:600000},karat_22:{gram:110000,mi
  const screen=async(seed,at='/app/price-source')=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
-   w.fetch=(u,o)=>fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed)}});
+   w.__sent=[];w.fetch=(u,o)=>{if(String(u).endsWith('/prices/source'))w.__sent.push(JSON.parse(o.body));return fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const set=(q,v)=>{const el=$(q),P=el.tagName==='SELECT'?w.HTMLSelectElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(P,'value').set.call(el,v);el.dispatchEvent(new w.Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}))};
   const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));
@@ -79,9 +79,20 @@ const GOOD={gold:{karat_24:{gram:120000,mithqal:600000},karat_22:{gram:110000,mi
  // 7) الإيقاف بعد تعديل يدوي
  await call('POST','/sync/push',{device:'d',ops:[{op_id:C.uid(),type:'price.set',payload:{prices:{18:120000,21:140000,24:160000}},t:Date.now()}]},r.token);
  s=await screen(seedFor(r));assert.ok(await until(()=>/الجلب موقوف مؤقتاً حتى .* بعد تعديلك اليدوي/.test(s.text())),'paused after a manual price');
+ assert.deepEqual([s.$('#iq_src').value,s.$('#iq_iv').value,s.$('#iq_oh').value,s.$('#iq_ack').checked],['iqwealth','45','6',true],'the fields follow the saved settings once read, not the defaults');
+ const put=fn=>{const x=JSON.parse(s.w.localStorage.getItem(C.KEY));fn(x);s.w.localStorage.setItem(C.KEY,JSON.stringify(x));s.w.dispatchEvent(new s.w.Event('dhahab:store'))};
+ s.set('#iq_oh','12');put(x=>{x.st.iqw_interval=90});await wait(150);
+ assert.deepEqual([s.$('#iq_iv').value,s.$('#iq_oh').value],['45','12'],'a later read does not overwrite what the owner is editing');
+ put(x=>{x.st.iqw_interval=45});s.set('#iq_oh','6');
  // 8) العودة إلى اليدوي
  s.set('#iq_src','manual');await s.press('حفظ');await say(s,'حُفظ مصدر الأسعار','back to manual');
- assert.ok(await until(()=>!s.btn('جلب الآن')),'no sync-now');assert.equal((await call('GET','/state',null,r.token)).store.price_source,'manual');s.w.close();
+ assert.ok(await until(()=>!s.btn('جلب الآن')),'no sync-now');sv=await call('GET','/state',null,r.token);assert.equal(sv.store.price_source,'manual');
+ // الحقل فارغ: لا يُرسل المفتاح أصلاً، فيبقى المحفوظ، ويعود التلقائي بلا كتابته مرة أخرى
+ assert.equal(s.$('#iq_key').value,'');assert.ok(!('api_key' in s.w.__sent.at(-1))&&!('clear_key' in s.w.__sent.at(-1)),'an empty field sends no key');
+ assert.deepEqual([sv.store.iqw_interval,!!sv.store.iqw_license],[45,true],'the other settings kept');
+ assert.equal(sv.store.iqw_has_key,true,'the saved key is kept');
+ s.set('#iq_src','iqwealth');await s.press('حفظ');
+ assert.ok(await until(async()=>(await call('GET','/state',null,r.token)).store.price_source==='iqwealth'),'automatic again with the kept key');assert.ok(!('api_key' in s.w.__sent.at(-1)));s.w.close();
  // 9) غير المالك
  await call('POST','/users',{name:'بائع',role:'seller',password:'seller-pass-1'},r.token);
  const sr=await call('POST','/auth/login',{store_id:A,name:'بائع',password:'seller-pass-1'});

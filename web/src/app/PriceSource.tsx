@@ -3,7 +3,7 @@
 // مباشرة لا تعمل دون اتصال، كما القديمة: الحفظ (ومعه الجلب الآن حين يكون المصدر تلقائياً)، واختبار الاتصال بنتيجته (الأسعار التي
 // فسّرها الخادم ونص الاستجابة)، والجلب الآن، واعتماد الأسعار المعلّقة. وبعد كل منها قراءة الحالة (pullState) كما refresh().
 // والمفتاح لا يُعاد إلى المتصفح أبداً: الحقل فارغ دائماً، ووسم «محفوظ» من iqw_has_key وحده.
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { pullState } from '../client/index.ts';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
@@ -33,6 +33,14 @@ export function PriceSource() {
   const [iv, setIv] = useState(String(st.iqw_interval || 30));
   const [oh, setOh] = useState(String(st.iqw_override_h || 6));
   const [ack, setAck] = useState(!!st.iqw_license);
+  // الحقول من إعدادات المتجر المخزَّنة، وتتبع ما تقرؤه المزامنة (الشاشة تُفتح قبل أن تصل) ما لم يبدأ المالك التعديل،
+  // فلا يحفظ المالك القيم الافتراضية فوق إعداداته
+  const touched = useRef(false), key0 = JSON.stringify([st.price_source, st.iqw_interval, st.iqw_override_h, st.iqw_license]);
+  useEffect(() => {
+    if (touched.current) return;
+    setSrc(st.price_source === 'iqwealth' ? 'iqwealth' : 'manual'); setIv(String(st.iqw_interval || 30)); setOh(String(st.iqw_override_h || 6)); setAck(!!st.iqw_license);
+  }, [key0]);
+  const edit = <T,>(f: (v: T) => void) => (v: T) => { touched.current = true; f(v); };
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ bad: boolean; text: string } | null>(null);
   const [test, setTest] = useState<Test | null>(null);
@@ -51,7 +59,7 @@ export function PriceSource() {
     const b: Record<string, unknown> = { source: src, interval: +iv, override_h: +oh, license: ack };
     if (key.trim()) b.api_key = key.trim();
     await api('POST', '/prices/source', b);
-    setKey(''); await refresh(); setNote({ bad: false, text: 'حُفظ مصدر الأسعار' });
+    setKey(''); touched.current = false; await refresh(); setNote({ bad: false, text: 'حُفظ مصدر الأسعار' });
     if (src === 'iqwealth') await syncNow();
   }); };
   const testIt = () => void run(async () => {
@@ -70,15 +78,15 @@ export function PriceSource() {
         <div className="grid gap-3 md:grid-cols-2">
           <div className="flex flex-col gap-1">
             <label htmlFor="iq_src" className="text-[13px] text-muted">المصدر</label>
-            <select id="iq_src" value={src} onChange={(e) => setSrc(e.target.value)} className="min-h-[46px] rounded-ctl border border-line bg-bg px-3">
+            <select id="iq_src" value={src} onChange={(e) => edit(setSrc)(e.target.value)} className="min-h-[46px] rounded-ctl border border-line bg-bg px-3">
               <option value="manual">يدوي</option><option value="iqwealth">IQWealth تلقائي</option>
             </select>
           </div>
           <Field id="iq_key" type="password" autoComplete="off" placeholder="iqw_…" dir="ltr" label={'مفتاح API' + (st.iqw_has_key ? ' (محفوظ ✓ — اتركه فارغاً للإبقاء)' : '')} value={key} onChange={(e) => setKey(e.target.value)} />
-          <Field id="iq_iv" type="number" inputMode="numeric" className="num" label="الجلب كل (دقيقة 20–720)" value={iv} onChange={(e) => setIv(e.target.value)} />
-          <Field id="iq_oh" type="number" inputMode="numeric" className="num" label="إيقاف الجلب بعد تعديل يدوي (ساعات)" value={oh} onChange={(e) => setOh(e.target.value)} />
+          <Field id="iq_iv" type="number" inputMode="numeric" className="num" label="الجلب كل (دقيقة 20–720)" value={iv} onChange={(e) => edit(setIv)(e.target.value)} />
+          <Field id="iq_oh" type="number" inputMode="numeric" className="num" label="إيقاف الجلب بعد تعديل يدوي (ساعات)" value={oh} onChange={(e) => edit(setOh)(e.target.value)} />
         </div>
-        <label className="flex items-start gap-2 text-[13px]"><input id="iq_ack" type="checkbox" className="mt-1" checked={ack} onChange={(e) => setAck(e.target.checked)} /> {LICENSE}</label>
+        <label className="flex items-start gap-2 text-[13px]"><input id="iq_ack" type="checkbox" className="mt-1" checked={ack} onChange={(e) => edit(setAck)(e.target.checked)} /> {LICENSE}</label>
         {note ? <Alert tone={note.bad ? 'bad' : 'ok'}>{note.text}</Alert> : null}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" tone="primary" disabled={busy}>حفظ</Button>
