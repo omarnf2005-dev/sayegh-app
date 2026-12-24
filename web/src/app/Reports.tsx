@@ -12,6 +12,7 @@ import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Link } from '../ui/Link.tsx';
 import { AppShell } from './AppShell.tsx';
+import { Audit } from './Audit.tsx';
 import { Compliance, CURRENT, pickLarge, useGet } from './Compliance.tsx';
 import { dt, f, tm } from './format.ts';
 import { unstamped } from './home.ts';
@@ -32,7 +33,7 @@ const IN = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3 text-i
 const LBL = 'mb-1 block text-[13px] text-muted';
 const TAG = 'inline-flex whitespace-nowrap rounded-full border px-2.5 text-[12px] font-bold ';
 const OLD = 'عرض فترة أقدم من 7 أيام يتطلب اتصالاً بالإنترنت';
-type Tab = 'sales' | 'compliance' | 'cash';
+type Tab = 'sales' | 'compliance' | 'audit' | 'cash';
 
 /** فواتير الفترة: من الجهاز داخل الأيام السبعة، ومن الخادم لغيرها. */
 function useInvoices(p: Period) {
@@ -74,10 +75,10 @@ function Attn({ a, go }: { a: Attention; go: (to: string) => void }) {
   );
 }
 
-function Sales({ p, rows, toCompliance }: { p: Period; rows: Invoice[]; toCompliance: () => void }) {
+function Sales({ p, rows, toCompliance, toAudit }: { p: Period; rows: Invoice[]; toCompliance: () => void; toAudit: () => void }) {
   const s = useStored(), owner = s.auth?.user.role === 'owner';
   const x = sales(rows), max = Math.max(1, ...x.byK.map((a) => a.total)), unc = unconfirmed(s), [af, setAf] = useState(''), at = attempts(s, p, af);
-  const go = (id: string) => (id === 'compliance' ? toCompliance() : document.getElementById(id === 'audit' ? 'rp_at' : 'rp_unc')?.scrollIntoView({ block: 'start' }));
+  const go = (id: string) => (id === 'compliance' ? toCompliance() : id === 'audit' ? toAudit() : document.getElementById('rp_unc')?.scrollIntoView({ block: 'start' }));
   const review = (seq: number) => { enqueue(localStorage, 'review.mark', reviewPayload(seq), undefined, '#' + seq); changed(); };
   const share = pct(x.wage, x.total), c = cashUp(x);
   return (
@@ -183,7 +184,8 @@ function Cash({ rows }: { rows: Invoice[] }) {
 export function Reports() {
   const s = useStored(), role = s.auth?.user.role;
   const [kind, setKind] = useState<Kind>('today'), [cf, setCf] = useState(''), [ct, setCt] = useState(''), [cp, setCp] = useState<Period | null>(null), [perr, setPerr] = useState('');
-  const [tab, setTab] = useState<Tab>('sales');
+  const [tab, setTab] = useState<Tab>('sales'), [auType, setAuType] = useState('');
+  const open = (k: Tab, t = '') => { setAuType(t); setTab(k); };
   const p = kind === 'custom' && cp ? cp : periodOf(kind === 'custom' ? 'today' : kind);
   const d = useInvoices(p), staff = role === 'owner' || role === 'accountant', [tick, setTick] = useState(0);
   const large = useGet(staff && !(kind === 'custom' && !cp) ? largeUrl(p) : null, pickLarge, tick), badge = large.data ? complianceBadge(large.data.rows) : 0;
@@ -193,7 +195,7 @@ export function Reports() {
   const cut = d.server && capped(d.rows);
   const exportCsv = () => download(csvName(p), withCapNote(csvText(CSV_HEAD, csvLines(d.rows)), cut));
   const tabLink = (k: Tab, label: string) => (
-    <button type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={TAB + (tab === k ? 'border-b-[3px] border-gold text-ink' : 'text-muted')}>{label}</button>
+    <button type="button" role="tab" aria-selected={tab === k} onClick={() => open(k)} className={TAB + (tab === k ? 'border-b-[3px] border-gold text-ink' : 'text-muted')}>{label}</button>
   );
   const title = kind === 'custom' && !cp ? 'اختر الفترة' : p.from === p.to ? dt(new Date(p.from + 'T00:00:00').getTime()) : dt(new Date(p.from + 'T00:00:00').getTime()) + ' إلى ' + dt(new Date(p.to + 'T00:00:00').getTime());
   return (
@@ -217,20 +219,21 @@ export function Reports() {
       <nav role="tablist" aria-label="التقارير" className="no-print flex flex-wrap gap-1 border-b border-line">
         {tabLink('sales', 'المبيعات')}
         <button type="button" role="tab" aria-selected={tab === 'compliance'} onClick={() => setTab('compliance')} className={TAB + (tab === 'compliance' ? 'border-b-[3px] border-gold text-ink' : 'text-muted')}>الامتثال القانوني{badge ? <span aria-label={badge + ' عملية فوق الحد بلا حالة GoAML ' + CURRENT} title={CURRENT} className="ms-1.5 rounded-full bg-warn px-2 text-[12px] text-bg">{badge}</span> : null}</button>
-        <a href="/#au" className={TAB + 'text-muted'}>سجل التدقيق</a>
+        {tabLink('audit', 'سجل التدقيق')}
         {tabLink('cash', 'مطابقة الصندوق')}
       </nav>
       <div className="print-area flex flex-col gap-3">
-        <p className="text-[13px] text-muted">{String((s.st as { name?: string } | undefined)?.name || '')} · {tab === 'sales' ? 'تقرير المبيعات' : tab === 'cash' ? 'مطابقة الصندوق' : 'الامتثال القانوني'} · <span className="num">{title}</span><span className="print-only"> · طُبع {dt(Date.now())} {tm(Date.now())} بواسطة {s.auth?.user.name}</span></p>
+        <p className="text-[13px] text-muted">{String((s.st as { name?: string } | undefined)?.name || '')} · {tab === 'sales' ? 'تقرير المبيعات' : tab === 'cash' ? 'مطابقة الصندوق' : tab === 'audit' ? 'سجل التدقيق' : 'الامتثال القانوني'} · <span className="num">{title}</span><span className="print-only"> · طُبع {dt(Date.now())} {tm(Date.now())} بواسطة {s.auth?.user.name}</span></p>
         {!hasRead(s) ? <Alert tone="warn">لم تُقرأ بيانات المتجر على هذا الجهاز بعد: اتصل بالخادم مرة لتظهر الفواتير.</Alert> : null}
         {kind === 'custom' && !cp ? <Alert>اختر تاريخَي البداية والنهاية ثم «عرض».</Alert>
           : tab === 'compliance' ? <Compliance p={p} large={large} reload={() => setTick(tick + 1)} />
+          : tab === 'audit' ? <Audit key={auType} p={p} type={auType} />
           : d.busy ? <Alert>جارٍ التحميل من الخادم…</Alert>
             : d.err ? <Alert tone="bad">{d.err}</Alert>
               : (
                 <>
                   {cut ? <Alert tone="warn">{CAP_NOTE}</Alert> : null}
-                  {tab === 'sales' ? <Sales p={p} rows={d.rows} toCompliance={() => setTab('compliance')} /> : <Cash rows={d.rows} />}
+                  {tab === 'sales' ? <Sales p={p} rows={d.rows} toCompliance={() => open('compliance')} toAudit={() => open('audit', 'محاولة منع')} /> : <Cash rows={d.rows} />}
                 </>
               )}
       </div>

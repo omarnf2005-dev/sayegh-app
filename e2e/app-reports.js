@@ -36,9 +36,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const screen=async(seed,off=false,at='/app/reports')=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
-   w.__off=off;w.__printed=0;w.__calls=[];w.__inv=null;w.__csv=[];w.print=()=>{w.__printed++};
+   w.__off=off;w.__printed=0;w.__calls=[];w.__inv=null;w.__au=null;w.__csv=[];w.print=()=>{w.__printed++};
    w.Blob=class{constructor(p){w.__csv.push(p.join(''))}};w.URL.createObjectURL=()=>'blob:x';w.HTMLAnchorElement.prototype.click=function(){w.__dl=this.download};
    w.fetch=(u,o)=>{w.__calls.push(String(u));if(w.__off)return Promise.reject(new TypeError('offline'));
+    if(w.__au&&String(u).startsWith('/audit?from'))return Promise.resolve(new Response(JSON.stringify({rows:w.__au}),{status:200,headers:{'content-type':'application/json'}}));
     if(w.__inv&&String(u).startsWith('/invoices?from'))return Promise.resolve(new Response(JSON.stringify({rows:w.__inv}),{status:200,headers:{'content-type':'application/json'}}));
     return fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
@@ -84,8 +85,8 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  for(const [k,v] of [['مبيعات نقدية',c.cash],['المدفوع نقداً لشراء الكسر',c.scrap],['النقد المتوقع في الصندوق',c.net],['مبيعات البطاقة (POS)',c.card]])assert.ok(cash.includes(k+FM.f(v)+' د.ع'),k);
  assert.ok(!s.btn('ابدأ المطابقة',s.d),'no counting the till');assert.ok(s.$('.print-area').textContent.includes('مطابقة الصندوق · '));
  await s.press(s.btn('المبيعات',s.d));assert.ok(await until(()=>s.card('المبيعات')));
- // الامتثال والتدقيق في القديمة حتى خطوتيهما
- assert.deepEqual([...s.d.querySelectorAll('nav[aria-label="التقارير"] a')].map(a=>[a.textContent,a.getAttribute('href')]),[['سجل التدقيق','/#au']],'the audit log in the old one until M3.7.3');
+ // التبويبات الأربعة داخل الشاشة منذ M3.7.3، ولا رابط إلى القديمة
+ assert.deepEqual([...s.d.querySelectorAll('nav[aria-label="التقارير"] [role=tab]')].map(b=>b.firstChild.textContent),['المبيعات','الامتثال القانوني','سجل التدقيق','مطابقة الصندوق']);assert.equal(s.d.querySelectorAll('nav[aria-label="التقارير"] a').length,0);
  assert.ok(!s.w.__calls.some(u=>u.startsWith('/invoices?from')),'today needs no request');
 
  // 2) «تمت المراجعة» دون اتصال ثم في الخادم
@@ -128,6 +129,32 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.ok(await until(()=>s.card('المبيعات')&&s.card('المبيعات').textContent.includes('999 فاتورة')));assert.ok(!/أول 1000 فاتورة/.test(s.text()),'under the limit');
  await s.press(s.btn('تصدير Excel',s.d));assert.ok(!s.w.__csv.at(-1).includes(RP.CAP_NOTE)&&s.w.__csv.at(-1).split('\n').length===1000,'no note under the limit');
  s.w.close();
+
+ // 3ب) سجل التدقيق (M3.7.3): من الخادم للفترة، والمعلّقة فوقها، والتصفية، و«عرض» المحاولات، ودون اتصال، وحد الخادم
+ s=await screen(seedFor(r));assert.ok(await until(()=>s.stored().readSid===A&&s.card('المبيعات')));
+ const at=[...s.d.querySelectorAll('section[aria-labelledby="rp_a"] li')][1];await s.press(s.btn('عرض',at));
+ assert.ok(await until(()=>s.$('section[aria-labelledby="au_t"]')&&s.d.querySelectorAll('section[aria-labelledby="au_t"] tbody tr[data-seq]').length),'the attempts open the audit log');
+ assert.equal(s.d.querySelector('[role=tab][aria-selected=true]').textContent,'سجل التدقيق');assert.equal(s.$('#au_type').value,'محاولة منع','filtered by the attempts');
+ const au=(await call('GET',`/audit?from=${RP.rangeMs(p).from}&to=${RP.rangeMs(p).to}&limit=500`,null,r.token)).rows;
+ assert.ok(s.w.__calls.includes(`/audit?from=${RP.rangeMs(p).from}&to=${RP.rangeMs(p).to}&limit=500`),'the period from the server');
+ const rowsAu=()=>[...s.d.querySelectorAll('section[aria-labelledby="au_t"] tbody tr')].map(t=>[...t.children].map(c=>c.textContent));
+ assert.deepEqual(rowsAu(),au.filter(a=>a.type==='محاولة منع').map(a=>[FM.dt(a.t)+' '+FM.tm(a.t),a.type,a.user,a.det]));
+ assert.ok(s.$('section[aria-labelledby="au_t"]').textContent.includes('للإضافة فقط — لا حذف ولا تعديل'));
+ s.set('#au_type','');assert.ok(await until(()=>rowsAu().length===au.length));assert.ok(s.text().includes(au.length+' سجل (يُعرض أحدث 200).'));
+ s.set('#au_user','علي');assert.ok(await until(()=>rowsAu().every(r=>r[2]==='علي')&&rowsAu().length===au.filter(a=>a.user==='علي').length&&rowsAu().length>0),'by user');s.set('#au_user','');
+ s.w.__off=true;
+ await s.press(s.btn('مطابقة الصندوق',s.d));await s.press(s.btn('سجل التدقيق',s.d));
+ assert.ok(await until(()=>/تعذّر القراءة من الخادم \(يتطلب اتصالاً بالإنترنت\): يعرض السجل آخر ما قرأه هذا الجهاز وحده\./.test(s.text())),'offline: the device\'s own');
+ assert.ok(rowsAu().length>0,'what the device read');
+ s.w.__off=false;s.w.__au=Array.from({length:500},(_,i)=>({seq:i+1,t:Date.now()-i,type:'بيع',user:'أحمد',det:'x'}));
+ await s.press(s.btn('المبيعات',s.d));await s.press(s.btn('سجل التدقيق',s.d));
+ assert.ok(await until(()=>/يعرض السجل أحدث 500 سجل في الفترة فقط\. اختر فترة أقصر\./.test(s.text())&&s.text().includes('500 سجل (يُعرض أحدث 200).')),'at the server\'s limit');
+ assert.equal(rowsAu().length,200);s.w.__au=null;
+ await s.press(s.btn('فترة مخصّصة',s.d));s.set('#rp_f','2025-06-01');s.set('#rp_t','2025-06-30');await s.press(s.btn('عرض'));
+ assert.ok(await until(()=>/لا سجلات في الفترة/.test(s.text())),'an older range: nothing then');s.w.close();
+ s=await screen(seedFor(r));assert.ok(await until(()=>s.stored().readSid===A));s.w.__off=true;
+ C.enqueue({getItem:k=>s.w.localStorage.getItem(k),setItem:(k,v)=>s.w.localStorage.setItem(k,v)},'price.set',{prices:{21:121500}});s.w.dispatchEvent(new s.w.Event('dhahab:store'));
+ await s.press(s.btn('سجل التدقيق',s.d));assert.ok(await until(()=>rowsAu().length&&rowsAu()[0][1]==='تحديث سعربانتظار المزامنة'),'the queued one first, waiting to sync');s.w.close();
 
  // 4) المحاسب يرى بلا «تمت المراجعة»، والبائع بلا تقارير ولا طلب
  C.enqueue(O.s,'attempt.log',{kind:'abandoned',detail:'قبض آخر'});await C.pushAll(O.s,O.api);
