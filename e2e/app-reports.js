@@ -54,6 +54,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
 
  // 1) المالك: «اليوم» من الجهاز بعد القراءة، بأرقام reports.ts
  let s=await screen(seedFor(r));assert.ok(await until(()=>s.stored().readSid===A&&s.stored().invS.length===4&&s.card('المبيعات')),'read');
+ assert.equal(s.d.querySelector('[aria-current=page]').textContent,'التقارير','the reports section (M3.7.4)');
  assert.equal(s.d.querySelector('[role=group] [aria-pressed=true]').textContent,'اليوم');
  let p=RP.periodOf('today'),inv=RP.localInvoices(s.stored(),p),x=RP.sales(inv);
  assert.deepEqual([x.n,x.scrap.n],[3,1],'three sales and the scrap today');
@@ -156,13 +157,22 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  C.enqueue({getItem:k=>s.w.localStorage.getItem(k),setItem:(k,v)=>s.w.localStorage.setItem(k,v)},'price.set',{prices:{21:121500}});s.w.dispatchEvent(new s.w.Event('dhahab:store'));
  await s.press(s.btn('سجل التدقيق',s.d));assert.ok(await until(()=>rowsAu().length&&rowsAu()[0][1]==='تحديث سعربانتظار المزامنة'),'the queued one first, waiting to sync');s.w.close();
 
+ // «جرّب الشاشة الجديدة» في تقارير القديمة وامتثالها وتدقيقها (M3.7.4)
+ for(const [view,id] of [['rp','nwb'],['lg','nwg'],['au','nwx']]){
+  const old=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,y)=>fetch(new URL(u,base+'/'),y);w.localStorage.setItem(C.KEY,seedFor(r))}});
+  assert.ok(await until(()=>old.window.eval('!!D.auth&&!syncing')));const od=old.window.document;old.window.eval(`view='${view}';render()`);
+  assert.ok(await until(()=>od.querySelector('#'+id+' a')),'the link in the old '+view);
+  assert.deepEqual([od.querySelector('#'+id+' a').getAttribute('href'),od.querySelector('#'+id+' a').textContent],['/app/reports','جرّب الشاشة الجديدة']); // تبقى مفتوحة كما في الورشة
+ }
+
  // 4) المحاسب يرى بلا «تمت المراجعة»، والبائع بلا تقارير ولا طلب
  C.enqueue(O.s,'attempt.log',{kind:'abandoned',detail:'قبض آخر'});await C.pushAll(O.s,O.api);
  s=await screen(seedFor(ac));assert.ok(await until(()=>s.stored().readSid===A&&s.card('المبيعات')&&s.$('#rp_unc li[data-seq]')));
  assert.ok(s.card('المبيعات').textContent.includes(x.n+' فاتورة'));assert.equal(s.btn('تمت المراجعة'),undefined,'no review for the accountant');
  assert.ok(/بانتظار المراجعة/.test(s.$('#rp_unc').textContent)&&s.btn('تصدير Excel',s.d));s.w.close();
  s=await screen(seedFor(se));await wait(500);
- assert.ok(/التقارير للمالك والمحاسب\./.test(s.text())&&!s.card('المبيعات'));assert.ok(!s.w.__calls.some(u=>u.startsWith('/invoices?from')),'no request for the seller');s.w.close();
+ assert.ok(/التقارير للمالك والمحاسب\./.test(s.text())&&!s.card('المبيعات'),'the link opened directly');
+ assert.ok(await until(()=>s.d.querySelector('nav[aria-label=الأقسام] a')));assert.ok(![...s.d.querySelectorAll('nav[aria-label=الأقسام] a')].some(a=>a.textContent==='التقارير'),'no reports section for the seller, as the old one');assert.ok(!s.w.__calls.some(u=>u.startsWith('/invoices?from')),'no request for the seller');s.w.close();
 
  // 5) جواب قديم لا يكتب فوق فترة أحدث، وتنبيه ما قبل القراءة الأولى
  s=await screen(seedFor(r));assert.ok(await until(()=>s.stored().readSid===A&&s.card('المبيعات')));

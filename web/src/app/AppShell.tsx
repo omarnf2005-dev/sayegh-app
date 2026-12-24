@@ -1,7 +1,7 @@
 // M3.2.0 (خطة M3.2): هيكل التطبيق على تصميم «الرئيسية وأسعار اليوم» المعتمد: الأقسام في قائمة جانبية على الحاسوب وشريط سفلي على الهاتف
 // («المزيد» يفتح بقية الأقسام)، وترويسة باسم المتجر والفرع وسعر عيار 21 (رابط سعر اليوم منذ M3.2.1) ومؤشر الاتصال بعدد العمليات المعلّقة، والمستخدم ودوره والخروج.
 // والدخول شرط: بلا جلسة يُفتح /login. والأقسام التي لم تُبنَ بعد روابط إلى الواجهة القديمة على /، فلا رابط ميت. والمزامنة في useSync.
-// ومنذ M3.4b.1 «الرئيسية» إلى /، وكل قسم قديم إلى قسمه في القديمة (/#cu و/#rp، وكان /#am حتى M3.5.1، يفتحه boot.js لمن يراه دوره)، وشارة بعدد
+// ومنذ M3.4b.1 «الرئيسية» إلى /، وكل قسم قديم إلى قسمه في القديمة (/#cu، وكان /#am حتى M3.5.1 و/#rp حتى M3.7.4، يفتحه boot.js لمن يراه دوره)، وشارة بعدد
 // الأمانات المستحقة اليوم أو قبله على «الأمانات» (القرار 8 في خطة M3.4b، كما badge في mods1.js). ومنذ M3.5.1 «الأمانات» إلى /amanat.
 import { useEffect, useState, type ReactNode } from 'react';
 import { mine, ROLE, update } from '../client/index.ts';
@@ -43,7 +43,7 @@ function Lock({ pinh }: { pinh: string }) {
   );
 }
 
-type Section = { key: string; label: string; to?: string; old?: string };
+type Section = { key: string; label: string; to?: string; old?: string; roles?: string[] };
 /** الأقسام كما في التصميم. ما له to شاشة جديدة، والباقي في الواجهة القديمة حتى تُبنى شاشته. */
 export const SECTIONS: Section[] = [
   { key: 'home', label: 'الرئيسية', to: '/' },
@@ -51,7 +51,7 @@ export const SECTIONS: Section[] = [
   { key: 'inv', label: 'المخزون', to: '/inventory' },
   { key: 'am', label: 'الأمانات', to: '/amanat' },
   { key: 'cu', label: 'الزبائن', old: '/#cu' },
-  { key: 'rp', label: 'التقارير', old: '/#rp' },
+  { key: 'rp', label: 'التقارير', to: '/reports', roles: ['owner', 'accountant'] }, // M3.7.4: والبائع بلا قسم كما القديمة (V.rp ليس في أقسامه)
   { key: 'admin', label: 'الإدارة', to: '/settings' },
 ];
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -75,6 +75,7 @@ export function AppShell({ section, children }: { section: string; children: Rea
   const prices = (s.prices || {}) as Record<string, number>, p21 = prices['21'];
   const br = (Array.isArray(s.br) ? s.br : []) as { id: string; name: string }[], myBr = br.find((b) => b.id === s.myBr);
   const due = dueAmanat(s).length, badge = (x: Section) => (x.key === 'am' ? due : 0);
+  const shown = SECTIONS.filter((x) => !x.roles || x.roles.includes(auth.user.role));
   const logout = () => {
     const n = mine(s).length;
     if (n && !confirm('توجد ' + n + ' عملية لم تُزامَن بعد. ستبقى محفوظة على الجهاز وتُرسل عند عودة الاتصال. متابعة الخروج؟')) return;
@@ -89,7 +90,7 @@ export function AppShell({ section, children }: { section: string; children: Rea
       <Lock pinh={String(s.pinh || '')} />
       <nav aria-label="الأقسام" className="hidden w-[220px] shrink-0 flex-col gap-1 border-e border-line bg-card px-3 py-[18px] md:flex">
         <p className="px-3.5 pb-3 font-brand text-[36px] leading-none text-gold-ink">ذَهَب</p>
-        {SECTIONS.map((x) => <Item key={x.key} s={x} active={x.key === section} badge={badge(x)} />)}
+        {shown.map((x) => <Item key={x.key} s={x} active={x.key === section} badge={badge(x)} />)}
         <div className="flex-1" />
         <div className="flex items-center gap-2.5 border-t border-line p-2.5">
           <div aria-hidden="true" className="flex size-9 items-center justify-center rounded-full bg-gold/20 font-extrabold text-gold-ink">{auth.user.name.slice(0, 1)}</div>
@@ -120,7 +121,7 @@ export function AppShell({ section, children }: { section: string; children: Rea
       </nav>
       {more ? (
         <div id="more" className="fixed inset-x-0 bottom-[76px] flex flex-col gap-1 border-t border-line bg-card p-3 md:hidden">
-          {SECTIONS.map((x) => <Item key={x.key} s={x} active={x.key === section} badge={badge(x)} />)}
+          {shown.map((x) => <Item key={x.key} s={x} active={x.key === section} badge={badge(x)} />)}
           <button type="button" onClick={logout} className={NAV + ' text-bad'}>خروج ({auth.user.name})</button>
         </div>
       ) : null}
