@@ -25,10 +25,10 @@ const GOOD={gold:{karat_24:{gram:120000,mithqal:600000},karat_22:{gram:110000,mi
  await call('POST','/sync/push',{device:'d',ops:[{op_id:C.uid(),type:'price.set',payload:{prices:{18:89000,21:104000,22:109000,24:119000}},t:Date.now()}]},r.token);
  const seedFor=x=>{const s=mem();C.applyLogin(s,x);return s.getItem(C.KEY)};
  class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
- const screen=async(seed,at='/app/price-source')=>{
+ const screen=async(seed,at='/app/price-source',off=false)=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
-   w.__sent=[];w.fetch=(u,o)=>{if(String(u).endsWith('/prices/source'))w.__sent.push(JSON.parse(o.body));return fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};w.localStorage.setItem(C.KEY,seed)}});
+   w.__off=off;w.__sent=[];w.fetch=(u,o)=>{if(w.__off)return Promise.reject(new TypeError('offline'));if(String(u).endsWith('/prices/source'))w.__sent.push(JSON.parse(o.body));return fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const set=(q,v)=>{const el=$(q),P=el.tagName==='SELECT'?w.HTMLSelectElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(P,'value').set.call(el,v);el.dispatchEvent(new w.Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}))};
   const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));
@@ -39,8 +39,12 @@ const GOOD={gold:{karat_24:{gram:120000,mithqal:600000},karat_22:{gram:110000,mi
   return {w,d,$,set,click,btn,press,notes,stored,text:()=>$('main').textContent}};
  const say=async(s,t,why)=>assert.ok(await until(()=>s.notes().some(n=>n.includes(t))),why+': '+t);
 
+ // 0) قبل أن يقرأ الجهاز حالة المتجر: لا نموذج، فلا تُحفظ القيم الافتراضية فوق الإعدادات، ثم يظهر حين تصل
+ let s=await screen(seedFor(r),'/app/price-source',true);await wait(300);
+ assert.equal(s.$('form'),null,'no form before the first read');assert.ok(/لم تُقرأ إعدادات المتجر على هذا الجهاز بعد/.test(s.text()));
+ s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.$('#iq_src')),'shown once read');s.w.close();
  // 1) يدوي في البداية
- let s=await screen(seedFor(r));await until(()=>s.stored().st&&s.stored().st.price_source);
+ s=await screen(seedFor(r));await until(()=>s.stored().st&&s.stored().st.price_source);
  assert.equal(s.$('#iq_src').value,'manual');assert.ok(/اختر «IQWealth تلقائي» وأدخل مفتاحك/.test(s.text()));assert.equal(s.btn('جلب الآن'),undefined,'no sync-now while manual');
  assert.equal(s.$('#iq_key').type,'password');assert.ok(!/محفوظ/.test(s.$('label[for=iq_key]').textContent));
  // 2) رسائل الخادم

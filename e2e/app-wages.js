@@ -18,10 +18,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const r=await call('POST','/auth/login',{store_id:A,name:'أحمد',password:'owner-pass-1'});
  const seedFor=x=>{const s=mem();C.applyLogin(s,x);return s.getItem(C.KEY)};
  class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
- const screen=async(seed,at='/app/wages')=>{
+ const screen=async(seed,at='/app/wages',off=false)=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
-   w.__off=false;w.fetch=(u,o)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed)}});
+   w.__off=off;w.fetch=(u,o)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const type=(el,v)=>{Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(el,v);el.dispatchEvent(new w.Event('input',{bubbles:true}))};
   const blur=el=>el.dispatchEvent(new w.FocusEvent('focusout',{bubbles:true}));
@@ -34,8 +34,13 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
   const stored=()=>JSON.parse(w.localStorage.getItem(C.KEY));
   return {w,d,$,type,blur,enter,click,cellOf,rowOf,btnIn,msgs,stored,text:()=>$('main').textContent}};
 
+ // 0) قبل أن يقرأ الجهاز حالة المتجر: لا جدول ولا إضافة، فلا تُرسل أجرة 0 فوق أجور منشأ موجود، ثم يظهر حين تصل
+ let s=await screen(seedFor(r),'/app/wages',true);await wait(300);
+ assert.equal(s.$('table'),null,'no table before the first read');assert.equal(s.$('#no'),null,'no add form');
+ assert.ok(/لم تُقرأ إعدادات المتجر على هذا الجهاز بعد/.test(s.text()));
+ s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.d.querySelectorAll('tbody tr').length===6),'shown once read');s.w.close();
  // 1) المالك: الجدول من الخادم، ثم دون اتصال ليبقى ما يُكتب في الطابور
- let s=await screen(seedFor(r));
+ s=await screen(seedFor(r));
  assert.ok(await until(()=>s.d.querySelectorAll('tbody tr').length===6),'5 origins and scrap');
  assert.deepEqual([...s.d.querySelectorAll('tbody th')].map(t=>t.firstChild.textContent),['عراقي محلي','إماراتي','تركي','إيطالي','هندي','كسر'],'origins in the server order, then scrap');
  assert.equal(s.rowOf('كسر').querySelectorAll('input').length,0,'scrap has no wage');assert.equal((s.rowOf('كسر').textContent.match(/— خام/g)||[]).length,6);
