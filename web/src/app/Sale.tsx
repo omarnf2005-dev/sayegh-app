@@ -126,7 +126,7 @@ export function Sale() {
             <h2 id="sl_t" className="text-[18px] font-extrabold">الفاتورة · {c.ids.length ? c.ids.length + ' قطعة' : 'فارغة'}</h2>
             {c.ids.length ? <button type="button" onClick={cancel} className="text-[13px] text-gold-ink underline">إفراغ</button> : null}
           </div>
-          {!c.ids.length ? <p className="text-muted">ابحث عن قطعة أو امسح باركودها لتُضاف هنا.</p> : null}
+          {!c.ids.length ? <p className="text-muted">ابحث عن قطعة أو امسح باركودها لتُضاف هنا.{c.cu && c.cn ? <span id="sl_for" className="block font-bold text-ink">البيع للزبون: {c.cn}</span> : null}</p> : null}
           {ls.map(({ item: i, gp, price }) => {
             const cost = (i as Item & { cost?: { total?: number } | null }).cost, err = errOf(i.id), def = (wages[i.origin] || {})[String(i.k)] ?? 0;
             return (
