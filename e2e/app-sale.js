@@ -6,6 +6,7 @@
 // والطباعة، والمحاسب بلا بيع، وروابط القسم.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),I=require('../web/src/app/items.ts'),S=require('../web/src/app/sale.ts');
+const {cspWatch}=require('./csp-watch.js'),CSPV=[]; // M4.1.3: CSP التطبيق (APP_CSP)، كل نافذة تُراقَب، ولا خرق في آخر الملف
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
 const DIST=path.join(__dirname,'..','web','dist-e2e');
@@ -33,8 +34,8 @@ const fm=n=>Math.round(n).toLocaleString('en-US');
  const screen=async(seed,off=false,at='/app/sale')=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
-   w.__off=off;w.print=()=>{w.__printed=(w.__printed||0)+1};w.fetch=(u,o)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed)}});
-  const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
+   w.__off=off;w.print=()=>{w.__printed=(w.__printed||0)+1};w.fetch=(u,o)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed);w.__csp=cspWatch(w,base,CSPV,{google:true})}});
+  const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);w.__csp.scan();
   const set=(q,v)=>{const el=typeof q==='string'?$(q):q,P=w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(P,'value').set.call(el,v);el.dispatchEvent(new w.Event('input',{bubbles:true}))};
   const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));
   const press=async el=>{assert.ok(el,'the button is there');await wait(60);click(el)};
@@ -130,5 +131,6 @@ const fm=n=>Math.round(n).toLocaleString('en-US');
  s=await screen(seedFor(r));const bar=s.d.querySelectorAll('nav[aria-label=الأقسام]')[1];assert.equal(bar.querySelector('a[aria-label="بيع جديد"]').getAttribute('href'),'/app/sale','the phone «+»');
  assert.deepEqual([...s.d.querySelectorAll('nav[aria-label="البيع والاستبدال"] a')].map(a=>a.getAttribute('href')),['/app/sale','/app/exchange','/app/invoices'],'sale, exchange, and invoices in the old app for now');
  assert.equal(s.d.querySelector('nav[aria-label=الأقسام] [aria-current=page]').textContent,'البيع والاستبدال');s.w.close();
+ assert.deepEqual(CSPV,[],'CSP: '+CSPV.join(' | '));
  srv.close();console.log('app-sale OK');process.exit(0);
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});

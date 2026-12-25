@@ -79,6 +79,11 @@ function webFile(webDir: string, pathname: string): [string, string, string] | n
 // من Google Fonts كما يحمّلها web/index.html، والصور من الأصل وblob: (الإيصال المرفق) وdata:، والطلبات إلى الأصل وحده. والصفحات الأخرى
 // تحت /app/ كما كانت. ويثبتها test-pg/admin-web.test.js.
 const ADMIN_CSP = "default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
+// M4.1.3 (docs/migration-plan.md «M4.1: PR plan»، القرار 6، SEC-5): CSP مفروضة على صفحات التطبيق (/ و/index.html وكل صفحة HTML تحت
+// /app/ غير لوحة المنصة، وصفحة «لم تُبنَ الواجهة»)، بعد حذف الواجهة القديمة ونصوصها المضمّنة. كـ ADMIN_CSP ومعها ما يحتاجه زر Google
+// (Google Identity Services: السكربت والإطار والطلبات، وورقة أنماطه)، وعامل الخدمة من الأصل. ولا نص مضمّن: لا unsafe-inline ولا unsafe-eval.
+// والأصول تحت /app/assets/ و/sw.js بلا CSP كما كانت (الأولى ملفات لا صفحات، والثانية تُطبَّق على عامل الخدمة فتمنع تخزينه الخطوط).
+const APP_CSP = "default-src 'none'; script-src 'self' https://accounts.google.com; style-src 'self' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
 const isAdminPage = (pathname: string): boolean => pathname === '/app/admin' || pathname.startsWith('/app/admin/');
 const ADMIN_HEADERS = { 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'content-security-policy': ADMIN_CSP };
 
@@ -150,7 +155,7 @@ function createApp(db?: any, opts: any = {}) {
       // لم تُبنَ وكيف تُبنى (test:pg وtest:on-pg لا يبنيان الواجهة، والصورة تبنيها دائماً). والقديمة حُذفت، فـ /old/ لا شيء (404).
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
         const newIndex = readWebFile(path.join(webDir, 'index.html'));
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'content-security-policy': APP_CSP }); // M4.1.3
         return res.end(newIndex ?? NO_BUILD);
       }
       const asset = req.method === 'GET' && STATIC[url.pathname];
@@ -162,7 +167,7 @@ function createApp(db?: any, opts: any = {}) {
       const web = (req.method === 'GET' || req.method === 'HEAD') && webFile(webDir, url.pathname); // M2.1: الواجهة الجديدة تحت /app/
       const webBody = web ? readWebFile(web[0]) : null; // يُقرأ الملف قبل الترويسات، فلا جواب نصفي إن غاب بين الفحص والقراءة
       if (web && webBody) {
-        res.writeHead(200, { 'content-type': web[1], 'cache-control': web[2], 'x-content-type-options': 'nosniff', ...(isAdminPage(url.pathname) ? ADMIN_HEADERS : {}) }); // M3.8.0
+        res.writeHead(200, { 'content-type': web[1], 'cache-control': web[2], 'x-content-type-options': 'nosniff', ...(isAdminPage(url.pathname) ? ADMIN_HEADERS : web[1].startsWith('text/html') ? { 'content-security-policy': APP_CSP } : {}) }); // M3.8.0، وM4.1.3
         return res.end(webBody); // خادم node:http لا يرسل الجسم لـ HEAD
       }
       // M4.1.1: بلا بناء تعطي لوحة المنصة (/app/admin وما تحته) صفحة قصيرة بترويساتها تقول إن الواجهة لم تُبنَ، لا 404، لأن /admin يحوّل إليها.

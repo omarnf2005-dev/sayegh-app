@@ -85,12 +85,14 @@ test('M4.1.1: with no build, /app/admin and its paths give the short page with t
   const rd = await fetch(b + '/admin', { redirect: 'manual' }); assert.equal(rd.status, 302); assert.equal(rd.headers.get('location'), '/app/admin');
 });
 
-test('the other pages under /app/ and the assets keep their headers, with no CSP and no frame rule', async () => {
+// M4.1.3: the other pages carry the app's CSP (test-pg/app-csp.test.js), not the panel's; the assets none.
+test('the other pages under /app/ and the assets keep their headers, without the panel\'s CSP and with no frame rule', async () => {
   for (const [p, cache] of [['/app/', 'no-cache'], ['/app/login', 'no-cache'], ['/app/administrator', 'no-cache'], ['/app/settings/admin', 'no-cache'], ['/app/assets/index-AbC123.js', 'public, max-age=31536000, immutable']]) {
     const r = await call('GET', p);
     assert.equal(r.s, 200, p);
     assert.equal(r.h['cache-control'], cache, p);
-    assert.equal(r.h['content-security-policy'], undefined, p);
+    assert.notEqual(r.h['content-security-policy'], CSP, p);
+    assert.equal(r.h['content-security-policy'] === undefined, p.startsWith('/app/assets/'), p + ': the app CSP on pages, none on files');
     assert.equal(r.h['x-frame-options'], undefined, p);
     assert.equal(r.h['referrer-policy'], undefined, p);
   }

@@ -4155,6 +4155,29 @@ tests/
            - **فشل متقطّع وُجد في التشغيل:** `app-admin-catalog.js` فشل مرتين من 11 على `main` نفسه. السبب سباق في الاختبار: نافذة المستند تُرسم قبل أن تُملأ حقولها. والاختبار صار ينتظر الحقل، بلا تغيير في الإنتاج.
            - **الطفرات:** 7 مقتولة من 7، منها إعادة ملف من القديمة إلى `public/`، و`/old/` و`/old/admin`، وملف قديم في `STATIC`، و`/` بلا بناء بلا صفحتها أو بنمط أو بلا `nosniff`. و`npm test` 412 بالبناء وبلا بناء.
       3. **M4.1.3: CSP للتطبيق (القرار 6).** وإن احتاجت `Report-Only` يُذكر ذلك وسببه في التقرير (ملاحظة المنسّق على #300).
+         - **M4.1.3 كما نُفّذ: CSP مفروضة، لا `Report-Only`:**
+           - **`APP_CSP` في `lib/api/router.ts`:**
+             - تُرسَل مع كل صفحة HTML في التطبيق: `/` و`/index.html` بالبناء وبلا بناء، وكل شاشة تحت `/app/` غير لوحة المنصة. ولوحة المنصة تبقى على `ADMIN_CSP` الأضيق منذ M3.8.0.
+             - ولا تُرسَل مع الأصول تحت `/app/assets/` ولا `/sw.js` ولا `manifest.webmanifest` ولا الأيقونة ولا الـ API. و`/sw.js` خاصة: CSP عليه تُطبَّق على عامل الخدمة نفسه، فتمنعه من تخزين الخطوط.
+             - **نصها:** `default-src 'none'`، و`script-src 'self' https://accounts.google.com`، و`style-src 'self' https://fonts.googleapis.com https://accounts.google.com`، و`font-src https://fonts.gstatic.com`، و`img-src 'self' blob: data:`، و`connect-src 'self' https://accounts.google.com`، و`frame-src https://accounts.google.com`، و`worker-src 'self'`، و`manifest-src 'self'`، و`base-uri 'none'`، و`form-action 'self'`، و`frame-ancestors 'none'`، و`object-src 'none'`.
+             - بلا `unsafe-inline` ولا `unsafe-eval` ولا nonce.
+           - **خروجان صغيران عن نص القرار 6 (قرار المنسّق التقني بتفويض المالك العام على #305، وللمالك أن يغيّره):**
+             - `style-src` فيه `https://accounts.google.com` أيضاً، لأن زر Google يحمّل منه ورقة أنماطه (`/gsi/style`).
+             - و`form-action 'self'` لا `'none'`، لأن نماذج التطبيق تُرسَل بسكربت، لكن `'self'` أسلم إن أُرسل نموذج بلا سكربت.
+           - **ما كان سيُمنع، فتغيّر:** صفحة طباعة الملصقات كانت تضع `@page` وأنماط الطباعة في عنصر `<style>`، وCSP بلا `unsafe-inline` تمنعه.
+             - فصارت ورقة أنماط مبنية تُضاف إلى المستند (`new CSSStyleSheet()` و`adoptedStyleSheets`)، وCSP لا تمنعها.
+             - ومتصفح بلا هذه الأوراق (أقدم من Safari 16.4 أو Firefox 101)، وjsdom في الاختبارات، يأخذ `<style>` كما كان. فتمنعه CSP، ويُطبع الملصق بلا مقاس الصفحة. هذا حدّ معروف.
+           - **الاختبارات:**
+             - `test-pg/app-csp.test.js` (6): الترويسة على كل صفحة بالبناء وبلا بناء، وGET وHEAD تحت `/app/`. ولوحة المنصة بـ `ADMIN_CSP`، والأصول والـ API بلا CSP.
+               - ونص `APP_CSP` بلا `unsafe-` ولا nonce ولا `*`، والأصول الخارجية Google وحده.
+               - ومصادر `web/src` بلا ما تمنعه CSP: `dangerouslySetInnerHTML`، و`eval` و`new Function`، و`setTimeout` بنص، وسمة حدث، و`setAttribute('style')`، وعنصر `style` خارج احتياط الطباعة، وعنصر `script` خارج زر Google. والحارس مُثبَت على شجرة صغيرة.
+               - و`web/index.html` بلا نص مضمّن، وروابطه الخارجية مما تسمح به.
+             - `admin-web.test.js`: الشاشات الأخرى بـ `APP_CSP` لا `ADMIN_CSP`، والأصول بلا CSP.
+             - `e2e/csp-watch.js`: خيار `google` يسمح بسكربت Google وأنماطه وإطاره وطلباته وحدها، ويثبت ذلك `app-login.js`. والمراقب على كل نافذة في `app-login.js` و`app-sale.js` و`app-home.js`، ولا خرق في آخر كل ملف. و`app-login.js` يقرأ الترويسة على `/` و`/app/login` و`/app/register`.
+             - `deploy/smoke.sh`: `APP_CSP` على `/` و`/app/` و`/app/login`، بلا `unsafe-`.
+             - `test:pg` من 702 إلى 708، وe2e 46، و`npm test` 412.
+           - **الطفرات:** 8 مقتولة من 8، منها `<style>` في الرئيسية وإطار من أصل آخر في البيع (يلتقطهما المراقب)، و`unsafe-inline`، وCSP التطبيق على اللوحة، ومراقب يسمح بأصل آخر.
+           - **قبل الإطلاق (بند في `CLAUDE.md`):** تجربة في متصفح حقيقي بلا حدث `securitypolicyviolation`، ومنها زر Google وطباعة الملصقات، وأنماط `style={...}` في الملصقات وغيرها (يضعها React عبر CSSOM لا سمةً نصية فلا تمنعها CSP، وهذا يُتحقّق منه هناك؛ ملاحظة المنسّق على #305)، لأن jsdom لا يطبّق CSP.
       4. **M4.1.4: الإغلاق (وثائق).**
       - وقد يُقسَّم M4.1.2 إن كبر: e2e أولاً ثم الملفات.
     - **سؤال للمالك (يعرضه المنسّق قبل M4.1.1):** «هل توافق على تعديل فحصين في اختبارات الـ 412 (`test6.js` و`test7.js`)؟ يصيران يطلبان أن `/admin` يحوّل إلى لوحة المنصة الجديدة، بدل نص اللوحة القديمة، والعدد يبقى 412.»
