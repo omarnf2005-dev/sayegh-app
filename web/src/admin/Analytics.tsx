@@ -6,6 +6,8 @@
 // ومنذ P5-U.3 «الاحتفاظ» (مجموعات شهر أول دفعة بعد 1 و3 و6 أشهر، بشدّة لونية ونص معاً) و«صحة المتاجر» (الأضعف أولاً بالصفحات، والمكوّنات
 // الست، والأوزان الحالية وتعديلها في «الإعدادات» للمالك)، و«تصدير CSV» لكلٍّ ملف الخادم نفسه. ومنذ P5-U.4 «قوائم الإجراءات»: القوائم الخمس
 // بطاقات بعددها كله وصفوفها الأولى، وكل صف رابط إلى المشترك، و«عرض الكل» لما أعاده الخادم، و«تصدير CSV» لكل قائمة بصفوفها كلها.
+// ومنذ P5-U.5 «لقطات اليوم» في «اليوم» بالصفحات لكل الأدوار، و«تصحيح» للمالك وحده: نموذج بالحقول القابلة للتصحيح وسبب إلزامي وتأكيد،
+// يرسل ما تغيّر وحده (correctionBody)، والخادم يكتب مراجعة جديدة لا تعديلاً ويسجّلها في التدقيق.
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
@@ -15,7 +17,7 @@ import { adminApi } from './useAdmin.ts';
 import { StatusTag, useLoad } from './parts.tsx';
 import { dt, money } from './subs.ts';
 import { can, type Admin } from './labels.ts';
-import { actionLine, CARD_ROWS, LISTS, more, SERVER_ROWS, type ActionList, churnBase, csv, dayProblem, FLOWS, funnelBars, monthsProblem, paths, pct, periodProblem, points, retCell, scoreTone, signalValue, SIGNALS, STATES, stateLabel, stateTone, subLink, type Funnel, type RetCell } from './analytics.ts';
+import { correctionBody, CORRECTABLE, actionLine, CARD_ROWS, LISTS, more, SERVER_ROWS, type ActionList, churnBase, csv, dayProblem, FLOWS, funnelBars, monthsProblem, paths, pct, periodProblem, points, retCell, scoreTone, signalValue, SIGNALS, STATES, stateLabel, stateTone, subLink, type Funnel, type RetCell } from './analytics.ts';
 
 export const TABS: ReadonlyArray<readonly [string, string]> = [['day', 'اليوم'], ['period', 'الفترة'], ['retention', 'الاحتفاظ'], ['health', 'صحة المتاجر'], ['actions', 'قوائم الإجراءات']];
 const TAB = 'inline-flex min-h-[44px] items-center px-4 font-bold ';
@@ -38,7 +40,7 @@ export function Analytics({ admin }: { admin: Admin }) {
       <nav role="tablist" aria-label="التحليلات" className="flex flex-wrap gap-1 border-b border-line">
         {TABS.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => pick(k)} className={TAB + (tab === k ? 'border-b-[3px] border-gold text-ink' : 'text-muted')}>{label}</button>)}
       </nav>
-      {tab === 'period' ? <PeriodTab /> : tab === 'retention' ? <RetentionTab /> : tab === 'health' ? <HealthTab admin={admin} /> : tab === 'actions' ? <ActionsTab /> : <DayTab />}
+      {tab === 'period' ? <PeriodTab /> : tab === 'retention' ? <RetentionTab /> : tab === 'health' ? <HealthTab admin={admin} /> : tab === 'actions' ? <ActionsTab /> : <DayTab admin={admin} />}
     </main>
   );
 }
@@ -47,9 +49,9 @@ function Stat({ k, children, note }: { k: string; children: ReactNode; note?: st
   return <div className={CARD}><p className="text-[13px] text-muted">{k}</p><p className="text-[20px] font-extrabold">{children}</p>{note ? <p className="text-[13px] text-muted">{note}</p> : null}</div>;
 }
 
-function DayTab() {
+function DayTab({ admin }: { admin: Admin }) {
   const [draft, setDraft] = useState(''), [day, setDay] = useState(''), [bad, setBad] = useState('');
-  const { data: r, error } = useLoad(async () => (await adminApi.call('GET', paths.day(day))).body as unknown as Day, [day]);
+  const { data: r, error, reload } = useLoad(async () => (await adminApi.call('GET', paths.day(day))).body as unknown as Day, [day]);
   const show = (e: FormEvent) => { e.preventDefault(); const p = dayProblem(draft); setBad(p || ''); if (!p) setDay(draft); };
   return (
     <section aria-label="اليوم" className="flex flex-col gap-3">
@@ -76,6 +78,7 @@ function DayTab() {
             <Stat k="معرّض للخسارة" note="مساهمة المتاجر في مهلة السماح، وهي داخلة في MRR.">{IQD(r.atRisk)}</Stat>
             <Stat k="المتاجر المدفوعة"><span className="num">{r.paying}</span> من <span className="num">{r.stores}</span></Stat>
           </div>
+          <Snapshots day={r.day} admin={admin} onChanged={reload} />
         </>)}
       </>) : null}
     </section>
@@ -290,5 +293,77 @@ function ActionsTab() {
         </div>
       ) : null}
     </section>
+  );
+}
+
+type Snap = Record<string, unknown> & { store_id: string; rev: number; status: string };
+type SnapPage = { day: string; rows: Snap[]; total: number; page: number; pages: number };
+const SNAP_SIZE = 25;
+const IN = 'min-h-[46px] rounded-ctl border border-line bg-bg px-3 text-ink';
+
+/** لقطات اليوم بالصفحات، و«تصحيح» للمالك وحده (والخادم يقبله من المالك وحده). */
+function Snapshots({ day, admin, onChanged }: { day: string; admin: Admin; onChanged: () => void }) {
+  const [page, setPage] = useState(1), [edit, setEdit] = useState<Snap | null>(null), [done, setDone] = useState('');
+  const { data: r, error, reload } = useLoad(async () => (await adminApi.call('GET', paths.snapshots(day, page, SNAP_SIZE))).body as unknown as SnapPage, [day, page]);
+  const owner = can(admin, 'owner');
+  return (
+    <section aria-labelledby="sn_h" className="flex flex-col gap-2">
+      <h3 id="sn_h" className="text-[16px] font-extrabold">لقطات اليوم</h3>
+      {done ? <Alert tone="ok">{done}</Alert> : null}
+      {error ? <Alert tone="bad">{error}</Alert> : null}
+      {r ? (<>
+        <div className="overflow-x-auto rounded-[16px] border border-line bg-card">
+          <table aria-label="لقطات اليوم" className="w-full text-[14px]">
+            <thead className="bg-bg text-muted"><tr>{['المتجر', 'المراجعة', 'الحالة', 'الباقة', 'MRR (د.ع)', 'الفروع', 'المستخدمون', ...(owner ? [''] : [])].map((h, i) => <th key={i} scope="col" className="whitespace-nowrap p-2.5 text-start">{h}</th>)}</tr></thead>
+            <tbody>{r.rows.map((x) => (
+              <tr key={x.store_id} className="border-t border-line">
+                <td className="p-2.5"><Link to={subLink(x.store_id)} className="num">{x.store_id}</Link></td>
+                <td className="num p-2.5">{x.rev}</td><td className="p-2.5">{stateLabel(x.status)}</td><td className="p-2.5">{String(x.plan_code ?? '—')}</td>
+                <td className="num p-2.5">{money(x.mrr_iqd)}</td><td className="num p-2.5">{String(x.branches)}</td><td className="num p-2.5">{String(x.users)}</td>
+                {owner ? <td className="p-2.5"><Button onClick={() => { setDone(''); setEdit(x); }}>تصحيح</Button></td> : null}
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+        {r.pages > 1 ? (
+          <div className="flex items-center justify-center gap-2">
+            <Button disabled={r.page <= 1} onClick={() => setPage(r.page - 1)}>السابق</Button>
+            <span className="text-[13px] text-muted">صفحة <span className="num">{r.page}</span> من <span className="num">{r.pages}</span></span>
+            <Button disabled={r.page >= r.pages} onClick={() => setPage(r.page + 1)}>التالي</Button>
+          </div>
+        ) : null}
+      </>) : null}
+      {edit && owner ? <Correct day={day} row={edit} onClose={() => setEdit(null)} onDone={(rev) => { setEdit(null); setDone(`صُحّحت لقطة ${edit.store_id}: المراجعة ${rev}.`); reload(); onChanged(); }} /> : null}
+    </section>
+  );
+}
+
+function Correct({ day, row, onClose, onDone }: { day: string; row: Snap; onClose: () => void; onDone: (rev: number) => void }) {
+  const [form, setForm] = useState<Record<string, string>>(() => Object.fromEntries(CORRECTABLE.map(([k]) => [k, row[k] == null ? '' : String(row[k])])));
+  const [reason, setReason] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    const b = correctionBody(day, row.store_id, row, form, reason);
+    if ('error' in b && b.error) { setMsg(b.error); return; }
+    const body = (b as { body: { fields: Record<string, unknown> } }).body;
+    if (!confirm(`تصحيح لقطة ${row.store_id} ليوم ${day} في: ${Object.keys(body.fields).join('، ')}؟ تُكتب مراجعة جديدة، وتبقى السابقة في السجل.`)) return;
+    setBusy(true); setMsg('');
+    try { const res = (await adminApi.call('POST', paths.correct(), body as unknown as Record<string, unknown>)).body as unknown as { rev: number }; onDone(res.rev); }
+    catch (x) { setMsg(x instanceof Error ? x.message : 'خطأ'); }
+    setBusy(false);
+  };
+  return (
+    <form onSubmit={save} aria-label={'تصحيح لقطة ' + row.store_id} className={CARD + ' flex flex-col gap-2.5'}>
+      <h4 className="text-[16px] font-extrabold">تصحيح لقطة <span className="num">{row.store_id}</span> ليوم <span className="num">{day}</span> (المراجعة الحالية <span className="num">{row.rev}</span>)</h4>
+      {msg ? <Alert tone="bad">{msg}</Alert> : null}
+      <div className="grid gap-2.5 md:grid-cols-3">
+        {CORRECTABLE.map(([k, l, t]) => t === 'status' ? (
+          <label key={k} className="flex flex-col gap-1 text-[13px] text-muted">{l}
+            <select id={'sc_' + k} className={IN} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })}>{STATES.map((s) => <option key={s} value={s}>{stateLabel(s)}</option>)}</select></label>
+        ) : <Field key={k} id={'sc_' + k} label={l} inputMode={t === 'int' ? 'numeric' : undefined} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />)}
+      </div>
+      <Field id="sc_reason" label="سبب التصحيح (إلزامي)" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+      <div className="flex gap-2"><Button type="submit" tone="primary" disabled={busy}>حفظ التصحيح</Button><Button onClick={onClose}>إلغاء</Button></div>
+    </form>
   );
 }

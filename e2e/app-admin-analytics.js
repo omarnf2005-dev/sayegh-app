@@ -5,7 +5,8 @@
 // المرفوضة قبل أي طلب برسالة الخادم). ومنذ P5-U.3 «الاحتفاظ» (المجموعات كأرقام retention، و«لم يحن»، والشدّة مع النص، والأشهر المرفوضة قبل
 // الطلب، وCSV) و«صحة المتاجر» (الأضعف أولاً كـ healthScores، والمكوّنات ورابط المشترك، وCSV) والأوزان في «الإعدادات» (المجموع، والرفض
 // قبل الطلب، والحفظ للمالك وحده). ومنذ P5-U.4 «قوائم الإجراءات» (القوائم الخمس بعددها وصفوفها كـ actionLists، وروابط المشترك، و«عرض الكل»،
-// وCSV لكل قائمة). ومراقب CSP (e2e/csp-watch.js) لا يلتقط شيئاً.
+// وCSV لكل قائمة). ومنذ P5-U.5 «لقطات اليوم» و«تصحيح» للمالك وحده (السبب الإلزامي قبل الطلب، والإلغاء عند التأكيد بلا طلب، والمراجعة الجديدة
+// في الخادم والتدقيق، وأثرها على البطاقات). ومراقب CSP (e2e/csp-watch.js) لا يلتقط شيئاً.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader,VirtualConsole}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),{totp}=require('../lib/auth/totp.ts'),A=require('../admin'),B=require('../billing');
 const Sn=require('../lib/domain/snapshots.ts'),Mt=require('../lib/domain/metrics.ts'),Hm=require('../lib/domain/health.ts'),Ac=require('../lib/domain/actions.ts');
@@ -42,7 +43,7 @@ const money=n=>Number(n).toLocaleString('en-US');
   let watch;
   const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
    w.fetch=(u,o)=>{reqs.push(String(u));return fetch(new URL(u,base+'/'),o)};
-   w.URL.createObjectURL=b=>{blobs.push(b);return 'blob:'+base+'/x'+blobs.length};w.URL.revokeObjectURL=()=>{};
+   w.URL.createObjectURL=b=>{blobs.push(b);return 'blob:'+base+'/x'+blobs.length};w.URL.revokeObjectURL=()=>{};w.confirm=()=>w.__confirm!==false;
    w.sessionStorage.setItem('adm_token',seed.token);w.sessionStorage.setItem('adm_admin',JSON.stringify(seed.admin));
    watch=cspWatch(w,base,v)}});
   const w=dom.window,d=w.document,$=s=>d.querySelector(s),text=()=>d.body.textContent;
@@ -74,6 +75,34 @@ const money=n=>Number(n).toLocaleString('en-US');
  const dm=await Mt.dayMetrics(db,today);assert.deepEqual([dm.mrr,dm.arr,dm.atRisk,dm.paying,dm.stores],[50000,600000,25000,2,4],'the fixture');
  assert.deepEqual(s.stats().map(x=>x.slice(0,2)),[['الإيراد الشهري المتكرر (MRR)','50,000 د.ع'],['السنوي (ARR)','600,000 د.ع'],['معرّض للخسارة','25,000 د.ع'],['المتاجر المدفوعة','2 من 4']]);
  s.csp('day');
+ // لقطات اليوم و«تصحيح» للمالك
+ assert.ok(await until(()=>s.d.querySelectorAll('table[aria-label="لقطات اليوم"] tbody tr').length===4),'the snapshots of the day');
+ const snapRow=id=>[...s.d.querySelectorAll('table[aria-label="لقطات اليوم"] tbody tr')].find(r=>r.cells[0].textContent===id);
+ assert.deepEqual([...snapRow(S.trial).cells].slice(0,7).map(c=>c.textContent),[S.trial,'1','تجربة','trial','0','1','1']);
+ assert.equal(snapRow(S.trial).querySelector('a').getAttribute('href'),'/app/admin/subs?id='+S.trial);
+ s.click([...snapRow(S.trial).querySelectorAll('button')].find(b=>b.textContent==='تصحيح'));
+ assert.ok(await until(()=>s.$('form[aria-label="تصحيح لقطة '+S.trial+'"]')),'the correction form');
+ assert.equal(s.$('#sc_users').value,'1');assert.equal(s.$('#sc_status').value,'trial');
+ const posts=()=>s.reqs.filter(u=>u.endsWith('/admin/api/snapshots/correct')).length;
+ const cform=()=>s.$('form[aria-label="تصحيح لقطة '+S.trial+'"]');
+ s.click([...cform().querySelectorAll('button')].find(b=>b.textContent==='حفظ التصحيح'));
+ assert.ok(await until(()=>cform().textContent.includes('لم يتغيّر شيء')),'nothing changed');
+ s.type('#sc_users','7');s.type('#sc_mrr_iqd','1000');s.click([...cform().querySelectorAll('button')].find(b=>b.textContent==='حفظ التصحيح'));
+ assert.ok(await until(()=>cform().textContent.includes('سبب التصحيح: من 1 إلى 500 حرف، سطر واحد')),'the reason is required');
+ s.type('#sc_users','1.5');s.type('#sc_reason','خطأ في العدّ');s.click([...cform().querySelectorAll('button')].find(b=>b.textContent==='حفظ التصحيح'));
+ assert.ok(await until(()=>cform().textContent.includes('عدد صحيح غير سالب: users')),'no rounding');
+ s.type('#sc_users','7');s.w.__confirm=false;s.click([...cform().querySelectorAll('button')].find(b=>b.textContent==='حفظ التصحيح'));
+ await wait(150);assert.equal(posts(),0,'refused or cancelled: no request');assert.ok(cform(),'the form stays');
+ s.w.__confirm=true;s.click([...cform().querySelectorAll('button')].find(b=>b.textContent==='حفظ التصحيح'));
+ assert.ok(await until(()=>s.$('section[aria-labelledby=sn_h]').textContent.includes('صُحّحت لقطة '+S.trial+': المراجعة 2.')),'corrected');
+ assert.equal(posts(),1);assert.ok(!cform(),'the form closes');
+ assert.ok(await until(()=>snapRow(S.trial)&&snapRow(S.trial).cells[1].textContent==='2'&&snapRow(S.trial).cells[6].textContent==='7'),'the new revision in the table');
+ const after=(await Sn.snapshotsFor(db,today)).find(r=>r.store_id===S.trial);assert.deepEqual([after.rev,after.users,after.mrr_iqd,after.reason],[2,7,1000,'خطأ في العدّ'],'the server wrote a new revision');
+ const au=await db.prepare("SELECT action,store_id,target,reason FROM platform_audit WHERE action='snapshot.correct'").all();assert.deepEqual(au.map(x=>({...x})),[{action:'snapshot.correct',store_id:S.trial,target:today+':2',reason:'خطأ في العدّ'}]);
+ assert.ok(await until(()=>s.stats()[0]&&s.stats()[0][1]==='51,000 د.ع'),'the day cards read again');
+ s.csp('correct');
+ // المالية والدعم: الجدول بلا «تصحيح»
+ for(const ses of [sf,ss]){const t=await screen('/app/admin/analytics',ses);assert.ok(await until(()=>t.d.querySelectorAll('table[aria-label="لقطات اليوم"] tbody tr').length===4));assert.ok(!t.btn('تصحيح'),'no correction');t.csp('snapshots ro')}
  // يوم بلا لقطة
  const noSnap=Sn.dayOf(now-5*DAY);s.type('#an_day',noSnap);s.submit();
  assert.ok(await until(()=>s.$('main h2').textContent==='لقطة يوم '+noSnap),'another day');
