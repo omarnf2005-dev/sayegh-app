@@ -1,0 +1,14 @@
+{
+  "commit": "1e5ab4fc8a17ab2b4b272ba936b3e857cb4ac963",
+  "from": "public/",
+  "files": {
+    "shell.html": "838b2398f9c2a64e10fce520ecf781ea065a305e66e7c5b12b75badcfce611f7",
+    "core.js": "a8d0239cb95344d3624ddf7b192fb8eefe5d423c0bf7698a0982d9d6fa09ba97",
+    "mods1.js": "eac1e1e2c72d35aa6cdd9e0fa6c007615665bd37accc5fb4fcf40300b8b19876",
+    "mods2.js": "0f1a99156fe6f5d2c2d41b17ab7811fde33c05a63215f2beb350614d4887ae37",
+    "mods3.js": "2ccef34d45a2441e7dd9f1127542dbe58c8079199c38c605915c8ed76fb4b58a",
+    "mods4.js": "466f03114104f127dc023d9999b2ccda072a1decf92a5e62f67890836c9b3db2",
+    "boot.js": "1aa9b9527797afa1f202344d6f16fb3656d93f228191a5a453f03adc95f079f6",
+    "admin.html": "12616dcebaf8232991c084b77ae9dd0a6686710a74002589a07d9d7f5b2d04ae"
+  }
+}
