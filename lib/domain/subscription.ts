@@ -42,6 +42,9 @@ const STORE_EVENTS = new Set(['trial.started', 'cancel.requested', 'cancel.undon
 const byOf = (type?: any, actor?: any) => STORE_EVENTS.has(type) || actor === 'owner' ? 'store' : actor === 'system' ? 'system' : 'platform';
 const jp = (s?: any) => { if (s == null) return null; try { return JSON.parse(s); } catch { return null; } };
 
+// الحدث كما يراه المتجر، في السجل وفي التصدير (P3-S.3): الفاعل بلا اسم، وسبب حدث المنصة null (ملاحظة المنسّق على #311)
+const eventOut = (e: Rec) => { const by = byOf(e.type, e.actor); return { t: e.t, type: e.type, by, reason: by === 'platform' ? null : e.reason, before: jp(e.before), after: jp(e.after) }; };
+
 // سجل أحداث الاشتراك للمتجر، الأحدث أولاً (t ثم id)، 100 في الصفحة بمؤشّر (PERF-6). after: [t, id] من المؤشّر السابق.
 async function historyPage(db?: any, store?: any, after?: [number, number] | null) {
   const rows = await clientOf(db).all(
@@ -50,7 +53,7 @@ async function historyPage(db?: any, store?: any, after?: [number, number] | nul
   const pg = pageOf(rows, HISTORY_PAGE, (r?: any) => [r.t, r.id]);
   // سبب حدث المنصة ملاحظة كتبها مدير المنصة لنفسه (إيقاف وتمديد وتعديل وقرار دفع أو استرداد)، فلا يصل إلى المتجر (ملاحظة المنسّق على
   // #311): null. وما كُتب ليراه المشترك من قرارات المنصة يصله من مساره (decision_reason في /payments/orders و/refunds).
-  return { events: pg.rows.map((e: Rec) => { const by = byOf(e.type, e.actor); return { t: e.t, type: e.type, by, reason: by === 'platform' ? null : e.reason, before: jp(e.before), after: jp(e.after) }; }), next: pg.next };
+  return { events: pg.rows.map(eventOut), next: pg.next };
 }
 
-export { HISTORY_PAGE, view, historyPage };
+export { HISTORY_PAGE, view, historyPage, eventOut };

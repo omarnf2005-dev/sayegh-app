@@ -123,6 +123,15 @@
     },
     {
       "method": "GET",
+      "path": "/export/data",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/goaml",
       "open": false,
       "anon": "401 AUTH غير مصرّح",

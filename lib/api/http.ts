@@ -40,4 +40,8 @@ const jp = (s?: any, d?: any) => { try { return JSON.parse(s); } catch { return 
 // @ts-expect-error TS7053: فهرسة جدول الرموز بالحرف المطابَق كما في routes.js، بلا تغيير في النص المنفَّذ
 const esc = (s?: any) => String(s ?? '').replace(/[&<>"']/g, (c?: any) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export { HttpErr, need, REJECT_STATUS, dayRange, clientIp, proxyHops, proxyProblem, sha, jp, esc };
+// P3-S.3: جواب مجرىً (تصدير المتجر). المعالج يعيد streamed(ترويسات، fn)، والموجّه يكتب الترويسات ثم يستدعي fn(write)، وwrite وعدٌ
+// يُنتظر حين يمتلئ المخزن (الضغط الخلفي)، ويرمي إن أُغلق الاتصال. وخطأ بعد الترويسات يقطع الاتصال، فلا يصل ملف ناقص كأنه كامل.
+const STREAM = Symbol('stream');
+const streamed = (headers?: any, fn?: (write: (s: string) => Promise<void>) => Promise<any>) => ({ [STREAM]: { headers, fn } });
+export { HttpErr, need, REJECT_STATUS, dayRange, clientIp, proxyHops, proxyProblem, sha, jp, esc, STREAM, streamed };
