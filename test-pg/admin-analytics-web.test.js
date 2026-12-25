@@ -102,6 +102,8 @@ test('per-mille, paths, CSV links, labels, funnel bars, cohort cells and the chu
   assert.deepEqual(AN.funnelBars({ started: 0, paid_in_trial: 0, paid_within_30d: 0, paid_later: 0, never: 0, rates: { paid_in_trial: null } }).map((b) => [b.rate, b.share]), [['—', 0], ['—', 0], ['—', 0], ['—', 0]]);
   assert.deepEqual([null, { due: 4, retained: 0, rate: 0 }, { due: 4, retained: 1, rate: 250 }, { due: 3, retained: 2, rate: 667 }, { due: 1, retained: 1, rate: 1000 }].map(AN.retCell),
     [{ text: 'لم يحن', sub: '', level: 0 }, { text: '0.0%', sub: '0 من 4', level: 0 }, { text: '25.0%', sub: '1 من 4', level: 2 }, { text: '66.7%', sub: '2 من 3', level: 3 }, { text: '100.0%', sub: '1 من 1', level: 4 }]);
-  assert.deepEqual([null, 0, 1, 12].map(AN.churnBase), ['لا تُحسب: لا لقطة لأول يوم في الفترة.', 'لا تُحسب: لا متجر مدفوعاً في أول يوم.', 'من 1 متجر مدفوع في أول يوم من الفترة.', 'من 12 متجراً مدفوعاً في أول يوم من الفترة.']);
+  assert.deepEqual([null, 0, 1, 2, 3, 10, 11, 103, 111].map(AN.churnBase), ['لا تُحسب: لا لقطة لأول يوم في الفترة.', 'لا تُحسب: لا متجر مدفوعاً في أول يوم.',
+    'من متجر مدفوع واحد في أول يوم من الفترة.', 'من متجرين مدفوعين في أول يوم من الفترة.', 'من 3 متاجر مدفوعة في أول يوم من الفترة.', 'من 10 متاجر مدفوعة في أول يوم من الفترة.',
+    'من 11 متجراً مدفوعاً في أول يوم من الفترة.', 'من 103 متاجر مدفوعة في أول يوم من الفترة.', 'من 111 متجراً مدفوعاً في أول يوم من الفترة.'], 'Arabic number agreement');
   assert.deepEqual(AN.FLOWS.map((f) => f[0]), ['new', 'activations', 'churned', 'suspended', 'reactivated', 'upgrades', 'downgrades'], 'the flows flowMetrics returns');
 });

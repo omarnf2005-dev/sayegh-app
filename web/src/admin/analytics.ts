@@ -2,6 +2,7 @@
 // /admin/api/analytics/* (P5-S2.4) كما هي، والفحص قبل الطلب بقواعد الخادم نفسها ورسائله (metrics.ts)، وعرض النسب من أجزاء الألف
 // بمنزلة واحدة بلا تقريب جديد، والتسميات، وروابط CSV. والخادم هو الحكم في كل صلاحية وكل رفض.
 import { SL } from './labels.ts';
+import { count } from './subs.ts';
 
 const DAY = 86400e3;
 export const MAX_DAYS = 366;
@@ -86,7 +87,8 @@ export const FLOWS: ReadonlyArray<readonly [string, string]> = [
 export function churnBase(base: unknown): string {
   if (base == null) return 'لا تُحسب: لا لقطة لأول يوم في الفترة.';
   if (base === 0) return 'لا تُحسب: لا متجر مدفوعاً في أول يوم.';
-  return `من ${base} ${Number(base) === 1 ? 'متجر مدفوع' : 'متجراً مدفوعاً'} في أول يوم من الفترة.`;
+  // بصيغة العدد العربية (count في subs.ts): متجر واحد، ومتجران، و3 متاجر، و11 متجراً
+  return `من ${count(Number(base), ['', 'متجر مدفوع واحد', 'متجرين مدفوعين', 'متاجر مدفوعة', 'متجراً مدفوعاً'])} في أول يوم من الفترة.`;
 }
 
 /** مراحل القمع بأسماء الخادم، لأشرطة الرسم وجدوله البديل. */

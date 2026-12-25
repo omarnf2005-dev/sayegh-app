@@ -159,15 +159,20 @@ const oldConst = (name) => { const m = OLD.match(new RegExp('const ' + name + '=
 const asNew = (v) => JSON.parse(JSON.stringify(v).replaceAll('منتهٍ', 'منتهي'));
 test('the labels, the sections with their roles and the settings fields are those of public/admin.html', () => {
   for (const k of ['SL', 'RL', 'PL', 'FL', 'AL', 'DS', 'PS', 'FLG', 'KL', 'RR']) assert.deepEqual(LB[k], asNew(oldConst(k)), k);
-  assert.deepEqual(LB.NAV.map((n) => [n[0], n[1], [...n[2]]]), oldConst('NAV'));
+  // P5-U.2: the one section the old page never had, «التحليلات» after «المشتركون», for the three platform roles as its routes
+  // (lib/api/admin.ts: ALL). The rest is the old NAV as it was, in its order.
+  assert.deepEqual(LB.NAV.filter((n) => n[0] !== 'analytics').map((n) => [n[0], n[1], [...n[2]]]), oldConst('NAV'));
+  assert.deepEqual(LB.NAV.map((n) => n[0]).indexOf('analytics'), LB.NAV.map((n) => n[0]).indexOf('subs') + 1);
+  assert.deepEqual([...LB.NAV.find((n) => n[0] === 'analytics')], ['analytics', 'التحليلات', ['owner', 'support', 'finance']]);
+  assert.ok(!oldConst('NAV').some((n) => n[0] === 'analytics'), 'the old page has no analytics section');
   assert.deepEqual(BO.SF.map((x) => [...x]), asNew(oldConst('SF')));
   assert.equal(oldConst('SL').expired, 'منتهٍ', 'the old page is unchanged');
   assert.equal(LB.SL.expired, 'منتهي'); assert.equal(LB.PS.expired, 'منتهي');
   assert.ok(!JSON.stringify([LB.SL, LB.PS, BO.SF]).includes('منتهٍ'), 'no «منتهٍ» left in the new labels');
   const owner = { id: 'a', name: 'م', role: 'owner' }, support = { ...owner, role: 'support' }, finance = { ...owner, role: 'finance' };
-  assert.deepEqual(LB.navOf(owner).map((n) => n[0]), ['home', 'subs', 'plans', 'settings', 'payments', 'legal', 'admins', 'audit']);
-  assert.deepEqual(LB.navOf(support).map((n) => n[0]), ['home', 'subs', 'plans', 'settings', 'legal']);
-  assert.deepEqual(LB.navOf(finance).map((n) => n[0]), ['home', 'subs', 'plans', 'settings', 'payments', 'legal', 'audit']);
+  assert.deepEqual(LB.navOf(owner).map((n) => n[0]), ['home', 'subs', 'analytics', 'plans', 'settings', 'payments', 'legal', 'admins', 'audit']);
+  assert.deepEqual(LB.navOf(support).map((n) => n[0]), ['home', 'subs', 'analytics', 'plans', 'settings', 'legal']);
+  assert.deepEqual(LB.navOf(finance).map((n) => n[0]), ['home', 'subs', 'analytics', 'plans', 'settings', 'payments', 'legal', 'audit']);
   assert.deepEqual(LB.navOf(null), []);
   assert.equal(LB.can(owner, 'owner', 'support'), true);
   assert.equal(LB.can(finance, 'owner', 'support'), false);

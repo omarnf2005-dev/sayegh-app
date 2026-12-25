@@ -75,7 +75,7 @@ const {cspWatch}=require('./csp-watch.js');
  assert.ok(await until(()=>s.w.location.pathname==='/app/admin'&&s.$('nav[aria-label="أقسام المنصة"]')),'signed in: the home of the panel');
  assert.ok(s.w.sessionStorage.getItem('adm_token'));assert.deepEqual(JSON.parse(s.w.sessionStorage.getItem('adm_admin')),{id:owner.id,name:'owner1',role:'owner'});
  assert.equal(s.w.localStorage.length,0,'nothing in localStorage (no dhahab_client_v1, no admin key)');
- assert.deepEqual(s.nav(),[['الرئيسية','/app/admin'],['المشتركون','/app/admin/subs'],['الباقات','/app/admin/plans'],['الإعدادات','/app/admin/settings'],['المدفوعات','/app/admin/payments'],['المستندات القانونية','/app/admin/legal'],['المديرون','/app/admin/admins'],['سجل التدقيق','/app/admin/audit']]);
+ assert.deepEqual(s.nav(),[['الرئيسية','/app/admin'],['المشتركون','/app/admin/subs'],['التحليلات','/app/admin/analytics'],['الباقات','/app/admin/plans'],['الإعدادات','/app/admin/settings'],['المدفوعات','/app/admin/payments'],['المستندات القانونية','/app/admin/legal'],['المديرون','/app/admin/admins'],['سجل التدقيق','/app/admin/audit']]);
  assert.equal(s.d.querySelector('nav[aria-label="أقسام المنصة"] a[aria-current=page]').textContent,'الرئيسية');
  assert.ok(s.text().includes('owner1 · مالك'),'the admin and the role');assert.equal(s.$('h1').textContent,'الرئيسية');
  assert.equal((await db.prepare("SELECT COUNT(*) c FROM platform_audit WHERE action='admin.login'").get()).c,1,'one admin.login');
@@ -89,7 +89,7 @@ const {cspWatch}=require('./csp-watch.js');
  // الهاتف: زر «القائمة» يفتح الأقسام ويغلقها
  const menu=s.$('button[aria-label="القائمة"]');assert.equal(menu.getAttribute('aria-expanded'),'false');assert.equal(s.$('#adm_menu'),null);
  s.click(menu);assert.ok(await until(()=>s.$('#adm_menu')&&menu.getAttribute('aria-expanded')==='true'),'the phone menu opens');
- assert.equal(s.$('#adm_menu').querySelectorAll('a').length,8);s.click(menu);assert.ok(await until(()=>!s.$('#adm_menu')),'and closes');
+ assert.equal(s.$('#adm_menu').querySelectorAll('a').length,9);s.click(menu);assert.ok(await until(()=>!s.$('#adm_menu')),'and closes');
  s.csp('menu');
  // «خروج»: يمحو المفتاحين وحدهما ويفتح الدخول
  s.w.sessionStorage.setItem('other','x');
@@ -102,11 +102,11 @@ const {cspWatch}=require('./csp-watch.js');
  const fs1=await sessionOf('fin1',fin),ss=await sessionOf('sup1',sup);
  s=await screen('/app/admin/admins',fs1);
  assert.ok(await until(()=>s.$('h1')&&s.$('h1').textContent==='المديرون'),'finance opens the admins path');
- assert.deepEqual(s.nav().map(x=>x[0]),['الرئيسية','المشتركون','الباقات','الإعدادات','المدفوعات','المستندات القانونية','سجل التدقيق']);
+ assert.deepEqual(s.nav().map(x=>x[0]),['الرئيسية','المشتركون','التحليلات','الباقات','الإعدادات','المدفوعات','المستندات القانونية','سجل التدقيق']);
  assert.equal(s.$('main [role=status]').textContent,'هذا القسم ليس لدورك.');assert.ok(s.text().includes('fin1 · مالية'));s.csp('finance');
  s=await screen('/app/admin/audit',ss);
  assert.ok(await until(()=>s.$('h1')&&s.$('h1').textContent==='سجل التدقيق'));
- assert.deepEqual(s.nav().map(x=>x[0]),['الرئيسية','المشتركون','الباقات','الإعدادات','المستندات القانونية']);
+ assert.deepEqual(s.nav().map(x=>x[0]),['الرئيسية','المشتركون','التحليلات','الباقات','الإعدادات','المستندات القانونية']);
  assert.equal(s.$('main [role=status]').textContent,'هذا القسم ليس لدورك.');s.csp('support');
  s=await screen('/app/admin/payments',ss);assert.ok(await until(()=>s.$('main [role=status]')&&s.$('main [role=status]').textContent==='هذا القسم ليس لدورك.'),'support: no payments');
  // مسار غير معروف، والدخول وهناك جلسة
