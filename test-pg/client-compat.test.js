@@ -895,6 +895,58 @@ test('messages.ts groups as V.wa, opens and marks as waOpen and waMark, and sugg
   dom.window.close();
 });
 
+// M3.9.2: الفروع (branches.ts) كما V.br وbrSave وbrTog وbrMove الحقيقية في public/mods1.js، والفرق المقصود في القيمة (القرار 4).
+test('branches.ts counts and values as V.br (without the wage of an item with no price), and saves, toggles and moves as brSave, brTog and brMove', async () => {
+  const B = require('../web/src/app/branches.ts');
+  const dom = await oldApp(saved);
+  const br = [{ id: 'main', name: 'الرئيسي', active: true }, { id: 'basra', name: 'البصرة', active: true }, { id: 'off', name: 'مغلق', active: false }];
+  const s0 = saleState({ auth: { token: 't', store_id: 'st1', user: { name: 'المالك', role: 'owner' } }, br, brSel: 'basra', st: { name: 'x', currency: 'د.ع' } });
+  s0.items = s0.items.map((i, n) => ({ ...i, branch: n % 3 === 1 ? 'basra' : n % 3 === 2 ? undefined : 'main' }));
+  const fresh = (st) => { oldSet(dom, st); ev(dom, `D.items=${JSON.stringify(st.items)};D.br=${JSON.stringify(st.br)};D.brSel=${JSON.stringify(st.brSel)};D.auth.user.role='owner';save()`); };
+  const oldBy = () => Object.fromEntries([...ev(dom, 'V.br()').matchAll(/<span class="tag">([^<]+)<\/span>.*?<div class="k">(\d+) قطعة · ([\d.]+) غ · قيمة ([\d,]+)/g)].map((m) => [m[1], [+m[2], +m[3], +m[4].replace(/,/g, '')]]));
+  // all priced: the same numbers
+  const priced = { ...s0, items: s0.items.filter((i) => I.expected(s0, i)) };
+  fresh(priced);
+  const by = B.worthBy(priced), ob = oldBy();
+  const row = (b, k) => { const v = b[k] || { n: 0, w: 0, v: 0 }; return [v.n, +I.g(v.w), v.v]; };
+  assert.deepEqual(br.map((b) => row(by, b.id)), br.map((b) => ob[b.id]), 'count, weight and value per branch, for every item and not the chosen branch only');
+  assert.ok(by.main.n && by.basra.n);
+  // an item with no price: counted and weighed, and its wage is not added (V.br adds it)
+  const nop = { ...priced, items: [...priced.items, { id: 'it-np', name: 'بلا سعر', w: 3, k: 9, origin: 'تركي', status: 'جديد', stamped: true, barcode: 'NP', note: '', branch: 'main' }], wages: { ...priced.wages, 'تركي': { ...priced.wages['تركي'], 9: 2000 } } };
+  fresh(nop);
+  const by2 = B.worthBy(nop), ob2 = oldBy(), wageOld = ev(dom, "wage(D.items.find(i=>i.id==='it-np'))");
+  assert.equal(by2.main.n, ob2.main[0]); assert.equal(by2.main.missing, 1); assert.ok(wageOld > 0);
+  assert.equal(by2.main.v, ob2.main[2] - wageOld, 'the new value leaves out the wage of the item with no price');
+  // brSave (new and existing), brTog, brMove
+  const inputs = (f) => ev(dom, `for(const [k,v] of Object.entries(${JSON.stringify(f)})){let e=document.getElementById(k);if(!e){e=document.createElement('input');e.id=k;document.body.appendChild(e)}e.value=v}`);
+  const run = (st, js, mine) => {
+    fresh(st);
+    const o = JSON.parse(ev(dom, `var seen=new Set(D.outbox.map(x=>x.op_id)),a0=D.auL.length;${js};JSON.stringify({ops:D.outbox.filter(x=>!seen.has(x.op_id)).map(x=>[x.type,x.payload]),au:D.auL.slice(0,D.auL.length-a0).map(a=>a.det),br:D.br,items:D.items.map(i=>[i.id,i.branch])})`));
+    const ns = newStorage(st); mine(ns); const n = C.load(ns);
+    assert.deepEqual(n.outbox.map((x) => [x.type, x.payload]), o.ops, js);
+    assert.deepEqual(n.auL.slice(0, n.outbox.length).map((a) => a.det), o.au, js);
+    assert.deepEqual(n.br, o.br, js); assert.deepEqual(n.items.map((i) => [i.id, i.branch ?? null]), o.items, js);
+  };
+  for (const [id, name] of [[' najaf ', ' النجف '], ['basra', 'البصرة الجديدة'], ['off', 'مغلق']]) { inputs({ bri: id, brn: name }); run(s0, 'brSave()', (ns) => B.saveBranch(ns, id, name)); }
+  run(s0, "brTog('basra',false)", (ns) => B.toggleBranch(ns, s0, 'basra', false));
+  run(s0, "brTog('off',true)", (ns) => B.toggleBranch(ns, s0, 'off', true));
+  const it = s0.items.find((i) => i.branch === 'main' && i.status === 'جديد');
+  inputs({ trit: it.id, trto: 'basra' }); run(s0, 'brMove()', (ns) => B.moveItem(ns, s0, it.id, 'basra'));
+  // refused before the queue with the server's messages
+  assert.equal(B.branchProblem('ب', 'x'), 'رمز الفرع حروف إنجليزية/أرقام (2–30)'); assert.equal(B.branchProblem('a', 'x'), 'رمز الفرع حروف إنجليزية/أرقام (2–30)');
+  assert.equal(B.branchProblem('a'.repeat(31), 'x'), 'رمز الفرع حروف إنجليزية/أرقام (2–30)'); assert.equal(B.branchProblem('ab', 'x'), null); assert.equal(B.branchProblem('a'.repeat(30), 'ن'.repeat(60)), null);
+  assert.equal(B.branchProblem('ab', ' '), 'اسم الفرع مطلوب'); assert.equal(B.branchProblem('ab', 'ن'.repeat(61)), 'اسم الفرع مطلوب');
+  assert.throws(() => B.toggleBranch(newStorage(s0), s0, 'main', false), /لا يمكن تعطيل الفرع الرئيسي/);
+  assert.throws(() => B.moveItem(newStorage(s0), s0, it.id, 'main'), /القطعة في هذا الفرع أصلاً/);
+  assert.throws(() => B.moveItem(newStorage(s0), s0, it.id, 'off'), /الفرع غير موجود أو معطَّل/);
+  assert.throws(() => B.moveItem(newStorage(s0), s0, 'nope', 'basra'), /القطعة غير موجودة/);
+  const sold = { ...s0, items: s0.items.map((i) => (i.id === it.id ? { ...i, status: 'محجوز' } : i)) };
+  assert.throws(() => B.moveItem(newStorage(sold), sold, it.id, 'basra'), /تُنقل القطع الجديدة والكسر فقط/);
+  assert.ok(!B.movable(sold).some((i) => i.id === it.id), 'not offered');
+  assert.deepEqual(B.movable(s0, 'gd000001').map((i) => i.id), [s0.items[0].id], 'search by barcode, any case');
+  dom.window.close();
+});
+
 // M3.4b.0: the home and treasury numbers (web/src/app/home.ts) against V.home, V.tr and homeExtra in the real old interface.
 const H = require('../web/src/app/home.ts');
 const homeState = () => {
