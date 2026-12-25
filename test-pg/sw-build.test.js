@@ -116,6 +116,30 @@ test('with a build: SHELL gains /app/ and every manifest file that /app/ really 
   } finally { fs.writeFileSync(m, MANIFEST); }
 });
 
+// After closing M3.9: the four heaviest screens are parts loaded when opened. Vite writes each as an entry of its own in the manifest
+// (isDynamicEntry, with the chunks it shares), and SHELL holds every one, so they are stored at install and open offline.
+test('screens loaded when opened: every dynamic entry and the chunks it shares are in SHELL, as the main entry is', async () => {
+  setId(undefined);
+  const d = path.join(dir, 'lazy');
+  fs.mkdirSync(path.join(d, 'assets'), { recursive: true }); fs.mkdirSync(path.join(d, '.vite'), { recursive: true });
+  fs.writeFileSync(path.join(d, 'index.html'), '<!doctype html><div id="root"></div>');
+  const m = {
+    'index.html': { file: 'assets/index-Main01.js', isEntry: true, dynamicImports: ['src/app/Analytics.tsx', 'src/app/Reports.tsx', 'src/app/Suppliers.tsx', '_Workshop-Wk0001.js', 'src/admin/AdminApp.tsx'] },
+    'src/app/Analytics.tsx': { file: 'assets/Analytics-An0001.js', isDynamicEntry: true, imports: ['index.html', '_Workshop-Wk0001.js', '_suppliers-Sp0001.js'] },
+    'src/app/Reports.tsx': { file: 'assets/Reports-Rp0001.js', isDynamicEntry: true, imports: ['index.html', '_suppliers-Sp0001.js'] },
+    'src/app/Suppliers.tsx': { file: 'assets/Suppliers-Su0001.js', isDynamicEntry: true, imports: ['index.html', '_suppliers-Sp0001.js'] },
+    '_Workshop-Wk0001.js': { file: 'assets/Workshop-Wk0001.js', imports: ['index.html'] },
+    '_suppliers-Sp0001.js': { file: 'assets/suppliers-Sp0001.js', imports: ['index.html', '_Workshop-Wk0001.js'] },
+    'src/admin/AdminApp.tsx': { file: 'assets/AdminApp-Ad0001.js', isDynamicEntry: true, imports: ['index.html'] },
+  };
+  for (const e of Object.values(m)) fs.writeFileSync(path.join(d, e.file), e.file);
+  fs.writeFileSync(path.join(d, '.vite', 'manifest.json'), JSON.stringify(m));
+  const shell = shellOf((await sw(await serve(d))).text);
+  const parts = Object.values(m).map((e) => '/app/' + e.file);
+  assert.deepEqual(shell, [...BASE, ...['/app/', ...parts].sort()]);
+  for (const p of ['/app/assets/Analytics-An0001.js', '/app/assets/Reports-Rp0001.js', '/app/assets/Suppliers-Su0001.js', '/app/assets/Workshop-Wk0001.js', '/app/assets/suppliers-Sp0001.js']) assert.ok(shell.includes(p), p);
+});
+
 function runWorker(text, existing) {
   const handlers = {}, store = new Map(existing.map((n) => [n, new Map()])), log = { added: null, deleted: [], claimed: false, skipped: false };
   const caches = {

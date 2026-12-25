@@ -20,16 +20,13 @@ import { Home } from './Home.tsx';
 import { Treasury } from './Treasury.tsx';
 import { PrintLabels } from './PrintLabels.tsx';
 import { Amanat } from './Amanat.tsx';
-import { Workshop } from './Workshop.tsx';
-import { Suppliers } from './Suppliers.tsx';
-import { Reports } from './Reports.tsx';
-import { Analytics } from './Analytics.tsx';
 import { Customers } from './Customers.tsx';
 import { Messages } from './Messages.tsx';
 import { Branches } from './Branches.tsx';
 import { Review } from './Review.tsx';
 import { ApiKeys } from './ApiKeys.tsx';
 import { ImportData } from './Import.tsx';
+import { screen, ScreenBoundary } from './lazy.ts';
 
 function NotFound() {
   return (
@@ -40,7 +37,13 @@ function NotFound() {
   );
 }
 
-const ROUTES: Record<string, () => React.JSX.Element> = { '/': Home, '/login': Login, '/register': Register, '/security': Security, '/settings': Settings, '/prices': Prices, '/wages': Wages, '/price-source': PriceSource, '/store-settings': StoreSettings, '/account': Account, '/users': Users, '/inventory': Inventory, '/sale': Sale, '/exchange': Exchange, '/invoices': Invoices, '/treasury': Treasury, '/labels/print': PrintLabels, '/amanat': Amanat, '/workshop': Workshop, '/suppliers': Suppliers, '/reports': Reports, '/analytics': Analytics, '/customers': Customers, '/messages': Messages, '/branches': Branches, '/review': Review, '/api-keys': ApiKeys, '/import': ImportData };
+// بعد إغلاق M3.9 (اقتراح وافق عليه المنسّق): الشاشات الأربع الأثقل أجزاء تُحمَّل عند فتحها (lazy.ts)، والبقية في الجزء الرئيسي.
+const Analytics = screen(() => import('./Analytics.tsx'), 'Analytics');
+const Reports = screen(() => import('./Reports.tsx'), 'Reports');
+const Suppliers = screen(() => import('./Suppliers.tsx'), 'Suppliers');
+const Workshop = screen(() => import('./Workshop.tsx'), 'Workshop');
+
+const ROUTES: Record<string, React.ComponentType> = { '/': Home, '/login': Login, '/register': Register, '/security': Security, '/settings': Settings, '/prices': Prices, '/wages': Wages, '/price-source': PriceSource, '/store-settings': StoreSettings, '/account': Account, '/users': Users, '/inventory': Inventory, '/sale': Sale, '/exchange': Exchange, '/invoices': Invoices, '/treasury': Treasury, '/labels/print': PrintLabels, '/amanat': Amanat, '/workshop': Workshop, '/suppliers': Suppliers, '/reports': Reports, '/analytics': Analytics, '/customers': Customers, '/messages': Messages, '/branches': Branches, '/review': Review, '/api-keys': ApiKeys, '/import': ImportData };
 
 // M3.8.0 (خطة M3.8، القرار 1): لوحة مالك المنصة جزء منفصل يُحمَّل عند فتح /app/admin أو ما تحته وحده.
 const AdminApp = lazy(() => import('../admin/AdminApp.tsx'));
@@ -50,5 +53,5 @@ export function App() {
   const route = useRoute();
   if (isAdmin(route)) return <Suspense fallback={<p className="p-4">جارٍ التحميل…</p>}><AdminApp /></Suspense>;
   const Screen = ROUTES[route] ?? NotFound;
-  return <Screen />;
+  return <ScreenBoundary key={route}><Screen /></ScreenBoundary>;
 }
