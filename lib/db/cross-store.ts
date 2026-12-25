@@ -54,6 +54,9 @@ export const CROSS_FUNCTIONS: Readonly<Record<string, string>> = Object.freeze({
   dhahab_snap_day: 'snapshots.ts: اليوم كما هو، آخر مراجعة لكل متجر (P5-S1)',
   dhahab_snap_revs: 'snapshots.ts: كل مراجعات متجر في يوم، الأقدم أولاً (P5-S1)',
   dhahab_msg_stats: 'messages.ts: عدد التسليم والقراءة والإغلاق لكل رسالة منصة (P4)',
+  dhahab_metric_events: 'metrics.ts: أحداث الاشتراك في فترة عبر المتاجر (P5-S2.2)',
+  dhahab_metric_paid: 'metrics.ts: طلبات الدفع المقبولة في فترة (P5-S2.2)',
+  dhahab_metric_refunds: 'metrics.ts: الاستردادات المدفوعة في فترة (P5-S2.2)',
   dhahab_life_orders: 'messages.ts lifecycleTick: طلبات الدفع المقبولة والمرفوضة منذ وقت (P4-S.3)',
   dhahab_life_refunds: 'messages.ts lifecycleTick: طلبات الاسترداد المقرَّرة منذ وقت (P4-S.3)',
 });
