@@ -61,7 +61,7 @@ const closeM=()=>{$('#mo').innerHTML=''};
 /* ---------- تسجيل الدخول ---------- */
 function loginView(){return `<div class="card login"><div class="logo" style="text-align:center">ذَهَب — لوحة المالك</div><div class="k" style="text-align:center">دخول مدير المنصة</div>
 <label>اسم المدير</label><input id="ln" autocomplete="username"><label>كلمة المرور</label><div class="pw"><input id="lp" type="password" autocomplete="current-password"><button type="button" id="lpt" aria-label="إظهار كلمة المرور" aria-pressed="false" onclick="togglePw()"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/><path id="lpx" d="M3 3l18 18" style="display:none"/></svg></button></div><label>رمز التحقق الثنائي (6 أرقام)</label><input id="lc" inputmode="numeric" maxlength="6" onkeydown="if(event.key==='Enter')doLogin()">
-<div id="lerr" class="al bad" style="display:none"></div><button class="btn g" id="lbtn" style="width:100%;margin-top:12px" onclick="doLogin()">دخول</button></div>`}
+<div id="lerr" class="al bad" style="display:none"></div><button class="btn g" id="lbtn" style="width:100%;margin-top:12px" onclick="doLogin()">دخول</button><div id="nwa" class="k" style="text-align:center;margin-top:12px"></div></div>`}
 function togglePw(){const i=$('#lp'),b=$('#lpt'),show=i.type==='password';i.type=show?'text':'password';b.setAttribute('aria-pressed',String(show));b.setAttribute('aria-label',show?'إخفاء كلمة المرور':'إظهار كلمة المرور');$('#lpx').style.display=show?'':'none'}
 async function doLogin(){
   const b={name:$('#ln').value.trim(),password:$('#lp').value,code:$('#lc').value.trim()};$('#lbtn').disabled=true;
@@ -71,9 +71,17 @@ async function doLogin(){
 /* ---------- الإطار ---------- */
 const NAV=[['home','الرئيسية',['owner','support','finance']],['subs','المشتركون',['owner','support','finance']],['plans','الباقات',['owner','support','finance']],['settings','الإعدادات',['owner','support','finance']],['payments','المدفوعات',['owner','finance']],['legal','المستندات القانونية',['owner','support','finance']],['admins','المديرون',['owner']],['audit','سجل التدقيق',['owner','finance']]];
 async function render(){
-  if(!S.token){$('#app').innerHTML=loginView();return}
+  if(!S.token){$('#app').innerHTML=loginView();newPanel();return}
   $('#app').innerHTML=`<header><span class="logo">ذَهَب</span><nav>${NAV.filter((n)=>can(...n[2])).map((n)=>`<button class="${S.view===n[0]?'on':''}" onclick="go('${n[0]}')">${n[1]}</button>`).join('')}</nav><span class="k">${E(S.admin.name)} · ${RL[S.admin.role]}</span><button class="btn" onclick="logout()">خروج</button></header><main id="main">جارٍ التحميل…</main>`;
-  await run(()=>VIEWS[S.view]())}
+  await run(()=>VIEWS[S.view]());const m=$('#main');if(m){m.insertAdjacentHTML('afterbegin','<div id="nwa" class="k" style="text-align:left"></div>');newPanel()}}
+/* M3.8.6 (القرار 11 في خطة M3.8): رابط «جرّب الشاشة الجديدة» إلى القسم نفسه في لوحة المنصة الجديدة (/app/admin)، و«جرّب الدخول الجديد» في الدخول.
+   يظهر فقط إن كانت الواجهة الجديدة مبنية (HEAD /app/admin/login = 200، مرة واحدة)، بلا تحويل تلقائي. والجلسة نفسها في sessionStorage (adm_token
+   وadm_admin)، فيفتح الرابط القسم بلا دخول جديد. والمدفوعات إلى تبويبها (?tab=). */
+const NWA={home:'/app/admin',subs:'/app/admin/subs',plans:'/app/admin/plans',settings:'/app/admin/settings',payments:'/app/admin/payments',legal:'/app/admin/legal',admins:'/app/admin/admins',audit:'/app/admin/audit'};
+let NWOK;
+const nwPath=()=>S.view==='payments'&&S.pay.tab!=='orders'?NWA.payments+'?tab='+S.pay.tab:NWA[S.view];
+function nwShow(){const el=$('#nwa');if(el&&NWOK)el.innerHTML=S.token?`<a href="${nwPath()}" style="color:var(--gold)">جرّب الشاشة الجديدة</a>`:'<a href="/app/admin/login" style="color:var(--gold)">جرّب الدخول الجديد</a>'}
+function newPanel(){if(NWOK===undefined){NWOK=0;try{fetch('/app/admin/login',{method:'HEAD'}).then((r)=>{NWOK=r.ok?1:0;nwShow()}).catch(()=>{})}catch(e){}}else nwShow()}
 function go(v){S.view=v;render()}
 
 /* ---------- الرئيسية ---------- */
