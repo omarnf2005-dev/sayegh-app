@@ -10,6 +10,7 @@ import { dt, f, tm } from './format.ts';
 import { g } from './items.ts';
 import { changed, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
+import { useCur } from './currency.ts';
 
 type Line = { item: { name: string; w: number; k: number; origin: string }; gp: number; gp_t?: number; metal: number; wage: number; stamp: number; total: number };
 export type Invoice = {
@@ -18,6 +19,7 @@ export type Invoice = {
 };
 
 export function Receipt({ inv, onClose, closeLabel = 'إغلاق' }: { inv: Invoice; onClose: () => void; closeLabel?: string }) {
+  const CUR = useCur();
   const s = useStored(), st = (s.st || {}) as { name?: string; price_source?: string };
   const [sent, setSent] = useState<{ ok: boolean; message: string } | null>(null);
   const all = [...(Array.isArray(s.invL) ? s.invL : []), ...(Array.isArray(s.invS) ? s.invS : [])] as Invoice[];
@@ -53,7 +55,7 @@ export function Receipt({ inv, onClose, closeLabel = 'إغلاق' }: { inv: Invo
       ))}
       <div className={row + ' border-t border-dashed border-line pt-2'}><span>الدفع</span><span>{inv.pay === 'card' ? 'POS #' + (inv.card_no || '') : 'نقدي'} · القبض مؤكد ✓</span></div>
       {inv.customer ? <div className={row}><span>الزبون</span><span>{inv.customer.name} · {inv.customer.id_no}</span></div> : null}
-      <div className="flex justify-between border-t border-dashed border-line pt-2 text-[22px] font-extrabold text-gold-ink"><span>{sc ? 'المدفوع للزبون' : 'الإجمالي'}</span><span className="num">{f(inv.total)} د.ع</span></div>
+      <div className="flex justify-between border-t border-dashed border-line pt-2 text-[22px] font-extrabold text-gold-ink"><span>{sc ? 'المدفوع للزبون' : 'الإجمالي'}</span><span className="num">{f(inv.total)} {CUR}</span></div>
       <p className="text-[13px] text-muted">السعر النهائي يعتمده الخادم عند المزامنة. نسخة رقمية غير قابلة للتعديل.</p>
       {st.price_source === 'iqwealth' ? <p className="text-[13px] text-muted">أسعار الذهب: IQWealth — iraqsm.com</p> : null}
       {sent ? <div className="no-print"><Alert tone={sent.ok ? 'ok' : 'bad'}>{sent.message}</Alert></div> : null}

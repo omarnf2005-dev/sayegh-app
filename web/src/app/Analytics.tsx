@@ -24,6 +24,7 @@ import { changed, useStored } from './store-hook.ts';
 import { NewPo } from './Suppliers.tsx';
 import { requestSync } from './useSync.ts';
 import { useOps } from './Workshop.tsx';
+import { cur as curOf } from './currency.ts';
 
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
 const TAB = 'inline-flex min-h-[44px] items-center px-4 font-bold no-underline ';
@@ -419,7 +420,7 @@ const tabFromUrl = (all: Tab[]): Tab => { const t = new URLSearchParams(location
 export function Analytics() {
   const s = useStored(), role = s.auth?.user.role, owner = role === 'owner', all = tabsOf(s);
   const [tab, setTab] = useState<Tab>(() => tabFromUrl(all));
-  const d = useAnalytics(), r = readOf(s), cur = String((s.st as { currency?: string } | undefined)?.currency || 'د.ع');
+  const d = useAnalytics(), r = readOf(s), cur = curOf(s);
   if (!all.length) return <AppShell section="an"><h1 className="text-screen font-extrabold">التحليلات</h1><Alert>التحليلات للمالك والمحاسب.</Alert></AppShell>;
   const branches = (Array.isArray(s.br) ? s.br : []) as { id: string; name: string; active?: unknown }[], br = branchOf(s);
   const setBr = (v: string) => { update(localStorage, (x) => { x.brSel = v; x._t_an = 0; }); changed(); };

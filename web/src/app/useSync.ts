@@ -19,12 +19,15 @@ async function ping(): Promise<boolean> {
 export function useSync(): { online: boolean; syncing: boolean; sim: boolean; now: () => void } {
   const [online, setOnline] = useState(true);
   const [syncing, setSyncing] = useState(false), [sim, setSimState] = useState(simulating());
-  const busy = useRef(false), on = useRef(true);
+  // M4.1.1b: gen يزيد كلما وُجد الخادم غير متاح، فمزامنة بدأت قبل ذلك ونجحت بعده لا تُظهر «متصل» فوق فحص أحدث منها. وكانت تفعل
+  // حين ينقطع الاتصال والمزامنة في منتصفها (سبب الفشل المتقطّع في فحص الانقطاع بـ e2e/app-frame.js، المسجَّل في CLAUDE.md).
+  const busy = useRef(false), on = useRef(true), gen = useRef(0);
 
   async function run() {
     if (busy.current) return;
     busy.current = true; setSyncing(true);
-    try { await syncAll(localStorage, api); on.current = true; setOnline(true); } catch (x) {
+    const g = gen.current;
+    try { await syncAll(localStorage, api); if (gen.current === g) { on.current = true; setOnline(true); } } catch (x) {
       if (x instanceof ApiError && x.status === 401) { expire(localStorage); changed(); navigate('/login', true); }
       else if (x instanceof ApiError && x.net) { on.current = false; setOnline(false); }
       busy.current = false; setSyncing(false); changed(); return;
@@ -36,6 +39,7 @@ export function useSync(): { online: boolean; syncing: boolean; sim: boolean; no
   }
   async function check() {
     const ok = await ping();
+    if (!ok) gen.current++;
     on.current = ok; setOnline(ok);
     if (ok) await run();
   }
@@ -46,7 +50,7 @@ export function useSync(): { online: boolean; syncing: boolean; sim: boolean; no
     const req = () => { if (on.current) void run(); };
     addEventListener('online', c); addEventListener('offline', c); document.addEventListener('visibilitychange', vis); addEventListener('dhahab:sync', req);
     // M3.9.6: المحاكاة انقطاع فوراً، وإيقافها فحص ومزامنة كـ toggleSim في core.js
-    const off = onSim(() => { setSimState(simulating()); if (simulating()) { on.current = false; setOnline(false); } else void check(); });
+    const off = onSim(() => { setSimState(simulating()); if (simulating()) { gen.current++; on.current = false; setOnline(false); } else void check(); });
     const a = setInterval(() => { if (on.current) void run(); }, 30000), b = setInterval(() => { if (!on.current) void check(); }, 8000);
     return () => {
       removeEventListener('online', c); removeEventListener('offline', c); document.removeEventListener('visibilitychange', vis); removeEventListener('dhahab:sync', req);

@@ -24,6 +24,7 @@ import {
 } from './reports.ts';
 import { api, msg } from './session.ts';
 import { changed, hasRead, useStored } from './store-hook.ts';
+import { useCur } from './currency.ts';
 
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
 const BTN = 'inline-flex min-h-[42px] items-center rounded-ctl border px-4 font-bold ';
@@ -76,6 +77,7 @@ function Attn({ a, go }: { a: Attention; go: (to: string) => void }) {
 }
 
 function Sales({ p, rows, toCompliance, toAudit }: { p: Period; rows: Invoice[]; toCompliance: () => void; toAudit: () => void }) {
+  const CUR = useCur();
   const s = useStored(), owner = s.auth?.user.role === 'owner';
   const x = sales(rows), max = Math.max(1, ...x.byK.map((a) => a.total)), unc = unconfirmed(s), [af, setAf] = useState(''), at = attempts(s, p, af);
   const go = (id: string) => (id === 'compliance' ? toCompliance() : id === 'audit' ? toAudit() : document.getElementById('rp_unc')?.scrollIntoView({ block: 'start' }));
@@ -84,7 +86,7 @@ function Sales({ p, rows, toCompliance, toAudit }: { p: Period; rows: Invoice[];
   return (
     <>
       <section aria-label="المجاميع" className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {box('المبيعات', <>{f(x.total)} <small className="text-[13px] text-muted">د.ع</small></>, x.n + ' فاتورة', true)}
+        {box('المبيعات', <>{f(x.total)} <small className="text-[13px] text-muted">{CUR}</small></>, x.n + ' فاتورة', true)}
         {box('الذهب المباع', g(x.w) + ' غ', mq(s, x.w) + ' مثقال')}
         {box('مصنعية محصّلة', f(x.wage), share === null ? '—' : share + '% من المبيعات')}
         {box('كسر مُشترى (عقود منفصلة)', f(x.scrap.paid), g(x.scrap.w) + ' غ · ' + x.scrap.n + ' عملية')}
@@ -167,8 +169,9 @@ function Sales({ p, rows, toCompliance, toAudit }: { p: Period; rows: Invoice[];
 }
 
 function Cash({ rows }: { rows: Invoice[] }) {
+  const CUR = useCur();
   const c = cashUp(sales(rows));
-  const line = (k: string, v: number, bold = false) => <div className={'flex justify-between gap-3 ' + (bold ? 'border-t border-line pt-2 font-extrabold' : '')}><span>{k}</span><span className="num">{f(v)} د.ع</span></div>;
+  const line = (k: string, v: number, bold = false) => <div className={'flex justify-between gap-3 ' + (bold ? 'border-t border-line pt-2 font-extrabold' : '')}><span>{k}</span><span className="num">{f(v)} {CUR}</span></div>;
   return (
     <section aria-labelledby="rp_c" className={CARD + ' flex max-w-[520px] flex-col gap-2'}>
       <h2 id="rp_c" className="text-[16px] font-extrabold">مطابقة الصندوق</h2>

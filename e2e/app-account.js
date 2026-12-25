@@ -92,5 +92,31 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  const sr=await call('POST','/auth/login',{store_id:A,name:'بائع',password:'seller-pass-1'});
  s=await screen(seedFor(sr),'/app/settings');assert.ok([...s.d.querySelectorAll('main a')].some(a=>a.getAttribute('href')==='/app/account'&&!a.closest('[hidden]')),'the account card for a seller');s.w.close();
  s=await screen(seedFor(sr));assert.ok(await until(()=>s.$('#pw0')),'the seller can change their password');s.w.close();
+ // 7) M4.1.1b: «العرض» لكل الأدوار: الأرقام العربية الهندية والتباين في التخزين المشترك كـ dig وhc في القديمة، والوضع الليلي للجلسة
+ s=await screen(seedFor(sr));assert.ok(await until(()=>s.$('#v_dig')&&s.$('#v_hc')),'the display section for a seller too');
+ assert.ok(/4–8 أرقام/.test(s.text()),'Western digits by default');assert.equal(s.$('#v_dig').getAttribute('role'),'switch');
+ s.set('#pin1','1234');s.click(s.$('#v_dig'));assert.ok(await until(()=>s.stored().dig===1&&/٤–٨ أرقام/.test(s.text())),'dig on: stored and shown');
+ assert.equal(s.$('#pin1').value,'1234','a field keeps the digits typed');assert.ok(/الحساب/.test(s.text()));
+ s.click(s.$('#v_dig'));assert.ok(await until(()=>s.stored().dig===0&&/4–8 أرقام/.test(s.text())),'dig off: back');
+ s.click(s.$('#v_hc'));assert.ok(await until(()=>s.stored().hc===1&&s.d.documentElement.classList.contains('hc')),'hc on');
+ s.click(s.$('#v_hc'));assert.ok(await until(()=>s.stored().hc===0&&!s.d.documentElement.classList.contains('hc')),'hc off');
+ const radio=v=>s.$('input[name=v_theme][value='+v+']');assert.equal(radio('auto').checked,true,'by the device by default');
+ s.click(radio('dark'));assert.ok(await until(()=>s.d.documentElement.dataset.theme==='dark'),'dark');assert.equal(s.w.sessionStorage.getItem('dhahab_theme'),'dark','for the session');
+ assert.equal('theme' in s.stored(),false,'not in the shared storage');
+ s.click(radio('light'));assert.ok(await until(()=>s.d.documentElement.dataset.theme==='light'));
+ s.click(radio('auto'));assert.ok(await until(()=>!s.d.documentElement.hasAttribute('data-theme')));assert.equal(s.w.sessionStorage.getItem('dhahab_theme'),null);s.w.close();
+ // dig الذي كتبته القديمة يقرؤه أي شاشة من أول رسم، ولوحة المنصة لا تتأثر
+ s=await screen(seedFor(r,x=>{x.dig=1;x.hc=1}));assert.ok(await until(()=>/٤–٨ أرقام/.test(s.text())&&!/[0-9]/.test(s.text())),'Arabic-Indic digits from the first render: '+s.text().slice(0,200));
+ assert.ok(s.d.documentElement.classList.contains('hc'));
+ // ولوحة مالك المنصة بلا تبديل: الانتقال إليها بلا إعادة تحميل يوقفهما، والعودة منها تعيدهما (ملاحظة المنسّق على #303)
+ const go=u=>{s.w.history.pushState(null,'',u);s.w.dispatchEvent(new s.w.PopStateEvent('popstate'))};
+ go('/app/admin/login');assert.ok(await until(()=>/6 أرقام/.test(s.d.body.textContent)&&!s.d.documentElement.classList.contains('hc')),'the panel: Western digits and no hc: '+s.d.body.textContent.slice(0,160));
+ assert.ok(!/[٠-٩]/.test(s.d.body.textContent),'no Arabic-Indic digit in the panel');
+ s.w.history.back();assert.ok(await until(()=>s.w.location.pathname==='/app/account'&&/٤–٨ أرقام/.test(s.text())&&s.d.documentElement.classList.contains('hc')),'back: on again');s.w.close();
+ // 8) M4.1.1b: رمز عملة المتجر في كل الشاشات بدل «د.ع»
+ db.prepare("UPDATE stores SET currency='د.إ' WHERE id=?").run(A);
+ s=await screen(seedFor(r),'/app/');assert.ok(await until(()=>s.stored().st&&s.stored().st.currency==='د.إ'&&/د\.إ/.test(s.text())),'the store\'s symbol on the home screen');
+ assert.ok(!/د\.ع/.test(s.d.body.textContent),'no د.ع left: '+s.d.body.textContent.slice(0,300));s.w.close();
+ db.prepare("UPDATE stores SET currency='د.ع' WHERE id=?").run(A);
  console.log('APP ACCOUNT OK');srv.close();process.exit(0)
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});

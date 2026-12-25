@@ -18,6 +18,7 @@ import {
   calc, candidates, createOrder, emptyOrder, inOf, late, newRow, OST, opsOf, receiveOrder, saveWorkshop, setOrderStatus, wasteMax, wsName,
   type Order, type OrderForm, type Row,
 } from './workshop.ts';
+import { cur as curOf } from './currency.ts';
 
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
 const IN = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3 text-ink';
@@ -45,7 +46,7 @@ export function useOps() {
 function Receive({ o, onDone, onClose }: { o: Order; onDone: (text: string) => void; onClose: () => void }) {
   const s = useStored(), v = opsOf(s), orgs = activeOrigins(s.orgs, s.wages);
   const [rows, setRows] = useState<Row[]>(() => [newRow(s)]), [fee, setFee] = useState(''), [err, setErr] = useState('');
-  const k = calc(s, o, rows, fee), cur = String((s.st as { currency?: string } | undefined)?.currency || 'د.ع');
+  const k = calc(s, o, rows, fee), cur = curOf(s);
   const set = (i: number, x: Partial<Row>) => { setRows(rows.map((r, j) => (j === i ? { ...r, ...x } : r))); setErr(''); };
   const submit = () => {
     try { receiveOrder(localStorage, s, o, rows, fee); changed(); onDone('أُرسل الاستلام — تظهر القطع في المخزون بعد المزامنة'); }
@@ -128,7 +129,7 @@ export function Workshop() {
   const [wn, setWn] = useState(''), [wp, setWp] = useState(''), [wErr, setWErr] = useState(''), [note, setNote] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
   if (!canReadOps(s)) return <AppShell section="inv"><h1 className="text-screen font-extrabold">الورشة والهدر والتكاليف</h1><Alert>الورشة للمالك والمحاسب.</Alert></AppShell>;
   const v = opsOf(s), t = Number(s._t_ops) || 0, e = String(s._e_ops || ''), read0 = !!s.ops;
-  const write = role === 'owner' && hasRead(s) && read0, max = wasteMax(s), cur = String((s.st as { currency?: string } | undefined)?.currency || 'د.ع');
+  const write = role === 'owner' && hasRead(s) && read0, max = wasteMax(s), cur = curOf(s);
   const items = Array.isArray(s.items) ? (s.items as Item[]) : [];
   const done = (text: string) => { setNote({ tone: 'ok', text }); setWoOpen(false); setRv(''); requestSync(); after(); };
   const saveWs = () => {

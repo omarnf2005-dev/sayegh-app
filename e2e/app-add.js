@@ -70,6 +70,17 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  await s.press(s.btn('+ إضافة قطعة'));assert.ok(await until(()=>s.form()));s.set('#ai_n','  ');s.set('#ai_w','100000');await save();await say(s,'تمت إضافة القطعة','the limit itself');
  const op2=s.stored().outbox.at(-1)||null;const id2=op2?op2.payload.item.id:s.stored().items[0].id;
  assert.ok(await until(async()=>{const x=await srvItem(id2);return x&&x.barcode==='GD'+id2.slice(0,8)&&x.name==='قطعة'&&x.w===100000}),'GD barcode, default name, 100,000 g');s.w.close();
+ // 4ب) M4.1.1b، مقابل e2e/keep.js في القديمة: ما كُتب في النموذج يبقى بعد مزامنة كاملة من الخادم وإعادة الرسم، والنموذج يبدأ
+ // نظيفاً بعد إغلاقه وفتحه
+ s=await screen(seedFor(r));assert.ok(await until(()=>s.btn('+ إضافة قطعة')));await s.press(s.btn('+ إضافة قطعة'));assert.ok(await until(()=>s.form()));
+ s.set('#ai_w','7.5');s.set('#ai_n','سوار');s.set('#ai_k','24');s.set('#ai_st','0');s.$('#ai_w').focus();const node=s.$('#ai_w');
+ db.prepare("UPDATE stores SET name='مجوهرات بعد المزامنة' WHERE id=?").run(r.store_id);
+ s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.stored().st&&s.stored().st.name==='مجوهرات بعد المزامنة'),'a full read from the server');await wait(150);
+ assert.deepEqual([s.$('#ai_w').value,s.$('#ai_n').value,s.$('#ai_k').value,s.$('#ai_st').value],['7.5','سوار','24','0'],'kept after the sync');
+ assert.ok(s.$('#ai_w')===node,'the field being typed in is the same element');
+ await s.press(s.btn('+ إضافة قطعة'));assert.ok(await until(()=>!s.form()),'closed');
+ await s.press(s.btn('+ إضافة قطعة'));assert.ok(await until(()=>s.form()));
+ assert.deepEqual([s.$('#ai_w').value,s.$('#ai_n').value,s.$('#ai_k').value,s.$('#ai_st').value],['','خاتم','21','1'],'fresh on re-entry');s.w.close();
  // 5) مطابقة addItem الحقيقي في القديمة
  const fields={name:'خاتم فص',w:'3.25',k:'18',st:'عند الورشة',stamped:'0',barcode:'',note:'تلميع'};
  const old=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,o)=>fetch(new URL(u,base+'/'),o);w.localStorage.setItem(C.KEY,seedFor(r))}});

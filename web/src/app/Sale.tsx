@@ -22,6 +22,7 @@ import { changed, hasRead, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
 import { SaleTabs } from './SaleTabs.tsx';
 import { findByBarcode } from '../labels/scan.ts';
+import { useCur } from './currency.ts';
 
 const TAG = 'inline-flex whitespace-nowrap rounded-full border px-3 py-1 text-[12px] font-bold';
 const IN = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3.5 text-ink';
@@ -30,6 +31,7 @@ export const search = (list: readonly Item[], q: string): Item[] =>
   list.filter((i) => !q || (String(i.name) + String(i.barcode) + String(i.origin) + String(i.w) + String(i.k)).includes(q)).slice(0, 8);
 
 export function Sale() {
+  const CUR = useCur();
   const s = useStored(), role = s.auth?.user.role, owner = role === 'owner', sid = s.auth?.store_id || '';
   const [c, setC] = useCart(sid);
   const [q, setQ] = useState(''), [note, setNote] = useState<{ tone: 'bad' | 'ok'; text: string } | null>(null);
@@ -159,7 +161,7 @@ export function Sale() {
             <>
               <button type="button" onClick={() => setMore(true)} className="min-h-[46px] rounded-ctl border border-dashed border-line px-4 text-start font-bold md:hidden">+ إضافة قطعة أخرى</button>
               <div className="sticky bottom-[76px] flex flex-col gap-2.5 bg-card md:static">
-                <div className="flex justify-between border-t border-dashed border-line pt-2 text-[24px] font-extrabold text-gold-ink"><span>الإجمالي</span><span className="num">{f(t)} د.ع</span></div>
+                <div className="flex justify-between border-t border-dashed border-line pt-2 text-[24px] font-extrabold text-gold-ink"><span>الإجمالي</span><span className="num">{f(t)} {CUR}</span></div>
                 <div role="group" aria-label="طريقة الدفع" className="grid grid-cols-2 gap-2">
                   <Button tone={c.pay === 'cash' ? 'primary' : 'plain'} aria-pressed={c.pay === 'cash'} onClick={() => setC((x) => ({ ...x, pay: 'cash' }))}>نقدي</Button>
                   <Button tone={c.pay === 'card' ? 'primary' : 'plain'} aria-pressed={c.pay === 'card'} onClick={() => setC((x) => ({ ...x, pay: 'card' }))}>بطاقة / POS</Button>
@@ -170,7 +172,7 @@ export function Sale() {
                     <input id="sl_card" value={c.card} onChange={(e) => setC((x) => ({ ...x, card: e.target.value }))} className={IN} />
                   </div>
                 ) : null}
-                <p className="text-[13px] text-muted">البيع بالتقابض في المجلس، نقداً أو بطاقة فقط. {Number.isFinite(limit) && limit > 0 ? <span className="num">{aboveLimit(s, t) ? 'فوق' : 'دون'} حد طلب الهوية ({f(limit)} د.ع).</span> : null}</p>
+                <p className="text-[13px] text-muted">البيع بالتقابض في المجلس، نقداً أو بطاقة فقط. {Number.isFinite(limit) && limit > 0 ? <span className="num">{aboveLimit(s, t) ? 'فوق' : 'دون'} حد طلب الهوية ({f(limit)} {CUR}).</span> : null}</p>
                 {cuOpen || c.cu ? (
                   <div className="flex flex-col gap-1.5">
                     <label htmlFor="sl_cu" className="text-[13px] text-muted">الزبون (اختياري — للتفضيلات ورسالة الشكر)</label>
@@ -215,7 +217,7 @@ export function Sale() {
                 ) : null}
                 <label className="flex items-center gap-2.5 rounded-ctl border border-gold bg-gold/10 px-3 py-2.5 font-bold">
                   <input type="checkbox" checked={c.ok} onChange={(e) => setC((x) => ({ ...x, ok: e.target.checked }))} className="size-[22px] accent-gold" />
-                  <span>قبضت كامل المبلغ <span className="num">{f(t)}</span> د.ع</span>
+                  <span>قبضت كامل المبلغ <span className="num">{f(t)}</span> {CUR}</span>
                 </label>
                 {problem ? <p id="sl_why" className="text-[13px] text-muted">{problem}</p> : null}
                 <div className="flex gap-2">

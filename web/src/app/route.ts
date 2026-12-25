@@ -4,6 +4,8 @@ import { useSyncExternalStore } from 'react';
 
 export const BASE = '/app';
 const listeners = new Set<() => void>();
+/** M4.1.1b: حدث على window بعد كل تنقّل داخل التطبيق بلا إعادة تحميل، تسمعه طبقة العرض (display.ts) لتعرف دخول لوحة المنصة والخروج منها. */
+export const ROUTE_EV = 'dhahab:route';
 
 /** المسار داخل التطبيق: /app أو /app/ هو /، و/app/login هو /login. */
 export function current(): string {
@@ -18,6 +20,7 @@ export function navigate(to: string, replace = false): void {
   const url = href(to);
   if (location.pathname !== url) { if (replace) history.replaceState(null, '', url); else history.pushState(null, '', url); }
   for (const l of listeners) l();
+  dispatchEvent(new Event(ROUTE_EV));
 }
 
 function subscribe(cb: () => void): () => void {

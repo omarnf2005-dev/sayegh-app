@@ -10,6 +10,7 @@ import { f, tm } from './format.ts';
 import { dueAmanat, needs, priceAlert, recentInvoices, salesToday, treasury, unstamped, type Need } from './home.ts';
 import { g, mithqal, mq } from './items.ts';
 import { hasRead, useStored } from './store-hook.ts';
+import { useCur } from './currency.ts';
 
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
 const BTN = 'inline-flex min-h-[46px] items-center justify-center rounded-ctl border px-[18px] font-bold no-underline ';
@@ -21,6 +22,7 @@ const To = ({ to, className, children }: { to: string | null; className: string;
     : to.startsWith('/#') ? <a href={to} className={className}>{children}</a> : <Link to={to} className={className}>{children}</Link>;
 
 export function Home() {
+  const CUR = useCur();
   const s = useStored();
   const role = s.auth?.user.role, owner = role === 'owner', seller = role === 'seller', acc = role === 'accountant';
   const prices = (s.prices || {}) as Record<string, number>, mg = mithqal(s);
@@ -63,13 +65,13 @@ export function Home() {
       <section aria-label="أرقام اليوم" className={'grid grid-cols-2 gap-3 ' + (seller ? 'md:grid-cols-3' : 'md:grid-cols-4')}>
         <To to={seller ? '/invoices' : '/reports'} className={CARD + ' text-ink no-underline'}>
           <div className="text-[13px] text-muted">مبيعات اليوم{seller ? ' (فواتيرك)' : ''}</div>
-          <div className="num text-[24px] font-extrabold">{f(sa.total)} <small className="text-[13px] text-muted">د.ع</small></div>
+          <div className="num text-[24px] font-extrabold">{f(sa.total)} <small className="text-[13px] text-muted">{CUR}</small></div>
           <div className="text-[13px] text-muted">{sa.n} فاتورة{sa.card ? ' · ' + sa.card + ' بالبطاقة' : ''}</div>
         </To>
         {seller ? null : (
           <Link to="/treasury" className={CARD + ' text-ink no-underline'}>
             <div className="text-[13px] text-muted">الخزينة بسعر اليوم</div>
-            <div className="num text-[24px] font-extrabold">{f(tr.total)} <small className="text-[13px] text-muted">د.ع</small></div>
+            <div className="num text-[24px] font-extrabold">{f(tr.total)} <small className="text-[13px] text-muted">{CUR}</small></div>
             <div className="num text-[13px] text-muted">{g(tr.w)} غ · {mq(s, tr.w)} مثقال</div>
             {tr.missing ? <div className="text-[13px] text-warn">⚠ قطع بعيارات بلا سعر لا تُحتسب قيمتها</div> : null}
           </Link>

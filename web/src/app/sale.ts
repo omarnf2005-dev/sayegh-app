@@ -8,6 +8,7 @@ import { checkAml, checkPayment, checkSaleItems, MSG } from '../../../lib/domain
 import { enqueue, type Op, type State, type Storage, update, withQueued } from '../client/index.ts';
 import { f, CAR } from './format.ts';
 import { BLOCKED, expected, type Expected, g, type Item, SCRAP } from './items.ts';
+import { IQD } from './currency.ts';
 
 export type Pay = 'cash' | 'card';
 /** السلة كما P0() في core.js: القطع، والدفع، ورقم عملية الجهاز، والأجور المعدّلة، والتأكيد، وعملية شراء الكسر في الاستبدال،
@@ -119,8 +120,8 @@ export function sell(storage: Storage, s: State, c: Cart): { op: Op; inv: Obj } 
   const bad = saleProblem(s, c);
   if (bad) throw new Error(bad);
   const ls = lines(s, c), { t } = cartTotal(s, c), p = salePayload(s, c), ptk = obj(s.ptk), un = unstampedIn(s, c);
-  if (un.length) logAttempt(storage, 'unstamped', `${un.map((i) => i.name).join('، ')} · ${f(t)} د.ع · بيعت رغم أنها غير موسومة`);
-  const op = enqueue(storage, 'sale', p, undefined, `${ls.map((l) => l.item.name).join('، ')} · ${f(t)} د.ع · قبض مؤكد`);
+  if (un.length) logAttempt(storage, 'unstamped', `${un.map((i) => i.name).join('، ')} · ${f(t)} ${IQD} · بيعت رغم أنها غير موسومة`);
+  const op = enqueue(storage, 'sale', p, undefined, `${ls.map((l) => l.item.name).join('، ')} · ${f(t)} ${IQD} · قبض مؤكد`);
   const inv: Obj = {
     op_id: op.op_id, no: null, type: 'sale', t: op.t, by: me(s),
     lines: ls.map((l) => ({ item: { ...l.item }, gp: l.gp, gp_t: ptk[String(l.item.k)], metal: l.price!.metal, wage: l.price!.wage, stamp: l.price!.stamp, total: l.price!.total })),
@@ -133,7 +134,7 @@ export function sell(storage: Storage, s: State, c: Cart): { op: Op; inv: Obj } 
 /** «إلغاء» كما cancelSale() في core.js: سلة فيها قطع لم يُؤكَّد قبضها تُسجَّل محاولةً من نوع abandoned. وإلا لا شيء. */
 export function cancelSale(storage: Storage, s: State, c: Cart): Op | null {
   if (!c.ids.length || c.ok) return null;
-  return logAttempt(storage, 'abandoned', `${c.ids.length} قطعة · ${f(cartTotal(s, c).t)} د.ع · أُلغيت قبل تأكيد القبض`);
+  return logAttempt(storage, 'abandoned', `${c.ids.length} قطعة · ${f(cartTotal(s, c).t)} ${IQD} · أُلغيت قبل تأكيد القبض`);
 }
 
 /** سعر غرام الكسر المقترح كما scrapDef() في core.js: نسبة شراء الكسر من سعر اليوم، مقرّباً لأنه اقتراح لا ما يكتبه المستخدم. */
@@ -162,7 +163,7 @@ export function buyScrap(storage: Storage, s: State, x: Scrap): { op: Op; inv: O
   if (bad) throw new Error(bad);
   const total = scrapTotal(x.w, x.price), p: Obj = { w: x.w, k: x.k, price: x.price, received: true }, cu = customerOf(s, x, total);
   if (cu) p.customer = cu;
-  const op = enqueue(storage, 'scrap.buy', p, undefined, `${g(x.w)}غ عيار ${x.k} · ${f(total)} د.ع`);
+  const op = enqueue(storage, 'scrap.buy', p, undefined, `${g(x.w)}غ عيار ${x.k} · ${f(total)} ${IQD}`);
   const it = withQueued([], [op])[0]!;
   const inv: Obj = {
     op_id: op.op_id, no: null, type: 'scrap', t: op.t, by: me(s),

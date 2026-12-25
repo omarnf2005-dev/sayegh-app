@@ -10,6 +10,7 @@ import { dt, f, tm } from './format.ts';
 import { priceAlert, treasury, treasuryBy, type Worth } from './home.ts';
 import { g, mq } from './items.ts';
 import { hasRead, useStored } from './store-hook.ts';
+import { useCur } from './currency.ts';
 
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
 const TD = 'num border-b border-line px-2.5 py-2';
@@ -39,6 +40,7 @@ function Table({ title, rows, carat }: { title: string; rows: (Worth & { key: st
 }
 
 export function Treasury() {
+  const CUR = useCur();
   const s = useStored();
   const role = s.auth?.user.role, owner = role === 'owner';
   if (role === 'seller') return <AppShell section="home"><h1 className="text-screen font-extrabold">الخزينة</h1><Alert>الخزينة للمالك والمحاسب.</Alert></AppShell>;
@@ -56,7 +58,7 @@ export function Treasury() {
       {t.missing ? <Alert tone="warn">⚠ {t.missing} قطعة بعيارات بلا سعر لا تُحتسب قيمتها (وتُحتسب غراماتها).</Alert> : null}
       <section aria-label="المجاميع" className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {box('إجمالي الغرامات', <>{g(t.w)} <small className="text-[13px] text-muted">غ · {mq(s, t.w)} مثقال</small></>, true)}
-        {box('القيمة الإجمالية', <>{f(t.total)} <small className="text-[13px] text-muted">د.ع</small></>)}
+        {box('القيمة الإجمالية', <>{f(t.total)} <small className="text-[13px] text-muted">{CUR}</small></>)}
         {box('قيمة المعدن', f(t.metal))}
         {box('قيمة المصنعية', f(t.wage))}
       </section>

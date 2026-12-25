@@ -11,6 +11,7 @@ import { f } from './format.ts';
 import { g } from './items.ts';
 import { changed, hasRead, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
+import { cur as curOf } from './currency.ts';
 
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
 const IN = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3 text-ink';
@@ -23,7 +24,7 @@ export function Branches() {
   const [adding, setAdding] = useState(false), [id, setId] = useState(''), [name, setName] = useState(''), [err, setErr] = useState('');
   const [q, setQ] = useState(''), [it, setIt] = useState(''), [to, setTo] = useState(''), [mErr, setMErr] = useState(''), [note, setNote] = useState<Note | null>(null);
   if (!canSee(s)) return <AppShell section="inv"><h1 className="text-screen font-extrabold">الفروع</h1><Alert>الفروع للمالك.</Alert></AppShell>;
-  const br = branches(s), by = worthBy(s), cur = String(((s.st || {}) as { currency?: string }).currency || 'د.ع');
+  const br = branches(s), by = worthBy(s), cur = curOf(s);
   const missing = Object.values(by).reduce((a, b) => a + b.missing, 0), active = br.filter((b) => b.active);
   const list = movable(s, q), shown = list.slice(0, MOVE_SHOWN), pick = shown.some((i) => i.id === it) ? it : shown[0]?.id || '';
   const dest = active.some((b) => b.id === to) ? to : active[0]?.id || '';

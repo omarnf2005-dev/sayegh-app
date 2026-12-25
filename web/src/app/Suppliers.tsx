@@ -18,6 +18,7 @@ import {
 } from './suppliers.ts';
 import { useOps } from './Workshop.tsx';
 import { late } from './workshop.ts';
+import { cur as curOf } from './currency.ts';
 
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
 const IN = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3 text-ink';
@@ -83,7 +84,7 @@ export function NewPo({ onDone, onClose, init, title = 'أمر شراء جديد
   const [fm, setFm] = useState<PoForm>(() => init || emptyPo(s)), [err, setErr] = useState('');
   const set = (x: Partial<PoForm>) => { setFm({ ...fm, ...x }); setErr(''); };
   const setLine = (i: number, x: Partial<PoForm['lines'][number]>) => set({ lines: fm.lines.map((l, j) => (j === i ? { ...l, ...x } : l)) });
-  const k = poCalc(fm), cur = String((s.st as { currency?: string } | undefined)?.currency || 'د.ع');
+  const k = poCalc(fm), cur = curOf(s);
   const submit = () => {
     try { if (send) send(fm); else createPo(localStorage, s, fm); changed(); onDone('أُصدر الأمر'); }
     catch (e) { setErr((e as Error).message); }
@@ -158,7 +159,7 @@ function Statement({ id, write, onDone, onClose }: { id: string; write: boolean;
       {write ? (
         <div className="no-print flex flex-col gap-1.5">
           <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
-            <div><label htmlFor="sp_amt" className={LBL}>تسجيل دفعة ({String((s.st as { currency?: string } | undefined)?.currency || 'د.ع')}، عدد صحيح)</label><input id="sp_amt" inputMode="numeric" value={amt} onChange={(e) => { setAmt(e.target.value); setErr(''); }} className={IN + ' num'} /></div>
+            <div><label htmlFor="sp_amt" className={LBL}>تسجيل دفعة ({curOf(s)}، عدد صحيح)</label><input id="sp_amt" inputMode="numeric" value={amt} onChange={(e) => { setAmt(e.target.value); setErr(''); }} className={IN + ' num'} /></div>
             <div><label htmlFor="sp_nt" className={LBL}>ملاحظة</label><input id="sp_nt" value={nt} onChange={(e) => { setNt(e.target.value); setErr(''); }} className={IN} /></div>
             <Button tone="primary" onClick={pay} aria-describedby={err ? 'sp_perr' : undefined} className="min-h-[46px]">تسجيل</Button>
           </div>

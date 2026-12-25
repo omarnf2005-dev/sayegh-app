@@ -13,6 +13,7 @@ import { changed, useStored } from './store-hook.ts';
 import { useSync } from './useSync.ts';
 import { dueAmanat } from './home.ts';
 import { idleMs, pinHash } from './lock.ts';
+import { useCur } from './currency.ts';
 
 /** M3.2.5: قفل التطبيق كما lockScreen وunlockApp وbump في mods1.js: بعد خمس دقائق بلا نقر ولا كتابة ولا لمس، إن كان للجهاز رمز (pinh)
  * والجلسة قائمة، تغطّي الشاشةَ نافذةٌ تطلب الرمز. والقفل لا يُحفظ (كما القديمة: إعادة التحميل تفتحه)، فهو لراحة صاحب الجهاز لا للحماية. */
@@ -67,6 +68,7 @@ function Item({ s, active, badge = 0, className = '' }: { s: Section; active: bo
 }
 
 export function AppShell({ section, children }: { section: string; children: ReactNode }) {
+  const CUR = useCur();
   const s = useStored();
   const { online, syncing, sim, now } = useSync();
   const [more, setMore] = useState(false);
@@ -107,7 +109,7 @@ export function AppShell({ section, children }: { section: string; children: Rea
           <div className="flex-1" />
           {p21 ? (
             <Link to="/prices" className="inline-flex items-center gap-2 rounded-full border border-line bg-card px-3.5 py-1 text-[14px] text-ink no-underline">
-              <span className="text-muted">عيار 21</span><b className="num">{fmt(p21)}</b><span className="text-muted">د.ع/غ</span>
+              <span className="text-muted">عيار 21</span><b className="num">{fmt(p21)}</b><span className="text-muted">{CUR}/غ</span>
             </Link>
           ) : null}
           {net}

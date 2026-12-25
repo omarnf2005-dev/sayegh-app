@@ -88,7 +88,7 @@ export function ApiKeys() {
           <ul className="flex flex-col">{list.map((k) => (
             <li key={k.id} data-key={k.id} className="flex flex-col gap-2 border-b border-line py-2.5 last:border-0 md:flex-row md:items-center">
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-1.5"><b>{k.name}</b><span dir="ltr" className={TAG}>{k.prefix}…</span><span className={TAG}>{k.sandbox ? 'Sandbox' : 'حقيقي'}</span><span dir="ltr" className={TAG}>{k.scopes}</span>
+                <div className="flex flex-wrap items-center gap-1.5"><b>{k.name}</b><span dir="ltr" data-raw className={TAG}>{k.prefix}…</span><span className={TAG}>{k.sandbox ? 'Sandbox' : 'حقيقي'}</span><span dir="ltr" className={TAG}>{k.scopes}</span>
                   {k.active ? null : <span className={TAG + 'border-bad text-bad'}>مُلغى</span>}</div>
                 <p className="num text-[13px] text-muted">أُنشئ {dt(k.created_at)}{k.last_used ? ' · آخر استخدام ' + dt(k.last_used) : ''}</p>
               </div>

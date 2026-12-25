@@ -22,8 +22,10 @@
   --radius-ctl: 12px;
 }
 
+/* M4.1.1b: الوضع الليلي يتبع الجهاز ما لم يُختر «فاتح» أو «داكن» في «حسابي» (data-theme على html، للجلسة)، كما :root:not([data-theme=light])
+   و:root[data-theme=dark] في public/shell.html. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme=light]) {
     --color-bg: #0d0c09;
     --color-card: #17140d;
     --color-ink: #f4edda;
@@ -37,6 +39,25 @@
     --color-line: #2d2719;
   }
 }
+:root[data-theme=dark] {
+  --color-bg: #0d0c09;
+  --color-card: #17140d;
+  --color-ink: #f4edda;
+  --color-muted: #a89f87;
+  --color-gold: #d8b440;
+  --color-gold-ink: #ecc96a;
+  --color-ok: #4cc38a;
+  --color-warn: #e8b552;
+  --color-bad: #ff6f62;
+  --color-info: #8fb0e6;
+  --color-line: #2d2719;
+}
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+/* M4.1.1b: التباين العالي كما body.hc في public/shell.html: النص الخافت والخطوط بلون النص، وحدود أعرض. */
+/* :root.hc بعد قواعد الليلي وبتخصيصها نفسه، فيغلبها. */
+:root.hc { --color-muted: var(--color-ink); --color-line: var(--color-ink); }
+html.hc .border { border-width: 2px; }
 
 html { color-scheme: light dark; }
 body { margin: 0; background: var(--color-bg); color: var(--color-ink); font-family: var(--font-sans); font-size: var(--text-body); line-height: 1.6; }

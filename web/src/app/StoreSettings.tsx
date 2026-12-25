@@ -18,6 +18,7 @@ import { f } from './format.ts';
 import { changed, hasRead, NOT_READ, useStored } from './store-hook.ts';
 import { TPL_DEF, TPL_KEYS, TPL_LBL } from './templates.ts';
 import { requestSync } from './useSync.ts';
+import { cur } from './currency.ts';
 
 type St = Record<string, unknown> & { name?: string; tpl?: string; dial_code?: string; aml_usd?: number; usd_rate?: number; currency?: string; aml_enforce?: number };
 // الحقول العددية بحدود الخادم (settings.set في lib/domain/ext.ts) وافتراضيات القديمة (0: بلا افتراضي)؛ int: عدد صحيح
@@ -45,7 +46,7 @@ const waNum = (p: string, dc: string): string => {
 };
 const fromSt = (st: St): Record<string, string | boolean> => {
   const v: Record<string, string | boolean> = {
-    manager_wa: String(st.manager_wa || ''), dial_code: String(st.dial_code || '964'), currency: String(st.currency || 'د.ع'),
+    manager_wa: String(st.manager_wa || ''), dial_code: String(st.dial_code || '964'), currency: cur({ st }),
     aml_enforce: !!st.aml_enforce, pos_verify: !!st.pos_verify,
   };
   // الافتراضيات كما V.st: s.scrap_pct||93 وs.mithqal_g||5 وs.waste_max_pct||3 وs.lead_days||7 وs.conc_pct||50، وs.po_tol_pct??0.5، وبلا افتراضي للباقي
@@ -134,7 +135,7 @@ export function StoreSettings() {
         </section>
         {msg ? <Alert tone={msg.bad ? 'bad' : 'ok'}>{msg.text}</Alert> : null}
         <Button type="submit" tone="primary" className="self-start">حفظ الإعدادات</Button>
-        <p className="text-[13px] text-muted">الحد القانوني الحالي: <span className="num">{f((st.aml_usd || 0) * (st.usd_rate || 0))}</span> {st.currency || 'د.ع'}. كل تعديل يُسجَّل في التدقيق.</p>
+        <p className="text-[13px] text-muted">الحد القانوني الحالي: <span className="num">{f((st.aml_usd || 0) * (st.usd_rate || 0))}</span> {cur({ st })}. كل تعديل يُسجَّل في التدقيق.</p>
       </form>
       <LabelSettings />
     </AppShell>

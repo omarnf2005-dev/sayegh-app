@@ -13,6 +13,7 @@ import { CAR, f } from './format.ts';
 import { activeOrigins, expected, g, mq } from './items.ts';
 import { changed, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
+import { useCur } from './currency.ts';
 
 export const MAX_W = 100000;
 const SEL = 'min-h-[46px] rounded-ctl border border-line bg-bg px-3 text-ink';
@@ -20,6 +21,7 @@ const SEL = 'min-h-[46px] rounded-ctl border border-line bg-bg px-3 text-ink';
 export { activeOrigins } from './items.ts';
 
 export function AddItem({ onDone }: { onDone: (text: string, id: string) => void }) {
+  const CUR = useCur();
   const s = useStored();
   const orgs = activeOrigins(s.orgs, s.wages);
   const [name, setName] = useState('خاتم'), [w, setW] = useState(''), [k, setK] = useState('21'), [o, setO] = useState(orgs[0] ?? '');
@@ -68,7 +70,7 @@ export function AddItem({ onDone }: { onDone: (text: string, id: string) => void
           <div className="flex justify-between"><span className="text-muted">معدن</span><span className="num">{f(p.metal)}</span></div>
           <div className="flex justify-between"><span className="text-muted">مصنعية</span><span className="num">{f(p.wage)}</span></div>
           <div className="flex justify-between"><span className="text-muted">وسم</span><span className="num">{f(p.stamp)}</span></div>
-          <div className="flex justify-between text-[18px] font-extrabold text-gold-ink"><span>السعر المتوقع</span><span className="num">{f(p.total)} د.ع</span></div>
+          <div className="flex justify-between text-[18px] font-extrabold text-gold-ink"><span>السعر المتوقع</span><span className="num">{f(p.total)} {CUR}</span></div>
         </div>
       ) : null}
       {err ? <Alert tone="bad">{err}</Alert> : null}
