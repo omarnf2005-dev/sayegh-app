@@ -49,10 +49,17 @@ const SPEC: Record<string, Spec> = {
     hide: { provider: 'المزوّد', provider_ref: 'مرجع الدفع لدى المزوّد (SEC-7)', idempotency_key: 'مفتاح منع التكرار الداخلي', decided_by: 'اسم مدير المنصة' } },
   payment_submissions: { from: 'order', key: ['id'], cols: ['id', 'order_id', 'method', 'reference_no', 'paid_at', 'amount_claimed', 'proof_mime', 'policy_version', 'submitted_by', 'submitted_at'],
     hide: { proof_path: 'مسار ملف الإيصال على الخادم', proof_hash: 'بصمة الإيصال لكشف التكرار', flags: 'إشارات مراجعة المنصة' } },
-  receipts: { key: ['no'], cols: ['no', 'order_id', 'issued_at', 'amount_iqd', 'snapshot'] },
+  // لقطة الإيصال تحمل approved_by (اسم مدير المنصة الذي اعتمد الدفع، payments.ts)، فتُحذف منها (ملاحظة المنسّق على #312)
+  receipts: { key: ['no'], cols: ['no', 'order_id', 'issued_at', 'amount_iqd', 'snapshot'], map: (r: Rec) => ({ ...r, snapshot: withoutAdmin(r.snapshot) }) },
   refund_requests: { key: ['id'], cols: ['id', 'order_id', 'reason', 'details', 'status', 'decision_reason', 'refund_amount', 'refund_method', 'refunded_at', 'subscription_action', 'created_by', 'created_at', 'updated_at'],
     hide: { decided_by: 'اسم مدير المنصة', refund_ref: 'مرجع تحويل الاسترداد (SEC-7)', flags: 'إشارات مراجعة المنصة' } },
 };
+function withoutAdmin(snapshot?: any) {
+  let o: Rec; try { o = JSON.parse(snapshot); } catch { return snapshot; }
+  if (!o || typeof o !== 'object') return snapshot;
+  const { approved_by, ...rest } = o; void approved_by;
+  return JSON.stringify(rest);
+}
 // جداول المتجر التي لا تُصدَّر، بسببها
 const EXCLUDED: Record<string, string> = {
   store_meta: 'ملاحظات مدير المنصة ووسومه عن المتجر',

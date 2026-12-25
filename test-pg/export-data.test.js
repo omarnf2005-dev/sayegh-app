@@ -101,6 +101,7 @@ test('no secret leaves, another store never shows, and every row of every table 
       .run(order, tag, sec(tag + '-proofpath'), sec(tag + '-proofhash'), sec('["' + tag + '-flag"]'));
     db.prepare("INSERT INTO refund_requests(id,store_id,order_id,reason,details,status,decided_by,refund_ref,flags,created_by,created_at,updated_at) VALUES(?,?,?,'duplicate','تفاصيل','rejected',?,?,?,'u',1,1)")
       .run(id(), store, order, sec(tag + '-admin2'), sec(tag + '-rref'), sec('["' + tag + '-rflag"]'));
+    db.prepare('INSERT INTO receipts(no,store_id,order_id,issued_at,amount_iqd,snapshot) VALUES(?,?,?,1,50000,?)').run('SUB-' + tag, store, order, JSON.stringify({ store_name: 'م', plan_name: 'الاحترافية', amount_iqd: 50000, approved_by: sec(tag + '-approver'), via: 'manual' }));
     db.prepare('UPDATE subscriptions SET suspended_reason=?, notes=? WHERE store_id=?').run(sec(tag + '-susp'), sec(tag + '-snotes'), store);
     db.prepare("INSERT INTO subscription_events(store_id,t,type,actor,reason) VALUES(?,5,'admin.extended',?,?)").run(store, sec(tag + '-adminname'), sec(tag + '-adminnote'));
     db.prepare('INSERT INTO store_meta(store_id,tags,notes,governorate) VALUES(?,?,?,?)').run(store, sec(tag + '-tags'), sec(tag + '-meta'), 'بغداد');
@@ -131,6 +132,7 @@ test('no secret leaves, another store never shows, and every row of every table 
   assert.equal(ev.by, 'platform'); assert.equal(ev.reason, null);
   assert.equal(j.tables.payment_submissions[0].reference_no, 'REF-' + mark, 'the store\'s own reference, as /payments/orders shows it');
   assert.equal(j.tables.payment_orders[0].decision_reason, 'الإيصال غير واضح');
+  assert.deepEqual(JSON.parse(j.tables.receipts[0].snapshot), { store_name: 'م', plan_name: 'الاحترافية', amount_iqd: 50000, via: 'manual' }, 'the receipt without the approving admin\'s name');
   assert.ok(j.tables.users.length >= 1 && j.tables.users[0].has_pw === 1);
   const aud = db.prepare("SELECT user,det FROM audit WHERE store_id=? AND type='تصدير'").all(s.id).map((x) => ({ ...x }));
   assert.deepEqual(aud, [{ user: 'المالك', det: 'تصدير بيانات المتجر كاملة (ملف حسّاس)' }], 'the export is in the store\'s audit');
