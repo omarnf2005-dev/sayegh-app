@@ -1099,6 +1099,28 @@ test('import.ts parses as csvParse, checks each line as imRead with its messages
   dom.window.close();
 });
 
+// M3.9.6: محاكاة الانقطاع (web/src/client/sim.ts) كـ sim في core.js: كل طلب خطأ net قبل أن يُرسَل، ولا شيء في التخزين.
+test('sim.ts: while on, every request is a net error before it is sent, as api() with sim in core.js, and nothing is stored', async () => {
+  const seen = [], f = async (u) => { seen.push(u); return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ ok: 1 }) }; };
+  const api = C.createApi(f, () => 't', 'http://x');
+  const calls = []; const off = C.onSim(() => calls.push(C.simulating()));
+  assert.equal(C.simulating(), false, 'off at the start, as a reload');
+  assert.deepEqual((await api('GET', '/a')).body, { ok: 1 });
+  C.setSim(true); C.setSim(true);
+  await assert.rejects(api('POST', '/sync', { ops: [] }), (e) => e instanceof C.ApiError && e.net && e.status === 0);
+  await assert.rejects(api('GET', '/state'), (e) => e.net);
+  assert.deepEqual(seen, ['http://x/a'], 'nothing leaves while it is on');
+  const st = memStorage(); C.update(st, () => {}); assert.ok(!/sim/i.test(st.getItem(C.KEY)), 'not in the stored state');
+  C.setSim(false);
+  assert.deepEqual((await api('GET', '/b')).body, { ok: 1 }); assert.deepEqual(seen, ['http://x/a', 'http://x/b']);
+  assert.deepEqual(calls, [true, false], 'told once for each change');
+  off(); C.setSim(true); C.setSim(false); assert.deepEqual(calls, [true, false], 'no word after it is cancelled');
+  // the old interface keeps its own: its sim is a variable of its page, and the new one's never reaches it
+  const dom = await oldApp(saved); C.setSim(true);
+  assert.equal(ev(dom, 'sim'), false); ev(dom, 'toggleSim()'); assert.equal(ev(dom, 'sim'), true); assert.ok(!/"sim"/.test(dom.window.localStorage.getItem(C.KEY)), 'the old does not store it either');
+  C.setSim(false); dom.window.close();
+});
+
 // M3.4b.0: the home and treasury numbers (web/src/app/home.ts) against V.home, V.tr and homeExtra in the real old interface.
 const H = require('../web/src/app/home.ts');
 const homeState = () => {

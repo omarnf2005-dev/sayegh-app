@@ -3,6 +3,7 @@ export { KEY, defaults, load, save, update, uid } from './store.ts';
 export type { State, Op, Auth, Storage } from './store.ts';
 export { enqueue, enqueueMany, mine, parked } from './outbox.ts';
 export { ApiError, createApi } from './api.ts';
+export { simulating, setSim, onSim } from './sim.ts';
 export type { Api, Fetch } from './api.ts';
 export { pushAll } from './sync.ts';
 export type { PushSummary, OpResult } from './sync.ts';

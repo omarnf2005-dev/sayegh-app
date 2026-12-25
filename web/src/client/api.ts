@@ -1,5 +1,6 @@
 // M3.0: طلبات الخادم كما api() في core.js: JSON، ورمز الجلسة في authorization، ومؤشّر الصفحة التالية من x-next-cursor (M1.6.12)،
-// وخطأ بالحالة والرمز ورسالة الخادم، وانقطاع الشبكة خطأ net. ولا يحفظ شيئاً.
+// وخطأ بالحالة والرمز ورسالة الخادم، وانقطاع الشبكة خطأ net. ولا يحفظ شيئاً. ومنذ M3.9.6 محاكاة الانقطاع (sim.ts) خطأ net قبل الإرسال.
+import { simulating } from './sim.ts';
 
 export class ApiError extends Error {
   status: number;
@@ -20,6 +21,7 @@ export type Api = (method: string, path: string, body?: unknown) => Promise<ApiR
 
 export function createApi(fetchFn: Fetch, token: () => string | null, base = ''): Api {
   return async (method, path, body) => {
+    if (simulating()) throw new ApiError('net', 0, '', true);
     const t = token();
     let r;
     try {
