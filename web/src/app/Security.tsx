@@ -71,7 +71,7 @@ export function Security() {
         null
       ) : (
         <section aria-labelledby="t2" className="flex flex-col gap-3 rounded-[14px] border border-line bg-card p-5">
-          <h2 id="t2" className="text-card font-bold">{auth.user.name}</h2>
+          <h2 id="t2" className="text-title font-bold">{auth.user.name}</h2>
           {on === null && !err ? <p className="text-muted">جارٍ التحميل…</p> : null}
           {on === true ? <p><b className="text-ok">مفعَّل ✓</b> يُطلب رمز من تطبيق المصادقة عند الدخول.</p> : null}
           {on === false && !setup ? <p className="text-muted">غير مفعَّل. يُنصح به للمالك والمدير: يحمي الحساب حتى لو سُرّبت كلمة المرور.</p> : null}

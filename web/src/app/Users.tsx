@@ -91,7 +91,7 @@ export function Users() {
         {next ? <Button type="button" className="self-start" onClick={() => void load(next)}>عرض المزيد</Button> : null}
       </section>
       <form noValidate onSubmit={add} className={BOX} aria-labelledby="h_add">
-        <h2 id="h_add" className="text-card font-bold">إضافة مستخدم</h2>
+        <h2 id="h_add" className="text-title font-bold">إضافة مستخدم</h2>
         <div className="grid gap-3 md:grid-cols-3">
           <Field id="un" label="الاسم" value={name} onChange={(e) => setName(e.target.value)} />
           <div className="flex flex-col gap-1">

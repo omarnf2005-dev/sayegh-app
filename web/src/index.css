@@ -17,7 +17,7 @@
   --color-info: #3a5a8c;
   --color-line: #e2d6b8;
   --text-screen: 28px;
-  --text-card: 18px;
+  --text-title: 18px; /* كان --text-card، فتعارض مع --color-card: صار text-card لون البطاقة لا حجم الخط */
   --text-body: 15px;
   --radius-ctl: 12px;
 }

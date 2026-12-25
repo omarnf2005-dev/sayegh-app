@@ -79,7 +79,7 @@ export function Account() {
       {me?.name ? <p className="text-muted">{me.name}{me.email ? ' · ' + me.email : ''}</p> : null}
 
       <form noValidate onSubmit={savePw} className={BOX} aria-labelledby="h_pw">
-        <h2 id="h_pw" className="text-card font-bold">{hasPw ? 'تغيير كلمة المرور' : 'تعيين كلمة مرور لحسابك'}</h2>
+        <h2 id="h_pw" className="text-title font-bold">{hasPw ? 'تغيير كلمة المرور' : 'تعيين كلمة مرور لحسابك'}</h2>
         {hasPw ? <PasswordField id="pw0" label="الحالية" autoComplete="current-password" value={pw0} onChange={(e) => setPw0(e.target.value)} />
           : <p className="text-[13px] text-muted">حسابك أُنشئ عبر Google ولا كلمة مرور له. عيّن واحدة لتتمكن من الدخول بها أيضاً.</p>}
         <PasswordField id="pw1" label="الجديدة (8 أحرف على الأقل)" autoComplete="new-password" value={pw1} onChange={(e) => setPw1(e.target.value)} />
@@ -90,7 +90,7 @@ export function Account() {
       </form>
 
       <section aria-labelledby="h_g" className={BOX}>
-        <h2 id="h_g" className="text-card font-bold">حساب Google</h2>
+        <h2 id="h_g" className="text-title font-bold">حساب Google</h2>
         {me?.google ? <p><b className="text-ok">مرتبط ✓</b> <span dir="ltr">{me.email || ''}</span></p>
           : gid ? <><p className="text-[13px] text-muted">اربط حسابك في Google لتسجيل الدخول به لاحقاً بضغطة واحدة.</p><div ref={gEl} /></>
           : gid === null ? <p className="text-[13px] text-muted">غير مفعّل على هذا الخادم (يتطلب ضبط GOOGLE_CLIENT_ID).</p> : null}
@@ -98,7 +98,7 @@ export function Account() {
       </section>
 
       <form noValidate onSubmit={savePin} className={BOX} aria-labelledby="h_pin">
-        <h2 id="h_pin" className="text-card font-bold">رمز قفل التطبيق على هذا الجهاز</h2>
+        <h2 id="h_pin" className="text-title font-bold">رمز قفل التطبيق على هذا الجهاز</h2>
         <p className="text-[13px] text-muted">رمز القفل محلي لهذا الجهاز فقط (يُطلب بعد 5 دقائق خمول). هو لراحتك وليس بديلاً عن كلمة المرور.{pinh ? ' الرمز معيَّن الآن.' : ''}</p>
         {pinh ? <Field id="pin0" type="password" inputMode="numeric" autoComplete="off" label="الرمز الحالي" value={pinCur} onChange={(e) => setPinCur(e.target.value)} /> : null}
         <Field id="pin1" type="password" inputMode="numeric" autoComplete="off" label={pinh ? 'رمز جديد (4–8 أرقام). اتركه فارغاً لإزالة القفل' : 'رمز جديد (4–8 أرقام)'} value={pinNew} onChange={(e) => setPinNew(e.target.value)} />
@@ -107,12 +107,12 @@ export function Account() {
       </form>
 
       <section aria-labelledby="h_2fa" className={BOX}>
-        <h2 id="h_2fa" className="text-card font-bold">التحقق الثنائي</h2>
+        <h2 id="h_2fa" className="text-title font-bold">التحقق الثنائي</h2>
         <p className="text-[13px] text-muted">{s.totp ? 'مفعَّل ✓ — يُطلب رمز من تطبيق المصادقة عند الدخول.' : 'غير مفعَّل. يُنصح به للمالك والمدير: يحمي الحساب حتى لو سُرّبت كلمة المرور.'}</p>
         <p><Link to="/security">إعداد التحقق الثنائي</Link></p>
       </section>
       <section aria-labelledby="h_view" className={BOX}>
-        <h2 id="h_view" className="text-card font-bold">العرض</h2>
+        <h2 id="h_view" className="text-title font-bold">العرض</h2>
         <label className="flex items-center gap-2"><input id="v_dig" type="checkbox" role="switch" checked={!!s.dig} onChange={(e) => flag('dig', e.target.checked)} /> الأرقام العربية الهندية (٠١٢٣)</label>
         <label className="flex items-center gap-2"><input id="v_hc" type="checkbox" role="switch" checked={!!s.hc} onChange={(e) => flag('hc', e.target.checked)} /> التباين العالي</label>
         <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1">

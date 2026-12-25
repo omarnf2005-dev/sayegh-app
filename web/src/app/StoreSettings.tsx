@@ -102,7 +102,7 @@ export function StoreSettings() {
       <p className="text-muted">اسم المتجر (يظهر على الفواتير): <b className="text-ink">{st.name}</b></p>
       <form noValidate onSubmit={save} className="flex flex-col gap-4">
         <section aria-labelledby="h_wa" className={box}>
-          <h2 id="h_wa" className="text-card font-bold">واتساب والتواصل</h2>
+          <h2 id="h_wa" className="text-title font-bold">واتساب والتواصل</h2>
           <div className={grid}>
             <Field id="st_mwa" inputMode="tel" dir="ltr" placeholder="07701234567" label="رقم واتساب مدير المشروع" value={str('manager_wa')} onChange={(e) => set('manager_wa', e.target.value)} />
             <Field id="st_dial" inputMode="numeric" dir="ltr" label="مفتاح الدولة" value={str('dial_code')} onChange={(e) => set('dial_code', e.target.value)} />
@@ -110,21 +110,21 @@ export function StoreSettings() {
           <p className="text-[13px] text-muted">الرسائل تُفتح على واتساب الجهاز الذي يضغط عليه المدير وتُرسل من رقمه الشخصي إلى رقم الزبون. رقم المدير يُستخدم لإرسال التقرير الأسبوعي إليه ولزر «تواصل» في بوابة الزبون.</p>
         </section>
         <section aria-labelledby="h_pr" className={box}>
-          <h2 id="h_pr" className="text-card font-bold">الأسعار والعملة</h2>
+          <h2 id="h_pr" className="text-title font-bold">الأسعار والعملة</h2>
           <div className={grid}>
             {num('stamp_fee')}{num('scrap_pct')}{num('mithqal_g')}
             <Field id="st_cur" label="رمز العملة" value={str('currency')} onChange={(e) => set('currency', e.target.value)} />
           </div>
         </section>
         <section aria-labelledby="h_aml" className={box}>
-          <h2 id="h_aml" className="text-card font-bold">الامتثال والتنبيهات</h2>
+          <h2 id="h_aml" className="text-title font-bold">الامتثال والتنبيهات</h2>
           <div className={grid}>{num('aml_usd')}{num('usd_rate')}{num('waste_max_pct')}{num('po_tol_pct')}{num('lead_days')}{num('conc_pct')}</div>
           <label className="flex items-start gap-2"><input id="st_aml_on" type="checkbox" className="mt-1" checked={!!vals.aml_enforce} onChange={(e) => set('aml_enforce', e.target.checked)} /> تفعيل شرط هوية الزبون (اسم ورقم هوية) عند بلوغ الحد القانوني</label>
           <Alert tone="warn">{AML_WARN}</Alert>
           <label className="flex items-start gap-2"><input id="st_pos" type="checkbox" className="mt-1" checked={!!vals.pos_verify} onChange={(e) => set('pos_verify', e.target.checked)} /> تحقق من دفع POS عبر إشعار المزوّد (يسجّل «قبض غير مؤكد» إذا لم يصل إشعار مطابق؛ لا يمنع البيع)</label>
         </section>
         <section aria-labelledby="h_tp" className={box}>
-          <h2 id="h_tp" className="text-card font-bold">قوالب رسائل واتساب</h2>
+          <h2 id="h_tp" className="text-title font-bold">قوالب رسائل واتساب</h2>
           <p className="text-[13px] text-muted">المتغيرات: {'{الاسم} {المتجر} {القطعة} {التاريخ} {الرقم} {المبلغ}'}</p>
           {TPL_KEYS.map((k) => (
             <div key={k} className="flex flex-col gap-1">

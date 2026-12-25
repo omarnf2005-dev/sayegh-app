@@ -72,7 +72,7 @@ export function ItemPanel({ item, onClose }: { item: Item; onClose: () => void }
         <div aria-hidden="true" className="mx-auto mb-1.5 h-[5px] w-11 rounded-[3px] bg-line md:hidden" />
         <div className="flex items-start justify-between gap-2">
           <div>
-            <h2 id="ip_t" className="text-card font-extrabold">{item.name}</h2>
+            <h2 id="ip_t" className="text-title font-extrabold">{item.name}</h2>
             <p className="text-[13px] text-muted">{item.barcode}{item.stamp_no ? ' · وسمة ' + item.stamp_no : ''}</p>
           </div>
           <button type="button" aria-label="إغلاق" onClick={onClose} className="flex size-9 items-center justify-center rounded-ctl border border-line bg-card text-[18px]">×</button>

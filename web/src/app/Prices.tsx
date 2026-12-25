@@ -99,7 +99,7 @@ export function Prices() {
 
       {owner ? (
         <form noValidate onSubmit={save} className="flex flex-col gap-3 rounded-[14px] border border-line bg-card p-4">
-          <h2 className="text-card font-bold">تحديث الأسعار</h2>
+          <h2 className="text-title font-bold">تحديث الأسعار</h2>
           <div className="grid gap-3 md:grid-cols-3">
             {CAR.slice().reverse().map((c) => (
               <Field key={c} id={'p' + c} type="number" inputMode="numeric" min={1} className="num" label={`عيار ${c} (${CUR}/غرام) ${REQ.includes(c) ? '* إلزامي' : '— اختياري'}`}
@@ -114,7 +114,7 @@ export function Prices() {
       ) : <p className="text-muted">المالك وحده يعدّل الأسعار.</p>}
 
       <section aria-labelledby="sp" className="flex flex-col gap-2 rounded-[14px] border border-line bg-card p-4">
-        <h2 id="sp" className="text-card font-bold">آخر 7 أيام</h2>
+        <h2 id="sp" className="text-title font-bold">آخر 7 أيام</h2>
         <label htmlFor="pc" className="text-[13px] text-muted">العيار</label>
         <select id="pc" value={k} onChange={(e) => setK(+e.target.value)} className="min-h-[46px] w-32 rounded-ctl border border-line bg-bg px-3">
           {CAR.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -122,7 +122,7 @@ export function Prices() {
         <Spark ph={ph} k={k} />
       </section>
       <section aria-labelledby="hs" className="flex flex-col gap-1 rounded-[14px] border border-line bg-card p-4">
-        <h2 id="hs" className="text-card font-bold">السجل التاريخي للأسعار</h2>
+        <h2 id="hs" className="text-title font-bold">السجل التاريخي للأسعار</h2>
         {ph.length ? (
           <ul className="flex flex-col">
             {ph.slice(0, 8).map((h, i) => (

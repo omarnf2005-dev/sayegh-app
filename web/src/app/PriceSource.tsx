@@ -116,7 +116,7 @@ export function PriceSource() {
 
       {test ? (
         <section aria-labelledby="tr" className="flex flex-col gap-2 rounded-[14px] border border-line bg-card p-4">
-          <h2 id="tr" className="text-card font-bold">نتيجة اختبار الاتصال</h2>
+          <h2 id="tr" className="text-title font-bold">نتيجة اختبار الاتصال</h2>
           <Alert tone={test.ok ? 'ok' : 'bad'}>{test.message}</Alert>
           {tp.length ? (
             <table className="w-full border-collapse text-start">
