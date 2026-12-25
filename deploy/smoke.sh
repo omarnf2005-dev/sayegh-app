@@ -34,6 +34,13 @@ asset="$(curl -s "$base/app/" | grep -o '/app/assets/index-[A-Za-z0-9_-]*\.js' |
 # M4.0.1: / يخدم الواجهة الجديدة نفسها
 [ "$(curl -s "$base/")" = "$(curl -s "$base/app/")" ] || { echo "FAIL: / is not the new app"; exit 1; }
 echo "ok   / is the new app"
+# M4.1.3: CSP التطبيق على صفحاته، بلا نص مضمّن
+for p in / /app/ /app/login; do
+  csp="$(curl -s -D - -o /dev/null "$base$p" | tr -d '\r' | sed -n 's/^[Cc]ontent-[Ss]ecurity-[Pp]olicy: //p')"
+  case "$csp" in "default-src 'none'; script-src 'self' https://accounts.google.com;"*) ;; *) echo "FAIL: no app CSP on $p ($csp)"; exit 1 ;; esac
+  case "$csp" in *unsafe-*) echo "FAIL: unsafe in the CSP on $p"; exit 1 ;; esac
+done
+echo "ok   the app CSP on /, /app/ and /app/login"
 check "$asset" 200 text/javascript
 # M2.3: عامل الخدمة يخزّن الواجهة الجديدة وأصلها، وباسم ذاكرة من معرّف البناء إن مُرّر (SMOKE_BUILD_ID)
 sw="$(curl -s "$base/sw.js")"

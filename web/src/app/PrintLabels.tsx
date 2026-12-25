@@ -7,7 +7,7 @@
 // والتجريبي للمالك ولو كان الإعداد معطّلاً ليعاير قبل التفعيل. وبعد التسجيل يتعطّل الزر لهذه المهمة، فلا تضاعف ضغطة ثانية العدّ
 // (مراجعة المنسّق على #243)؛ وإعادة الطباعة تُفتح من جديد من التفاصيل أو المخزون. وإلغاء نافذة الطباعة يُسجَّل طباعةً أيضاً، لأن
 // المتصفح لا يقول هل طُبعت (حدّ معروف في CLAUDE.md).
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { enqueue } from '../client/index.ts';
 import { getJob } from '../labels/job.ts';
@@ -21,6 +21,20 @@ import { g, type Item } from './items.ts';
 import { navigate } from './route.ts';
 import { changed, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
+
+// M4.1.3 (CSP بلا نصوص مضمّنة، القرار 6): أنماط الطباعة (@page بمقاس الملصق، وإخفاء الهيكل) ورقةَ أنماط مبنية تُضاف إلى المستند
+// (adoptedStyleSheets)، لا عنصر <style>، لأن CSP التطبيق لا تسمح بأنماط مضمّنة. ومتصفح بلا هذه الأوراق (وjsdom في الاختبارات) يأخذ
+// عنصر <style> كما كان، ومعه CSP تمنعه فيُطبع بلا مقاس الصفحة (حدّ معروف في الخطة).
+function PrintCss({ css }: { css: string }) {
+  const can = typeof CSSStyleSheet !== 'undefined' && 'replaceSync' in CSSStyleSheet.prototype && 'adoptedStyleSheets' in document;
+  useEffect(() => {
+    if (!can) return;
+    const sheet = new CSSStyleSheet(); sheet.replaceSync(css);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    return () => { document.adoptedStyleSheets = document.adoptedStyleSheets.filter((x) => x !== sheet); };
+  }, [css, can]);
+  return can ? null : <style>{css}</style>;
+}
 
 function Sym({ p, box }: { p: Planned; box: { x: number; y: number; w: number; h: number } }) {
   const pos = { position: 'absolute' as const, left: box.x + 'mm', top: box.y + 'mm' };
@@ -104,14 +118,14 @@ export function PrintLabels() {
           </section>
           {createPortal(
             <div className="lbl-sheet">
-              <style>{`${pageCss(size)}
+              <PrintCss css={`${pageCss(size)}
 @media screen { .lbl-sheet { display: none; } }
 @media print {
   html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; }
   #root { display: none !important; }
   .lbl-sheet, .lbl-sheet * { visibility: visible !important; }
   .lbl-sheet .lbl:not(:last-child) { break-after: page; }
-}`}</style>
+}`} />
               {pl.print.map((p) => <Label key={p.item.id} p={p} size={size} x={x} store={store} />)}
             </div>,
             document.body,

@@ -4,6 +4,7 @@
 // ثانية، وGoogle (زر Google وهمي بدل سكربته) واختيار المتجر حين يرتبط الحساب بمتجرين، ورابط «جرّب الدخول الجديد» في القديمة حين يوجد البناء.
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),{JSDOM,ResourceLoader,VirtualConsole}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),{totp}=require('../lib/auth/totp.ts'),C=require('../web/src/client/index.ts');
+const {cspWatch}=require('./csp-watch.js'),CSPV=[]; // M4.1.3: CSP التطبيق (APP_CSP)، كل نافذة تُراقَب، ولا خرق في آخر الملف
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
 const DIST=path.join(__dirname,'..','web','dist-e2e'),CLIENT='e2e-client.apps.googleusercontent.com';
@@ -32,8 +33,8 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
   const dom=new JSDOM(html,{url:base+'/app/login',runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
    w.fetch=(u,o)=>fetch(new URL(u,base+'/'),o); // jsdom بلا fetch
    if(seed)w.localStorage.setItem(C.KEY,seed);
-   w.google={accounts:{id:{initialize(o){w.__gcb=o.callback},renderButton(el){const b=w.document.createElement('button');b.type='button';b.id='gfake';b.textContent='Google';b.onclick=()=>w.__gcb({credential:w.__cred});el.appendChild(b)}}}}}});
-  const w=dom.window,d=w.document;assert.ok(await until(()=>d.querySelector('#lp')),'login screen rendered');
+   w.google={accounts:{id:{initialize(o){w.__gcb=o.callback},renderButton(el){const b=w.document.createElement('button');b.type='button';b.id='gfake';b.textContent='Google';b.onclick=()=>w.__gcb({credential:w.__cred});el.appendChild(b)}}}};w.__csp=cspWatch(w,base,CSPV,{google:true})}});
+  const w=dom.window,d=w.document;assert.ok(await until(()=>d.querySelector('#lp')),'login screen rendered');w.__csp.scan();
   const $=s=>d.querySelector(s),text=()=>d.body.textContent;
   const type=(s,v)=>{const el=$(s);Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(el,v);el.dispatchEvent(new w.Event('input',{bubbles:true}))};
   const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));
@@ -115,5 +116,14 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  s.click(s.$('button[aria-label="دخول إلى متجر قوقل 2"]'));assert.ok(await until(()=>s.w.location.pathname==='/app/'&&!s.nav.length),'logged in to the chosen store');
  assert.equal(s.stored().auth.store_id,G2);assert.equal(s.stored().lastStore,'متجر قوقل 2');s.w.close();
 
+ // M4.1.3: ترويسة CSP على صفحات التطبيق، والمراقب يسمح بـ Google وحده من خارج الأصل
+ const APP_CSP="default-src 'none'; script-src 'self' https://accounts.google.com; style-src 'self' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
+ for(const p of ['/','/app/login','/app/register']){const x=await fetch(base+p);await x.text();assert.equal(x.headers.get('content-security-policy'),APP_CSP,p)}
+ {const v=[],dom=new JSDOM('<!doctype html><body></body>',{url:base+'/app/login',runScripts:'dangerously',beforeParse(w){w.fetch=()=>Promise.resolve({});cspWatch(w,base,v,{google:true})}}),w=dom.window,d=w.document;
+  const add=h=>{const x=d.createElement('div');x.innerHTML=h;d.body.appendChild(x)};
+  add('<link rel="stylesheet" href="https://accounts.google.com/gsi/style"><iframe src="https://accounts.google.com/gsi/button"></iframe>');const g=d.createElement('script');g.src='https://accounts.google.com/gsi/client';d.body.appendChild(g);w.fetch('https://accounts.google.com/gsi/status');
+  add('<iframe src="https://evil.example/f"></iframe><link rel="stylesheet" href="https://evil.example/a.css"><style>b{}</style>');const e=d.createElement('script');e.src='https://evil.example/a.js';d.body.appendChild(e);w.fetch('https://evil.example/x');
+  await wait(50);assert.deepEqual(v.sort(),['fetch to https://evil.example/x','iframe','script from https://evil.example/a.js','style element','stylesheet from https://evil.example/a.css'],'Google alone: '+v.join(' | '));dom.window.close()}
+ assert.deepEqual(CSPV,[],'CSP: '+CSPV.join(' | '));
  console.log('APP LOGIN OK');srv.close();process.exit(0)
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});

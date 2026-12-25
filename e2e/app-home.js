@@ -5,6 +5,7 @@
 // أزرار ولا روابط لا يفتحها)، وتنبيه ما قبل القراءة الأولى.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),H=require('../web/src/app/home.ts');
+const {cspWatch}=require('./csp-watch.js'),CSPV=[]; // M4.1.3: CSP التطبيق (APP_CSP)، كل نافذة تُراقَب، ولا خرق في آخر الملف
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
 const DIST=path.join(__dirname,'..','web','dist-e2e');
@@ -40,8 +41,8 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
  const screen=async(seed,off=false,at='/app/')=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
-   w.__off=off;w.fetch=(u,o)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed)}});
-  const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
+   w.__off=off;w.fetch=(u,o)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed);w.__csp=cspWatch(w,base,CSPV,{google:true})}});
+  const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);w.__csp.scan();
   const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));
   const press=async el=>{assert.ok(el,'the link is there');await wait(60);click(el)};
   const leaves=el=>{const tw=d.createTreeWalker(el,4),out=[];while(tw.nextNode()){const t=tw.currentNode.textContent.trim();if(t)out.push(t)}return out};
@@ -107,5 +108,6 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
  s=await screen(seedFor(se,x=>{x.readSid=A;x.prices={21:121000};x.ptk={}}),true);assert.ok(/لم تُدخَل أسعار العيارات الإلزامية.*اطلب من المالك إدخالها/.test(s.$('main [role=alert]').textContent)&&!s.link('أدخلها الآن'),'the seller asks the owner');s.w.close();
  s=await screen(seedFor(r,x=>{x.readSid=A;x.st={...x.st,mithqal_g:4.25};x.prices={18:98000,21:121000,24:141000}}),true);assert.ok(await until(()=>s.d.querySelector('[data-k="21"]').lastElementChild.textContent==='مثقال '+fm(121000*4.25)),'the store’s mithqal');s.w.close();
  s=await screen(seedFor(r),true);assert.ok(/لم تُقرأ بيانات المتجر على هذا الجهاز بعد/.test(s.text()));s.w.close();
+ assert.deepEqual(CSPV,[],'CSP: '+CSPV.join(' | '));
  srv.close();console.log('app-home OK');process.exit(0);
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});
