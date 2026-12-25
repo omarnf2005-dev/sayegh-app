@@ -753,6 +753,94 @@ test('customers.ts does what waNum, tpl, quickSave, waSend and waThanks do', asy
   dom.window.close();
 });
 
+// M3.9.0: شاشة الزبائن (customers.ts) كما cuSave وcul وcuWa وwaPrev وensure('cst') الحقيقية في public/mods1.js.
+test('customers.ts saves as cuSave, lists as cul, suggests what cuWa and waPrev suggest, and reads /customers/stats as ensure()', async () => {
+  const W = require('../web/src/app/customers.ts');
+  const dom = await oldApp(saved);
+  const cu = [{ id: 'cu-1', name: 'زينب عبد الله', phone: '9647902223141', id_no: 'ID-1', notes: 'قديم', active: true, has_img: true, token: 'tk1' }, { id: 'cu-2', name: 'حسين', phone: '', id_no: '', notes: '', active: true }];
+  const s0 = saleState({ auth: { token: 't', store_id: 'st1', user: { name: 'المالك', role: 'owner' } }, cu, st: { name: 'مجوهرات النور', dial_code: '964', currency: 'د.ع' },
+    am: [{ item_id: 'am-1', cust_id: 'cu-1', customer: 'زينب عبد الله', due: '2027-01-05' }] });
+  s0.items = [...s0.items, { id: 'am-1', name: 'سوار', w: 24, k: 21, origin: 'تركي', status: 'أمانة' }];
+  const fresh = () => { oldSet(dom, s0); ev(dom, `D.cu=${JSON.stringify(cu)};D.am=${JSON.stringify(s0.am)};D.items=${JSON.stringify(s0.items)};D.st=${JSON.stringify(s0.st)};D.auth.user.role='owner';D.auth.user.name='المالك'`); };
+  const inputs = (f) => ev(dom, `for(const [k,v] of Object.entries(${JSON.stringify(f)})){let e=document.getElementById(k);if(!e){e=document.createElement('input');e.id=k;document.body.appendChild(e)}e.value=v}`);
+  // cuSave: a new customer, an edit (with and without a new image)
+  const cases = [
+    { edit: null, img: null, f: { name: '  مصطفى جاسم ', phone: '0790 555 4433', id_no: ' B-7 ', notes: ' يحب الخفيف ' } },
+    { edit: 'cu-1', img: null, f: { name: 'زينب', phone: '', id_no: '', notes: 'مقاس 14' } },
+    { edit: 'cu-1', img: 'data:image/jpeg;base64,AAAA', f: { name: 'زينب', phone: '+964 790 222 3141', id_no: 'ID-2', notes: '' } },
+  ];
+  for (const k of cases) {
+    fresh();
+    inputs({ cun: k.f.name, cup: k.f.phone, cui: k.f.id_no, cuo: k.f.notes });
+    const o = JSON.parse(ev(dom, `CU_={q:'',edit:${JSON.stringify(k.edit)},add:1,img:${JSON.stringify(k.img)}};cuSave();JSON.stringify({op:D.outbox[D.outbox.length-1],au:D.auL[0],cu:D.cu})`));
+    const st = newStorage(s0), row = W.saveCustomer(st, s0, k.f, k.edit, k.img), n = C.load(st), op = n.outbox.at(-1);
+    const idOf = (x) => (k.edit ? x : 'x');
+    assert.deepEqual([op.type, { ...op.payload, id: idOf(op.payload.id) }], [o.op.type, { ...o.op.payload, id: idOf(o.op.payload.id) }], JSON.stringify(k));
+    assert.deepEqual([n.auL[0].type, n.auL[0].det], [o.au.type, o.au.det]);
+    // has_img: cuSave leaves null for a new customer without an image (!!img||(ex&&ex.has_img)), saveCustomer false
+    assert.deepEqual(n.cu.map((c) => ({ ...c, has_img: !!c.has_img, id: c.id === row.id && !k.edit ? 'x' : c.id })), o.cu.map((c) => ({ ...c, has_img: !!c.has_img, id: c.id === o.op.payload.id && !k.edit ? 'x' : c.id })), 'the local rows as cuSave leaves them');
+  }
+  // refused before the queue with the server's messages (cuSave toasts shorter ones)
+  for (const [f, img, msg] of [
+    [{ name: ' ', phone: '', id_no: '', notes: '' }, null, 'اسم الزبون مطلوب'], [{ name: 'ا'.repeat(81), phone: '', id_no: '', notes: '' }, null, 'اسم الزبون مطلوب'],
+    [{ name: 'علي', phone: '123', id_no: '', notes: '' }, null, 'رقم واتساب غير صالح (8 إلى 15 رقماً مع مفتاح الدولة)'], [{ name: 'علي', phone: 'abc', id_no: '', notes: '' }, null, 'رقم واتساب غير صالح (8 إلى 15 رقماً مع مفتاح الدولة)'],
+    [{ name: 'علي', phone: '', id_no: '', notes: '' }, 'data:text/plain;base64,AA', 'صورة الهوية غير صالحة أو كبيرة'], [{ name: 'علي', phone: '', id_no: '', notes: '' }, 'data:image/jpeg;base64,' + 'A'.repeat(250000), 'صورة الهوية غير صالحة أو كبيرة'],
+  ]) { assert.equal(W.cuProblem(s0, f, img), msg); assert.throws(() => W.saveCustomer(newStorage(s0), s0, f, null, img), new RegExp(msg.replace(/[()]/g, '\\$&'))); }
+  assert.equal(W.cuProblem(s0, { name: 'ا'.repeat(80), phone: '', id_no: '', notes: '' }, 'data:image/jpeg;base64,' + 'A'.repeat(250000 - 23)), null, 'at the limits');
+  // cul: the same customers for each search (active ones; the old list also shows active 0, which the new one does not)
+  fresh();
+  for (const q of ['', 'زين', '790222', 'حسين', 'ZZ', ' ']) {
+    const old = JSON.parse(ev(dom, `CU_={q:${JSON.stringify(q)},edit:null,add:0,img:null};JSON.stringify(D.cu.filter(c=>c.active!==false&&(!CU_.q.trim().toLowerCase()||(c.name+' '+c.phone).toLowerCase().includes(CU_.q.trim().toLowerCase()))).map(c=>c.id))`));
+    assert.deepEqual(W.customerRows(s0, q).map((c) => c.id), old, JSON.stringify(q));
+    assert.ok(ev(dom, `cul()`).split('class="it"').length - 1 === old.length, 'cul shows the same rows');
+  }
+  // cuWa + waPrev: the kinds and the suggested text for each
+  for (const id of ['cu-1', 'cu-2']) {
+    fresh();
+    ev(dom, `cuWa('${id}')`);
+    const kinds = JSON.parse(ev(dom, "JSON.stringify([...document.querySelectorAll('#wk_k option')].map(o=>o.value))"));
+    assert.deepEqual(W.waKinds(s0, id), kinds, id);
+    for (const k of kinds) {
+      const text = ev(dom, `$('#wk_k').value='${k}';waPrev();$('#wk_t').value`);
+      assert.equal(W.waText(s0, cu.find((c) => c.id === id), k), text, id + ' ' + k);
+    }
+    ev(dom, 'closeM()');
+  }
+  dom.window.close();
+  // ensure('cst','/customers/stats',60000): cst, _t_cst, _n_cst, _e_cst; again after 60 seconds; a refusal tried again after 8
+  const calls = [], body = { stats: { 'cu-1': { n: 2, spent: 10, last_t: 5, pref_origin: 'تركي', pref_k: 21, avg_w: 3 } } };
+  const api = async (m, p) => { calls.push(m + ' ' + p); if (calls.length === 4) throw new C.ApiError('غير مصرّح', 403, 'FORBIDDEN'); if (calls.length === 5) throw new C.ApiError('net', 0, '', true); return { body, next: null }; };
+  const mk = (role, over = {}) => memStorage({ [C.KEY]: JSON.stringify({ ...C.defaults(), auth: { token: 't', store_id: 'st1', user: { name: 'م', role } }, ...over }) });
+  const st = mk('owner');
+  assert.equal(await W.pullStats(st, api, false, () => 1000), null);
+  let x = C.load(st); assert.deepEqual([calls, x.cst, x._t_cst, x._n_cst, x._e_cst, W.statsOf(x)['cu-1'].n], [['GET /customers/stats'], body, 1000, null, '', 2]);
+  await W.pullStats(st, api, false, () => 1000 + 59999); assert.equal(calls.length, 1, 'under 60 seconds');
+  await W.pullStats(st, api, false, () => 61000); assert.equal(calls.length, 2, 'at 60 seconds');
+  await W.pullStats(st, api, true, () => 61000); assert.equal(calls.length, 3, 'forced');
+  assert.equal(await W.pullStats(st, api, true, () => 200000), 'غير مصرّح');
+  x = C.load(st); assert.deepEqual([x._e_cst, x._t_cst, x.cst], ['غير مصرّح', 200000 - 60000 + 8000, body], 'refused: the last read kept, tried again after 8 seconds');
+  await assert.rejects(W.pullStats(st, api, true, () => 300000), (e) => e.net);
+  assert.equal(C.load(st)._e_cst, 'غير مصرّح', 'offline: the message stays');
+  const n = calls.length;
+  await W.pullStats(mk('accountant'), api, true); await W.pullStats(mk('owner', { auth: null }), api, true); assert.equal(calls.length, n, 'an accountant and no session read nothing');
+  const sw = mk('seller');
+  await W.pullStats(sw, async () => { C.update(sw, (y) => { y.auth = { ...y.auth, store_id: 'st2' }; }); return { body, next: null }; }, true);
+  assert.equal(C.load(sw).cst, null, 'the store changed while it read: nothing written');
+  // the words
+  assert.deepEqual([0, 1, 2, 3, 10, 11, 103, 218].map(W.countText), ['لا زبائن', 'زبون واحد', 'زبونان', '3 زبائن', '10 زبائن', '11 زبوناً', '103 زبائن', '218 زبوناً']);
+  assert.deepEqual([1, 2, 7, 30].map(W.invCount), ['فاتورة واحدة', 'فاتورتان', '7 فواتير', '30 فاتورة']);
+  const now = new Date(2026, 11, 25, 9, 0).getTime(), at = (d, h = 20) => new Date(2026, 11, 25 - d, h, 0).getTime();
+  assert.deepEqual([0, 1, 2, 3, 6, 7, 13, 14, 20, 21, 29, 30, 59].map((d) => W.ago(at(d), now)), ['اليوم', 'أمس', 'قبل يومين', 'قبل 3 أيام', 'قبل 6 أيام', 'قبل أسبوع', 'قبل أسبوع', 'قبل أسبوعين', 'قبل أسبوعين', 'قبل 3 أسابيع', 'قبل 3 أسابيع', 'قبل شهر', 'قبل شهر']);
+  assert.equal(W.ago(at(60), now), new Date(at(60)).toLocaleDateString('en-GB'));
+  assert.equal(W.ago(new Date(2026, 11, 25, 23, 59).getTime(), now), 'اليوم', 'later today by the device clock');
+  assert.equal(W.ago(new Date(2026, 11, 24, 23, 0).getTime(), new Date(2026, 11, 25, 1, 0).getTime()), 'أمس', 'by the calendar day, not 24 hours');
+  assert.equal(W.subLine(undefined), 'لا مشتريات مسجَّلة');
+  assert.deepEqual([W.prefText({ pref_k: 21, pref_origin: 'تركي' }), W.prefText({ pref_k: null, pref_origin: 'تركي' }), W.prefText({ pref_k: 18, pref_origin: null }), W.prefText(null)], ['عيار 21 · تركي', 'تركي', 'عيار 18', '—']);
+  assert.equal(W.invItems({ lines: [{ item: { name: 'قلادة', w: 10.5 } }, { item: { name: 'حلق', w: 2 } }] }), 'قلادة، حلق · 12.5 غ');
+  assert.equal(W.invItems({ lines: [] }), '—');
+  assert.equal(W.portalLink('https://x.example', 'tk'), 'https://x.example/c/tk');
+});
+
 // M3.4b.0: the home and treasury numbers (web/src/app/home.ts) against V.home, V.tr and homeExtra in the real old interface.
 const H = require('../web/src/app/home.ts');
 const homeState = () => {
