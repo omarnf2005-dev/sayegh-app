@@ -383,3 +383,25 @@ test('M3.8.4: the new plan defaults, the limits and features, the legal colours,
   assert.equal(sf.notice, '7, 3, 1, 0'); assert.equal(sf.trial, 'trial');
   assert.deepEqual(CA.settingsFormOf({ expiry_notice_days: [], trial_plan_code: '' }).notice, '');
 });
+
+// M3.8.5: the admins and audit helpers (web/src/admin/admins.ts)
+const AD = require('../web/src/admin/admins.ts');
+const { qrMatrix } = require('../web/src/labels/qr.ts');
+test('M3.8.5: the roles and the reset confirm as the old page, the otpauth QR path, and the audit query', () => {
+  const av = OLD.slice(OLD.indexOf('async function adminsView'), OLD.indexOf('async function addAdmin'));
+  assert.deepEqual(AD.ROLES.map((x) => [...x]), [...av.match(/<select id="ar">([\s\S]*?)<\/select>/)[1].matchAll(/<option value="(\w+)">([^<]+)<\/option>/g)].map((m) => [m[1], m[2]]));
+  assert.ok(OLD.includes("confirm('" + AD.RESET_CONFIRM + "')"));
+  const link = 'otpauth://totp/Dhahab:owner1?secret=JBSWY3DPEHPK3PXP&issuer=Dhahab';
+  const m = qrMatrix(link), q = AD.qrPath(link);
+  assert.equal(q.size, m.length + 8, 'a quiet zone of 4');
+  const cells = [...q.d.matchAll(/M(\d+) (\d+)h1v1h-1z/g)].map((x) => [Number(x[1]) - 4, Number(x[2]) - 4]);
+  assert.equal(q.d, cells.map(([x, y]) => 'M' + (x + 4) + ' ' + (y + 4) + 'h1v1h-1z').join(''), 'nothing but the cells');
+  assert.equal(cells.length, m.flat().filter(Boolean).length, 'one cell for each dark module');
+  for (const [x, y] of cells) assert.equal(m[y][x], true, x + ',' + y);
+  assert.equal(AD.qrPath(link, 2).size, m.length + 4);
+  assert.equal(AD.qrPath(''), null);
+  assert.equal(AD.auditQuery({ page: 1, action: '' }), 'page=1');
+  assert.equal(AD.auditQuery({ page: 3, action: 'payment.a&b' }), 'page=3&action=payment.a%26b');
+  const au = OLD.slice(OLD.indexOf('async function auditView'), OLD.indexOf('/* ---------- المدفوعات'));
+  assert.ok(au.includes("'/audit?page='+S.aud.page+(S.aud.action?'&action='+encodeURIComponent(S.aud.action):'')"), 'as the old query');
+});
