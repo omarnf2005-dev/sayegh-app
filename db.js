@@ -174,6 +174,27 @@ CREATE TABLE IF NOT EXISTS store_daily_snapshots(
 CREATE INDEX IF NOT EXISTS ix_snap_day ON store_daily_snapshots(day);
 CREATE TRIGGER IF NOT EXISTS snap_no_update BEFORE UPDATE ON store_daily_snapshots BEGIN SELECT RAISE(ABORT,'snapshots are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS snap_no_delete BEFORE DELETE ON store_daily_snapshots BEGIN SELECT RAISE(ABORT,'snapshots are append-only'); END;
+-- P4-S.1: رسائل المنصة إلى المتاجر داخل التطبيق، وتسليمها وقراءتها (append-only). و0007_messages.sql في PostgreSQL
+CREATE TABLE IF NOT EXISTS platform_messages(
+  id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('info','warning','promo','maintenance','critical')),
+  target TEXT NOT NULL DEFAULT '{"all":true}', starts_at INTEGER NOT NULL, ends_at INTEGER, dismissible INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL CHECK(status IN ('draft','scheduled','active','expired','cancelled')),
+  source TEXT NOT NULL DEFAULT 'admin' CHECK(source IN ('admin','lifecycle')), lifecycle_key TEXT UNIQUE,
+  created_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+  CHECK(ends_at IS NULL OR ends_at > starts_at), CHECK((source = 'lifecycle') = (lifecycle_key IS NOT NULL)));
+CREATE INDEX IF NOT EXISTS ix_pmsg_status ON platform_messages(status, starts_at);
+CREATE TABLE IF NOT EXISTS message_deliveries(
+  store_id TEXT NOT NULL REFERENCES stores(id), message_id TEXT NOT NULL REFERENCES platform_messages(id),
+  channel TEXT NOT NULL DEFAULT 'in_app' CHECK(channel IN ('in_app')), delivered_at INTEGER NOT NULL, PRIMARY KEY(store_id, message_id, channel));
+CREATE INDEX IF NOT EXISTS ix_msg_deliv_msg ON message_deliveries(message_id);
+CREATE TABLE IF NOT EXISTS message_reads(
+  store_id TEXT NOT NULL REFERENCES stores(id), message_id TEXT NOT NULL REFERENCES platform_messages(id),
+  user_id TEXT NOT NULL, action TEXT NOT NULL CHECK(action IN ('read','dismissed')), t INTEGER NOT NULL, PRIMARY KEY(store_id, message_id, user_id, action));
+CREATE INDEX IF NOT EXISTS ix_msg_reads_msg ON message_reads(message_id);
+CREATE TRIGGER IF NOT EXISTS mdel_no_update BEFORE UPDATE ON message_deliveries BEGIN SELECT RAISE(ABORT,'message deliveries are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS mdel_no_delete BEFORE DELETE ON message_deliveries BEGIN SELECT RAISE(ABORT,'message deliveries are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS mread_no_update BEFORE UPDATE ON message_reads BEGIN SELECT RAISE(ABORT,'message reads are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS mread_no_delete BEFORE DELETE ON message_reads BEGIN SELECT RAISE(ABORT,'message reads are append-only'); END;
 -- M3.4c.0: ما طُبع له ملصق من القطع (آخر وقت ومن طبعه وكم مرة)، ليعرفه كل جهاز في المتجر. و0005_labels.sql في PostgreSQL
 CREATE TABLE IF NOT EXISTS item_labels(store_id TEXT NOT NULL, item_id TEXT NOT NULL, t INTEGER NOT NULL, by TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(store_id,item_id));
 CREATE TABLE IF NOT EXISTS store_meta(store_id TEXT PRIMARY KEY, tags TEXT NOT NULL DEFAULT '[]', notes TEXT NOT NULL DEFAULT '', governorate TEXT NOT NULL DEFAULT '');

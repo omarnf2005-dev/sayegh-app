@@ -38,7 +38,7 @@ test('STORE_TABLES is the store data of the migrations: tables with store_id but
   const sql = fs.readdirSync(dir).filter((f) => /^\d{4}_.*\.sql$/.test(f)).sort().map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('\n');
   const withStoreId = [...sql.matchAll(/CREATE TABLE ([a-z_]+)\(([\s\S]*?)\);/g)].filter((m) => /\bstore_id\b/.test(m[2])).map((m) => m[1]);
   const want = new Set([...withStoreId.filter((t) => t !== 'platform_audit' && t !== 'store_daily_snapshots'), 'stores', 'payment_submissions']);
-  assert.equal(want.size, 36);
+  assert.equal(want.size, 38); // P4-S.1: message_deliveries and message_reads (0007_messages.sql)
   assert.deepEqual([...C.STORE_TABLES].sort(), [...want].sort());
 });
 
