@@ -11,6 +11,7 @@ import * as billing from '../domain/billing.ts';
 import * as payments from '../domain/payments.ts';
 import * as pricesMod from '../domain/prices.ts';
 import * as msgs from '../domain/messages.ts';
+import * as snapshots from '../domain/snapshots.ts';
 import { archiveMonths } from '../domain/archive.ts'; // routes.archiveMonths في server.js كانت إعادة تصدير لهذه الدالة نفسها
 import { loadSecret } from '../auth/token.ts';
 import { createApp } from './router.ts';
@@ -51,6 +52,8 @@ async function run() {
   await bk2(); setInterval(() => bk2().catch((e?: any) => console.error('[أرشفة] فشل:', e.message)), 6 * 3600e3).unref(); // archiveMonths غير متزامنة (M1.2b-3a PR 7b): الأولى تُنتظر قبل الاستماع كما كانت، والمؤقّت بـ .catch
   const tk = () => billing.tick(db).then(() => payments.expireOrders(db)).then(() => msgs.lifecycleTick(db)).catch((e?: any) => console.error('[اشتراكات] tick:', e.message)); // تسجيل انتقالات حالة الاشتراك
   tk(); setInterval(tk, 10 * 60e3).unref();
+  const sn = () => snapshots.takeDailySnapshots(db).catch((e?: any) => console.error('[لقطة يومية] فشل:', e.message)); // P5-S1.2: rev 1 لكل متجر مرة في اليوم UTC
+  sn(); setInterval(sn, 3600e3).unref();
   const ps = () => pricesMod.syncAll(db).catch((e?: any) => console.error('[أسعار] فشل:', e.message)); // جلب أسعار IQWealth للمتاجر المفعَّلة (يحترم الفاصل والحد اليومي)
   setTimeout(ps, 5000).unref(); setInterval(ps, 5 * 60e3).unref();
   return { db, app: createApp(db) };
