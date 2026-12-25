@@ -4,7 +4,8 @@
 // ونسبة churn بمقامها، وأثر الترقية والتخفيض، والدفعات والاستردادات، والقمع رسماً مع جدوله البديل). والفحص قبل الطلب بقواعد الخادم ورسائله
 // (analytics.ts)، والفارغ يُترك ليوم الخادم وفترته الافتراضية، والنسب من أجزاء الألف كما هي بلا تقريب جديد. والخادم هو الحكم في كل شيء.
 // ومنذ P5-U.3 «الاحتفاظ» (مجموعات شهر أول دفعة بعد 1 و3 و6 أشهر، بشدّة لونية ونص معاً) و«صحة المتاجر» (الأضعف أولاً بالصفحات، والمكوّنات
-// الست، والأوزان الحالية وتعديلها في «الإعدادات» للمالك)، و«تصدير CSV» لكلٍّ ملف الخادم نفسه.
+// الست، والأوزان الحالية وتعديلها في «الإعدادات» للمالك)، و«تصدير CSV» لكلٍّ ملف الخادم نفسه. ومنذ P5-U.4 «قوائم الإجراءات»: القوائم الخمس
+// بطاقات بعددها كله وصفوفها الأولى، وكل صف رابط إلى المشترك، و«عرض الكل» لما أعاده الخادم، و«تصدير CSV» لكل قائمة بصفوفها كلها.
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
@@ -14,9 +15,9 @@ import { adminApi } from './useAdmin.ts';
 import { StatusTag, useLoad } from './parts.tsx';
 import { dt, money } from './subs.ts';
 import { can, type Admin } from './labels.ts';
-import { churnBase, csv, dayProblem, FLOWS, funnelBars, monthsProblem, paths, pct, periodProblem, points, retCell, scoreTone, signalValue, SIGNALS, STATES, stateLabel, stateTone, subLink, type Funnel, type RetCell } from './analytics.ts';
+import { actionLine, CARD_ROWS, LISTS, more, SERVER_ROWS, type ActionList, churnBase, csv, dayProblem, FLOWS, funnelBars, monthsProblem, paths, pct, periodProblem, points, retCell, scoreTone, signalValue, SIGNALS, STATES, stateLabel, stateTone, subLink, type Funnel, type RetCell } from './analytics.ts';
 
-export const TABS: ReadonlyArray<readonly [string, string]> = [['day', 'اليوم'], ['period', 'الفترة'], ['retention', 'الاحتفاظ'], ['health', 'صحة المتاجر']];
+export const TABS: ReadonlyArray<readonly [string, string]> = [['day', 'اليوم'], ['period', 'الفترة'], ['retention', 'الاحتفاظ'], ['health', 'صحة المتاجر'], ['actions', 'قوائم الإجراءات']];
 const TAB = 'inline-flex min-h-[44px] items-center px-4 font-bold ';
 const CARD = 'rounded-[16px] border border-line bg-card p-4';
 const TONE: Record<string, string> = { ok: 'text-ok', warn: 'text-warn', bad: 'text-bad', '': '' };
@@ -37,7 +38,7 @@ export function Analytics({ admin }: { admin: Admin }) {
       <nav role="tablist" aria-label="التحليلات" className="flex flex-wrap gap-1 border-b border-line">
         {TABS.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => pick(k)} className={TAB + (tab === k ? 'border-b-[3px] border-gold text-ink' : 'text-muted')}>{label}</button>)}
       </nav>
-      {tab === 'period' ? <PeriodTab /> : tab === 'retention' ? <RetentionTab /> : tab === 'health' ? <HealthTab admin={admin} /> : <DayTab />}
+      {tab === 'period' ? <PeriodTab /> : tab === 'retention' ? <RetentionTab /> : tab === 'health' ? <HealthTab admin={admin} /> : tab === 'actions' ? <ActionsTab /> : <DayTab />}
     </main>
   );
 }
@@ -245,6 +246,49 @@ function HealthTab({ admin }: { admin: Admin }) {
           <Button disabled={r.page >= r.pages} onClick={() => setPage(r.page + 1)}>التالي</Button>
         </div>
       </>) : null}
+    </section>
+  );
+}
+
+type Lists = { at: number; counts: Record<ActionList, number> } & Record<ActionList, Record<string, unknown>[]>;
+
+function ActionsTab() {
+  const { data: r, error } = useLoad(async () => (await adminApi.call('GET', paths.actions())).body as unknown as Lists, []);
+  const [all, setAll] = useState<Record<string, boolean>>({});
+  const [csvErr, getCsv] = useCsv();
+  return (
+    <section aria-label="قوائم الإجراءات" className="flex flex-col gap-3">
+      {csvErr ? <Alert tone="bad">{csvErr}</Alert> : null}
+      {error ? <Alert tone="bad">{error}</Alert> : null}
+      {!r && !error ? <p>جارٍ التحميل…</p> : null}
+      {r ? <p className="text-[13px] text-muted">كما هي عند <span className="num">{dt(r.at)}</span>.</p> : null}
+      {r ? (
+        <div className="grid gap-3 md:grid-cols-2">
+          {LISTS.map(([k, title, sub]) => {
+            const rows = r[k] || [], total = r.counts[k] ?? rows.length, shown = all[k] ? rows : rows.slice(0, CARD_ROWS);
+            return (
+              <section key={k} aria-labelledby={'al_' + k} className={CARD + ' flex flex-col gap-2'}>
+                <div className="flex items-start gap-2">
+                  <div className="flex-1"><h2 id={'al_' + k} className="text-[16px] font-extrabold">{title} <span className="num">({total})</span></h2><p className="text-[13px] text-muted">{sub}</p></div>
+                  <Button onClick={() => getCsv(csv.actions(k), k + '.csv')}>تصدير CSV</Button>
+                </div>
+                {rows.length ? (
+                  <ul className="flex flex-col divide-y divide-line">
+                    {shown.map((x, i) => (
+                      <li key={String(x.order_id ?? x.store_id) + i} className="py-2">
+                        <Link to={subLink(String(x.store_id))} className="font-bold">{String(x.name ?? x.store_id)}</Link>
+                        <p className="num text-[13px] text-muted">{actionLine(k, x, dt)}</p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="text-[14px] text-muted">لا شيء</p>}
+                {more(shown.length, rows.length) ? <div><Button onClick={() => setAll({ ...all, [k]: true })}>عرض الكل ({rows.length})</Button></div> : null}
+                {all[k] && more(rows.length, total) ? <p className="text-[13px] text-muted">يُعرض أول {SERVER_ROWS}، والقائمة كاملة في «تصدير CSV».</p> : null}
+              </section>
+            );
+          })}
+        </div>
+      ) : null}
     </section>
   );
 }
