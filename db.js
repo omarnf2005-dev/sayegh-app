@@ -163,6 +163,17 @@ CREATE TABLE IF NOT EXISTS platform_audit(
 CREATE INDEX IF NOT EXISTS ix_platform_audit ON platform_audit(t);
 CREATE TRIGGER IF NOT EXISTS paud_no_update BEFORE UPDATE ON platform_audit BEGIN SELECT RAISE(ABORT,'platform audit is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS paud_no_delete BEFORE DELETE ON platform_audit BEGIN SELECT RAISE(ABORT,'platform audit is append-only'); END;
+-- P5-S1.1: لقطة كل متجر اليومية لمالك المنصة (append-only، والتصحيح صف جديد بـ rev تالٍ وسبب). و0006_daily_snapshots.sql في PostgreSQL
+CREATE TABLE IF NOT EXISTS store_daily_snapshots(
+  store_id TEXT NOT NULL REFERENCES stores(id), day TEXT NOT NULL CHECK(length(day) = 10), rev INTEGER NOT NULL CHECK(rev >= 1),
+  status TEXT NOT NULL CHECK(status IN ('none','trial','active','cancelled_pending','grace','readonly','expired','suspended')),
+  plan_id TEXT, plan_code TEXT, kind TEXT, period TEXT, price_iqd INTEGER CHECK(price_iqd >= 0), mrr_iqd INTEGER NOT NULL DEFAULT 0 CHECK(mrr_iqd >= 0),
+  branches INTEGER NOT NULL DEFAULT 0, users INTEGER NOT NULL DEFAULT 0, last_activity INTEGER, open_orders INTEGER NOT NULL DEFAULT 0,
+  taken_at INTEGER NOT NULL, taken_by TEXT NOT NULL, reason TEXT NOT NULL DEFAULT '' CHECK((rev = 1) = (reason = '')),
+  PRIMARY KEY(store_id, day, rev));
+CREATE INDEX IF NOT EXISTS ix_snap_day ON store_daily_snapshots(day);
+CREATE TRIGGER IF NOT EXISTS snap_no_update BEFORE UPDATE ON store_daily_snapshots BEGIN SELECT RAISE(ABORT,'snapshots are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS snap_no_delete BEFORE DELETE ON store_daily_snapshots BEGIN SELECT RAISE(ABORT,'snapshots are append-only'); END;
 -- M3.4c.0: ما طُبع له ملصق من القطع (آخر وقت ومن طبعه وكم مرة)، ليعرفه كل جهاز في المتجر. و0005_labels.sql في PostgreSQL
 CREATE TABLE IF NOT EXISTS item_labels(store_id TEXT NOT NULL, item_id TEXT NOT NULL, t INTEGER NOT NULL, by TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(store_id,item_id));
 CREATE TABLE IF NOT EXISTS store_meta(store_id TEXT PRIMARY KEY, tags TEXT NOT NULL DEFAULT '[]', notes TEXT NOT NULL DEFAULT '', governorate TEXT NOT NULL DEFAULT '');

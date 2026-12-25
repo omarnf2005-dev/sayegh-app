@@ -48,6 +48,11 @@ export const CROSS_FUNCTIONS: Readonly<Record<string, string>> = Object.freeze({
   dhahab_proof_hash_seen: 'payments.js submitProof: هل رُفع الإيصال نفسه من قبل (أي متجر؛ نعم أو لا فقط)',
   dhahab_receipt: 'payments.js receiptFor بلا متجر: الإيصال برقمه',
   dhahab_refund_view: 'payments.js refundView بلا سياق: طلب الاسترداد بمعرّفه',
+  dhahab_snap_extra: 'snapshots.ts: سعر الاشتراك وطلبات الدفع المفتوحة لكل متجر (P5-S1)',
+  dhahab_snap_insert: 'snapshots.ts: صف لقطة واحد، أو لا شيء إن كان لليوم والمراجعة صف (تكتب، P5-S1)',
+  dhahab_snap_taken: 'snapshots.ts: المتاجر التي لها لقطة في اليوم (P5-S1)',
+  dhahab_snap_day: 'snapshots.ts: اليوم كما هو، آخر مراجعة لكل متجر (P5-S1)',
+  dhahab_snap_revs: 'snapshots.ts: كل مراجعات متجر في يوم، الأقدم أولاً (P5-S1)',
 });
 
 /** الدوال التي يجوز استدعاؤها داخل سياق متجر: لا تعيد شيئاً من متجر آخر إلا نعم أو لا. */
