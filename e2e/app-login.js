@@ -87,6 +87,17 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  const state=await (await fetch(base+'/state',{headers:{authorization:'Bearer '+st.auth.token}})).json();
  assert.equal(state.prices['21'],120002,'the server applied them in order');
  assert.equal(st.sl.filter(x=>x.status==='applied').length,2);s.w.close();
+ // 2ب) M4.1.1b: «حذف العمليات المعلّقة» كما discardPending في القديمة: التأكيد بنصه وعدد العمليات، و«إلغاء» لا يحذف شيئاً
+ const seed2=JSON.parse(afterLogin);seed2.auth=null;seed2.outbox=seed.outbox;seed2.invL=[{id:'loc-1'}];seed2.auL=[{t:1}];
+ s=await screen(JSON.stringify(seed2));const asked=[];let yes=false;s.w.confirm=q=>{asked.push(q);return yes};
+ const dropBtn=()=>[...s.d.querySelectorAll('button')].find(b=>b.textContent==='حذف العمليات المعلّقة');
+ assert.ok(dropBtn(),'the button with the warning');
+ s.click(dropBtn());assert.deepEqual(asked,['سيتم حذف 3 عملية معلّقة نهائياً ولن تُرسل للخادم. هل أنت متأكد؟'],'the old confirmation, word for word');
+ assert.equal(s.stored().outbox.length,3,'cancelled: nothing removed');
+ yes=true;s.click(dropBtn());assert.ok(await until(()=>/حُذفت العمليات المعلّقة/.test(s.text())),'the note');
+ assert.deepEqual([s.stored().outbox,s.stored().invL,s.stored().auL],[[],[],[]],'the queue and the local invoices and audit are emptied');
+ assert.ok(!/لم تُرسل بعد/.test(s.text())&&!dropBtn(),'no warning, no button');
+ assert.equal(s.stored().lastStore,seed2.lastStore,'the rest stays');s.w.close();
 
  // 3) الرمز الثنائي خطوةً ثانية
  s=await screen();s.type('#ls',B);s.type('#ln','سارة');s.type('#lp','owner-pass-2');s.submit();

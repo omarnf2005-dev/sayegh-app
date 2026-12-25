@@ -16,10 +16,12 @@ import { aboveLimit, buyScrap, emptyCart, over, scrapDefault, scrapProblem, scra
 import { SaleTabs } from './SaleTabs.tsx';
 import { changed, hasRead, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
+import { useCur } from './currency.ts';
 
 const IN = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3.5 text-ink';
 
 export function Exchange() {
+  const CUR = useCur();
   const s = useStored(), role = s.auth?.user.role, sid = s.auth?.store_id || '';
   const pct = Number((s.st as { scrap_pct?: number } | undefined)?.scrap_pct) || 93, usd = Number((s.st as { aml_usd?: number } | undefined)?.aml_usd);
   // السعر المقترح يتبع سعر اليوم ما لم يكتب البائع سعراً (null)، فيظهر حين تصل الأسعار بعد فتح الشاشة.
@@ -59,7 +61,7 @@ export function Exchange() {
             <div className="flex flex-col gap-1"><label htmlFor="ex_g" className="text-[13px] text-muted">سعر شراء الكسر للغرام ({pct}% من سعر اليوم — قابل للتعديل)</label>
               <input id="ex_g" inputMode="numeric" value={price} onChange={(e) => { setTyped(e.target.value); setOk(false); }} className={IN + ' num'} /></div>
           </div>
-          <div className="flex justify-between border-t border-dashed border-line pt-2 text-[22px] font-extrabold text-gold-ink"><span>الثمن</span><span className="num">{f(total)} د.ع</span></div>
+          <div className="flex justify-between border-t border-dashed border-line pt-2 text-[22px] font-extrabold text-gold-ink"><span>الثمن</span><span className="num">{f(total)} {CUR}</span></div>
           {aboveLimit(s, total) ? (
             <div className="flex flex-col gap-1.5">
               <Alert tone="warn">{over(s, total)

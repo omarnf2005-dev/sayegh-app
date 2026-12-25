@@ -4,6 +4,7 @@ import { ApiError, enqueue, load, type Api, type State, type Storage, uid, updat
 import { dt, f } from './format.ts';
 import { g } from './items.ts';
 import { TPL_DEF } from './templates.ts';
+import { cur } from './currency.ts';
 
 export type Customer = { id: string; name: string; phone?: string; id_no?: string; notes?: string; active?: boolean };
 type Obj = Record<string, unknown>;
@@ -30,7 +31,7 @@ export function tpl(s: State, k: string): string {
   try { const t = JSON.parse(String(st(s).tpl || '{}')) as Record<string, string>; return t[k] || TPL_DEF[k] || ''; } catch { return TPL_DEF[k] || ''; }
 }
 export const fillT = (t: string, v: Record<string, string>): string => t.replace(/\{([^}]+)\}/g, (m, k: string) => (v[k] !== undefined ? v[k]! : m));
-const money = (s: State, n: number): string => f(n) + ' ' + String(st(s).currency || 'د.ع');
+const money = (s: State, n: number): string => f(n) + ' ' + cur(s);
 
 /** ما يمنع إضافة زبون سريع، برسائل customer.set في الخادم، وإلا null. */
 export function quickProblem(s: State, name: string, phone: string): string | null {

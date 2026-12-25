@@ -1,5 +1,5 @@
 // M3.2.2 (خطة M3.2): أجور المصنعية والمنشأ، بسلوك جدول الأجور في V.pr وsetW وaddO وtogO في public/core.js. أجرة لكل منشأ وعيار
-// (د.ع / مثقال)، وصف «كسر» خام بلا أجرة، والمنشأ المعطَّل باهت بوسمه، وزر تفعيله أو تعطيله (origin.set)، وإضافة منشأ (wage.set بأجرة 0
+// (دينار / مثقال)، وصف «كسر» خام بلا أجرة، والمنشأ المعطَّل باهت بوسمه، وزر تفعيله أو تعطيله (origin.set)، وإضافة منشأ (wage.set بأجرة 0
 // لكل عيار)، وآخر تعديل للأجور من التدقيق. وللمالك وحده، كما قسم «الإدارة» في القديمة والخادم (wage.set وorigin.set للمالك وحده).
 // وفرقان عن القديمة (القرار 36، لا تقريب): setW يقرّب الأجرة بصمت ويتجاهل غير الصالحة بلا رسالة، والجديدة ترفض ما ليس عدداً صحيحاً
 // آمناً غير سالب برسالة وتعيد الخانة إلى قيمتها، والخانة الفارغة لا تُحفظ صفراً.
@@ -13,11 +13,13 @@ import { AppShell } from './AppShell.tsx';
 import { CAR, dt, tm } from './format.ts';
 import { changed, hasRead, NOT_READ, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
+import { useCur } from './currency.ts';
 
 type Org = { name: string; active: boolean };
 type Wages = Record<string, Record<string, number>>;
 
 export function Wages() {
+  const CUR = useCur();
   const s = useStored();
   const wages = (s.wages || {}) as Wages, orgsS = (Array.isArray(s.orgs) ? s.orgs : []) as Org[];
   const orgs = orgsS.length ? orgsS : Object.keys(wages).map((n) => ({ name: n, active: true }));
@@ -83,7 +85,7 @@ export function Wages() {
       {msg ? <Alert tone={msg.bad ? 'bad' : 'ok'}>{msg.text}</Alert> : null}
       <div className="overflow-x-auto rounded-[14px] border border-line bg-card">
         <table className="w-full min-w-[640px] border-collapse text-start">
-          <caption className="sr-only">أجور المصنعية (د.ع / مثقال)</caption>
+          <caption className="sr-only">أجور المصنعية ({CUR} / مثقال)</caption>
           <thead><tr><th scope="col" className={cell + ' text-start'}>المنشأ</th>{CAR.map((c) => <th key={c} scope="col" className={cell}>عيار {c}</th>)}<th className={cell}><span className="sr-only">الحالة</span></th></tr></thead>
           <tbody>
             {orgs.map((o) => (

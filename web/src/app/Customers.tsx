@@ -24,6 +24,7 @@ import { api } from './session.ts';
 import { changed, hasRead, useStored } from './store-hook.ts';
 import { TPL_LBL } from './templates.ts';
 import { requestSync } from './useSync.ts';
+import { cur as curOf } from './currency.ts';
 
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
 const IN = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3 text-ink';
@@ -155,7 +156,7 @@ function useProfile(id: string): Read | null {
 
 function CuProfile({ c, write, onEdit, onBack, onNote }: { c: CustRow; write: boolean; onEdit: () => void; onBack: () => void; onNote: (n: Note) => void }) {
   const s = useStored(), owner = s.auth?.user.role === 'owner', read = useProfile(c.id), [wa, setWa] = useState(false);
-  const st = read?.p?.stats ?? statsOf(s)[c.id] ?? null, cur = String(((s.st || {}) as { currency?: string }).currency || 'د.ع');
+  const st = read?.p?.stats ?? statsOf(s)[c.id] ?? null, cur = curOf(s);
   const am = (() => { const x = groups(s); return [...x.late, ...x.today, ...x.later].filter((a) => a.cust_id === c.id); })();
   const sell = () => {
     const sid = s.auth!.store_id, x = getCart(sid);

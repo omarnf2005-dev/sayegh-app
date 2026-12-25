@@ -12,10 +12,12 @@ import { AppShell } from './AppShell.tsx';
 import { CAR, REQ, dt, f, isT, tm } from './format.ts';
 import { changed, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
+import { useCur } from './currency.ts';
 
 type Hist = { t: number; by: string; source: string; prices: Record<string, number> };
 
 function Spark({ ph, k }: { ph: Hist[]; k: number }) {
+  const CUR = useCur();
   const pts = ph.filter((r) => r.prices[k] && Date.now() - r.t < 7 * 864e5).slice().reverse();
   if (pts.length < 2) return <p className="text-[13px] text-muted">لا بيانات كافية لآخر 7 أيام (تظهر بعد تحديثين على الأقل)</p>;
   const xs = pts.map((r) => r.t), ys = pts.map((r) => r.prices[k]!), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), W = 320, H = 80;
@@ -26,12 +28,13 @@ function Spark({ ph, k }: { ph: Hist[]; k: number }) {
         <polyline fill="none" stroke="var(--color-gold)" strokeWidth="2" points={pts.map((r) => px(r.t) + ',' + py(r.prices[k]!)).join(' ')} />
         {pts.map((r) => <circle key={r.t} cx={px(r.t)} cy={py(r.prices[k]!)} r="3" fill="var(--color-gold)" />)}
       </svg>
-      <p className="num text-[13px] text-muted">من {f(y0)} إلى {f(y1)} د.ع</p>
+      <p className="num text-[13px] text-muted">من {f(y0)} إلى {f(y1)} {CUR}</p>
     </>
   );
 }
 
 export function Prices() {
+  const CUR = useCur();
   const s = useStored();
   const prices = (s.prices || {}) as Record<string, number>, ptk = (s.ptk || {}) as Record<string, number>;
   const st = (s.st || {}) as { mithqal_g?: number; price_source?: string };
@@ -99,7 +102,7 @@ export function Prices() {
           <h2 className="text-card font-bold">تحديث الأسعار</h2>
           <div className="grid gap-3 md:grid-cols-3">
             {CAR.slice().reverse().map((c) => (
-              <Field key={c} id={'p' + c} type="number" inputMode="numeric" min={1} className="num" label={`عيار ${c} (د.ع/غرام) ${REQ.includes(c) ? '* إلزامي' : '— اختياري'}`}
+              <Field key={c} id={'p' + c} type="number" inputMode="numeric" min={1} className="num" label={`عيار ${c} (${CUR}/غرام) ${REQ.includes(c) ? '* إلزامي' : '— اختياري'}`}
                 value={vals[c] ?? ''} onChange={(e) => { const v = e.target.value; touched.current = true; setVals((o) => ({ ...o, [c]: v })); }} />
             ))}
           </div>

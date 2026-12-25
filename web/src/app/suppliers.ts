@@ -13,6 +13,7 @@ import { waNum } from './customers.ts';
 import { CAR, f, ymd } from './format.ts';
 import { activeOrigins } from './items.ts';
 import { opsOf, type View } from './workshop.ts';
+import { cur as curOf } from './currency.ts';
 
 export const PO_ST: Record<string, string> = { open: 'جديد', partial: 'مستلم جزئياً', received: 'مُستلَم' };
 export const CURRENCIES = ['IQD', 'USD', 'AED', 'SAR', 'EUR'];
@@ -30,7 +31,7 @@ const num = (v: string): number => (v.trim() === '' ? NaN : Number(v));
 const isDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d);
 /** عدد صحيح غير سالب بلا تقريب: الفارغ صفر، وغير ذلك NaN (القرار 3). */
 export const intOf = (v: string): number => { const n = v.trim() === '' ? 0 : Number(v); return Number.isSafeInteger(n) && n >= 0 ? n : NaN; };
-const cur = (s: State) => String(obj(s.st).currency || 'د.ع');
+const cur = (s: State) => curOf(s);
 /** المبلغ بالدينار كما money في القديمة. */
 export const money = (s: State, n: number): string => f(n) + ' ' + cur(s);
 

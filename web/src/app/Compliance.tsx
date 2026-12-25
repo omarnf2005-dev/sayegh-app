@@ -25,6 +25,7 @@ import { changed, useStored } from './store-hook.ts';
 import { spName, suppliersOf } from './suppliers.ts';
 import { requestSync } from './useSync.ts';
 import { useOps } from './Workshop.tsx';
+import { useCur } from './currency.ts';
 
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
 const BTN = 'inline-flex min-h-[38px] items-center rounded-ctl border px-3.5 font-bold ';
@@ -89,6 +90,7 @@ const Sigs = () => <div className="print-only mt-6 flex justify-between gap-4"><
 const state = (g: { err: string; busy: boolean }) => (g.busy ? <Alert>جارٍ التحميل…</Alert> : g.err ? <Alert tone="bad">{g.err}</Alert> : null);
 
 function SalesLog({ p }: { p: Period }) {
+  const CUR = useCur();
   const inv = useGet(invoicesUrl(p), pickRows<Invoice>), sl = (inv.data || []).filter((x) => x.type === 'sale'), cut = capped(inv.data || []);
   return state(inv) || (
     <>
@@ -96,7 +98,7 @@ function SalesLog({ p }: { p: Period }) {
       {cut ? <Alert tone="warn">{CAP_NOTE}</Alert> : null}
       <Table head={['الفاتورة', 'الوقت', 'البائع', 'القطع', 'الدفع', 'الإجمالي']} rows={sl.map((x) => [x.no, dt(x.t) + ' ' + tm(x.t), x.by, x.lines.map((l) => l.item.name + ' ' + g(l.item.w) + 'غ ع' + l.item.k).join('، '), x.pay === 'card' ? 'POS' : 'نقد', f(x.total)])} />
       <div className="flex justify-between border-t border-line pt-2"><span>عدد الفواتير</span><span className="num">{sl.length}</span></div>
-      <div className="flex justify-between font-extrabold"><span>الإجمالي</span><span className="num">{f(sl.reduce((a, x) => a + x.total, 0))} د.ع</span></div>
+      <div className="flex justify-between font-extrabold"><span>الإجمالي</span><span className="num">{f(sl.reduce((a, x) => a + x.total, 0))} {CUR}</span></div>
       <Sigs />
       <div className="no-print flex gap-2">
         <Button onClick={() => print()}>طباعة / PDF</Button>
@@ -125,6 +127,7 @@ function Purchases({ p }: { p: Period }) {
 }
 
 function LargeOps({ p, goaml, large, reload }: { p: Period; goaml: boolean; large: Got<LargeBody>; reload: () => void }) {
+  const CUR = useCur();
   const s = useStored(), owner = s.auth?.user.role === 'owner', st = (s.st || {}) as { aml_usd?: number };
   const [refs, setRefs] = useState<Record<string, string>>({}), [errs, setErrs] = useState<Record<string, string>>({}), [note, setNote] = useState('');
   const queued = new Map(mine(s).filter((o) => o.type === 'goaml.mark').map((o) => [String((o.payload as { invoice_no?: string }).invoice_no), o]));
@@ -149,7 +152,7 @@ function LargeOps({ p, goaml, large, reload }: { p: Period; goaml: boolean; larg
   return state(large) || (
     <>
       <Head title={goaml ? 'عمليات GoAML' : 'سجل زبائن العمليات الكبيرة'} p={p} />
-      {L ? <p className="text-[13px] text-muted">الحد القانوني الحالي: <span className="num">{f(L.limit)} د.ع ({f(Number(st.aml_usd) || 0)}$)</span>. تظهر العمليات فوق الحد {CURRENT}، أو التي سُجّلت فيها بيانات زبون.</p> : null}
+      {L ? <p className="text-[13px] text-muted">الحد القانوني الحالي: <span className="num">{f(L.limit)} {CUR} ({f(Number(st.aml_usd) || 0)}$)</span>. تظهر العمليات فوق الحد {CURRENT}، أو التي سُجّلت فيها بيانات زبون.</p> : null}
       {capped(rows) ? <Alert tone="warn">تعرض القائمة أول 1000 عملية في الفترة فقط. اختر فترة أقصر.</Alert> : null}
       {note ? <Alert tone="ok">{note}</Alert> : null}
       <div className="overflow-x-auto">

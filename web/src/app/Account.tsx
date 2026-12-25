@@ -11,6 +11,7 @@ import { Link } from '../ui/Link.tsx';
 import { PasswordField } from '../ui/PasswordField.tsx';
 import { AppShell } from './AppShell.tsx';
 import { googleButton } from './google.ts';
+import { setTheme, themeOf, type Theme } from './display.ts';
 import { PIN_RE, pinHash } from './lock.ts';
 import { api, googleClientId, msg } from './session.ts';
 import { changed, useStored } from './store-hook.ts';
@@ -26,6 +27,7 @@ export function Account() {
   const [pwNote, setPwNote] = useState<Note>(null), [busy, setBusy] = useState(false);
   const [gid, setGid] = useState<string | null | undefined>(undefined), [gNote, setGNote] = useState<Note>(null);
   const gEl = useRef<HTMLDivElement>(null);
+  const [theme, setTh] = useState<Theme>(() => themeOf(sessionStorage));
   const [pinCur, setPinCur] = useState(''), [pinNew, setPinNew] = useState(''), [pinNote, setPinNote] = useState<Note>(null);
 
   useEffect(() => { void googleClientId().then(setGid); }, []);
@@ -67,6 +69,9 @@ export function Account() {
     update(localStorage, (x) => { x.pinh = pinHash(pinNew); }); changed(); setPinCur(''); setPinNew(''); setPinNote({ bad: false, text: 'تم تعيين رمز القفل' });
   }
 
+  const flag = (k: 'dig' | 'hc', v: boolean) => { update(localStorage, (x) => { x[k] = v ? 1 : 0; }); changed(); };
+  const pickTheme = (t: Theme) => { setTheme(t); setTh(t); };
+
   return (
     <AppShell section="admin">
       <p><Link to="/settings">الإدارة</Link></p>
@@ -105,6 +110,18 @@ export function Account() {
         <h2 id="h_2fa" className="text-card font-bold">التحقق الثنائي</h2>
         <p className="text-[13px] text-muted">{s.totp ? 'مفعَّل ✓ — يُطلب رمز من تطبيق المصادقة عند الدخول.' : 'غير مفعَّل. يُنصح به للمالك والمدير: يحمي الحساب حتى لو سُرّبت كلمة المرور.'}</p>
         <p><Link to="/security">إعداد التحقق الثنائي</Link></p>
+      </section>
+      <section aria-labelledby="h_view" className={BOX}>
+        <h2 id="h_view" className="text-card font-bold">العرض</h2>
+        <label className="flex items-center gap-2"><input id="v_dig" type="checkbox" role="switch" checked={!!s.dig} onChange={(e) => flag('dig', e.target.checked)} /> الأرقام العربية الهندية (٠١٢٣)</label>
+        <label className="flex items-center gap-2"><input id="v_hc" type="checkbox" role="switch" checked={!!s.hc} onChange={(e) => flag('hc', e.target.checked)} /> التباين العالي</label>
+        <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <legend className="mb-1">الوضع الليلي</legend>
+          {([['auto', 'حسب الجهاز'], ['light', 'فاتح'], ['dark', 'داكن']] as const).map(([v, l]) => (
+            <label key={v} className="flex items-center gap-2"><input type="radio" name="v_theme" value={v} checked={theme === v} onChange={() => pickTheme(v)} /> {l}</label>
+          ))}
+        </fieldset>
+        <p className="text-[13px] text-muted">الأرقام والتباين لهذا الجهاز، والوضع الليلي لهذه الجلسة. العرض وحده يتغيّر، ولا يتغيّر أي رقم محسوب أو محفوظ.</p>
       </section>
     </AppShell>
   );

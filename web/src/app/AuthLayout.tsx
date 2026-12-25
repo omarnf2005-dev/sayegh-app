@@ -1,9 +1,13 @@
 // M3.1.2: إطار شاشتي الدخول ومتجر جديد من تصميم «تسجيل الدخول»: اللوحة الداكنة على الحاسوب، والشعار على الهاتف، والتبويبان
 // (رابطان حقيقيان بين الشاشتين، والحالي aria-current)، ثم محتوى الشاشة وتنبيه العمليات غير المرسلة على الجهاز.
+// M4.1.1b: ومعه «حذف العمليات المعلّقة» كما discardPending في public/core.js: التأكيد بنصه وعدد العمليات، ثم يُفرغ الطابور والفواتير
+// والتدقيق المحلية (outbox وinvL وauL) فلا يُرسل منها شيء.
 import { useEffect, useState, type ReactNode } from 'react';
-import { load } from '../client/index.ts';
+import { load, update } from '../client/index.ts';
 import { Alert } from '../ui/Alert.tsx';
+import { Button } from '../ui/Button.tsx';
 import { Link } from '../ui/Link.tsx';
+import { changed } from './store-hook.ts';
 
 const Check = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#d8b440" strokeWidth="2" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
@@ -11,12 +15,18 @@ const Check = () => (
 const TAB = 'flex min-h-[42px] flex-1 items-center justify-center rounded-ctl font-bold';
 
 export function AuthLayout({ tab, title, children }: { tab: 'in' | 'reg'; title: string; children: ReactNode }) {
-  const [pending, setPending] = useState(() => load(localStorage).outbox.length);
+  const [pending, setPending] = useState(() => load(localStorage).outbox.length), [gone, setGone] = useState(false);
   useEffect(() => {
     const on = () => setPending(load(localStorage).outbox.length);
     addEventListener('storage', on);
     return () => removeEventListener('storage', on);
   }, []);
+  const discard = () => {
+    const n = load(localStorage).outbox.length;
+    if (!n || !confirm('سيتم حذف ' + n + ' عملية معلّقة نهائياً ولن تُرسل للخادم. هل أنت متأكد؟')) return;
+    update(localStorage, (x) => { x.outbox = []; x.invL = []; x.auL = []; });
+    changed(); setPending(0); setGone(true);
+  };
   const item = (t: 'in' | 'reg', label: string, to: string) =>
     tab === t
       ? <span aria-current="page" className={TAB + ' bg-gold text-[#1c1912]'}>{label}</span>
@@ -48,8 +58,11 @@ export function AuthLayout({ tab, title, children }: { tab: 'in' | 'reg'; title:
           </nav>
           {children}
           {pending ? (
-            <Alert tone="warn">على هذا الجهاز <b className="num">{pending} عملية</b> لم تُرسل بعد. ستُرسل تلقائياً بعد دخولك لمتجرها.</Alert>
-          ) : null}
+            <Alert tone="warn">
+              على هذا الجهاز <b className="num">{pending} عملية</b> لم تُرسل بعد. ستُرسل تلقائياً بعد دخولك لمتجرها.
+              <Button onClick={discard} className="mt-2 block">حذف العمليات المعلّقة</Button>
+            </Alert>
+          ) : gone ? <Alert tone="ok">حُذفت العمليات المعلّقة</Alert> : null}
         </div>
       </main>
     </div>
