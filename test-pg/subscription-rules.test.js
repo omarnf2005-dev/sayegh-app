@@ -2,8 +2,9 @@
 // P3-S.0 (docs/migration-plan.md «P3-S: PR plan»): a characterization of what billing's subscription actions do today, before
 // capabilities() (P3-S.1) takes over their guards. For every state × every action that exists in lib/domain/billing.ts, the code
 // and Arabic message it throws, or what it leaves behind (the event it logs and the status after). Tests only: no production
-// code changes. What P3-S.1 changes on purpose, by the owner's decisions d1, d2 and d7, shows here as a changed row, named in
-// that PR. Each case runs on a store of its own (subscription_events is append-only, and the actions open their own transactions).
+// code changes. What P3-S.1 changed on purpose, by the owner's explicit decisions of 2026-12-25 (d1 to d8), shows here as a changed
+// row marked «P3-S.1»: d2 (no cancel in grace) is the one that changed an action of billing; d8 (no payment while suspended) is in
+// test-pg/subscription-caps.test.js, with payments. Each case runs on a store of its own (subscription_events is append-only, and the actions open their own transactions).
 // SQLite in memory, no database server needed; run with test:pg (separate from the 412).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -58,6 +59,8 @@ const MSG = {
   CANNOT_UNDO: ['انتهت الفترة؛ جدّد الاشتراك بدل التراجع عن الإلغاء', 400],
   PENDING_CHANGE: ['لديك تغيير باقة مجدول؛ ألغِه أو انتظر نهاية الفترة قبل التجديد', 409],
 };
+// P3-S.1 (d2): the same code, a message of its own in the grace period.
+const MSG_AT = { 'grace/cancel': ['انتهت المدة المدفوعة، وينتهي الاشتراك وحده بعد مهلة السماح، فلا حاجة لإلغائه', 400] };
 // What each action does in each state today. A code is a refusal (with MSG); «event → status» is a success that logged that event
 // and left the store in that status; «quote» is a successful upgrade quote (it writes nothing).
 const NO_PAID = { cancel: 'NOT_PAID', undo_cancel: 'NOT_CANCELLED', schedule: 'NOT_SCHEDULABLE', cancel_schedule: 'NO_PENDING', upgrade: 'NOT_UPGRADABLE',
@@ -70,8 +73,9 @@ const TODAY = {
     upgrade: 'quote', renew: 'renewed.early → active', subscribe_other: 'USE_UPGRADE_OR_SCHEDULE' },
   cancelled_pending: { cancel: 'NOT_CANCELLABLE', undo_cancel: 'cancel.undone → active', schedule: 'NOT_SCHEDULABLE', cancel_schedule: 'NO_PENDING',
     upgrade: 'NOT_UPGRADABLE', renew: 'renewed.early → active', subscribe_other: 'USE_UPGRADE_OR_SCHEDULE' },
-  // d2: a cancel in the grace period leaves the store read-only at once (the paid period has already ended).
-  grace: { cancel: 'cancel.requested → readonly', undo_cancel: 'NOT_CANCELLED', schedule: 'change.scheduled → grace', cancel_schedule: 'NO_PENDING',
+  // d2 (P3-S.1): a cancel in the grace period is refused. Before, it succeeded and left the store read-only at once
+  // ('cancel.requested → readonly'), from the end of the paid period, with no undo.
+  grace: { cancel: 'NOT_CANCELLABLE', undo_cancel: 'NOT_CANCELLED', schedule: 'change.scheduled → grace', cancel_schedule: 'NO_PENDING',
     upgrade: 'NOT_UPGRADABLE', renew: 'renewed → active', subscribe_other: 'renewed → active' },
   paid_readonly: LAPSED,
   cancelled_readonly: { ...LAPSED, undo_cancel: 'CANNOT_UNDO' },
@@ -103,7 +107,7 @@ for (const st of Object.keys(STATES)) {
       } catch (e) {
         assert.ok(e instanceof B.BillingError, `${st}/${ac}: ${e && e.message}`);
         got = e.code;
-        assert.deepEqual([e.message, e.status], MSG[e.code], `${st}/${ac}: message of ${e.code}`);
+        assert.deepEqual([e.message, e.status], MSG_AT[st + '/' + ac] || MSG[e.code], `${st}/${ac}: message of ${e.code}`);
         assert.deepEqual(await sub(s), before, `${st}/${ac}: a refusal writes nothing`);
       }
       assert.equal(got, want, `${st}/${ac}`);
@@ -111,12 +115,18 @@ for (const st of Object.keys(STATES)) {
   });
 }
 
-test('d2 today in detail: cancelling in grace makes the store read-only from the end of the paid period, with no undo', async () => {
-  const s = mk(), now = await STATES.grace(s), { period_end } = await sub(s);
-  await B.requestCancel(db, s, { reason: 'السعر', now });
+test('d2 (P3-S.1, the owner\'s explicit decision of 2026-12-25): no cancel in grace; the store keeps writing until grace ends, then is read-only', async () => {
+  const s = mk(), now = await STATES.grace(s), before = await sub(s);
+  await assert.rejects(() => B.requestCancel(db, s, { reason: 'السعر', now }), (x) => x.code === 'NOT_CANCELLABLE' && x.message === MSG_AT['grace/cancel'][0]);
+  assert.deepEqual(await sub(s), before);
   const e = await B.entitlement(db, s, now);
-  assert.equal(e.status, 'readonly'); assert.equal(e.can_write, false); assert.equal(e.readonly_since, period_end);
-  await assert.rejects(() => B.undoCancel(db, s, { now }), (x) => x.code === 'CANNOT_UNDO');
+  assert.equal(e.status, 'grace'); assert.equal(e.can_write, true);
+  assert.equal((await B.entitlement(db, s, before.grace_ends_at)).status, 'readonly');
+  // the last moment of the paid period still cancels to its end; the first moment of grace does not
+  const a = mk(); await STATES.active(a); const pe = (await sub(a)).period_end;
+  assert.equal(!!(await B.requestCancel(db, a, { reason: 'السعر', now: pe - 1 })).cancel_at_period_end, true);
+  const b = mk(); await STATES.active(b);
+  await assert.rejects(() => B.requestCancel(db, b, { reason: 'السعر', now: pe }), (x) => x.code === 'NOT_CANCELLABLE');
 });
 
 test('d3 today in detail: a scheduled change waits for the next renewal payment; with no payment the subscription lapses as before', async () => {
