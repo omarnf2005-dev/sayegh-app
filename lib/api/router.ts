@@ -27,7 +27,7 @@ import * as apiKeys from './routes/apikeys.ts';
 import * as apiLabels from './routes/labels.ts'; // M3.4c.0: ملصقات الباركود
 import { publicHandler } from './public.ts';
 import * as billing from '../domain/billing.ts';
-import '../domain/legal.ts';
+import * as legal from '../domain/legal.ts';
 import '../domain/payments.ts';
 import * as users from '../domain/users.ts';
 import { readToken } from '../auth/token.ts';
@@ -125,6 +125,19 @@ function swBody(webDir: string): Buffer {
   return Buffer.from(text, 'utf8');
 }
 
+// P3-S.4، د6 (موافقة المالك الصريحة 2026-12-25): حين ينتظر المتجر موافقة على مستند نشره مالك المنصة بطلب إعادة الموافقة
+// (legal.pendingFor بـ requires_reacceptance، كما يعرضه /legal/status)، تُرفض كتابات المالك وحده. ومستند نُشر بلا طلب إعادة موافقة
+// لا يمنع شيئاً، ولو لم يوافق عليه متجر سُجّل قبل نشره، لأن مالك المنصة لم يطلبها: يبقى في /legal/status لتعرضه الواجهة. والبائع والمحاسب يستمران، ويرون تنبيهاً في الواجهة (P3-U). وGET لا يُمنع أبداً.
+// ويُستثنى ما يلزم ليوافق المالك أو يدير اشتراكه وبياناته: الدخول والحساب، والمستندات، والاشتراك، والدفع والاسترداد، والتصدير.
+// و/sync/push لا يُرفض بسبب الشروط في أي حال، حتى لا تضيع عمليات تمت دون اتصال. ويُحسب pendingFor لطلب كتابة المالك غير المستثنى
+// وحده، فلا كلفة على غيره، ولا يُخزَّن، فنشر مستند أو موافقة يظهر أثرهما في الطلب التالي من أي نسخة.
+const REACCEPT_ALLOW = ['/auth/', '/legal/', '/subscription', '/payments', '/refunds', '/export/', '/sync/push'];
+const REACCEPT_MSG = 'نُشرت شروط جديدة تنتظر موافقتك — راجعها ووافق عليها لمتابعة التعديل. البيع والمزامنة مستمرّان';
+async function mustReaccept(db?: any, a?: any, method?: any, p?: any) {
+  if (!a || a.role !== 'owner' || method === 'GET' || REACCEPT_ALLOW.some((x) => p.startsWith(x))) return false;
+  return (await legal.pendingFor(db, a.store_id)).some((d: any) => d.requires_reacceptance);
+}
+
 // P3-S.3: يكتب جواباً مجرىً (streamed في http.ts) بضغط خلفي. خطأ بعد الترويسات يقطع الاتصال (destroy)، فلا يُقرأ ملف ناقص كأنه كامل.
 // ويُنتظر، فخطأ قبل الترويسات يصل إلى catch الموجّه.
 async function pipeOut(res?: any, { headers, fn }: any = {}) {
@@ -211,6 +224,8 @@ function createApp(db?: any, opts: any = {}) {
         if (a) {
           const gr = await billing.guardRoute(db, a.store_id, req.method, url.pathname);
           if (gr) throw new HttpErr(gr.status, gr.message, gr.code);
+          // P3-S.4، د6 (موافقة المالك الصريحة 2026-12-25): مستند قانوني ينتظر موافقة المتجر يمنع المالك وحده من الكتابة حتى يوافق
+          if (await mustReaccept(db, a, req.method, url.pathname)) throw new HttpErr(403, REACCEPT_MSG, 'LEGAL_REACCEPT_REQUIRED');
         }
         let body: any = {};
         if (req.method === 'POST') {
