@@ -107,3 +107,25 @@ test('per-mille, paths, CSV links, labels, funnel bars, cohort cells and the chu
     'من 11 متجراً مدفوعاً في أول يوم من الفترة.', 'من 103 متاجر مدفوعة في أول يوم من الفترة.', 'من 111 متجراً مدفوعاً في أول يوم من الفترة.'], 'Arabic number agreement');
   assert.deepEqual(AN.FLOWS.map((f) => f[0]), ['new', 'activations', 'churned', 'suspended', 'reactivated', 'upgrades', 'downgrades'], 'the flows flowMetrics returns');
 });
+
+test('the weights form, the sum, a signal value and the points (P5-U.3)', () => {
+  const W = B.DEFAULTS.health_weights, f = AN.weightsForm(W);
+  assert.deepEqual(f, { login: '20', activity: '20', invoices: '25', inventory: '10', sync: '10', payment: '15' });
+  assert.deepEqual(AN.weightsForm(null), { login: '', activity: '', invoices: '', inventory: '', sync: '', payment: '' });
+  assert.deepEqual(AN.weightsOf(f), W);
+  assert.equal(AN.weightsProblem(AN.weightsOf(f)), null);
+  assert.deepEqual(AN.weightsOf({ ...f, login: ' 21 ' }).login, 21, 'trimmed');
+  for (const bad of ['1.5', '-3', '', 'x', '1e2', '1000', '٢٠']) {
+    const w = AN.weightsOf({ ...f, login: bad });
+    assert.ok(AN.weightsProblem(w), 'refused: ' + bad);
+    assert.equal(AN.weightsSum({ ...f, login: bad }), null, bad);
+  }
+  assert.equal(AN.weightsSum(f), 100);
+  assert.equal(AN.weightsSum({ ...f, login: '30' }), 110);
+  assert.equal(AN.weightsProblem(AN.weightsOf({ ...f, login: '30' })), 'مجموع الأوزان 110، ويجب أن يكون 100');
+  const t = (x) => 'T' + x;
+  assert.deepEqual([['login', null], ['login', 5], ['activity', 7], ['invoices', 12], ['inventory', 0], ['sync', undefined], ['payment', 'grace'], ['payment', null]].map(([k, v]) => AN.signalValue(k, v, t)),
+    ['لا شيء', 'T5', 'T7', '12', '0', '0', 'سماح', 'بلا اشتراك']);
+  assert.deepEqual([7.4, 0, 20, NaN, null, '3'].map(AN.points), ['7.4', '0', '20', '—', '—', '—']);
+});
+

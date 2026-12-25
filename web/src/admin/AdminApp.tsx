@@ -39,7 +39,7 @@ export default function AdminApp() {
         <main><h1 className="text-[24px] font-extrabold">الصفحة غير موجودة</h1></main>
       ) : !can(session.admin, ...nav[2]) ? (
         <main><h1 className="text-[24px] font-extrabold">{nav[1]}</h1><p className="mt-3" role="status">{NOT_YOURS}</p></main>
-      ) : key === 'home' ? <AdminHome admin={session.admin} /> : key === 'subs' ? <Subscribers admin={session.admin} /> : key === 'analytics' ? <Analytics /> : key === 'payments' ? <Payments admin={session.admin} /> : key === 'plans' ? <Plans admin={session.admin} /> : key === 'settings' ? <Settings admin={session.admin} /> : key === 'legal' ? <Legal admin={session.admin} /> : key === 'admins' ? <Admins admin={session.admin} /> : <Audit />}
+      ) : key === 'home' ? <AdminHome admin={session.admin} /> : key === 'subs' ? <Subscribers admin={session.admin} /> : key === 'analytics' ? <Analytics admin={session.admin} /> : key === 'payments' ? <Payments admin={session.admin} /> : key === 'plans' ? <Plans admin={session.admin} /> : key === 'settings' ? <Settings admin={session.admin} /> : key === 'legal' ? <Legal admin={session.admin} /> : key === 'admins' ? <Admins admin={session.admin} /> : <Audit />}
     </AdminShell>
   );
 }
