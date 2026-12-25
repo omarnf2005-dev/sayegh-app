@@ -1,7 +1,7 @@
 // M3.8.3: طريقة الاستلام كـ methodForm وmethodSave في public/admin.html، للمالك (والخادم الحكم): النوع والاسم والترتيب والمستفيد والتعليمات
 // والتفعيل، ورقم الحساب يُكتب ولا يُقرأ: الحقل فارغ دائماً، ويُرسل حين يُكتب وحده (methodBody)، والحالي آخر 4 أرقام كما يعيدها الخادم (القرار 8).
 // ولا PIN ولا CVV. وبعد الحفظ «تم الحفظ» ويُمحى الرقم المكتوب، وتُقرأ القائمة من جديد.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Field } from '../ui/Field.tsx';
@@ -18,7 +18,7 @@ export function MethodForm({ method, kinds, onClose, onSaved }: { method: Method
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null), [busy, setBusy] = useState(false);
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => { close.current?.focus(); }, []);
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
+  useLayoutEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
   const save = async () => {
     const b = methodBody(f);
     if (b.error !== undefined) { setMsg({ tone: 'bad', text: b.error }); return; }

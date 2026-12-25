@@ -5,7 +5,7 @@
 //  - الملاحظات والوسوم (المالك والدعم)؛
 //  - والخط الزمني.
 // وبعد كل إجراء رسالته، وتُقرأ التفاصيل والجدول من جديد.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Field } from '../ui/Field.tsx';
@@ -46,7 +46,7 @@ export function SubPanel({ id, admin, onClose, onChanged }: { id: string; admin:
     seeded.current = true;
     setGov(d.store.governorate || ''); setTags(d.store.tags.join('، ')); setNotes(d.store.notes || ''); setPp(d.subscription.plan_id || '');
   }, [d]);
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
+  useLayoutEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
   const act = async (path: string, body: unknown, done: string) => {
     setBusy(true); setMsg(null);
     try { await adminApi.call('POST', '/subscribers/' + encodeURIComponent(id) + path, body); setMsg({ tone: 'ok', text: done }); reload(); onChanged(); }

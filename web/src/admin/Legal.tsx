@@ -1,7 +1,7 @@
 // M3.8.4: المستندات القانونية في لوحة المنصة كـ legalView وlegalOpen وlegalForm في public/admin.html: لكل نوع جدول إصداراته (للجميع)،
 // و«+ إصدار جديد» للمالك يحفظ مسودة؛ والمستند يُفتح بمعاينته كما يعرضها الخادم (نصاً، لا HTML)، والمسودة للمالك تُعدَّل وتُحفظ وتُنشر بتأكيد
 // القديمة (القرار 9). والنص المنشور لا يُعدَّل، والخادم الحكم في الطول والمتغيرات.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Field } from '../ui/Field.tsx';
@@ -15,7 +15,7 @@ type Doc = { id: string; kind: string; version: number; title: string; status: s
 type List = { kinds: { kind: string; label: string }[]; docs: Doc[] };
 
 function useEscape(onClose: () => void) {
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
+  useLayoutEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
 }
 const Dialog = ({ title, onClose, children }: { title: React.ReactNode; onClose: () => void; children: React.ReactNode }) => {
   const close = useRef<HTMLButtonElement>(null);

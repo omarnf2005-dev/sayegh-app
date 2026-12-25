@@ -1,7 +1,7 @@
 // M3.8.3: طلب الاسترداد كـ refundOpen في public/admin.html: السبب والدفعة والإيصال والتاريخ، وشرح المحل، وأعلامه (refundFlag)، ثم القرار للجديد:
 // المبلغ (افتراضيه مبلغ الدفعة، وعدد صحيح قبل الطلب، والخادم يحدّه بمبلغها) والطريقة والمرجع وأثره على الاشتراك والسبب، و«اعتماد الاسترداد»
 // و«رفض» (السبب إلزامي، refundBody). وللمقضيّ فيه سطر القرار. وبعد القرار رسالته، ويُقرأ الطلب والقائمة من جديد.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Field } from '../ui/Field.tsx';
@@ -24,7 +24,7 @@ export function RefundPanel({ id, onClose, onChanged }: { id: string; onClose: (
   const seeded = useRef(false), close = useRef<HTMLButtonElement>(null);
   useEffect(() => { close.current?.focus(); }, []);
   useEffect(() => { if (x && !seeded.current) { seeded.current = true; setF((v) => ({ ...v, amount: String(x.order_amount) })); } }, [x]);
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
+  useLayoutEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
   const decide = async (decision: 'approve' | 'reject') => {
     const b = refundBody(decision, reason, f);
     if (b.error !== undefined) { setMsg({ tone: 'bad', text: b.error }); return; }
