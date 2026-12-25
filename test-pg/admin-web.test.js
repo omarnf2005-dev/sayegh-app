@@ -345,6 +345,9 @@ test('M3.8.3: the payment and refund colours, the refund actions and flags as th
   assert.deepEqual(PY.PAY_DEFAULT, { status: 'submitted', q: '', page: 1 }, 'the old page starts with what waits');
   assert.equal(PY.payQuery({ status: 'all', q: 'ref 1', page: 2 }), 'status=all&q=ref+1&page=2');
   assert.equal(PY.claimedDiffers({ amount_claimed: null, amount_iqd: 5 }), false); assert.equal(PY.claimedDiffers({ amount_claimed: 5, amount_iqd: 5 }), false); assert.equal(PY.claimedDiffers({ amount_claimed: 4, amount_iqd: 5 }), true);
+  for (const [t, k] of [['image/png', 'image'], ['image/jpeg', 'image'], ['image/webp', 'image'], ['IMAGE/PNG', 'image'], ['application/pdf', 'pdf'], ['application/pdf; charset=binary', 'pdf'],
+    ['text/html', null], ['image/svg+xml', null], ['image/gif', null], ['application/octet-stream', null], ['', null]]) assert.equal(PY.proofKind(t), k, t || 'empty');
+  assert.equal(PY.UNSUPPORTED, 'نوع ملف غير مدعوم');
   const rows = (...r) => r.map(([id, status]) => ({ id, status }));
   const order = ['a', 'b', 'c', 'd'];
   assert.equal(PY.nextOf(order, rows(['a', 'submitted'], ['b', 'submitted'], ['c', 'submitted']), 'b'), 'c', 'the one after');

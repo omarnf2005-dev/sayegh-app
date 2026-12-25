@@ -92,6 +92,16 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  s.csp('pdf');
  const last=pdf.getAttribute('href');s.d.dispatchEvent(new s.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
  assert.ok(await until(()=>!s.dlg()),'Escape closes');assert.ok(s.revoked.includes(last),'closing revokes the link');
+ // رابط PDF يُبنى دائماً بنوع application/pdf، لا بنوع رد الخادم كما هو (طلب المنسّق على #278)
+ await db.prepare("UPDATE payment_submissions SET proof_mime='application/pdf; charset=binary' WHERE order_id=?").run(o3.id);
+ s.openRow('طلبات الدفع','محل الثالث');assert.ok(await until(()=>s.dlg()&&[...s.dlg().querySelectorAll('a')].find(a=>a.textContent==='فتح ملف PDF')),'the PDF link');
+ assert.equal(s.blobs.at(-1).type,'application/pdf','built as application/pdf');s.click(s.btn('إغلاق'));assert.ok(await until(()=>!s.dlg()));
+ // إيصال بنوع آخر من الخادم (HTML): لا صورة ولا رابط (طلب المنسّق على #278)
+ await db.prepare("UPDATE payment_submissions SET proof_mime='text/html' WHERE order_id=?").run(o3.id);
+ const nb=s.blobs.length;s.openRow('طلبات الدفع','محل الثالث');
+ assert.ok(await until(()=>s.dlg()&&s.$('#pp_t').textContent==='اشتراك — محل الثالث'&&s.dlg().textContent.includes('نوع ملف غير مدعوم')),'an unsupported type');
+ assert.ok(!s.dlg().querySelector('img')&&!s.dlg().querySelector('a'),'no image and no link');assert.equal(s.blobs.length,nb,'no blob link made');
+ s.csp('unsupported proof');s.click(s.btn('إغلاق'));assert.ok(await until(()=>!s.dlg()));
  // «الكل» بحالاتها
  s.type('#pst','all');assert.ok(await until(()=>s.rows('طلبات الدفع').length===3));assert.deepEqual(s.rows('طلبات الدفع').map(r=>r[7]).sort(),['بانتظار المراجعة','معتمد','مرفوض'].sort());
  assert.ok([...s.$('#pst').options].some(x=>x.textContent==='معتمد (1)'));

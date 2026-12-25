@@ -32,6 +32,15 @@ export type PayFilter = { status: string; q: string; page: number };
 export const PAY_DEFAULT: PayFilter = { status: 'submitted', q: '', page: 1 };
 export const payQuery = (f: PayFilter): string => new URLSearchParams({ status: f.status, q: f.q, page: String(f.page) }).toString();
 
+/** طريقة عرض الإيصال المرفق من نوع رد الخادم (طلب المنسّق على #278): الصور الثلاث التي يقبلها الخادم وحدها صورةً، وPDF رابطاً يُبنى
+ * دائماً بنوع application/pdf، وغيرهما (HTML أو SVG مثلاً) بلا رابط ولا صورة، حتى لا يُعرض ملف مرفوع كصفحة من أصل اللوحة. */
+export const PROOF_IMAGES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp'];
+export const UNSUPPORTED = 'نوع ملف غير مدعوم';
+export function proofKind(type: string): 'image' | 'pdf' | null {
+  const t = type.split(';')[0]!.trim().toLowerCase();
+  return PROOF_IMAGES.includes(t) ? 'image' : t === 'application/pdf' ? 'pdf' : null;
+}
+
 /** المبلغ المُدّعى مخالف للمطلوب (يُلوَّن كالقديمة). */
 export const claimedDiffers = (o: { amount_claimed: number | null; amount_iqd: number }): boolean => o.amount_claimed != null && o.amount_claimed !== o.amount_iqd;
 

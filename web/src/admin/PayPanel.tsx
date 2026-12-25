@@ -1,6 +1,7 @@
 // M3.8.3: مراجعة طلب الدفع كـ payOpen في public/admin.html، في نافذة تملأ الشاشة على الهاتف (التصميم المعتمد: واحداً واحداً):
 // الحالة والمطلوب والمُدّعى (بلون المخالفة) وحالة المحل الآن، وأعلام المراجعة، والطريقة والمرجع والتواريخ والإيصال، والإيصال المرفق من الخادم
-// بالرمز (صورة أو رابط PDF، ورابط blob يُلغى عند الإغلاق أو الانتقال، القرار 8)، ثم القرار لما ينتظر المراجعة:
+// بالرمز (صورة للصور الثلاث، ورابط PDF يُبنى بنوع application/pdf، وغيرهما «نوع ملف غير مدعوم» بلا رابط، proofKind؛ ورابط blob يُلغى
+// عند الإغلاق أو الانتقال، القرار 8)، ثم القرار لما ينتظر المراجعة:
 // «قبول وتفعيل» بتأكيد القديمة، و«رفض مع سبب» بسبب إلزامي قبل الطلب (decideBody، والخادم يشترط 3 أحرف)، و«التالي» إلى ما بعده بانتظار
 // المراجعة في القائمة (nextOf). وبعد القرار رسالته، وتُقرأ التفاصيل والقائمة من جديد.
 import { useEffect, useRef, useState } from 'react';
@@ -11,7 +12,7 @@ import { FLG, KL, PL, PS } from './labels.ts';
 import { adminApi } from './useAdmin.ts';
 import { decideBody } from './bodies.ts';
 import { dt, money } from './subs.ts';
-import { claimedDiffers, nextOf, PCOL } from './pay.ts';
+import { claimedDiffers, nextOf, PCOL, proofKind, UNSUPPORTED } from './pay.ts';
 import { StatusTag, Tag, useLoad } from './parts.tsx';
 
 export type OrderRow = {
@@ -36,7 +37,13 @@ function useProof(id: string, has: boolean): Proof {
     let live = true, url = '';
     setP(null);
     adminApi.file('/payments/' + encodeURIComponent(id) + '/proof', 'تعذّر تحميل الإيصال').then(
-      (b) => { url = URL.createObjectURL(b); if (live) setP({ url, image: b.type.startsWith('image/') }); else URL.revokeObjectURL(url); },
+      (b) => {
+        if (!live) return;
+        const kind = proofKind(b.type);
+        if (!kind) { setP({ error: UNSUPPORTED }); return; }
+        url = URL.createObjectURL(kind === 'pdf' ? new Blob([b], { type: 'application/pdf' }) : b);
+        setP({ url, image: kind === 'image' });
+      },
       (e) => { if (live) setP({ error: e instanceof Error ? e.message : 'تعذّر تحميل الإيصال' }); },
     );
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
