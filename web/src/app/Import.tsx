@@ -29,7 +29,7 @@ function Block({ kind, ready, onDone }: { kind: Kind; ready: boolean; onDone: (t
   };
   return (
     <section aria-labelledby={'im_' + kind} className={BOX}>
-      <h2 id={'im_' + kind} className="text-card font-bold">{h.title}</h2>
+      <h2 id={'im_' + kind} className="text-title font-bold">{h.title}</h2>
       <p className="text-[13px] text-muted">ملف CSV (يمكن حفظ Excel بصيغة CSV). الأعمدة بالترتيب: <b>{h.cols}</b><br />مثال: <span dir="auto">{h.ex}</span></p>
       <label htmlFor={'imf_' + kind} className="text-[13px] text-muted">ملف {h.title}</label>
       <input ref={input} id={'imf_' + kind} type="file" accept=".csv,.txt,.tsv" disabled={!ready} onChange={(e) => read(e.target.files?.[0])} className="min-h-[46px]" />

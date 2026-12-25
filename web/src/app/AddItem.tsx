@@ -47,7 +47,7 @@ export function AddItem({ onDone }: { onDone: (text: string, id: string) => void
   };
   return (
     <form id="ai_f" noValidate onSubmit={save} aria-labelledby="ai_t" className="flex flex-col gap-3 rounded-[14px] border border-line bg-card p-4">
-      <h2 id="ai_t" className="text-card font-bold">قطعة جديدة</h2>
+      <h2 id="ai_t" className="text-title font-bold">قطعة جديدة</h2>
       <div className="grid gap-3 md:grid-cols-3">
         <Field id="ai_n" label="الاسم" value={name} onChange={(e) => setName(e.target.value)} />
         <Field id="ai_w" label="الوزن (غرام)" type="number" inputMode="decimal" step="0.1" min="0" value={w} onChange={(e) => setW(e.target.value)} />

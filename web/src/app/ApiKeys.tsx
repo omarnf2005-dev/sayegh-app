@@ -56,7 +56,7 @@ export function ApiKeys() {
       {head}
       {made ? (
         <section role="dialog" aria-labelledby="ak_made" className={BOX + ' border-warn'}>
-          <h2 id="ak_made" className="text-card font-bold">تم إنشاء المفتاح</h2>
+          <h2 id="ak_made" className="text-title font-bold">تم إنشاء المفتاح</h2>
           <Alert tone="warn">{made.note}</Alert>
           <pre id="ak_key" dir="ltr" className="select-all whitespace-pre-wrap break-all rounded-ctl border border-line bg-bg p-3 text-left text-[14px]">{made.key}</pre>
           {copied ? <p className="text-[13px] text-muted">{copied}</p> : null}
@@ -68,7 +68,7 @@ export function ApiKeys() {
       ) : null}
       {note ? <Alert tone={note.bad ? 'bad' : 'ok'}>{note.text}</Alert> : null}
       <form noValidate onSubmit={(e) => void add(e)} className={BOX} aria-labelledby="ak_new">
-        <h2 id="ak_new" className="text-card font-bold">مفتاح جديد</h2>
+        <h2 id="ak_new" className="text-title font-bold">مفتاح جديد</h2>
         <div className="grid gap-3 md:grid-cols-3">
           <Field id="ak_n" label="الاسم" placeholder="مثال: نظام المحاسبة" value={name} onChange={(e) => setName(e.target.value)} />
           <div className="flex flex-col gap-1">
@@ -83,7 +83,7 @@ export function ApiKeys() {
         <Button type="submit" tone="primary" className="self-start" disabled={busy}>إنشاء المفتاح</Button>
       </form>
       <section aria-labelledby="ak_list" className={BOX}>
-        <h2 id="ak_list" className="text-card font-bold">المفاتيح</h2>
+        <h2 id="ak_list" className="text-title font-bold">المفاتيح</h2>
         {loadErr ? <p className="text-muted">{loadErr}</p> : list === null ? <p className="text-muted">جارٍ التحميل…</p> : list.length ? (
           <ul className="flex flex-col">{list.map((k) => (
             <li key={k.id} data-key={k.id} className="flex flex-col gap-2 border-b border-line py-2.5 last:border-0 md:flex-row md:items-center">
@@ -99,7 +99,7 @@ export function ApiKeys() {
         {next ? <Button type="button" className="self-start" disabled={busy} onClick={() => void load(next)}>عرض المزيد</Button> : null}
       </section>
       <section aria-labelledby="ak_docs" className={BOX}>
-        <h2 id="ak_docs" className="text-card font-bold">التوثيق السريع</h2>
+        <h2 id="ak_docs" className="text-title font-bold">التوثيق السريع</h2>
         <pre dir="ltr" className="overflow-x-auto whitespace-pre rounded-ctl border border-line bg-bg p-3 text-left text-[13px]">{docs(base)}</pre>
         <a className="self-start rounded-ctl border border-line px-3 py-2 font-bold" href={base + '/api/v1/openapi.json'} target="_blank" rel="noopener">مواصفة OpenAPI (JSON)</a>
         <p className="text-[13px] text-muted">الحد 120 طلباً/دقيقة لكل مفتاح. مفاتيح Sandbox (dhs_test_…) تعمل على بيانات ثابتة ولا تلمس بيانات متجرك. لا تُعاد التكلفة والأرباح عبر API أبداً.</p>

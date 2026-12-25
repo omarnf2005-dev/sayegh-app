@@ -167,7 +167,7 @@ export function Register() {
         <div role="dialog" aria-modal="true" aria-labelledby="ldt" className="fixed inset-0 z-10 flex items-center justify-center bg-black/50 p-4"
           onKeyDown={(e) => { if (e.key === 'Escape') setOpen(null); }}>
           <div className="flex max-h-[85dvh] w-full max-w-xl flex-col gap-2 rounded-[14px] bg-card p-5">
-            <h2 id="ldt" className="text-card font-bold">{open.title}</h2>
+            <h2 id="ldt" className="text-title font-bold">{open.title}</h2>
             <p className="num text-[13px] text-muted">الإصدار {open.version} · {new Date(open.published_at).toLocaleDateString('en-GB')}</p>
             <div className="overflow-auto leading-[1.9]">{md(open.text)}</div>
             <Button ref={closeEl} onClick={() => setOpen(null)}>إغلاق</Button>

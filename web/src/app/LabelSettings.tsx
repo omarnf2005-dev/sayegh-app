@@ -49,7 +49,7 @@ export function LabelSettings() {
   const box = 'flex flex-col gap-3 rounded-[14px] border border-line bg-card p-4', sel = 'min-h-[44px] rounded-ctl border border-line bg-bg px-3 text-ink';
   return (
     <section aria-labelledby="h_lb" className={box}>
-      <h2 id="h_lb" className="text-card font-bold">ملصقات الباركود</h2>
+      <h2 id="h_lb" className="text-title font-bold">ملصقات الباركود</h2>
       <p className="text-[13px] text-muted">اختيارية: فعّلها إن كانت لديك طابعة ملصقات. وهي معطّلة يعمل التطبيق كما هو، والباركود يُمسح بالقارئ كالعادة.</p>
       {!read ? <Alert tone="warn">لم يُقرأ إعداد الملصقات على هذا الجهاز بعد: اتصل بالخادم مرة ليظهر ويُعدَّل.</Alert> : (
         <form noValidate onSubmit={save} className="flex flex-col gap-3">

@@ -71,7 +71,7 @@ export function Login() {
           {first.expired ? <Alert tone="warn">انتهت جلستك، سجّل الدخول من جديد.</Alert> : null}
           {choose ? (
             <section aria-labelledby="ch" className="flex flex-col gap-2.5">
-              <h2 id="ch" className="text-card font-bold">اختر المتجر</h2>
+              <h2 id="ch" className="text-title font-bold">اختر المتجر</h2>
               <p className="text-muted">وُجد أكثر من متجر بالاسم وكلمة المرور نفسيهما:</p>
               <ul className="flex flex-col gap-2">
                 {choose.list.map((c) => (
