@@ -2,7 +2,7 @@
 // M2.0 (docs/migration-plan.md «M2: PR plan»): the boot of server.js moved to lib/api/boot.ts, so that the Next.js entry (M2.1) runs
 // it too. Next.js builds instrumentation and the route handler into two bundles, each with its own copy of the module, so boot() must
 // run once per process whatever the copy: the same database handle, the same app, one backup, and the background timers once (three
-// intervals and the 5-second price fetch). And the secret check stays before the database is opened, as in server.js (boot-secret).
+// intervals, four since P5-S1.2, and the 5-second price fetch). And the secret check stays before the database is opened, as in server.js (boot-secret).
 // Each case runs in a child process in a temporary folder. No database server is needed: run with test:pg (separate from the 412).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -50,7 +50,7 @@ test('boot() runs once per process, from two copies of the module: one database,
   const r = await child(src, { JWT_SECRET: 'b'.repeat(48) });
   assert.equal(r.code, 0, r.out);
   const got = JSON.parse(r.out.split('RESULT')[1]);
-  assert.deepEqual(got, { same: true, db: 'function', app: 'function', n: { interval: 3, price: 1 } });
+  assert.deepEqual(got, { same: true, db: 'function', app: 'function', n: { interval: 4, price: 1 } }); // P5-S1.2: the hourly daily-snapshot job is the fourth interval
   assert.equal(r.files.db, true);
   assert.equal(r.files.backups.length, 1, 'one backup file: ' + r.files.backups.join(' '));
 });
