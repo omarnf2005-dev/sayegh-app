@@ -15,12 +15,12 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  const login=async(name,a)=>{const r=await (await fetch(base+'/admin/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name,password:'admin-pass-123',code:totp(a.totp_secret)})})).json();return {token:r.token,admin:r.admin}};
  const so=await login('owner1',owner),sf=await login('fin1',fin);
  const vc=()=>{const v=new VirtualConsole();v.on('jsdomError',e=>{if(!/Not implemented|navigation/i.test(e.message))console.error(e)});return v};
- const old=async(b,seed)=>{const dom=await JSDOM.fromURL(b+'/admin',{runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc(),beforeParse(w){w.fetch=(u,o)=>fetch(new URL(u,b+'/'),o);if(seed){w.sessionStorage.setItem('adm_token',seed.token);w.sessionStorage.setItem('adm_admin',JSON.stringify(seed.admin))}}});return dom.window};
+ const old=async(b,seed)=>{const dom=await JSDOM.fromURL(b+'/old/admin',{runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc(),beforeParse(w){w.fetch=(u,o)=>fetch(new URL(u,b+'/'),o);if(seed){w.sessionStorage.setItem('adm_token',seed.token);w.sessionStorage.setItem('adm_admin',JSON.stringify(seed.admin))}}});return dom.window};
  const link=w=>{const a=w.document.querySelector('#nwa a');return a&&[a.textContent,a.getAttribute('href')]};
 
  // 1) الدخول في القديمة: «جرّب الدخول الجديد»
  let w=await old(base);assert.ok(await until(()=>link(w)),'the login link');assert.deepEqual(link(w),['جرّب الدخول الجديد','/app/admin/login']);
- assert.equal(w.location.pathname,'/admin','no redirect');
+ assert.equal(w.location.pathname,'/old/admin','no redirect');
 
  // 2) كل قسم إلى القسم نفسه، والمدفوعات إلى تبويبها
  w=await old(base,so);
@@ -40,9 +40,10 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  assert.ok(await until(()=>dom.window.document.querySelector('section[aria-label="جدول الباقات"] tbody tr')),'the new section with the same session');
  assert.equal(dom.window.location.pathname,'/app/admin/plans','no new login');
 
- // 4) بلا بناء للجديدة: لا رابط
- w=await old(base0);await wait(400);assert.equal(link(w),null,'no build: no login link');assert.equal(w.document.querySelector('#nwa').innerHTML,'');
- w=await old(base0,so);await until(()=>w.document.querySelector('#main #nwa'));await wait(300);assert.equal(link(w),null,'no build: no section link');
+ // 4) بلا بناء للجديدة: منذ M4.1.1 تجيب /app/admin بلا بناء بصفحة «لم تُبنَ الواجهة» (لأن /admin يحوّل إليها)، فيظهر الرابط في القديمة
+ //    (على /old/admin حتى تُحذف في M4.1.2)، ويفتح تلك الصفحة.
+ w=await old(base0);assert.ok(await until(()=>link(w)),'no build: the login link, to the short page');assert.deepEqual(link(w),['جرّب الدخول الجديد','/app/admin/login']);
+ const nb=await (await fetch(base0+'/app/admin/login')).text();assert.match(nb,/لم تُبنَ الواجهة/,'the page the link opens without a build');
 
  srv.close();bare.close();console.log('app-admin-links OK');process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1)});

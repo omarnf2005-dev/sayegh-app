@@ -14,7 +14,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const s1=await mkStore('محل الأول'),s2=await mkStore('محل الثاني'),s3=await mkStore('محل الثالث');
  const o1=await pay(s1,'pro','month',null,'REF-AAA1'),o2=await pay(s2,'basic','month',20000,'REF-BBB2');
  const errs=[],vc=new VirtualConsole();vc.on('jsdomError',e=>{if(!/Not implemented/.test(e.message))errs.push(e.message)});
- const boot=async()=>{const dom=await JSDOM.fromURL(url+'admin',{runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.confirm=()=>true;w.fetch=(u,o)=>fetch(new URL(u,url),o);w.URL.createObjectURL=()=>'blob:test'}});await wait(300);return dom.window};
+ const boot=async()=>{const dom=await JSDOM.fromURL(url+'old/admin',{runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.confirm=()=>true;w.fetch=(u,o)=>fetch(new URL(u,url),o);w.URL.createObjectURL=()=>'blob:test'}});await wait(300);return dom.window};
  const mk=(w)=>({ev:s=>w.eval(s),val:(id,v)=>w.eval(`document.querySelector('#${id}').value=${JSON.stringify(v)}`),txt:s=>w.eval(`document.querySelector('${s}').textContent`)});
  let w=await boot(),{ev,val,txt}=mk(w);val('ln','owner1');val('lp','admin-pass-123');val('lc',totp(owner.totp_secret));await ev("doLogin()");await wait(900);
  assert.ok(txt('#main').includes('دفعات بانتظار المراجعة')&&txt('#main').includes('طلبات استرداد جديدة'),'home counters');

@@ -182,7 +182,7 @@ test('المديرون: إنشاء من اللوحة، آخر مالك محمي�
   const rt = await h.adm('POST', '/admins/' + c.admin.id, o.token, { reset_totp: true, new_password: 'another-long-pass' }); assert.match(rt.totp_secret, /^[A-Z2-7]{32}$/); assert.notEqual(rt.totp_secret, c.totp_secret);
   assert.equal((await h.adm('POST', '/login', null, { name: 'support9', password: 'long-enough-pw', code: totp(c.totp_secret) })).s, 401); assert.equal((await h.adm('POST', '/login', null, { name: 'support9', password: 'another-long-pass', code: totp(rt.totp_secret) })).s, 200);
   assert.equal((await h.adm('POST', '/admins/' + c.admin.id, o.token, { active: false })).ok, true); assert.equal((await h.adm('POST', '/login', null, { name: 'support9', password: 'another-long-pass', code: totp(rt.totp_secret) })).s, 401);
-  const page = await h.raw('GET', '/admin'); assert.equal(page.s, 200); assert.ok(page.headers.get('content-type').startsWith('text/html')); assert.equal(page.headers.get('x-frame-options'), 'DENY'); assert.match(page.text, /لوحة مالك المنصة/); assert.ok(!page.text.includes('dhahab-store'), 'standalone page'); h.close();
+  const page = await h.raw('GET', '/admin'); assert.equal(page.s, 200); assert.ok(page.headers.get('content-type').startsWith('text/html')); assert.equal(page.headers.get('x-frame-options'), 'DENY'); const rd = await fetch(h.base + '/admin', { redirect: 'manual' }); assert.equal(rd.status, 302); assert.equal(rd.headers.get('location'), '/app/admin'); assert.ok(!page.text.includes('dhahab-store'), 'standalone page'); h.close();
 });
 
 test('الإعدادات: التحقق والتطبيق على المتاجر الجديدة، وحماية وقت التجربة', async () => {

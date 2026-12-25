@@ -64,6 +64,27 @@ test('/app/admin and every path under it: the page with the headers of /admin an
   }
 });
 
+// M4.1.1 (موافقة المالك الصريحة 2026-12-25): /admin يحوّل إلى /app/admin، فبلا بناء تعطي اللوحة صفحة قصيرة بترويساتها كلها تقول إن الواجهة لم
+// تُبنَ، بلا سكربت ولا نمط، لا 404. وبقية /app/ بلا بناء 404 كما كانت.
+test('M4.1.1: with no build, /app/admin and its paths give the short page with the panel headers and CSP; the rest of /app/ stays 404', async () => {
+  const srv = http.createServer(createApp(db, { archiveDir: path.join(dir, 'archives'), uploadDir: path.join(dir, 'uploads'), webDir: path.join(dir, 'no-build') }));
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r)); servers.push(srv);
+  const b = `http://127.0.0.1:${srv.address().port}`, one = async (m, p) => { const r = await fetch(b + p, { method: m }); return { s: r.status, h: Object.fromEntries(r.headers), text: await r.text() }; };
+  let page;
+  for (const p of ['/app/admin', '/app/admin/', '/app/admin/login', '/app/admin/subs/abc']) for (const m of ['GET', 'HEAD']) {
+    const r = await one(m, p);
+    assert.equal(r.s, 200, m + ' ' + p);
+    assert.equal(r.h['content-type'], 'text/html; charset=utf-8', p); assert.equal(r.h['cache-control'], 'no-store', p);
+    assert.equal(r.h['x-frame-options'], 'DENY', p); assert.equal(r.h['referrer-policy'], 'no-referrer', p);
+    assert.equal(r.h['content-security-policy'], CSP, p); assert.equal(r.h['x-content-type-options'], 'nosniff', p);
+    if (m === 'GET') { page ??= r.text; assert.equal(r.text, page, p); } else assert.equal(r.text, '', p);
+  }
+  assert.match(page, /<title>ذَهَب<\/title>/); assert.match(page, /لم تُبنَ الواجهة/); assert.match(page, /lang="ar" dir="rtl"/);
+  assert.doesNotMatch(page, /<script|<style|\sstyle=|\son[a-z]+=/i, 'nothing the CSP would block');
+  for (const p of ['/app/', '/app/login', '/app/admin/x.js', '/app/assets/index-AbC123.js']) assert.equal((await one('GET', p)).s, 404, p);
+  const rd = await fetch(b + '/admin', { redirect: 'manual' }); assert.equal(rd.status, 302); assert.equal(rd.headers.get('location'), '/app/admin');
+});
+
 test('the other pages under /app/ and the assets keep their headers, with no CSP and no frame rule', async () => {
   for (const [p, cache] of [['/app/', 'no-cache'], ['/app/login', 'no-cache'], ['/app/administrator', 'no-cache'], ['/app/settings/admin', 'no-cache'], ['/app/assets/index-AbC123.js', 'public, max-age=31536000, immutable']]) {
     const r = await call('GET', p);

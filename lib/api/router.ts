@@ -88,6 +88,8 @@ const ADMIN_CSP = "default-src 'none'; script-src 'self'; style-src 'self' https
 const isAdminPage = (pathname: string): boolean => pathname === '/app/admin' || pathname.startsWith('/app/admin/');
 const ADMIN_HEADERS = { 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'content-security-policy': ADMIN_CSP };
 
+// M4.1.1: الصفحة حين لا يوجد بناء للواجهة الجديدة (npm run build:web). بلا سكربت ولا نمط مضمّن، فتوافق CSP اللوحة.
+const NO_BUILD = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ذَهَب</title></head><body><main><h1>ذَهَب</h1><p>لم تُبنَ الواجهة على هذا الخادم بعد. شغّل <code>npm run build:web</code> ثم أعد تحميل الصفحة.</p></main></body></html>';
 function readWebFile(f: string): Buffer | null {
   try { return fs.statSync(f).isFile() ? fs.readFileSync(f) : null; } catch { return null; } // غائب أو مجلد: 404 كما كان
 }
@@ -172,6 +174,11 @@ function createApp(db?: any, opts: any = {}) {
       if (web && webBody) {
         res.writeHead(200, { 'content-type': web[1], 'cache-control': web[2], 'x-content-type-options': 'nosniff', ...(isAdminPage(url.pathname) ? ADMIN_HEADERS : {}) }); // M3.8.0
         return res.end(webBody); // خادم node:http لا يرسل الجسم لـ HEAD
+      }
+      // M4.1.1: بلا بناء تعطي لوحة المنصة (/app/admin وما تحته) صفحة قصيرة بترويساتها تقول إن الواجهة لم تُبنَ، لا 404، لأن /admin يحوّل إليها.
+      if (web && !webBody && isAdminPage(url.pathname)) {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'x-content-type-options': 'nosniff', ...ADMIN_HEADERS });
+        return res.end(NO_BUILD);
       }
       const r = route[req.method + ' ' + url.pathname];
       if (!r) throw new HttpErr(404, 'غير موجود', 'NOT_FOUND');

@@ -35,7 +35,7 @@ test('M4.1.0: while public/ still holds the old interface, the frozen copy is th
   try {
     const base = `http://127.0.0.1:${srv.address().port}`;
     assert.equal(await (await fetch(base + '/old/')).text(), OLD.oldIndex(), 'the page the server serves');
-    assert.equal(await (await fetch(base + '/admin')).text(), OLD.oldAdmin(), 'the old panel the server serves');
+    assert.equal(await (await fetch(base + '/old/admin')).text(), OLD.oldAdmin(), 'the old panel the server serves (on /old/admin since M4.1.1)');
   } finally { await new Promise((r) => srv.close(r)); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
