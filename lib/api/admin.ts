@@ -7,6 +7,7 @@ import path from 'node:path';
 import * as billing from '../domain/billing.ts';
 import * as legal from '../domain/legal.ts';
 import * as payments from '../domain/payments.ts';
+import * as msgs from '../domain/messages.ts';
 import { verifyTotp } from '../auth/totp.ts';
 import { makeToken, readToken, SESSION_MS } from '../auth/admin-token.ts';
 import { clientOf } from '../db/client-of.ts';
@@ -122,6 +123,20 @@ R('POST', '/plans/:id', OWN, async (c?: any) => {
 });
 R('GET', '/settings', ALL, async (c?: any) => ({ settings: await billing.getSettings(c.db), plans: (await billing.listPlans(c.db)).map((p?: any) => ({ code: p.code, name: p.name, internal: p.internal })) }));
 R('POST', '/settings', OWN, async (c?: any) => { const before = await billing.getSettings(c.db), after = await billing.setSettings(c.db, c.body.settings, c.now); await c.audit('settings.update', { before, after }); return { settings: after }; });
+
+// P4-S.2: رسائل المنصة إلى المتاجر. المالك يكتب ويجدول وينسخ ويلغي (10.0 البند 6)، والدعم والمالية يقرؤون القائمة والإحصاء
+R('GET', '/messages', ALL, async (c?: any) => { // PERF-6: 100 في الصفحة، الأحدث أولاً
+  const k = decodeCursor(c.query.after, tuple('number', 'string'), (m?: any) => bad(m, 'INVALID'));
+  const r = await msgs.adminPage(c.db, k, c.now);
+  return withNext({ messages: r.messages }, r.next);
+});
+R('GET', '/messages/:id', ALL, async (c?: any) => ({ message: await msgs.adminOne(c.db, c.params.id, c.now) }));
+R('POST', '/messages/target-count', ALL, async (c?: any) => msgs.targetCount(c.db, c.body.target, c.now));
+R('POST', '/messages', OWN, async (c?: any) => { const m = await msgs.create(c.db, c.body, c.admin.name, c.now); await c.audit(m.status === 'draft' ? 'message.draft' : 'message.publish', { target: m.id, after: m }); return { message: m }; });
+R('POST', '/messages/:id', OWN, async (c?: any) => { const before = await msgs.adminOne(c.db, c.params.id, c.now), m = await msgs.update(c.db, c.params.id, c.body, c.now); await c.audit('message.update', { target: m.id, before, after: m }); return { message: m }; });
+R('POST', '/messages/:id/publish', OWN, async (c?: any) => { const m = await msgs.publish(c.db, c.params.id, c.now); await c.audit('message.publish', { target: m.id, after: m }); return { message: m }; });
+R('POST', '/messages/:id/cancel', OWN, async (c?: any) => { const m = await msgs.cancel(c.db, c.params.id, c.now); await c.audit('message.cancel', { target: m.id, reason: String(c.body.reason || '').slice(0, 500) }); return { message: m }; });
+R('POST', '/messages/:id/duplicate', OWN, async (c?: any) => { const m = await msgs.duplicate(c.db, c.params.id, c.admin.name, c.now); await c.audit('message.draft', { target: m.id, after: m, reason: 'نسخة من ' + c.params.id }); return { message: m }; });
 
 // المستندات القانونية
 R('GET', '/legal', ALL, async (c?: any) => { // M1.6.12 (PERF-6): 200 مستند في الصفحة بالترتيب نفسه (النوع، ثم الإصدار الأحدث أولاً؛ والزوج فريد)

@@ -59,6 +59,7 @@ const DML_START = /^\s*(SELECT|UPDATE|DELETE|WITH|INSERT|REPLACE)\b/i;
 const ALLOW = [
   ['lib/domain/admin.ts', 'SELECT store_id k, COUNT(*) c FROM branches', 'platform dashboard: counts branches per store with GROUP BY store_id, read only into a Map for the owner of the platform, so it must span all stores'],
   ['lib/domain/admin.ts', 'SELECT store_id k, COUNT(*) c FROM invoices', 'platform dashboard: counts invoices per store with GROUP BY store_id, read only into a Map for the owner of the platform, so it must span all stores'],
+  ['lib/domain/messages.ts', 'SELECT m.id message_id, (SELECT COUNT(*) FROM message_deliveries d WHERE d.message_id=m.id)', 'platform console (P4-S.2): counts the deliveries, reads and dismissals of each platform message across the stores, read only, through dhahab_msg_stats on PostgreSQL (the SQLite form of the same statement)'],
   ['db.js', 'UPDATE items SET added_at=updated_at WHERE added_at IS NULL', 'one-off startup backfill of the SQLite database (addCols migration): it must repair the rows of every store'],
   ['db.js', 'INSERT INTO origins(store_id,name,active) SELECT DISTINCT store_id, origin, 1 FROM wages', 'one-off startup backfill of the SQLite database: it copies the wage origins of every store into origins'],
   ['lib/api/public.ts', 'SELECT * FROM customers WHERE token=? AND active=1', 'customer portal: the 32-hex token (UNIQUE index ux_cust_token) identifies the customer and therefore the store; the store is derived from the row, not given'],

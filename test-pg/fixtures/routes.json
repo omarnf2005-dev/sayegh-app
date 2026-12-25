@@ -207,6 +207,17 @@
     },
     {
       "method": "GET",
+      "path": "/messages",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/ops/overview",
       "open": false,
       "anon": "401 AUTH غير مصرّح",
@@ -561,6 +572,30 @@
     },
     {
       "method": "POST",
+      "path": "/messages/dismiss",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/messages/read",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
       "path": "/payments/orders",
       "open": false,
       "anon": "401 AUTH غير مصرّح",
@@ -757,6 +792,24 @@
     },
     {
       "method": "GET",
+      "pattern": "/messages",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/messages/:id",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
       "pattern": "/overview",
       "roles": [
         "owner",
@@ -890,6 +943,50 @@
       "pattern": "/legal/:id/publish",
       "roles": [
         "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/messages",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/messages/:id",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/messages/:id/cancel",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/messages/:id/duplicate",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/messages/:id/publish",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/messages/target-count",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
       ]
     },
     {

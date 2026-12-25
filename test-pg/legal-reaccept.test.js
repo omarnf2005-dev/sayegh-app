@@ -22,7 +22,7 @@ const B = require('../billing');
 const TABLE = require('./fixtures/routes.json');
 
 const MSG = 'نُشرت شروط جديدة تنتظر موافقتك — راجعها ووافق عليها لمتابعة التعديل. البيع والمزامنة مستمرّان';
-const ALLOW = ['/auth/', '/legal/', '/subscription', '/payments', '/refunds', '/export/', '/sync/push'];
+const ALLOW = ['/auth/', '/legal/', '/subscription', '/payments', '/refunds', '/export/', '/sync/push', '/messages']; // P4-S.2: reading and dismissing the platform's messages
 let db, srv, base, dir, n = 0;
 const call = async (method, p, token, body) => {
   const r = await fetch(base + p, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: method === 'GET' ? undefined : JSON.stringify(body ?? {}) });
