@@ -96,6 +96,8 @@ const DIST=path.join(__dirname,'..','web','dist-e2e'),DAY=864e5;
  s.csp('subscribers');
  // ?status= و?expiring= تبدأ بها التصفية، ونص التجارب
  s=await screen('/app/admin/subs?status=expired',so);assert.ok(await until(()=>s.rows().length===1&&s.rows()[0][0]==='ذهب قديم'),'?status=');
+ {const tag=[...s.d.querySelectorAll('main tbody td span')].find(x=>x.textContent==='منتهٍ');assert.ok(tag,'the expired tag');const c=tag.className.split(' ');
+  assert.ok(c.includes('inline-block')&&c.includes('leading-5')&&c.includes('whitespace-nowrap')&&!c.includes('inline-flex'),'a block with its own line height, so «منتهٍ» stays inside its border: '+tag.className)}
  s=await screen('/app/admin/subs?expiring=7',so);assert.ok(await until(()=>s.rows().length===3),'?expiring=7: the active, the grace and the trial within 7 days');
  assert.deepEqual(s.rows().map(r=>r[0]).sort(),['صاغة الموصل','مجوهرات النور','ذهب الفرات'].sort());
  assert.ok(s.text().includes('«ينتهي خلال» يشمل التجارب والاشتراكات المدفوعة.'));
