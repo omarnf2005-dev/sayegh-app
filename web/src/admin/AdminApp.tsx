@@ -1,7 +1,7 @@
 // M3.8.0 (القرار 1): مدخل لوحة مالك المنصة تحت /app/admin، جزء يُحمَّل عند فتحه وحده (import() في App.tsx)، فلا يحمل متجرٌ شيفرته.
 // ويخدمه الخادم بترويسات /admin نفسها وCSP صارمة (lib/api/router.ts، القرار 5). ومنذ M3.8.1: /admin/login الدخول، وبلا جلسة يُفتح، والأقسام
 // /admin (الرئيسية) و/admin/<قسم> في الإطار بأدوار NAV؛ والقسم الذي ليس لدور المدير يقول ذلك ولا يطلب شيئاً. والأقسام التي لم تُبنَ بعد
-// تشير إلى اللوحة الحالية على /admin حتى خطوتها. ومنذ M3.8.2 الرئيسية (AdminHome) والمشتركون (Subscribers).
+// تشير إلى اللوحة الحالية على /admin حتى خطوتها. ومنذ M3.8.2 الرئيسية (AdminHome) والمشتركون (Subscribers)، ومنذ M3.8.3 المدفوعات (Payments).
 import { useEffect } from 'react';
 import { useRoute, navigate } from '../app/route.ts';
 import { AdminLogin } from './AdminLogin.tsx';
@@ -10,6 +10,7 @@ import { NAV, can } from './labels.ts';
 import { useSession } from './useAdmin.ts';
 import { AdminHome } from './AdminHome.tsx';
 import { Subscribers } from './Subscribers.tsx';
+import { Payments } from './Payments.tsx';
 
 export const NOT_YOURS = 'هذا القسم ليس لدورك.';
 export const LATER = 'هذا القسم في اللوحة الحالية حتى يكتمل هنا.';
@@ -33,7 +34,7 @@ export default function AdminApp() {
         <main><h1 className="text-[24px] font-extrabold">الصفحة غير موجودة</h1></main>
       ) : !can(session.admin, ...nav[2]) ? (
         <main><h1 className="text-[24px] font-extrabold">{nav[1]}</h1><p className="mt-3" role="status">{NOT_YOURS}</p></main>
-      ) : key === 'home' ? <AdminHome admin={session.admin} /> : key === 'subs' ? <Subscribers admin={session.admin} /> : (
+      ) : key === 'home' ? <AdminHome admin={session.admin} /> : key === 'subs' ? <Subscribers admin={session.admin} /> : key === 'payments' ? <Payments admin={session.admin} /> : (
         <main>
           <h1 className="text-[24px] font-extrabold">{nav[1]}</h1>
           <p className="mt-3">{LATER}</p>
