@@ -35,6 +35,7 @@ import * as apiLegal from './routes/legal.ts';
 import * as apiPayments from './routes/payments.ts';
 import * as apiSubscription from './routes/subscription.ts'; // P3-S.2: صفحة الاشتراك لمالك المتجر
 import * as apiExport from './routes/export.ts'; // P3-S.3: تصدير بيانات المتجر
+import * as apiMessages from './routes/messages.ts'; // P4-S.2: رسائل المنصة في المتجر
 import * as apiAuth from './routes/auth.ts';
 import * as apiUsers from './routes/users.ts';
 import * as apiSync from './routes/sync.ts';
@@ -131,7 +132,7 @@ function swBody(webDir: string): Buffer {
 // ويُستثنى ما يلزم ليوافق المالك أو يدير اشتراكه وبياناته: الدخول والحساب، والمستندات، والاشتراك، والدفع والاسترداد، والتصدير.
 // و/sync/push لا يُرفض بسبب الشروط في أي حال، حتى لا تضيع عمليات تمت دون اتصال. ويُحسب pendingFor لطلب كتابة المالك غير المستثنى
 // وحده، فلا كلفة على غيره، ولا يُخزَّن، فنشر مستند أو موافقة يظهر أثرهما في الطلب التالي من أي نسخة.
-const REACCEPT_ALLOW = ['/auth/', '/legal/', '/subscription', '/payments', '/refunds', '/export/', '/sync/push'];
+const REACCEPT_ALLOW = ['/auth/', '/legal/', '/subscription', '/payments', '/refunds', '/export/', '/sync/push', '/messages']; // P4-S.2: قراءة رسائل المنصة وإغلاقها
 const REACCEPT_MSG = 'نُشرت شروط جديدة تنتظر موافقتك — راجعها ووافق عليها لمتابعة التعديل. البيع والمزامنة مستمرّان';
 async function mustReaccept(db?: any, a?: any, method?: any, p?: any) {
   if (!a || a.role !== 'owner' || method === 'GET' || REACCEPT_ALLOW.some((x) => p.startsWith(x))) return false;
@@ -168,6 +169,7 @@ function createApp(db?: any, opts: any = {}) {
   apiPayments.register(R, { db, HttpErr, uploadDir }); // M1.6.3: مسارات المدفوعات والاسترداد في lib/api/routes/payments.ts (نُقلت بلا تغيير منطق)
   apiSubscription.register(R, { db }); // P3-S.2: GET /subscription والسجل والإلغاء والتراجع والجدولة وإلغاؤها (للمالك وحده، د4)
   apiExport.register(R, { db }); // P3-S.3: GET /export/data (للمالك وحده، متاح دائماً)
+  apiMessages.register(R, { db }); // P4-S.2: GET /messages والقراءة والإغلاق (كل الأدوار)
   apiAuth.register(R, { db, HttpErr, opts, fails }); // M1.6.4: مسارات الدخول وGoogle ومساعداتها في lib/api/routes/auth.ts (نُقلت بلا تغيير منطق)
 
   apiSync.register(R, { db, need }); // M1.6.5: مسارات اللقطة والمزامنة في lib/api/routes/sync.ts (نُقلت بلا تغيير منطق)

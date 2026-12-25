@@ -150,6 +150,10 @@
           "type": "number",
           "value": 5
         },
+        "promo_per_day": {
+          "type": "number",
+          "value": 1
+        },
         "readonly_retention_days": {
           "type": "number",
           "value": 90

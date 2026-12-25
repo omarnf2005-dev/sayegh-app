@@ -112,3 +112,31 @@ test('EXPLAIN (PERF-1): the current messages by ix_pmsg_status, the counts by me
     }).catch((e) => { if (e.message !== 'rollback') throw e; });
   });
 });
+
+// P4-S.2: the domain of lib/domain/messages.ts on PostgreSQL as dhahab_app under RLS, through the adapter: the console (no store
+// context: the list with its counts through dhahab_msg_stats and the live target count) and the store (its own context, under its lock)
+test('P4-S.2 on PostgreSQL as dhahab_app: the console\'s list and counts, and a store\'s messages, read and dismissal under RLS', async () => {
+  const { bindClient } = require('../lib/db/client-of.ts');
+  const { withStore } = require('../lib/db/store-context.ts');
+  const msgs = require('../lib/domain/messages.ts');
+  const U = require('../users');
+  await withDb(async ({ client, ha }) => {
+    for (const s of ['S1', 'S2']) await withStore(s, () => U.mkUser(ha, s, 'مالك ' + s, 'owner', 'owner-pass-1'));
+    const h = {}; bindClient(h, client({ connection: { role: APP } }));
+    const now = Date.now();
+    const m = await msgs.create(h, { title: 'صيانة', body: 'نص', kind: 'warning', target: { stores: ['S1'] }, publish: true }, 'admin', now);
+    const p = await msgs.create(h, { title: 'عرض', body: 'نص', kind: 'promo', publish: true }, 'admin', now);
+    assert.deepEqual(await msgs.targetCount(h, { stores: ['S1'] }, now), { matched: 1, stores: 2 });
+    const r1 = await withStore('S1', () => msgs.storeMessages(h, 'S1', 'u1', now));
+    assert.deepEqual(new Set(r1.messages.map((x) => x.id)), new Set([m.id, p.id]));
+    const r2 = await withStore('S2', () => msgs.storeMessages(h, 'S2', 'u2', now));
+    assert.deepEqual(r2.messages.map((x) => x.id), [p.id], 'S2 is not targeted by the first');
+    assert.equal((await withStore('S1', () => msgs.markRead(h, 'S1', 'u1', [m.id, p.id], now))).marked, 2);
+    await withStore('S2', () => msgs.dismiss(h, 'S2', 'u2', p.id, now));
+    await assert.rejects(withStore('S2', () => msgs.dismiss(h, 'S2', 'u2', m.id, now)), (e) => e.code === 'NOT_FOUND', 'not delivered to S2');
+    const list = await msgs.adminPage(h, null, now);
+    const stat = (id) => list.messages.find((x) => x.id === id).stats;
+    assert.deepEqual(stat(m.id), { targeted: 1, delivered: 1, read: 1, dismissed: 0 });
+    assert.deepEqual(stat(p.id), { targeted: 2, delivered: 2, read: 2, dismissed: 1 });
+  });
+});

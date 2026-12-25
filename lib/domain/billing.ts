@@ -20,9 +20,10 @@ const DEFAULTS: Rec = {
   trial_days: 14, grace_days: 7, readonly_retention_days: 90, expiry_notice_days: [7, 3, 1, 0], usd_rate: 1500,
   max_offline_days: 7, entitlement_ttl_days: 7, order_ttl_hours: 48, outage_hours: 48, review_days_min: 3, review_days_max: 5,
   payout_days_min: 5, payout_days_max: 10, trial_plan_code: 'trial', currency: 'IQD',
+  promo_per_day: 1, // P4-S.2: رسائل المنصة الترويجية لكل متجر في يوم UTC (phase-4.md البند 5؛ قرار المنسّق التقني إلى حين قرار المالك د2)
 };
 const RANGES: Rec = { trial_days: [0, 365], grace_days: [0, 60], readonly_retention_days: [0, 3650], usd_rate: [1, 100000], max_offline_days: [1, 30], entitlement_ttl_days: [1, 30], order_ttl_hours: [1, 720],
-  outage_hours: [1, 720], review_days_min: [1, 60], review_days_max: [1, 60], payout_days_min: [1, 90], payout_days_max: [1, 90] };
+  outage_hours: [1, 720], review_days_min: [1, 60], review_days_max: [1, 60], payout_days_min: [1, 90], payout_days_max: [1, 90], promo_per_day: [0, 10] };
 
 class BillingError extends Error {
   declare code: string; declare status: number; declare details: any;
