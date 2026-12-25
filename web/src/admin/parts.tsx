@@ -11,9 +11,10 @@ const TONE: Record<string, string> = {
   active: 'text-ok border-ok', trial: 'text-muted border-line', grace: 'text-warn border-warn', readonly: 'text-warn border-warn',
   expired: 'text-bad border-bad', suspended: 'text-ink border-line', cancelled_pending: 'text-warn border-warn',
 };
-/** وسم بلون حالة اشتراك (tone) ونصّ آخر، لحالات الدفع والاسترداد والطرق (M3.8.3). */
+/** وسم بلون حالة اشتراك (tone) ونصّ آخر، لحالات الدفع والاسترداد والطرق (M3.8.3). وهو inline-block بارتفاع سطر صريح (20 بكسل)، لأن
+ *  inline-flex كان يُنزل «منتهٍ» تحت إطاره (التنوين تحت الحرف) في صور اللوحة على Chromium (ملاحظة المنسّق، 2026-12-25). */
 export function Tag({ tone, children }: { tone: string; children: React.ReactNode }) {
-  return <span className={'inline-flex whitespace-nowrap rounded-full border px-2.5 text-[12px] font-bold ' + (TONE[tone] || 'text-ink border-line')}>{children}</span>;
+  return <span className={'inline-block whitespace-nowrap rounded-full border px-2.5 align-middle text-[12px] font-bold leading-5 ' + (TONE[tone] || 'text-ink border-line')}>{children}</span>;
 }
 export function StatusTag({ status }: { status: string }) {
   return <Tag tone={status}>{SL[status] || status}</Tag>;
