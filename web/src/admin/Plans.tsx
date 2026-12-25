@@ -1,7 +1,7 @@
 // M3.8.4: الباقات في لوحة المنصة كـ plansView وplanForm في public/admin.html: الجدول للجميع بأعمدة القديمة، والنموذج للمالك وحده (والخادم
 // الحكم): الرمز للباقة الجديدة وحدها ولا يتغير، والاسم والترتيب والوصف والحدود (الفارغ بلا حد) والأسعار الثلاثة (الفارغ بلا سعر) والميزات والحالة.
 // والكسر والنص يُرفضان قبل الطلب بلا تقريب (planBody، القرار 7). وتغيير السعر يسري على الاشتراكات الجديدة فقط، ولا حذف لباقة.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Field } from '../ui/Field.tsx';
@@ -17,7 +17,7 @@ function PlanDialog({ plan, onClose, onSaved }: { plan: Plan | null; onClose: ()
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null), [busy, setBusy] = useState(false);
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => { close.current?.focus(); }, []);
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
+  useLayoutEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
   const save = async () => {
     const b = planBody(f, !id);
     if (b.error !== undefined) { setMsg({ tone: 'bad', text: b.error }); return; }

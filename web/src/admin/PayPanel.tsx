@@ -4,7 +4,7 @@
 // عند الإغلاق أو الانتقال، القرار 8)، ثم القرار لما ينتظر المراجعة:
 // «قبول وتفعيل» بتأكيد القديمة، و«رفض مع سبب» بسبب إلزامي قبل الطلب (decideBody، والخادم يشترط 3 أحرف)، و«التالي» إلى ما بعده بانتظار
 // المراجعة في القائمة (nextOf). وبعد القرار رسالته، وتُقرأ التفاصيل والقائمة من جديد.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Field } from '../ui/Field.tsx';
@@ -58,7 +58,7 @@ export function PayPanel({ id, order, rows, onOpen, onClose, onChanged }: { id: 
   const close = useRef<HTMLButtonElement>(null);
   const proof = useProof(id, !!d?.submission);
   useEffect(() => { setMsg(null); setNote(''); setReason(''); close.current?.focus(); }, [id]);
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
+  useLayoutEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
   const decide = async (act: 'approve' | 'reject') => {
     const b = decideBody(act, note, reason);
     if (b.error !== undefined) { setMsg({ tone: 'bad', text: b.error }); return; }

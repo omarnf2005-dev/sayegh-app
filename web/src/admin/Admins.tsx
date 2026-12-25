@@ -2,7 +2,7 @@
 // والجدول بالدور والحالة وآخر دخول، و«تعطيل»/«تفعيل»، و«تصفير التحقق الثنائي» بتأكيد القديمة. وسر التحقق الثنائي ورابط otpauth للمدير الجديد
 // أو المصفَّر يُعرضان مرة واحدة كالقديمة، ومعهما رمز QR من web/src/labels/qr.ts (القرار 8): في حالة الشاشة وحدها، لا في أي تخزين ولا سجل،
 // ويختفيان عند «تم» أو الإغلاق. ورسالة الخادم كما هي (ومنها «يجب أن يبقى مالك واحد فعّال على الأقل»).
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Field } from '../ui/Field.tsx';
@@ -31,7 +31,7 @@ function Qr({ text }: { text: string }) {
 function SecretDialog({ s, onDone }: { s: Secret; onDone: () => void }) {
   const done = useRef<HTMLButtonElement>(null);
   useEffect(() => { done.current?.focus(); }, []);
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onDone(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onDone]);
+  useLayoutEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onDone(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onDone]);
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="ad_t" className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/50 px-2.5 py-6">
       <div className="flex w-full max-w-[620px] flex-col gap-3 rounded-[16px] border border-line bg-card p-4">
