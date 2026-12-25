@@ -1208,12 +1208,12 @@ test('needs(): its lines, tones and links by role; the price alert; the latest i
   assert.deepEqual(H.needs(acc).filter((n) => /^أمانة/.test(n.text)).map((n) => n.to), ['/amanat', '/amanat', '/amanat'], 'the amanat screen, which the accountant reads (M3.5.4)');
   for (const r of [acc, sel]) for (const iqw of [{}, { pending: true }, { ok: false, msg: 'خطأ' }]) {
     const st = { ...x.st, price_source: 'iqwealth', iqw_status: iqw };
-    assert.ok(!H.needs({ ...r, st }, new Date('2026-12-27T12:00:00').getTime()).some((n) => n.to === '/#wa' || n.to === '/analytics' || n.to === '/price-source'), 'homeExtra is the owner’s');
+    assert.ok(!H.needs({ ...r, st }, new Date('2026-12-27T12:00:00').getTime()).some((n) => n.to === '/messages' || n.to === '/analytics' || n.to === '/price-source'), 'homeExtra is the owner’s');
   }
   assert.ok(!H.needs({ ...owner, st: { ...x.st, iqw_status: { ok: false, msg: 'خطأ' } } }).some((n) => n.to === '/price-source'), 'a failed fetch is shown only when IQWealth is the source');
   const ago = (n) => { const q = new Date(Date.now() - n * 864e5); return q.getFullYear() + '-' + String(q.getMonth() + 1).padStart(2, '0') + '-' + String(q.getDate()).padStart(2, '0'); };
   assert.deepEqual(H.needs({ ...owner, am: [10, 11, 1].map((n) => ({ item_id: 'h-5', customer: 'ع', due: ago(n) })) }).filter((n) => n.to === '/amanat').map((n) => n.tag), ['متأخرة 10 أيام', 'متأخرة 11 يوماً', 'متأخرة يوماً']);
-  assert.ok(H.needs(sel).some((n) => n.to === '/amanat') && H.needs(sel).some((n) => n.to === '/#rv'));
+  assert.ok(H.needs(sel).some((n) => n.to === '/amanat') && H.needs(sel).some((n) => n.to === '/review'));
   assert.deepEqual(H.needs({ ...owner, rej: [], am: [], wa: [], items: [] }, new Date('2026-12-28T12:00:00').getTime()), [], 'nothing waits');
   assert.equal(H.needs({ ...owner, items: x.items.slice(0, 2) }).find((n) => /بانتظار الوسم/.test(n.text)).text, 'قطعة واحدة بانتظار الوسم');
   assert.equal(H.needs({ ...owner, items: [x.items[1], x.items[5]] }).find((n) => /بانتظار الوسم/.test(n.text)).text, 'قطعتان بانتظار الوسم');
