@@ -21,10 +21,11 @@ export const FLG: Record<string, string> = { amount_mismatch: 'مبلغ مخال
 export const KL: Record<string, string> = { subscribe: 'اشتراك', renew: 'تجديد', upgrade: 'ترقية' };
 export const RR: Record<string, string> = { duplicate: 'تكرار الدفع', wrong_amount: 'خطأ في المبلغ', outage: 'عطل جسيم' };
 
-/** أقسام اللوحة بأدوارها كـ NAV في القديمة، بترتيبها. */
+/** أقسام اللوحة بأدوارها كـ NAV في القديمة، بترتيبها، ومعها «التحليلات» بعد «المشتركون» (P5-U.2، لأدوار المنصة الثلاثة كمساراتها). */
 export const NAV: ReadonlyArray<readonly [string, string, readonly Role[]]> = [
   ['home', 'الرئيسية', ['owner', 'support', 'finance']],
   ['subs', 'المشتركون', ['owner', 'support', 'finance']],
+  ['analytics', 'التحليلات', ['owner', 'support', 'finance']],
   ['plans', 'الباقات', ['owner', 'support', 'finance']],
   ['settings', 'الإعدادات', ['owner', 'support', 'finance']],
   ['payments', 'المدفوعات', ['owner', 'finance']],
