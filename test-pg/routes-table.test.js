@@ -23,7 +23,7 @@ test('the live route table is the recorded one (store routes, /admin/api, public
 
 test('the table is not empty by accident: every source of routes was read', async () => {
   const want = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
-  assert.equal(want.store.length, 62, 'store routes of server.js (40) and routes.js (21), and GET /labels (M3.4c.0)');
+  assert.equal(want.store.length, 68, 'store routes of server.js (40) and routes.js (21), GET /labels (M3.4c.0), and the six of the subscription page (P3-S.2)');
   assert.equal(want.admin.length, 35, 'routes of /admin/api');
   assert.equal(want.public.length, 6, 'paths of the public handler');
   assert.deepEqual([...new Set(want.store.filter((r) => r.method === 'POST').map((r) => r.bodyLimit))].sort(), [2e6, 3.2e6]);

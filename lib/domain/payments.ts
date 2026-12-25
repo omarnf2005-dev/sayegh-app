@@ -201,6 +201,10 @@ async function submitProof(db?: any, store?: any, userId?: any, body?: any, { up
   const policy = await legal.current(db, 'refund');
   try {
     await withStoreTx(db, store, null, async (t?: any) => {
+      { // د8 داخل معاملة الإرسال المقفلة (ملاحظة المنسّق على #310): إيقاف بين الفحص الأول وهنا يُرفض بالرسالة نفسها، ويُحذف الملف
+        const sub = await billing.getSubscription(db, store, t);
+        assertCan(capabilities(sub, billing.computeStatus(sub, await billing.getSettings(db, t), now), now), 'pay', PayError);
+      }
       try { await t.run('INSERT INTO payment_submissions(order_id,method,reference_no,paid_at,amount_claimed,proof_path,proof_mime,proof_hash,policy_version,submitted_by,submitted_at,flags) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
         [o.id, method.kind, ref, paidAt, claimed, path.relative(uploadDir, file), type[0], hash, policy ? policy.version : null, userId || null, now, JSON.stringify(flags)]); }
       catch (e) { if (dbErrorKind(e) === 'unique') throw new PayError('DUPLICATE_REFERENCE', 'رقم العملية هذا مُستخدم من قبل — تأكد من الرقم أو تواصل مع الإدارة', 409); throw e; }
