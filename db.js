@@ -232,6 +232,10 @@ CREATE TABLE IF NOT EXISTS refund_requests(
   status TEXT NOT NULL CHECK(status IN ('new','approved','rejected')), decided_by TEXT, decision_reason TEXT, refund_amount INTEGER, refund_method TEXT, refund_ref TEXT, refunded_at INTEGER,
   subscription_action TEXT CHECK(subscription_action IN ('cancel_now','stop_renewal','none')), flags TEXT NOT NULL DEFAULT '[]', created_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_refund_open ON refund_requests(order_id) WHERE status IN ('new','approved');
+-- P5-S2.2 (PERF-4): قراءة فترة عبر المتاجر للمقاييس، كما في 0009_metrics.sql
+CREATE INDEX IF NOT EXISTS ix_sub_events_t ON subscription_events(t);
+CREATE INDEX IF NOT EXISTS ix_pay_decided ON payment_orders(decided_at);
+CREATE INDEX IF NOT EXISTS ix_refund_refunded ON refund_requests(refunded_at);
 -- الدفعة 4 PR 4.7 (PERF-1): فهرس يبدأ بـ store_id للجداول الخمسة التي لم يكن لها فهرس كهذا، فتصل إليها سياسة RLS على PostgreSQL
 -- بالفهرس لا بمسح كامل (الترحيل 0002 يضيف الفهارس نفسها). غير فريدة، فلا تغيّر سلوكاً.
 CREATE INDEX IF NOT EXISTS ix_apikeys_store ON api_keys(store_id,created_at);

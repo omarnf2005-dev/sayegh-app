@@ -62,6 +62,8 @@ async function seed(ha, sql) {
   // P4-S.3 (0008): po-3 decided at 31; a refund rejected at 45 in S1 (none approved: dhahab_admin_refunds 'approved' finds nothing)
   await sql`UPDATE payment_orders SET decided_at=31, decision_reason='مقبول' WHERE id='po-3'`;
   await sql`INSERT INTO refund_requests (id, store_id, order_id, reason, status, decision_reason, created_at, updated_at) VALUES ('rf-2', 'S1', 'po-1', 'duplicate', 'rejected', 'لا', 44, 45)`;
+  // P5-S2.2 (0009): subscription events in both stores, at 50 and 60
+  await sql`INSERT INTO subscription_events (store_id, t, type, actor, before, after) VALUES ('S1', 50, 'activated', 'system', NULL, '{"kind":"paid"}'), ('S2', 60, 'status.readonly', 'system', '{"status":"grace"}', '{"status":"readonly"}')`;
   await sql`INSERT INTO invoices (id, store_id, no, type, t, by, lines, total, pay, received) VALUES ('inv-1', 'S1', 'N1', 'sale', ${Date.now() - 86400e3}, 'م', '[]', 0, 'cash', 1)`;
   await sql`INSERT INTO audit (store_id, t, type, actor, det, prev, hash) VALUES ('S1', 5, 'x', 'م', 'd', 'GENESIS', 'h')`;
   await sql`INSERT INTO store_meta (store_id, tags, governorate) VALUES ('S1', '["vip"]', 'بغداد')`;
@@ -132,6 +134,13 @@ const CASES = () => [
   ['all', 'dhahab_life_orders', [32], "SELECT id, store_id, status, decision_reason, decided_at FROM payment_orders WHERE status IN ('approved','rejected') AND decided_at>=? ORDER BY decided_at NULLS FIRST, id", [32], false],
   ['all', 'dhahab_life_refunds', [0], "SELECT id, store_id, status, decision_reason, updated_at FROM refund_requests WHERE status IN ('approved','rejected') AND updated_at>=? ORDER BY updated_at, id", [0]],
   ['all', 'dhahab_life_refunds', [46], "SELECT id, store_id, status, decision_reason, updated_at FROM refund_requests WHERE status IN ('approved','rejected') AND updated_at>=? ORDER BY updated_at, id", [46], false],
+  // P5-S2.2 (0009): the rows of a period across the stores
+  ['all', 'dhahab_metric_events', [0, 100], "SELECT id, store_id, t, type, before, after FROM subscription_events WHERE t>=? AND t<? ORDER BY t, id", [0, 100]],
+  ['all', 'dhahab_metric_events', [50, 60], "SELECT id, store_id, t, type, before, after FROM subscription_events WHERE t>=? AND t<? ORDER BY t, id", [50, 60]],
+  ['all', 'dhahab_metric_events', [61, 100], "SELECT id, store_id, t, type, before, after FROM subscription_events WHERE t>=? AND t<? ORDER BY t, id", [61, 100], false],
+  ['all', 'dhahab_metric_paid', [0, 100], "SELECT id, store_id, kind, amount_iqd, decided_at FROM payment_orders WHERE status='approved' AND decided_at>=? AND decided_at<? ORDER BY decided_at NULLS FIRST, id", [0, 100]],
+  ['all', 'dhahab_metric_paid', [32, 100], "SELECT id, store_id, kind, amount_iqd, decided_at FROM payment_orders WHERE status='approved' AND decided_at>=? AND decided_at<? ORDER BY decided_at NULLS FIRST, id", [32, 100], false],
+  ['all', 'dhahab_metric_refunds', [0, 100], "SELECT id, store_id, refund_amount, refunded_at FROM refund_requests WHERE status='approved' AND refunded_at>=? AND refunded_at<? ORDER BY refunded_at NULLS FIRST, id", [0, 100], false], // no approved refund in the seed (dhahab_admin_refunds 'approved' finds none)
   ['one', 'dhahab_refund_view', ['rf-1'], 'SELECT r.*, o.amount_iqd order_amount, o.receipt_no, s.name store_name FROM refund_requests r JOIN payment_orders o ON o.id=r.order_id JOIN stores s ON s.id=r.store_id WHERE r.id=?', ['rf-1']],
 ];
 
