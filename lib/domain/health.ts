@@ -52,7 +52,8 @@ export async function healthScores(db: any, now: number = Date.now()) {
       inventory: countScore(value.inventory, TARGETS.inventory), sync: syncScore(value.sync), payment: paymentScore(r.status, r.days_left, S.grace_days),
     };
     return {
-      store_id: r.store_id, name: r.name, status: r.status, plan_code: r.plan_code, score: weighted(scores, W),
+      store_id: r.store_id, name: r.name, status: r.status, kind: r.kind ?? null, plan_code: r.plan_code, plan_name: r.plan_name, score: weighted(scores, W),
+      days_left: r.days_left ?? null, access_ends_at: r.access_ends_at ?? null, branches: r.branches, users: r.users, // P5-S2.4: لقوائم الإجراءات
       last_login_at: value.login, last_activity: value.activity,
       components: SIGNALS.map((k) => ({ key: k, value: value[k], score: scores[k], weight: W[k], points: (W[k] * scores[k]) / 100 })),
     };

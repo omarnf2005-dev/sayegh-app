@@ -757,6 +757,96 @@
     },
     {
       "method": "GET",
+      "pattern": "/analytics/actions",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/analytics/actions.csv",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/analytics/day",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/analytics/flows",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/analytics/funnel",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/analytics/health",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/analytics/health.csv",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/analytics/retention",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/analytics/retention.csv",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/analytics/snapshots",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
       "pattern": "/audit",
       "roles": [
         "owner",
@@ -1044,6 +1134,13 @@
     {
       "method": "POST",
       "pattern": "/settings",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/snapshots/correct",
       "roles": [
         "owner"
       ]
