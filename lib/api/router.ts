@@ -33,6 +33,7 @@ import * as users from '../domain/users.ts';
 import { readToken } from '../auth/token.ts';
 import * as apiLegal from './routes/legal.ts';
 import * as apiPayments from './routes/payments.ts';
+import * as apiSubscription from './routes/subscription.ts'; // P3-S.2: صفحة الاشتراك لمالك المتجر
 import * as apiAuth from './routes/auth.ts';
 import * as apiUsers from './routes/users.ts';
 import * as apiSync from './routes/sync.ts';
@@ -133,6 +134,7 @@ function createApp(db?: any, opts: any = {}) {
   apiLegal.register(R, { db, need, HttpErr }); // M1.6.3: مسارات المستندات القانونية في lib/api/routes/legal.ts (نُقلت بلا تغيير منطق)
   const uploadDir = opts.uploadDir || process.env.UPLOAD_DIR || path.join(path.dirname(path.resolve(process.env.DB_FILE || './dhahab.db')), 'uploads');
   apiPayments.register(R, { db, HttpErr, uploadDir }); // M1.6.3: مسارات المدفوعات والاسترداد في lib/api/routes/payments.ts (نُقلت بلا تغيير منطق)
+  apiSubscription.register(R, { db }); // P3-S.2: GET /subscription والسجل والإلغاء والتراجع والجدولة وإلغاؤها (للمالك وحده، د4)
   apiAuth.register(R, { db, HttpErr, opts, fails }); // M1.6.4: مسارات الدخول وGoogle ومساعداتها في lib/api/routes/auth.ts (نُقلت بلا تغيير منطق)
 
   apiSync.register(R, { db, need }); // M1.6.5: مسارات اللقطة والمزامنة في lib/api/routes/sync.ts (نُقلت بلا تغيير منطق)

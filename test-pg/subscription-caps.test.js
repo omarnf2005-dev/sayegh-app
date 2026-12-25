@@ -136,3 +136,25 @@ test('d8: no payment while suspended — the quote, the order, and the proof of 
     assert.equal((done.order || done).status, 'submitted');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('d8 inside the write transaction (P3-S.2, the coordinator\'s note on #310): a suspension between the first check and the write refuses the proof, writes nothing and removes the file', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'caps-'));
+  const write = fs.writeFileSync;
+  try {
+    const s = mk(); await B.startTrial(db, s, { now: T0 });
+    const now = T0 + DAY, order = await P.createOrder(db, s, null, { plan_id: pro, period: 'month' }, now);
+    const proof = { order_id: order.id, method_id: 'M1', reference_no: 'REF-2002', paid_at: now, amount: order.amount_iqd, proof: { data: PNG.toString('base64') }, ack_refund_policy: true };
+    let hit = 0;
+    // the proof file is written after the first check and before the write transaction: the store is suspended right then
+    fs.writeFileSync = function (file, ...rest) {
+      if (String(file).startsWith(path.join(dir, 'payments'))) { hit++; db.prepare('UPDATE subscriptions SET suspended=1 WHERE store_id=?').run(s); }
+      return write.call(this, file, ...rest);
+    };
+    await assert.rejects(() => P.submitProof(db, s, null, proof, { uploadDir: dir, now }), (e) => e.code === 'SUSPENDED' && e.status === 403 && e.message === 'الاشتراك موقوف — تواصل مع إدارة المنصة');
+    fs.writeFileSync = write;
+    assert.equal(hit, 1, 'the file was written once, after the first check');
+    assert.equal(db.prepare('SELECT status FROM payment_orders WHERE id=?').get(order.id).status, 'pending', 'the order is untouched');
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM payment_submissions WHERE order_id=?').get(order.id).n, 0, 'no submission');
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'payments')), [], 'the file is removed');
+  } finally { fs.writeFileSync = write; fs.rmSync(dir, { recursive: true, force: true }); }
+});

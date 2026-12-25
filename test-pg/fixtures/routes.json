@@ -334,6 +334,15 @@
     },
     {
       "method": "GET",
+      "path": "/subscription",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/subscription/entitlement",
       "open": false,
       "anon": "401 AUTH غير مصرّح",
@@ -341,6 +350,15 @@
         "owner",
         "seller",
         "accountant"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/subscription/history",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
       ]
     },
     {
@@ -605,6 +623,46 @@
     {
       "method": "POST",
       "path": "/refunds",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/subscription/cancel",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/subscription/cancel/undo",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/subscription/schedule",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ],
+      "bodyLimit": 2000000
+    },
+    {
+      "method": "POST",
+      "path": "/subscription/schedule/cancel",
       "open": false,
       "anon": "401 AUTH غير مصرّح",
       "roles": [
