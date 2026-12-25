@@ -4,10 +4,11 @@
 // ونسبة churn ومقامها في حالاته الثلاث: بلا لقطة، وصفر، وعدد، والدفعات والاستردادات، والقمع رسماً بجدوله البديل كأرقام الخادم، والفترة
 // المرفوضة قبل أي طلب برسالة الخادم). ومنذ P5-U.3 «الاحتفاظ» (المجموعات كأرقام retention، و«لم يحن»، والشدّة مع النص، والأشهر المرفوضة قبل
 // الطلب، وCSV) و«صحة المتاجر» (الأضعف أولاً كـ healthScores، والمكوّنات ورابط المشترك، وCSV) والأوزان في «الإعدادات» (المجموع، والرفض
-// قبل الطلب، والحفظ للمالك وحده). ومراقب CSP (e2e/csp-watch.js) لا يلتقط شيئاً.
+// قبل الطلب، والحفظ للمالك وحده). ومنذ P5-U.4 «قوائم الإجراءات» (القوائم الخمس بعددها وصفوفها كـ actionLists، وروابط المشترك، و«عرض الكل»،
+// وCSV لكل قائمة). ومراقب CSP (e2e/csp-watch.js) لا يلتقط شيئاً.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader,VirtualConsole}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),{totp}=require('../lib/auth/totp.ts'),A=require('../admin'),B=require('../billing');
-const Sn=require('../lib/domain/snapshots.ts'),Mt=require('../lib/domain/metrics.ts'),Hm=require('../lib/domain/health.ts');
+const Sn=require('../lib/domain/snapshots.ts'),Mt=require('../lib/domain/metrics.ts'),Hm=require('../lib/domain/health.ts'),Ac=require('../lib/domain/actions.ts');
 const {cspWatch}=require('./csp-watch.js');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -63,7 +64,7 @@ const money=n=>Number(n).toLocaleString('en-US');
  assert.deepEqual(s.nav().slice(0,3),['الرئيسية','المشتركون','التحليلات']);
  assert.equal(s.$('nav[aria-label="أقسام المنصة"] a[aria-current]').textContent,'التحليلات');
  assert.equal(s.$('main h1').textContent,'التحليلات');
- assert.deepEqual([...s.d.querySelectorAll('[role=tab]')].map(t=>t.textContent+':'+t.getAttribute('aria-selected')),['اليوم:true','الفترة:false','الاحتفاظ:false','صحة المتاجر:false']);
+ assert.deepEqual([...s.d.querySelectorAll('[role=tab]')].map(t=>t.textContent+':'+t.getAttribute('aria-selected')),['اليوم:true','الفترة:false','الاحتفاظ:false','صحة المتاجر:false','قوائم الإجراءات:false']);
  assert.equal(s.$('main h2').textContent,'لقطة يوم '+today,'the Baghdad day by default');
  const strip=()=>[...s.d.querySelectorAll('nav[aria-label="حالات المتاجر في اللقطة"] > *')].map(x=>x.children[0].textContent+':'+x.children[1].textContent);
  assert.deepEqual(strip(),['فعّال:1','تجربة:1','إلغاء مجدول:0','سماح:1','قراءة فقط:0','منتهي:0','موقوف:1','بلا اشتراك:0']);
@@ -178,7 +179,31 @@ const money=n=>Number(n).toLocaleString('en-US');
  s=await screen('/app/admin/settings',sf);assert.ok(await until(()=>s.$('#hw_login')));
  assert.ok(s.$('#hw_login').disabled,'finance: read only');assert.ok(!s.btn('حفظ الأوزان'),'finance: no save');
 
- // 6) الأدوار: المالية والدعم يريان القسم ويقرآنه
+ // 6) «قوائم الإجراءات»: تجربة تنتهي خلال يومين، وستة طلبات دفع لم تُدفع، ومتجر السماح
+ await db.prepare('UPDATE subscriptions SET trial_ends_at=? WHERE store_id=?').run(now+2*DAY,S.trial);
+ for(let i=0;i<6;i++)await db.prepare("INSERT INTO payment_orders(id,store_id,kind,plan_id,period,amount_iqd,price_snapshot,status,created_at,expires_at) VALUES(?,?,'renew',?,'month',25000,'{}','pending',?,?)").run('po-'+i,S.active,pro,now-(10-i)*60e3,now+DAY);
+ s=await screen('/app/admin/analytics?tab=actions',so);
+ assert.ok(await until(()=>s.$('section[aria-labelledby=al_unpaid_orders] li')),'actions loaded');
+ const L=await Ac.actionLists(db,Date.now());
+ assert.deepEqual([L.at_risk.length,L.ending_trials.length,L.grace.length,L.unpaid_orders.length],[1,1,1,6],'the fixture');
+ const titles=[...s.d.querySelectorAll('section[aria-label="قوائم الإجراءات"] h2')].map(h=>h.textContent);
+ assert.deepEqual(titles,Ac.LISTS.map(k=>({at_risk:'مدفوع معرّض للخطر',ending_trials:'تجارب تنتهي خلال 3 أيام',grace:'في مهلة السماح',upgrade:'مرشّحو الترقية',unpaid_orders:'طلبات دفع لم تُدفع'})[k]+' ('+L[k].length+')'));
+ const items=k=>[...s.d.querySelectorAll('section[aria-labelledby=al_'+k+'] li')].map(li=>[li.querySelector('a').textContent,li.querySelector('a').getAttribute('href')]);
+ for(const k of ['at_risk','ending_trials','grace'])assert.deepEqual(items(k),L[k].map(r=>[r.name,'/app/admin/subs?id='+r.store_id]),k);
+ assert.ok(s.$('section[aria-labelledby=al_at_risk] li p').textContent.startsWith('في مهلة السماح · الدرجة '),'the grace reason');
+ assert.ok(s.$('section[aria-labelledby=al_grace] li p').textContent.endsWith(' · بلا طلب دفع'),'the grace store has no open order');
+ assert.ok(s.$('section[aria-labelledby=al_upgrade]').textContent.includes('لا شيء'),'no upgrade candidate');
+ assert.equal(items('unpaid_orders').length,5,'the first five');assert.ok(s.$('section[aria-labelledby=al_unpaid_orders] li p').textContent.startsWith('تجديد · 25,000 د.ع · منذ '),'the order line');
+ s.click([...s.$('section[aria-labelledby=al_unpaid_orders]').querySelectorAll('button')].find(b=>b.textContent==='عرض الكل (6)'));
+ assert.ok(await until(()=>items('unpaid_orders').length===6),'all six');
+ assert.ok(!s.text().includes('يُعرض أول 200'),'under the server cap: no cap note');
+ s.click([...s.$('section[aria-labelledby=al_grace]').querySelectorAll('button')].find(b=>b.textContent==='تصدير CSV'));
+ assert.ok(await until(()=>s.blobs.length===1));assert.ok(Buffer.from(await s.blobs[0].arrayBuffer()).toString('utf8').startsWith('\ufeffstore_id,name,plan_code,status,access_ends_at'),'the grace CSV');
+ assert.ok(s.reqs.some(u=>u.endsWith('/analytics/actions.csv?list=grace')));
+ s.click(s.$('section[aria-labelledby=al_grace] li a'));assert.ok(await until(()=>s.w.location.pathname==='/app/admin/subs'&&s.w.location.search==='?id='+S.grace),'the row opens the subscriber');
+ s.csp('actions');
+
+ // 7) الأدوار: المالية والدعم يريان القسم ويقرآنه
  for(const [who,ses] of [['finance',sf],['support',ss]]){
   s=await screen('/app/admin/analytics',ses);
   assert.ok(await until(()=>s.$('nav[aria-label="حالات المتاجر في اللقطة"]')),who+' reads the day');

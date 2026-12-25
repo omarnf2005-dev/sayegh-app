@@ -1,7 +1,7 @@
 // P5-U.1 (docs/migration-plan.md «P5-U: PR plan»): أساس قسم «التحليلات» في لوحة المنصة، بلا React. القراءات من مسارات
 // /admin/api/analytics/* (P5-S2.4) كما هي، والفحص قبل الطلب بقواعد الخادم نفسها ورسائله (metrics.ts)، وعرض النسب من أجزاء الألف
 // بمنزلة واحدة بلا تقريب جديد، والتسميات، وروابط CSV. والخادم هو الحكم في كل صلاحية وكل رفض.
-import { SL } from './labels.ts';
+import { KL, SL } from './labels.ts';
 import { count } from './subs.ts';
 
 const DAY = 86400e3;
@@ -189,3 +189,19 @@ export function signalValue(key: string, v: unknown, time: (t: unknown) => strin
 }
 /** النقاط كما يحسبها الخادم (الوزن × الدرجة ÷ 100)، بلا تقريب جديد. */
 export const points = (p: unknown): string => (typeof p === 'number' && Number.isFinite(p) ? String(p) : '—');
+
+/** P5-U.4: كم صفاً تُعرض في بطاقة القائمة قبل «عرض الكل». والخادم يعيد أول 200 من كل قائمة، والقائمة كاملة في CSV. */
+export const CARD_ROWS = 5;
+export const SERVER_ROWS = 200;
+/** سطر الصف في بطاقته: ما يجعل المتجر في هذه القائمة، بقيم الخادم كما هي. */
+export function actionLine(list: ActionList, r: Record<string, unknown>, time: (t: unknown) => string): string {
+  const n = (v: unknown) => String(v ?? '—');
+  if (list === 'at_risk') return (r.reason === 'grace' ? 'في مهلة السماح' : 'درجة الصحة منخفضة') + ' · الدرجة ' + n(r.score);
+  if (list === 'ending_trials') return 'تنتهي التجربة ' + time(r.access_ends_at) + (r.days_left == null ? '' : ' · بعد ' + n(r.days_left) + ' يوم');
+  if (list === 'grace') return 'القراءة فقط ' + time(r.access_ends_at) + (r.open_order ? ' · طلب دفع مفتوح' : ' · بلا طلب دفع');
+  if (list === 'upgrade') {
+    const over = Array.isArray(r.over) ? r.over : [];
+    return [over.includes('branches') ? `الفروع ${n(r.branches)} من ${n(r.max_branches)}` : '', over.includes('users') ? `المستخدمون ${n(r.users)} من ${n(r.max_users)}` : ''].filter(Boolean).join(' · ');
+  }
+  return (KL[String(r.kind)] || n(r.kind)) + ' · ' + (r.amount_iqd == null ? '—' : Number(r.amount_iqd).toLocaleString('en-US')) + ' د.ع · منذ ' + time(r.created_at) + ' · تنتهي المهلة ' + time(r.expires_at);
+}

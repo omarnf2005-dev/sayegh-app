@@ -129,3 +129,17 @@ test('the weights form, the sum, a signal value and the points (P5-U.3)', () => 
   assert.deepEqual([7.4, 0, 20, NaN, null, '3'].map(AN.points), ['7.4', '0', '20', '—', '—', '—']);
 });
 
+test('the line of an action-list row, with the server values as they are (P5-U.4)', () => {
+  const t = (x) => 'T' + x;
+  assert.equal(AN.actionLine('at_risk', { reason: 'grace', score: 55 }, t), 'في مهلة السماح · الدرجة 55');
+  assert.equal(AN.actionLine('at_risk', { reason: 'low_score', score: 12 }, t), 'درجة الصحة منخفضة · الدرجة 12');
+  assert.equal(AN.actionLine('ending_trials', { access_ends_at: 9, days_left: 2 }, t), 'تنتهي التجربة T9 · بعد 2 يوم');
+  assert.equal(AN.actionLine('ending_trials', { access_ends_at: 9, days_left: null }, t), 'تنتهي التجربة T9');
+  assert.equal(AN.actionLine('grace', { access_ends_at: 4, open_order: true }, t), 'القراءة فقط T4 · طلب دفع مفتوح');
+  assert.equal(AN.actionLine('grace', { access_ends_at: 4, open_order: false }, t), 'القراءة فقط T4 · بلا طلب دفع');
+  assert.equal(AN.actionLine('upgrade', { branches: 4, max_branches: 5, users: 2, max_users: 10, over: ['branches'] }, t), 'الفروع 4 من 5');
+  assert.equal(AN.actionLine('upgrade', { branches: 4, max_branches: 5, users: 8, max_users: 10, over: ['branches', 'users'] }, t), 'الفروع 4 من 5 · المستخدمون 8 من 10');
+  assert.equal(AN.actionLine('unpaid_orders', { kind: 'renew', amount_iqd: 1250000, created_at: 1, expires_at: 2 }, t), 'تجديد · 1,250,000 د.ع · منذ T1 · تنتهي المهلة T2');
+  assert.deepEqual([AN.CARD_ROWS, AN.SERVER_ROWS], [5, 200]);
+});
+
