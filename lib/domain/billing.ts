@@ -21,6 +21,8 @@ const DEFAULTS: Rec = {
   max_offline_days: 7, entitlement_ttl_days: 7, order_ttl_hours: 48, outage_hours: 48, review_days_min: 3, review_days_max: 5,
   payout_days_min: 5, payout_days_max: 10, trial_plan_code: 'trial', currency: 'IQD',
   promo_per_day: 1, // P4-S.2: رسائل المنصة الترويجية لكل متجر في يوم بغداد (phase-4.md البند 5؛ قرار المنسّق التقني إلى حين قرار المالك د2)
+  // P5-S2.3: أوزان إشارات درجة صحة المتجر (phase-5.md البند 3)، أعداد صحيحة مجموعها 100، تُعدَّل من اللوحة (قراري التقني)
+  health_weights: { login: 20, activity: 20, invoices: 25, inventory: 10, sync: 10, payment: 15 },
   // P4-S.3: نصوص رسائل دورة الاشتراك (phase-4.md البند 4)، تُعدَّل من اللوحة. مسودة د1 تعرضها المنسّق على المالك
   lifecycle_texts: {
     trial_3d: 'تبقّى 3 أيام على نهاية تجربتك المجانية. اشترك الآن ليستمر عملك بلا انقطاع.',
@@ -71,6 +73,17 @@ async function setSettings(db?: any, patch?: any, now: any = Date.now()) {
       else if (k === 'expiry_notice_days') {
         if (!Array.isArray(v) || v.length > 8 || v.some((x?: any) => !Number.isInteger(x) || x < 0 || x > 90)) throw new BillingError('BAD_SETTING', 'أيام التنبيه: حتى 8 أرقام صحيحة بين 0 و90');
         await tx.run(UP, [k, JSON.stringify([...new Set(v)].sort((a?: any, b?: any) => b - a)), now]);
+      } else if (k === 'health_weights') { // P5-S2.3: الإشارات الست كلها، أعداداً صحيحة من 0 إلى 100، مجموعها 100
+        if (!v || typeof v !== 'object' || Array.isArray(v)) throw new BillingError('BAD_SETTING', 'أوزان درجة الصحة: كائن');
+        const keys = Object.keys(DEFAULTS.health_weights), next: Rec = {};
+        for (const hk of Object.keys(v as Rec)) if (!keys.includes(hk)) throw new BillingError('BAD_SETTING', 'إشارة غير معروفة: ' + hk);
+        for (const hk of keys) {
+          const w = (v as Rec)[hk];
+          if (!Number.isSafeInteger(w) || w < 0 || w > 100) throw new BillingError('BAD_SETTING', `وزن ${hk}: عدد صحيح من 0 إلى 100`);
+          next[hk] = w;
+        }
+        if (keys.reduce((s, hk) => s + next[hk], 0) !== 100) throw new BillingError('BAD_SETTING', 'مجموع أوزان درجة الصحة 100');
+        await tx.run(UP, [k, JSON.stringify(next), now]);
       } else if (k === 'lifecycle_texts') { // P4-S.3: نصوص معروفة المفاتيح، كل نص من 1 إلى 500 حرف، بلا HTML، ويُدمج مع الحالي
         if (!v || typeof v !== 'object' || Array.isArray(v)) throw new BillingError('BAD_SETTING', 'نصوص الرسائل: كائن');
         const cur = (await getSettings(db, tx)).lifecycle_texts, next: Rec = { ...cur };

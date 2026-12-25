@@ -66,7 +66,7 @@ test('catalogue: RLS (ENABLE and FORCE) with the app and migrator policies on ex
     const pol = await sql`SELECT tablename, policyname, roles::text[] roles, cmd, permissive FROM pg_policies WHERE schemaname='public' ORDER BY tablename, policyname`;
     // PR 4.8 (0003 and 0004): the owner of the DEFINER functions reads the tables they read, through a SELECT policy of its own, and
     // inserts for the start-up partner assignment alone (definer_bootstrap)
-    const DEFINER_READS = new Set(['api_keys', 'audit', 'branches', 'customers', 'invoices', 'message_deliveries', 'message_reads', 'payment_orders', 'payment_submissions', 'receipts',
+    const DEFINER_READS = new Set(['api_keys', 'audit', 'branches', 'conflicts', 'customers', 'invoices', 'items', 'message_deliveries', 'message_reads', 'payment_orders', 'payment_submissions', 'receipts',
       'refund_requests', 'store_meta', 'stores', 'subscription_events', 'subscriptions', 'users', 'workshops']); // P4-S.1: the message counts (dhahab_msg_stats)
     const DEFINER_INSERTS = new Set(['subscription_events', 'subscriptions']);
     for (const t of TABLES) {
