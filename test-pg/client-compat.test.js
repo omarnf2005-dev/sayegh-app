@@ -1054,6 +1054,51 @@ test('apikeys.ts creates, revokes and pages as akNew, akRevoke and moreOf, and c
   dom.window.close();
 });
 
+// M3.9.5: الاستيراد (import.ts) كما csvParse وimRead وimGo الحقيقية في public/mods1.js.
+test('import.ts parses as csvParse, checks each line as imRead with its messages, and queues as imGo', async () => {
+  const M = require('../web/src/app/import.ts');
+  const dom = await oldApp(saved);
+  const orgs = [{ name: 'تركي', active: true }, { name: 'إماراتي', active: true }, { name: 'قديم', active: false }];
+  const s0 = saleState({ auth: { token: 't', store_id: 'st1', user: { name: 'المالك', role: 'owner' } }, orgs, myBr: 'basra', st: { name: 'x', dial_code: '964' } });
+  const fresh = () => { oldSet(dom, s0); ev(dom, `D.orgs=${JSON.stringify(orgs)};D.myBr='basra';D.cu=[];D.st=${JSON.stringify(s0.st)};D.auth.user.role='owner';save()`); };
+  // csvParse on its own
+  const texts = ['\ufeffa,b,c\r\n1,"x, ""y""",3\n\n;\t\n4;5\t6\r\n"multi\nline",z', 'only', '', '"open', 'a,b\r\r\nc,d,', ' , \n x , '];
+  for (const t of texts) assert.deepEqual(M.csvParse(t), JSON.parse(ev(dom, `JSON.stringify(csvParse(${JSON.stringify(t)}))`)), JSON.stringify(t));
+  for (const v of ['نعم', 'YES', ' y ', '1', 'True', 'موسوم', 'لا', '', 'no', 'نعم نعم', 0, null]) assert.equal(M.yes(v), ev(dom, `yes(${JSON.stringify(v)})`), String(v));
+  const files = {
+    inv: '\ufeffالاسم,الوزن,العيار,المنشأ,موسوم,باركود\r\nخاتم,5.3,21,تركي,نعم,\r\n"سوار ""ذهبي"", كبير",12.25,18,إماراتي,لا,BC-1\n,3,21,تركي,نعم,\nقلادة,0,21,تركي,,\nقلادة,abc,21,تركي,,\nحلق,2,19,تركي,,\nحلق,2,21,هندي,,\nحلق,2,21,قديم,,\nطقم;46.3;22;تركي;yes;X9\nخرزة\t1e1\t24\tتركي\t1\t\n  حزام , 7.5 , 21 , تركي , نعم ,  BZ  \n\n',
+    cu: 'الاسم,واتساب,الهوية,ملاحظات\nأحمد علي,07701234567,,يفضل الإماراتي\n,0770,,\nسارة,123,,\nليلى,,A123,"ملاحظة, طويلة"\nحسين,00964 770 111 2233,,\nمريم,9647701112233,ب7,\n  نور , 0770 222 3344 ,  ج9 , ملاحظة  \n',
+  };
+  for (const kind of ['inv', 'cu']) {
+    fresh();
+    await ev(dom, `new Promise(r=>{const f=new File([${JSON.stringify(files[kind])}],'x.csv');const o=render;render=()=>{render=o;r()};imRead('${kind}',{files:[f]})})`);
+    const old = JSON.parse(ev(dom, `JSON.stringify(IM_['${kind}'])`)), mine = M.readRows(s0, kind, files[kind]);
+    const noId = (r) => r.map(({ id, ...x }) => x);
+    assert.deepEqual(noId(mine.rows), noId(old.rows), kind + ': the rows');
+    assert.deepEqual(mine.errs, old.errs, kind + ': the messages');
+    assert.equal(M.summary(mine), ev(dom, `(()=>{const d=IM_['${kind}'];return d.rows.length+' سجل صالح'+(d.errs.length?' · '+d.errs.length+' خطأ':'')})()`));
+    assert.ok(mine.rows.length >= 3 && mine.errs.length >= 2);
+    // imGo
+    const ids = old.rows.map((x) => x.id); const rows = mine.rows.map((x, i) => ({ ...x, id: ids[i] }));
+    const o = JSON.parse(ev(dom, `var seen=new Set(D.outbox.map(x=>x.op_id)),a0=D.auL.length;imGo('${kind}');JSON.stringify({ops:D.outbox.filter(x=>!seen.has(x.op_id)).map(x=>[x.type,x.payload]),au:D.auL.slice(0,D.auL.length-a0).map(a=>[a.type,a.det]),items:D.items.slice(0,${old.rows.length}),cu:D.cu.slice(0,${old.rows.length}),im:IM_['${kind}']})`));
+    const ns = newStorage(s0); assert.equal(M.importRows(ns, kind, rows), rows.length); const n = C.load(ns);
+    assert.deepEqual(n.outbox.map((x) => [x.type, x.payload]), o.ops, kind + ': the queue');
+    assert.deepEqual(n.auL.slice(0, n.outbox.length).map((a) => [a.type, a.det]), o.au, kind + ': the device log');
+    assert.deepEqual(kind === 'inv' ? n.items.slice(0, rows.length) : n.cu.slice(0, rows.length), kind === 'inv' ? o.items : o.cu, kind + ': added at the top');
+    assert.equal(o.im, null); assert.equal(M.done(rows.length), `أُضيفت ${rows.length} سجل إلى الطابور وتُزامَن تلقائياً`);
+  }
+  assert.equal(M.importRows(newStorage(s0), 'inv', []), 0);
+  // what the server refuses, refused before the queue with the old messages (the deliberate difference)
+  const extra = M.readRows(s0, 'inv', 'h\n' + 'ن'.repeat(81) + ',1,21,تركي\nثقيل,100001,21,تركي\nحد,100000,21,تركي\nكسر,1,21,كسر\n');
+  assert.deepEqual(extra.errs, ['سطر 2: الاسم/الوزن غير صالح', 'سطر 3: الاسم/الوزن غير صالح', 'سطر 5: منشأ غير معرَّف (كسر)']); assert.equal(extra.rows.length, 1);
+  const withScrap = M.readRows({ ...s0, orgs: [...orgs, { name: 'كسر', active: true }] }, 'inv', 'h\nكسر,1,21,كسر\n'); assert.deepEqual(withScrap.errs, ['سطر 2: منشأ غير معرَّف (كسر)']);
+  assert.deepEqual(M.readRows(s0, 'cu', 'h\n' + 'ن'.repeat(81) + ',\n' + 'ن'.repeat(80) + ',\n').errs, ['سطر 2: الاسم مطلوب']);
+  assert.deepEqual(M.readRows(s0, 'inv', 'h\nقصير,2\n').errs, ['سطر 2: عيار غير معتمد ()'], 'a short line names nothing (the old writes undefined)');
+  assert.deepEqual(M.readRows({ ...s0, orgs: [] }, 'inv', 'h\nخاتم,1,21,تركي\nخاتم,1,21,هندي\n').errs, ['سطر 3: منشأ غير معرَّف (هندي)'], 'no origins: the priced ones, as actOrg');
+  assert.equal(M.canSee({ auth: { user: { role: 'seller' } } }), false); assert.equal(M.canSee({ auth: { user: { role: 'owner' } } }), true);
+  dom.window.close();
+});
+
 // M3.4b.0: the home and treasury numbers (web/src/app/home.ts) against V.home, V.tr and homeExtra in the real old interface.
 const H = require('../web/src/app/home.ts');
 const homeState = () => {

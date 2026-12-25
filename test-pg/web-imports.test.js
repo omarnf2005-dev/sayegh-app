@@ -19,9 +19,10 @@ const PACKAGES = ['react', 'react-dom', 'qrcode-generator'];
 const SRC = /\.(ts|tsx|js|mjs|jsx)$/;
 
 const stripComments = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
+// M3.9.5: a bare import is found at a statement's start only, not as the word in a string such as the route '/import'.
 function specifiers(code) {
   const c = stripComments(code), out = [];
-  for (const re of [/\bimport\s+(?:type\s+)?[^'"`;]*?\bfrom\s*['"]([^'"]+)['"]/g, /\bexport\s+[^'"`;]*?\bfrom\s*['"]([^'"]+)['"]/g, /\bimport\s*['"]([^'"]+)['"]/g, /\bimport\s*\(\s*['"`]([^'"`]+)['"`]\s*\)/g, /\brequire\s*\(\s*['"`]([^'"`]+)['"`]\s*\)/g]) {
+  for (const re of [/\bimport\s+(?:type\s+)?[^'"`;]*?\bfrom\s*['"]([^'"]+)['"]/g, /\bexport\s+[^'"`;]*?\bfrom\s*['"]([^'"]+)['"]/g, /(?:^|[;{}])\s*import\s*['"]([^'"]+)['"]/gm, /\bimport\s*\(\s*['"`]([^'"`]+)['"`]\s*\)/g, /\brequire\s*\(\s*['"`]([^'"`]+)['"`]\s*\)/g]) {
     for (const m of c.matchAll(re)) out.push(m[1]);
   }
   return out;
@@ -61,6 +62,8 @@ test('web/src reaches only lib/domain/engine.ts outside web/, no Node module and
   assert.ok(files.includes('web/src/app/items.ts'));
   assert.deepEqual(files.filter((f) => !f.startsWith('web/src/')), ['lib/domain/engine.ts']);
   assert.deepEqual(specifiers(fs.readFileSync(path.join(ROOT, 'lib/domain/engine.ts'), 'utf8')), [], 'engine.ts imports nothing');
+  assert.deepEqual(specifiers("import 'a';\nx(); import \"b\";{import 'c'}"), ['a', 'b', 'c'], 'a bare import is still found');
+  assert.deepEqual(specifiers("const R = { '/import': ImportData };\nconst L = lazy(() => import('./X.tsx'));"), ['./X.tsx'], 'the route /import is not an import');
 });
 
 // M3.3.1: the Docker image builds the interface in a stage of its own that copies web/ only, so CI's docker job failed on the import of

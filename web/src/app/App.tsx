@@ -29,6 +29,7 @@ import { Messages } from './Messages.tsx';
 import { Branches } from './Branches.tsx';
 import { Review } from './Review.tsx';
 import { ApiKeys } from './ApiKeys.tsx';
+import { ImportData } from './Import.tsx';
 
 function NotFound() {
   return (
@@ -39,7 +40,7 @@ function NotFound() {
   );
 }
 
-const ROUTES: Record<string, () => React.JSX.Element> = { '/': Home, '/login': Login, '/register': Register, '/security': Security, '/settings': Settings, '/prices': Prices, '/wages': Wages, '/price-source': PriceSource, '/store-settings': StoreSettings, '/account': Account, '/users': Users, '/inventory': Inventory, '/sale': Sale, '/exchange': Exchange, '/invoices': Invoices, '/treasury': Treasury, '/labels/print': PrintLabels, '/amanat': Amanat, '/workshop': Workshop, '/suppliers': Suppliers, '/reports': Reports, '/analytics': Analytics, '/customers': Customers, '/messages': Messages, '/branches': Branches, '/review': Review, '/api-keys': ApiKeys };
+const ROUTES: Record<string, () => React.JSX.Element> = { '/': Home, '/login': Login, '/register': Register, '/security': Security, '/settings': Settings, '/prices': Prices, '/wages': Wages, '/price-source': PriceSource, '/store-settings': StoreSettings, '/account': Account, '/users': Users, '/inventory': Inventory, '/sale': Sale, '/exchange': Exchange, '/invoices': Invoices, '/treasury': Treasury, '/labels/print': PrintLabels, '/amanat': Amanat, '/workshop': Workshop, '/suppliers': Suppliers, '/reports': Reports, '/analytics': Analytics, '/customers': Customers, '/messages': Messages, '/branches': Branches, '/review': Review, '/api-keys': ApiKeys, '/import': ImportData };
 
 // M3.8.0 (خطة M3.8، القرار 1): لوحة مالك المنصة جزء منفصل يُحمَّل عند فتح /app/admin أو ما تحته وحده.
 const AdminApp = lazy(() => import('../admin/AdminApp.tsx'));
