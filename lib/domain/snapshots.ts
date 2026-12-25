@@ -2,7 +2,8 @@
 // الجدول store_daily_snapshots في 0006_daily_snapshots.sql وdb.js (P5-S1.1)، للمنصة وحدها: لا يقرؤه طلب متجر ولا يكتبه، والوصول كله
 // بدوال DEFINER المسجّلة في CROSS_FUNCTIONS (والعبارة نفسها على SQLite).
 //
-// - takeDailySnapshots: rev 1 لكل متجر ليس له صف في يوم now بتوقيت UTC (القاعدة: وقت الخادم UTC وحده)، بـ ON CONFLICT DO NOTHING،
+// - takeDailySnapshots: rev 1 لكل متجر ليس له صف في يوم now بتوقيت بغداد (منذ P5-S2.1: UTC+3 بلا توقيت صيفي، يبدأ 21:00 UTC، لأن
+//   المالك يقرأ لوحته بأيام بغداد؛ والوقت المخزّن UTC بالمللي ثانية كما هو)، بـ ON CONFLICT DO NOTHING،
 //   فالتشغيل مرتين في اليوم، أو من نسختين معاً، لا يكتب صفاً ثانياً. ويوم فات (الخادم متوقف) يبقى فارغاً، لأن قيم اليوم ليست قيمه.
 // - مساهمة MRR (موافقة المالك الصريحة 2026-12-25): للمدفوع في active وcancelled_pending وgrace، السعر مقسوماً على أشهر المدة مقرَّباً
 //   نصفاً إلى أعلى بعدد صحيح؛ وصفر لغيرها. ومجموع grace وحده «معرّض للخسارة» (atRisk)، جزء من MRR لا يُضاف إليه. والسعر والمدة
@@ -27,8 +28,9 @@ const STATES = new Set(['none', 'trial', 'active', 'cancelled_pending', 'grace',
 const err = (code: string, message: string, status = 400) => new billing.BillingError(code, message, status);
 const need = (c: unknown, code: string, message: string, status = 400) => { if (!c) throw err(code, message, status); };
 
-/** يوم now بتوقيت UTC، نصاً YYYY-MM-DD. */
-export const dayOf = (now: number) => new Date(now).toISOString().slice(0, 10);
+const BAGHDAD = 3 * 3600e3; // P5-S2.1 (قرار المنسّق التقني بتفويض المالك العام): يوم بغداد كيوم حد الترويجية في messages.ts
+/** يوم now بتوقيت بغداد، نصاً YYYY-MM-DD. */
+export const dayOf = (now: number) => new Date(now + BAGHDAD).toISOString().slice(0, 10);
 
 /** مساهمة الاشتراك في الدخل الشهري المتكرر، عدداً صحيحاً من الدنانير. */
 export function mrrOf(status: string, kind: string | null, period: string | null, price: number | null): number {
@@ -44,7 +46,7 @@ async function insert(c: any, row: Rec): Promise<number> {
   return Array.isArray(r) ? Number(r[0]?.n ?? 0) : Number(r.changes);
 }
 
-/** المهمة اليومية: rev 1 لكل متجر بلا صف في يوم now. تعيد اليوم وعدد ما كُتب. */
+/** المهمة اليومية: rev 1 لكل متجر بلا صف في يوم now (بغداد). تعيد اليوم وعدد ما كُتب. */
 export async function takeDailySnapshots(db: any, now: number = Date.now()) {
   const c = clientOf(db), day = dayOf(now);
   const taken = new Set((await cross(c, 'all', 'dhahab_snap_taken', [day], 'SELECT DISTINCT store_id FROM store_daily_snapshots WHERE day=? ORDER BY store_id', [day])).map((r: Rec) => r.store_id));
