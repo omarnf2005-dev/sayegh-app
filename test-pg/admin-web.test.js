@@ -357,3 +357,29 @@ test('M3.8.3: the payment and refund colours, the refund actions and flags as th
   assert.equal(PY.nextOf(order, rows(['d', 'submitted']), 'x'), 'd', 'not in the order: from the start');
   assert.equal(PY.nextOf(['a', 'b'], rows(['a', 'submitted'], ['b', 'submitted'], ['z', 'submitted']), 'b'), 'a', 'only the order opened');
 });
+
+// M3.8.4: the plans, settings and legal helpers (web/src/admin/catalog.ts)
+const CA = require('../web/src/admin/catalog.ts');
+test('M3.8.4: the new plan defaults, the limits and features, the legal colours, variables and confirm as the old page, and the settings form', () => {
+  const pf = OLD.slice(OLD.indexOf('function planForm'), OLD.indexOf('async function savePlan'));
+  const def = new Function('return ' + pf.match(/:(\{code:''[^;]*?\}\});/)[1])();
+  const f = CA.planFormOf(null);
+  assert.deepEqual([f.code, f.name, f.description, f.sort, f.max_branches, f.max_users, f.month, f.quarter, f.year, f.active, f.visible, f.trial_eligible],
+    [def.code, def.name, def.description, String(def.sort), String(def.max_branches), String(def.max_users), def.prices.month, def.prices.quarter, def.prices.year, def.active, def.visible, def.trial_eligible], 'the old defaults');
+  assert.deepEqual(f.features, {});
+  const p = { id: 'x', code: 'pro', name: 'م', description: null, active: 1, visible: 0, sort: 20, trial_eligible: 0, max_branches: null, max_users: 5, features: { workshop: true, api: false }, prices: { month: 25000, quarter: null, year: 0 }, subscribers: 2 };
+  assert.deepEqual(CA.planFormOf(p), { code: 'pro', name: 'م', description: '', sort: '20', max_branches: '', max_users: '5', month: '25000', quarter: '', year: '0', features: { workshop: true, api: false }, active: true, visible: false, trial_eligible: false });
+  assert.notEqual(CA.planFormOf(p).features, p.features, 'a copy');
+  assert.equal(CA.lim(null), '∞'); assert.equal(CA.lim(undefined), '∞'); assert.equal(CA.lim(0), '0'); assert.equal(CA.lim(3), '3');
+  assert.equal(CA.featureText({ workshop: true, suppliers: false, analytics: true }), 'الورشة، التحليلات'); assert.equal(CA.featureText({ api: false }), '—'); assert.equal(CA.featureText({}), '—');
+  const lv = OLD.slice(OLD.indexOf('async function legalView'), OLD.indexOf('async function legalOpen'));
+  assert.ok(lv.includes("d.status==='published'?'s-active':d.status==='draft'?'s-trial':'s-readonly'"));
+  assert.deepEqual(CA.LCOL, { published: 'active', draft: 'trial', archived: 'readonly' });
+  assert.ok(lv.includes('المتغيرات المتاحة: ' + CA.LEGAL_VARS + '</div>'), 'the variables');
+  assert.ok(OLD.includes("confirm('" + CA.PUBLISH_CONFIRM + "')"), 'the publish confirm');
+  const sf = CA.settingsFormOf({ trial_days: 14, grace_days: 0, usd_rate: 1462.5, expiry_notice_days: [7, 3, 1, 0], trial_plan_code: 'trial' });
+  assert.equal(sf.values.trial_days, '14'); assert.equal(sf.values.grace_days, '0'); assert.equal(sf.values.usd_rate, '1462.5'); assert.equal(sf.values.outage_hours, '', 'missing stays empty');
+  assert.deepEqual(Object.keys(sf.values), BO.SF.map((x) => x[0]));
+  assert.equal(sf.notice, '7, 3, 1, 0'); assert.equal(sf.trial, 'trial');
+  assert.deepEqual(CA.settingsFormOf({ expiry_notice_days: [], trial_plan_code: '' }).notice, '');
+});
