@@ -80,11 +80,11 @@ const {cspWatch}=require('./csp-watch.js');
  assert.ok(s.text().includes('owner1 · مالك'),'the admin and the role');assert.equal(s.$('h1').textContent,'الرئيسية');
  assert.equal((await db.prepare("SELECT COUNT(*) c FROM platform_audit WHERE action='admin.login'").get()).c,1,'one admin.login');
  s.csp('home');
- // قسم لم يُبنَ بعد: اسمه والإشارة إلى اللوحة الحالية
- s.click([...s.d.querySelectorAll('nav[aria-label="أقسام المنصة"] a')].find(a=>a.textContent==='المديرون')); // M3.8.4: الباقات بُنيت، فالمديرون مثال القسم الباقي
+ // قسم من القائمة: اسمه والقسم نفسه، بلا إشارة إلى اللوحة الحالية (M3.8.5)
+ s.click([...s.d.querySelectorAll('nav[aria-label="أقسام المنصة"] a')].find(a=>a.textContent==='المديرون')); // M3.8.5: كل الأقسام هنا
  assert.ok(await until(()=>s.w.location.pathname==='/app/admin/admins'&&s.$('h1').textContent==='المديرون'),'to a section');
  assert.equal(s.d.querySelector('nav[aria-label="أقسام المنصة"] a[aria-current=page]').textContent,'المديرون');
- assert.ok(s.text().includes('هذا القسم في اللوحة الحالية حتى يكتمل هنا.'));assert.equal([...s.d.querySelectorAll('main a')].find(a=>a.textContent==='فتح اللوحة الحالية').getAttribute('href'),'/admin');
+ assert.ok(await until(()=>s.$('form[aria-label="إضافة مدير"]')),'the section itself');assert.ok(!s.text().includes('فتح اللوحة الحالية'),'no pointer to the old panel');
  s.csp('section');
  // الهاتف: زر «القائمة» يفتح الأقسام ويغلقها
  const menu=s.$('button[aria-label="القائمة"]');assert.equal(menu.getAttribute('aria-expanded'),'false');assert.equal(s.$('#adm_menu'),null);
