@@ -207,7 +207,10 @@ test('order-by guard: every ORDER BY term on a nullable column (also in concaten
   const offenders = [];
   const odd = [];
   let checked = 0;
-  for (const s of allSelects().filter((x) => x.kind !== 'one' && hasTopLevelOrderBy(x.sql))) {
+  // P3-S.3: the export's statement takes its table, columns and ORDER BY from SPEC (all placeholders here); export-data-pg.test.js
+  // proves that every column of each table's key or order is NOT NULL on PostgreSQL
+  const dynamic = (x) => x.file === 'lib/domain/export.ts' && flat(x.sql).startsWith('SELECT \u0001');
+  for (const s of allSelects().filter((x) => x.kind !== 'one' && hasTopLevelOrderBy(x.sql) && !dynamic(x))) {
     const text = flat(s.sql);
     const at = text.search(/\bORDER BY\b/i);
     // the clause is written inside one string piece; later pieces are optional WHERE parts or placeholders

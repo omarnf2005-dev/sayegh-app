@@ -70,7 +70,11 @@ const NOT_DESCRIBED = [
   ['lib/api/routes/customers.ts', 'SELECT COUNT(*) n FROM customers WHERE store_id=? AND active=1 AND id IN('], // M1.6.12: the same IN list; one column n
   ['lib/api/public.ts', 'SELECT * FROM items WHERE store_id=? AND status'], // items has no seq column
   ['lib/api/routes/sync.ts', 'SELECT id,name,phone,id_no,notes,active,created_at,(id_image IS NOT NULL) AS has_img'], // `,token` joined at run time
+  ['lib/domain/export.ts', 'SELECT 0 FROM 0 WHERE 0 0 ORDER BY 0 0'], // P3-S.3: table, columns and order from SPEC; each table's columns on both databases in export-data(-pg).test.js
 ];
+// P3-S.3: statements built from a table of specs, whose ORDER BY is all placeholders. Checked by hand: export-data-pg.test.js proves on
+// PostgreSQL that every column of each table's key or order is NOT NULL, so no NULLS clause is needed.
+const DYNAMIC_ORDER = (s) => s.file === 'lib/domain/export.ts' && flat(s.sql).startsWith('SELECT 0 FROM 0 WHERE 0 0 ORDER BY 0 0');
 
 test('parity: every production statement returns the same column names on SQLite and PostgreSQL (no extra seq key)', async (t) => {
   const selectOne = [];
@@ -145,7 +149,7 @@ test('parity: every production ORDER BY on a nullable column says NULLS FIRST (a
   const offenders = [];
   const odd = [];
   const covered = [];
-  for (const s of appStatements()) {
+  for (const s of appStatements().filter((x) => !DYNAMIC_ORDER(x))) {
     for (const term of orderTerms(s.sql)) {
       if (term.expr) { odd.push(`${s.file}:${s.line}: ${term.expr}`); continue; }
       const hit = term.tables.filter((tb) => nullable.has(`${tb}.${term.column}`));

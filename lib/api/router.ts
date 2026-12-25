@@ -15,7 +15,7 @@ import '../db/store-lock.ts';
 import { withStore } from '../db/store-context.ts';
 import '../db/cross-store.ts';
 import '../domain/latest-price.ts';
-import { sha, jp, HttpErr, need, REJECT_STATUS, clientIp } from './http.ts';
+import { sha, jp, HttpErr, need, REJECT_STATUS, clientIp, STREAM } from './http.ts';
 import { HEADER, nextHeaders } from './page.ts';
 import '../domain/archive.ts';
 import * as apiCustomers from './routes/customers.ts';
@@ -34,6 +34,7 @@ import { readToken } from '../auth/token.ts';
 import * as apiLegal from './routes/legal.ts';
 import * as apiPayments from './routes/payments.ts';
 import * as apiSubscription from './routes/subscription.ts'; // P3-S.2: صفحة الاشتراك لمالك المتجر
+import * as apiExport from './routes/export.ts'; // P3-S.3: تصدير بيانات المتجر
 import * as apiAuth from './routes/auth.ts';
 import * as apiUsers from './routes/users.ts';
 import * as apiSync from './routes/sync.ts';
@@ -124,6 +125,24 @@ function swBody(webDir: string): Buffer {
   return Buffer.from(text, 'utf8');
 }
 
+// P3-S.3: يكتب جواباً مجرىً (streamed في http.ts) بضغط خلفي. خطأ بعد الترويسات يقطع الاتصال (destroy)، فلا يُقرأ ملف ناقص كأنه كامل.
+// ويُنتظر، فخطأ قبل الترويسات يصل إلى catch الموجّه.
+async function pipeOut(res?: any, { headers, fn }: any = {}) {
+  const head = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers };
+  if (typeof res.write !== 'function') { // جواب بلا write (من يستدعي الموجّه داخل العملية): الجسم كله مرة واحدة، والخطأ قبل الترويسات فيصير 500 كغيره
+    let body = ''; await fn(async (chunk: string) => { body += chunk; });
+    res.writeHead(200, head); return res.end(body);
+  }
+  res.writeHead(200, head);
+  const write = (chunk: string) => new Promise<void>((ok, bad) => {
+    if (res.destroyed || res.writableEnded) return bad(new Error('closed'));
+    if (res.write(chunk)) return ok();
+    const done = () => { res.off('close', closed); ok(); }, closed = () => { res.off('drain', done); bad(new Error('closed')); };
+    res.once('drain', done); res.once('close', closed);
+  });
+  try { await fn(write); res.end(); } catch (e: any) { if (e && e.message !== 'closed') console.error(e); res.destroy(); }
+}
+
 function createApp(db?: any, opts: any = {}) {
   const archiveDir = opts.archiveDir || process.env.ARCHIVE_DIR || './archives';
   const webDir = opts.webDir || path.join(__dirname, 'web', 'dist'); // M2.1: ناتج vite build
@@ -135,6 +154,7 @@ function createApp(db?: any, opts: any = {}) {
   const uploadDir = opts.uploadDir || process.env.UPLOAD_DIR || path.join(path.dirname(path.resolve(process.env.DB_FILE || './dhahab.db')), 'uploads');
   apiPayments.register(R, { db, HttpErr, uploadDir }); // M1.6.3: مسارات المدفوعات والاسترداد في lib/api/routes/payments.ts (نُقلت بلا تغيير منطق)
   apiSubscription.register(R, { db }); // P3-S.2: GET /subscription والسجل والإلغاء والتراجع والجدولة وإلغاؤها (للمالك وحده، د4)
+  apiExport.register(R, { db }); // P3-S.3: GET /export/data (للمالك وحده، متاح دائماً)
   apiAuth.register(R, { db, HttpErr, opts, fails }); // M1.6.4: مسارات الدخول وGoogle ومساعداتها في lib/api/routes/auth.ts (نُقلت بلا تغيير منطق)
 
   apiSync.register(R, { db, need }); // M1.6.5: مسارات اللقطة والمزامنة في lib/api/routes/sync.ts (نُقلت بلا تغيير منطق)
@@ -198,6 +218,7 @@ function createApp(db?: any, opts: any = {}) {
           try { body = raw ? JSON.parse(raw) : {}; } catch { throw new HttpErr(400, 'JSON غير صالح', 'INVALID'); }
         }
         const out = await r.fn(Object.fromEntries(url.searchParams), body, a, { ip: clientIp(req) });
+        if (out && out[STREAM]) return pipeOut(res, out[STREAM]); // P3-S.3: التصدير مجرىً، في سياق المتجر نفسه
         send(200, out, nextHeaders(out)); // M1.6.12 (PERF-6): الترويسة حين علّق المعالج مؤشّراً، والجسم كما هو
       };
       await (a ? withStore(a.store_id, rest) : rest());

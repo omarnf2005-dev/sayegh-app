@@ -58,6 +58,7 @@ const INVENTORY = {
     '/reports/large': { kind: 'fixed', today: 'LIMIT 1000 in the from/to range' },
     '/reports/unstamped': { kind: 'cursor', today: '2000 a page (added_at NULLS FIRST, id; display only: the items and their stamping are unchanged)' },
     '/state': { kind: 'exempt', note: 'PERF-6: the whole stock in hand stays (offline-first); its wa_queue part has a LIMIT' },
+    '/export/data': { kind: 'exempt', note: 'the export of every store table, streamed table by table in keyset batches (decision 4: export is always available; P3-S.3)' },
     '/subscription': { kind: 'single', note: 'the store\'s subscription, with the plans the platform offers (visible, active, not internal; P3-S.2)' },
     '/subscription/entitlement': { kind: 'single' },
     '/subscription/history': { kind: 'cursor', today: '100 a page, newest first (t DESC, id DESC; P3-S.2)' },
