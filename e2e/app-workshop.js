@@ -151,11 +151,6 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
   s.w.close();
  }
 
- // «جرّب الشاشة الجديدة» في ورشة القديمة (M3.5.4)
- {const old=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,y)=>fetch(new URL(u,base+'/'),y);w.localStorage.setItem(C.KEY,seedFor(r))}});
- assert.ok(await until(()=>old.window.eval('!!D.auth&&!syncing')));const od=old.window.document;old.window.eval("view='wk';render()");
- assert.ok(await until(()=>od.querySelector('#nwk a')),'the link in the old wk');
- assert.deepEqual([od.querySelector('#nwk a').getAttribute('href'),od.querySelector('#nwk a').textContent],['/app/workshop','جرّب الشاشة الجديدة']);} // تبقى مفتوحة: مزامنتها الخلفية تكتب في النافذة بعد إغلاقها، والعملية تنتهي بعدها
 
  srv.close();console.log('app-workshop OK');process.exit(0);
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});

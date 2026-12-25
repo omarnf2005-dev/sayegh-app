@@ -108,35 +108,32 @@ test('only GET and HEAD: POST and PUT on /app/ and an asset are the 404 of today
   }
 });
 
-test('without a build, /app/ and its assets are the 404 of today, and the old interface at / is unchanged (since M4.0.1 at /old/ with a build)', async () => {
+test('without a build, /app/ and its assets are the 404 of today, and / is a short page that says the interface is not built (M4.1.2)', async () => {
   for (const p of ['/app', '/app/', '/app/assets/index-AbC123.js']) {
     const r = await call(empty, 'GET', p);
     assert.equal(r.s, 404, p);
     assert.deepEqual(r.j, NOT_FOUND, p);
   }
-  const [a, b] = [await call(web, 'GET', '/old/'), await call(empty, 'GET', '/')];
-  assert.equal(a.s, 200);
-  assert.equal(a.text, b.text, 'the old shell does not depend on the new build');
-  assert.match(a.text, /<html/);
+  const b = await call(empty, 'GET', '/');
+  assert.equal(b.s, 200);
+  assert.ok(b.text.includes('<title>ذَهَب</title>') && /لم تُبنَ الواجهة على هذا الخادم بعد/.test(b.text) && b.text.includes('npm run build:web'), 'how to build it');
+  assert.ok(!/<script|<style|\sstyle=|\son[a-z]+=/i.test(b.text), 'no script and no style');
 });
 
-// M4.0.1 (docs/migration-plan.md «M4.0: PR plan»، القراران 1 و3): / و/index.html يعطيان index.html الجديدة حين يوجد البناء، بلا تخزين،
-// والقديمة بلا بناء كما كانت. والقديمة على /old و/old/ في الحالين، GET وحده، ولا شيء تحت /old/ غير ذلك.
-test('M4.0.1: / serves the new index.html when built and the old shell when not; the old shell stays at /old/ either way', async () => {
-  const old = (await call(empty, 'GET', '/')).text;
-  assert.ok(old.includes('const NAV='), 'the old shell');
+// M4.0.1 ثم M4.1.2 (docs/migration-plan.md «M4.1: PR plan»، القرار 2): / و/index.html يعطيان index.html الجديدة حين يوجد البناء، بلا تخزين،
+// وبلا بناء صفحة «لم تُبنَ الواجهة». والقديمة حُذفت: /old و/old/ وملفاتها لا شيء في الحالين.
+test('M4.1.2: / serves the new index.html when built and the no-build page when not; the old interface and its files are gone', async () => {
+  const nob = (await call(empty, 'GET', '/')).text;
   for (const p of ['/', '/index.html']) {
     const r = await call(web, 'GET', p);
     assert.equal(r.s, 200, p); assert.equal(r.text, INDEX, p);
     assert.equal(r.h['cache-control'], 'no-cache', p); assert.match(r.h['content-type'], /^text\/html/, p); assert.equal(r.h['x-content-type-options'], 'nosniff', p);
     const n = await call(empty, 'GET', p);
-    assert.equal(n.s, 200, p); assert.equal(n.text, old, 'no build: ' + p + ' is the old shell, as before');
+    assert.equal(n.s, 200, p); assert.equal(n.text, nob, 'no build: ' + p);
+    assert.equal(n.h['cache-control'], 'no-cache', p); assert.match(n.h['content-type'], /^text\/html/, p); assert.equal(n.h['x-content-type-options'], 'nosniff', p);
   }
-  for (const base of [web, empty]) for (const p of ['/old', '/old/']) {
-    const r = await call(base, 'GET', p);
-    assert.equal(r.s, 200, p); assert.equal(r.text, old, p); assert.equal(r.h['cache-control'], 'no-cache', p);
-  }
-  for (const [m, p] of [['POST', '/old/'], ['GET', '/old/x'], ['GET', '/old/index.html'], ['GET', '/oldx'], ['POST', '/']]) {
-    const r = await call(web, m, p); assert.equal(r.s, 404, m + ' ' + p); assert.deepEqual(r.j, NOT_FOUND, m + ' ' + p);
+  for (const base of [web, empty]) for (const [m, p] of [['GET', '/old'], ['GET', '/old/'], ['POST', '/old/'], ['GET', '/old/x'], ['GET', '/old/index.html'], ['GET', '/oldx'], ['POST', '/'],
+    ['GET', '/old/admin'], ['GET', '/core.js'], ['GET', '/mods1.js'], ['GET', '/boot.js'], ['GET', '/shell.html'], ['GET', '/admin.html']]) {
+    const r = await call(base, m, p); assert.equal(r.s, 404, m + ' ' + p); assert.deepEqual(r.j, NOT_FOUND, m + ' ' + p);
   }
 });

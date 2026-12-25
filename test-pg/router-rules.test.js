@@ -166,18 +166,15 @@ const adminToken = async (role, active = 1) => {
   await db.prepare("INSERT INTO platform_admins(id,name,role,salt,hash,totp_secret,active,created_at) VALUES(?,?,?,'00','00','',?,1)").run(id, 'مدير ' + id, role, active);
   return A.makeToken({ id, role });
 };
-// M4.1.1 (موافقة المالك الصريحة 2026-12-25): /admin و/admin/ يحوّلان إلى اللوحة الجديدة /app/admin بترويسات اللوحة، والقديمة على /old/admin
-// حتى M4.1.2 بالترويسات نفسها.
-test('console: /admin and /admin/ redirect to /app/admin, with DENY framing, no referrer and no store; the old page is at /old/admin', async () => {
+// M4.1.1 (موافقة المالك الصريحة 2026-12-25): /admin و/admin/ يحوّلان إلى اللوحة الجديدة /app/admin بترويسات اللوحة. والقديمة على /old/admin
+// حُذفت في M4.1.2.
+test('console: /admin and /admin/ redirect to /app/admin, with DENY framing, no referrer and no store; the old page at /old/admin is gone', async () => {
   for (const p of ['/admin', '/admin/']) {
     const r = await fetch(base + p, { redirect: 'manual' });
     assert.equal(r.status, 302, p); assert.equal(r.headers.get('location'), '/app/admin', p);
     assert.equal(r.headers.get('x-frame-options'), 'DENY'); assert.equal(r.headers.get('referrer-policy'), 'no-referrer'); assert.equal(r.headers.get('cache-control'), 'no-store');
   }
-  const r = await call('GET', '/old/admin');
-  assert.equal(r.s, 200); assert.equal(r.h['content-type'], 'text/html; charset=utf-8'); assert.match(r.text, /لوحة مالك المنصة/);
-  assert.equal(r.h['x-frame-options'], 'DENY'); assert.equal(r.h['referrer-policy'], 'no-referrer'); assert.equal(r.h['cache-control'], 'no-store');
-  for (const p of ['/old/admin/', '/old/admin/x', '/admin/x']) assert.equal((await call('GET', p)).s, 404, p);
+  for (const p of ['/old/admin', '/old/admin/', '/old/admin/x', '/admin/x', '/admin.html']) assert.equal((await call('GET', p)).s, 404, p);
 });
 test('console: /admin/api/ is its own prefix; /admin/apix is a store route (404 of the store router)', async () => {
   assert.deepEqual((await call('GET', '/admin/apix')).j, { error: 'NOT_FOUND', message: 'غير موجود' });

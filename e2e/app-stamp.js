@@ -2,6 +2,7 @@
 // رقم الوسمة لقطعة غير موسومة وحدها وللمالك وحده كما stamp في القديمة، والرقم إلزاماً، وأن العملية والوصف والقطعة محلياً مطابقة لـ stamp
 // الحقيقي في القديمة، والعرض بعدها (اللوحة والجدول والشريحة)، ودون اتصال ثم الإرسال، ووصولها إلى الخادم.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const OLDUI=require('../test-pg/lib/old-ui.cjs'); // M4.1.2: القديمة من نسختها المجمّدة، مرجعاً للمقارنة بعد حذفها
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -59,7 +60,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(async()=>(await srvItem('stm-004')).stamp_no==='A-77'),'sent');
  const mine=s.stored();s.w.close();
  // 4) مطابقة stamp الحقيقي في القديمة
- const old=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=()=>Promise.reject(new TypeError('offline'));w.localStorage.setItem(C.KEY,seedFor(r))}});
+ const old=new JSDOM(OLDUI.oldIndex(),{url:base+'/',runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=()=>Promise.reject(new TypeError('offline'));w.localStorage.setItem(C.KEY,seedFor(r))}});
  await wait(300);old.window.eval(`D.items=${JSON.stringify(mine.items)};D.outbox=[];D.auL=[];sim=true;view='rp';render()`);
  assert.ok(await until(()=>old.window.document.querySelector('#snstm-003')),'the old tagging field');
  old.window.eval("document.querySelector('#snstm-003').value='  99-1 ';stamp('stm-003')");const od=JSON.parse(old.window.eval('JSON.stringify({outbox:D.outbox,auL:D.auL,item:D.items.find(i=>i.id==="stm-003")})'));old.window.close();

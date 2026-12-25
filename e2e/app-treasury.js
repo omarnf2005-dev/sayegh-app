@@ -3,6 +3,7 @@
 // وتنبيه القطع التي لا سعر لعيارها وأنها لا تدخل القيمة (القرار 1)، وتنبيه الأسعار، وبطاقة الخزينة في الرئيسية إليها، والمحاسب يراها،
 // والبائع لا. (M3.4b.3) و«جرّب الشاشة الجديدة» في رئيسية القديمة وخزينتها.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const OLDUI=require('../test-pg/lib/old-ui.cjs'); // M4.1.2: القديمة من نسختها المجمّدة، مرجعاً للمقارنة بعد حذفها
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -39,7 +40,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
   return {w,d,$,stored,rows,totals,put,text:()=>$('main').textContent}};
  // القديمة الحقيقية: V.tr على التخزين نفسه
  const oldTr=async state=>{
-  const old=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=()=>Promise.reject(new TypeError('offline'));w.localStorage.setItem(C.KEY,JSON.stringify(state))}});
+  const old=new JSDOM(OLDUI.oldIndex(),{url:base+'/',runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=()=>Promise.reject(new TypeError('offline'));w.localStorage.setItem(C.KEY,JSON.stringify(state))}});
   await wait(300);const el=old.window.document.createElement('div');el.innerHTML=old.window.eval('V.tr()');
   const tab=t=>[...[...el.querySelectorAll('.card')].find(c=>c.querySelector('h3')?.textContent===t).querySelectorAll('tr')].slice(1).map(r=>[...r.children].map(c=>c.textContent.replace(/^عيار /,'عيار ')));
   const cards=[...el.querySelectorAll('.grid .card .v')].map(v=>v.textContent);old.window.close();return {k:tab('حسب العيار'),o:tab('حسب المنشأ'),cards}};
@@ -70,13 +71,5 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  s=await screen(seedFor(ac));assert.ok(await until(()=>s.stored().readSid===A&&s.rows('tr_k').length===4),'the accountant sees it');s.w.close();
  s=await screen(seedFor(se));assert.ok(/الخزينة للمالك والمحاسب/.test(s.text())&&!s.$('table'),'not the seller');s.w.close();
  s=await screen(seedFor(r,x=>{x.readSid=A;x.prices={21:121000};x.ptk={}}),true);assert.ok(/لم تُدخَل أسعار العيارات الإلزامية/.test(s.text()));s.w.close();
- // 5) «جرّب الشاشة الجديدة» في رئيسية القديمة وخزينتها (M3.4b.3)
- const old=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,y)=>fetch(new URL(u,base+'/'),y);w.localStorage.setItem(C.KEY,seedFor(r))}});
- assert.ok(await until(()=>old.window.eval('!!D.auth&&!syncing')));const od=old.window.document;
- for(const [v,id,href] of [['home','nwh','/app/'],['tr','nwr','/app/treasury']]){
-  old.window.eval(`view='${v}';render()`);assert.ok(await until(()=>od.querySelector('#'+id+' a')),'the link in the old '+v);
-  assert.deepEqual([od.querySelector('#'+id+' a').getAttribute('href'),od.querySelector('#'+id+' a').textContent],[href,'جرّب الشاشة الجديدة']);
- }
- old.window.close();
  srv.close();console.log('app-treasury OK');process.exit(0);
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});

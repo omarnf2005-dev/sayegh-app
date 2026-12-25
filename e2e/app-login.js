@@ -41,7 +41,6 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
   const alert=()=>$('[role=alert]')&&$('[role=alert]').textContent;
   const stored=()=>JSON.parse(w.localStorage.getItem(C.KEY)||'null');
   return {dom,w,d,$,text,type,click,submit,alert,stored,nav}};
- const oldApp=async seed=>{const dom=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,o)=>fetch(new URL(u,base+'/'),o);if(seed)w.localStorage.setItem(C.KEY,seed)}});await wait(300);return dom};
 
  // 1) جهاز جديد: الحقول، والتحقق قبل الإرسال، وإظهار كلمة المرور، ورسالة الخادم، ثم الدخول
  let s=await screen();
@@ -65,11 +64,8 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  let st=s.stored();
  assert.deepEqual([st.auth.store_id,st.auth.user.name,st.auth.user.role,st.sid,st.lastStore,st.lastUser,st.expired],[A,'أحمد','owner',A,'مجوهرات النور','أحمد',0]);
  const afterLogin=JSON.stringify(st);s.w.close();
- // الواجهة القديمة تفتح داخلةً بالتخزين نفسه، وجلستها صالحة على الخادم
- let o=await oldApp(afterLogin);
- assert.ok(await until(()=>o.window.eval('!!D.auth&&!syncing')),'the old app opens logged in');
- assert.equal(o.window.document.querySelector('#ls'),null,'no login form in the old app');
- assert.equal(o.window.eval('D.expired'),0,'its session is valid on the server');o.window.close();
+ // وجلستها صالحة على الخادم
+ assert.equal((await fetch(base+'/state',{headers:{authorization:'Bearer '+st.auth.token}})).status,200,'its session is valid on the server');
 
  // 2) جهاز يتذكّر المتجر والمستخدم، وعليه عمليات غير مرسلة: البطاقة و«تغيير»، والتنبيه، ثم الإرسال لعمليات المتجر وحدها
  const seed=JSON.parse(afterLogin);seed.auth=null;
@@ -119,12 +115,5 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  s.click(s.$('button[aria-label="دخول إلى متجر قوقل 2"]'));assert.ok(await until(()=>s.w.location.pathname==='/app/'&&!s.nav.length),'logged in to the chosen store');
  assert.equal(s.stored().auth.store_id,G2);assert.equal(s.stored().lastStore,'متجر قوقل 2');s.w.close();
 
- // 5) الرابط في الدخول القديم: يظهر حين توجد الواجهة الجديدة، ولا يظهر بلا بناء
- o=await oldApp();assert.ok(await until(()=>o.window.document.querySelector('#nwl a')),'old login links the new one');
- assert.equal(o.window.document.querySelector('#nwl a').getAttribute('href'),'/app/login');o.window.close();
- const srv2=http.createServer(createApp(db,{...opts,webDir:path.join(DIST,'no-build')}));await new Promise(r=>srv2.listen(0,r));
- const b2='http://localhost:'+srv2.address().port+'/';
- const o2=await JSDOM.fromURL(b2,{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,x)=>fetch(new URL(u,b2),x)}});await wait(500);
- assert.ok(o2.window.document.querySelector('#nwl'),'the slot is there');assert.equal(o2.window.document.querySelector('#nwl a'),null,'no link without a build');o2.window.close();
- console.log('APP LOGIN OK');srv.close();srv2.close();process.exit(0)
+ console.log('APP LOGIN OK');srv.close();process.exit(0)
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});

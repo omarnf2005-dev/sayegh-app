@@ -3,6 +3,7 @@
 // المحرك، والتحقّق قبل الطابور (الوزن وحدّه 100,000 غرام، والاسم، واسم الزبون عند الحجز)، وأن العملية والوصف والقطعة محلياً مطابقة
 // لـ addItem الحقيقي في القديمة، والإضافة دون اتصال ثم الإرسال، ووصولها إلى الخادم بباركود GD.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const OLDUI=require('../test-pg/lib/old-ui.cjs'); // M4.1.2: القديمة من نسختها المجمّدة، مرجعاً للمقارنة بعد حذفها
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -83,7 +84,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.deepEqual([s.$('#ai_w').value,s.$('#ai_n').value,s.$('#ai_k').value,s.$('#ai_st').value],['','خاتم','21','1'],'fresh on re-entry');s.w.close();
  // 5) مطابقة addItem الحقيقي في القديمة
  const fields={name:'خاتم فص',w:'3.25',k:'18',st:'عند الورشة',stamped:'0',barcode:'',note:'تلميع'};
- const old=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,o)=>fetch(new URL(u,base+'/'),o);w.localStorage.setItem(C.KEY,seedFor(r))}});
+ const old=new JSDOM(OLDUI.oldIndex(),{url:base+'/',runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,o)=>fetch(new URL(u,base+'/'),o);w.localStorage.setItem(C.KEY,seedFor(r))}});
  assert.ok(await until(()=>old.window.eval('!!D.auth&&!syncing&&D.orgs.length')));old.window.eval("sim=true;view='inv';I_.add=1;render()");
  const ov=(q,v)=>old.window.eval(`document.querySelector(${JSON.stringify(q)}).value=${JSON.stringify(v)}`);
  ov('#an',fields.name);ov('#aw',fields.w);ov('#ak',fields.k);ov('#ao',T);ov('#as2',fields.st);ov('#as',fields.stamped);ov('#ab',fields.barcode);ov('#anote',fields.note);

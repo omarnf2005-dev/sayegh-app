@@ -56,12 +56,6 @@ function register(R?: any, { db, need, HttpErr, archiveDir }: any = {}) {
   apiLabels.register(R, ctx); // M3.4c.0
 }
 
-const PARTS = ['core.js', 'mods1.js', 'mods2.js', 'mods3.js', 'mods4.js', 'boot.js'];
-// الصفحة الرئيسية = القالب + شيفرة الواجهة (نواة + وحدات) مدمجة في صفحة واحدة ليعمل التخزين المؤقت للأوفلاين
-function assembleIndex() {
-  const dir = path.join(__dirname, 'public'), shell = fs.readFileSync(path.join(dir, 'shell.html'), 'utf8');
-  return shell.replace('<!--SCRIPTS-->', () => '<script>\n' + PARTS.map((p?: any) => fs.readFileSync(path.join(dir, p), 'utf8')).join('\n') + '\n</script>');
-}
 const STATIC: any = {
   '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'], '/icon.svg': ['icon.svg', 'image/svg+xml'] };
 
@@ -88,8 +82,8 @@ const ADMIN_CSP = "default-src 'none'; script-src 'self'; style-src 'self' https
 const isAdminPage = (pathname: string): boolean => pathname === '/app/admin' || pathname.startsWith('/app/admin/');
 const ADMIN_HEADERS = { 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'content-security-policy': ADMIN_CSP };
 
-// M4.1.1: الصفحة حين لا يوجد بناء للواجهة الجديدة (npm run build:web). بلا سكربت ولا نمط مضمّن، فتوافق CSP اللوحة.
-const NO_BUILD = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ذَهَب</title></head><body><main><h1>ذَهَب</h1><p>لم تُبنَ الواجهة على هذا الخادم بعد. شغّل <code>npm run build:web</code> ثم أعد تحميل الصفحة.</p></main></body></html>';
+// M4.1.1: الصفحة حين لا يوجد بناء للواجهة الجديدة (npm run build:web)، للوحة المنصة ومنذ M4.1.2 لـ / أيضاً. بلا سكربت ولا نمط مضمّن، فتوافق CSP اللوحة.
+const NO_BUILD = '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ذَهَب</title></head><body><main><h1>ذَهَب</h1><p>لم تُبنَ الواجهة على هذا الخادم بعد. شغّل <code>npm run build:web</code> ثم أعد تحميل الصفحة.</p></main></body></html>';
 function readWebFile(f: string): Buffer | null {
   try { return fs.statSync(f).isFile() ? fs.readFileSync(f) : null; } catch { return null; } // غائب أو مجلد: 404 كما كان
 }
@@ -152,16 +146,12 @@ function createApp(db?: any, opts: any = {}) {
       const url = new URL(req.url, 'http://x');
       if (await adm(req, res, url)) return;
       if (await pub(req, res, url)) return;
-      // M4.0.1 (docs/migration-plan.md «M4.0: PR plan»، القراران 1 و3): / يخدم الواجهة الجديدة حين يوجد البناء، والقديمة بلا بناء كما كانت
-      // (test:pg وtest:on-pg لا يبنيان الواجهة). والقديمة على /old/ في الحالين حتى تُحذف في M4.1، بلا رابط إليها من الجديدة.
+      // M4.0.1 ثم M4.1.2 (docs/migration-plan.md «M4.1: PR plan»، القرار 2): / يخدم الواجهة الجديدة، وبلا بناء صفحة قصيرة تقول إن الواجهة
+      // لم تُبنَ وكيف تُبنى (test:pg وtest:on-pg لا يبنيان الواجهة، والصورة تبنيها دائماً). والقديمة حُذفت، فـ /old/ لا شيء (404).
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
         const newIndex = readWebFile(path.join(webDir, 'index.html'));
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...(newIndex ? { 'x-content-type-options': 'nosniff' } : {}) });
-        return res.end(newIndex ?? assembleIndex());
-      }
-      if (req.method === 'GET' && (url.pathname === '/old' || url.pathname === '/old/')) {
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
-        return res.end(assembleIndex());
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
+        return res.end(newIndex ?? NO_BUILD);
       }
       const asset = req.method === 'GET' && STATIC[url.pathname];
       if (asset) {

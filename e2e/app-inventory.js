@@ -3,6 +3,7 @@
 // لعيار بلا سعر)، والمجاميع بلا الأمانات، والبحث والتصفية والشرائح، والصفحات المحلية من 100 وأن التصفية تعيدها إلى الأولى، واختيار
 // الفرع المشترك مع القديمة، وتنبيه ما قبل القراءة الأولى، والأدوار (رابطا الاستيراد والفروع للمالك منذ M3.9.7، و/#imp في القديمة)، والروابط بين الواجهتين.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const OLDUI=require('../test-pg/lib/old-ui.cjs'); // M4.1.2: القديمة من نسختها المجمّدة، مرجعاً للمقارنة بعد حذفها
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -89,7 +90,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  db.prepare("UPDATE items SET branch_id='b2' WHERE store_id=? AND id IN ('inv-002','inv-005')").run(A);
  s=await screen(seedFor(r));assert.ok(await until(()=>s.$('#inv_br')&&s.rows().length===100),'the branch picker');
  s.set('#inv_br','b2');await only(['inv-002','inv-005'],'branch b2');assert.equal(s.stored().brSel,'b2','kept in the shared storage');
- const old=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,x)=>fetch(new URL(u,base+'/'),x);w.localStorage.setItem(C.KEY,s.w.localStorage.getItem(C.KEY))}});
+ const old=new JSDOM(OLDUI.oldIndex(),{url:base+'/',runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,x)=>fetch(new URL(u,base+'/'),x);w.localStorage.setItem(C.KEY,s.w.localStorage.getItem(C.KEY))}});
  assert.ok(await until(()=>old.window.eval('!!D.auth&&!syncing')));assert.deepEqual(JSON.parse(old.window.eval('JSON.stringify(IT().map(i=>i.id).sort())')),['inv-002','inv-005'],'the old app shows the same branch');old.window.close();
  s.set('#inv_br','');assert.ok(await until(()=>s.rows().length===100));s.w.close();
  // 5) قبل القراءة الأولى، والأدوار، والروابط
@@ -101,11 +102,5 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.equal([...navs[1].querySelectorAll('a')].find(a=>a.textContent==='المخزون').getAttribute('href'),'/app/inventory','and in the phone bar');s.w.close();
  s=await screen(seedFor(sl));assert.ok(await until(()=>s.rows().length===100),'the seller sees the list');assert.equal([...s.d.querySelectorAll('main a')].find(a=>a.textContent==='استيراد من Excel'),undefined,'no import for the seller');assert.equal([...s.d.querySelectorAll('main a')].find(a=>a.textContent==='الفروع'),undefined,'no branches for the seller');
  assert.equal(s.$('#inv_br'),null,'no branch picker for the seller');s.w.close();
- const oldAt=async(x,hash)=>{const o=await JSDOM.fromURL(base+'/old/'+hash,{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,y)=>fetch(new URL(u,base+'/'),y);w.localStorage.setItem(C.KEY,seedFor(x))}});assert.ok(await until(()=>o.window.eval('!!D.auth&&!syncing')));await wait(300);return o};
- let o=await oldAt(r,'#imp');assert.equal(o.window.eval('view'),'imp','/#imp opens the old import');assert.ok(/استيراد البيانات/.test(o.window.document.querySelector('h2').textContent));o.window.close();
- o=await oldAt(sl,'#imp');assert.equal(o.window.eval('view'),'home','not for a seller');o.window.close();
- o=await oldAt(r,'#nothing');assert.equal(o.window.eval('view'),'home','an unknown tab is ignored');o.window.close();
- o=await oldAt(r,'');assert.ok(await until(()=>o.window.eval('!syncing')));o.window.eval("view='inv';render()");
- assert.ok(await until(()=>o.window.document.querySelector('#nwi a')),'the link in the old inventory');assert.equal(o.window.document.querySelector('#nwi a').getAttribute('href'),'/app/inventory');o.window.close();
  srv.close();console.log('app-inventory OK');process.exit(0);
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});

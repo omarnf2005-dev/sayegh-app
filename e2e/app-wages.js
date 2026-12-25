@@ -101,10 +101,5 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  // 3) بطاقتها في «الإدارة» للمالك وحده
  const cards=async x=>{const h=await screen(seedFor(x),'/app/settings');const l=[...h.d.querySelectorAll('main a')].map(a=>a.getAttribute('href'));h.w.close();return l};
  assert.ok((await cards(r)).includes('/app/wages'),'the owner card');assert.ok(!(await cards(sr)).includes('/app/wages'),'none for the seller');
- // 4) رابط الشاشة الجديدة في أجور القديمة
- const o=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,x)=>fetch(new URL(u,base+'/'),x);w.localStorage.setItem(C.KEY,seedFor(r))}});
- assert.ok(await until(()=>o.window.eval('!!D.auth&&!syncing')),'old app logged in');
- o.window.eval("view='pr';render()");assert.ok(await until(()=>o.window.document.querySelector('#nww a')),'the link in the old wages');
- assert.equal(o.window.document.querySelector('#nww a').getAttribute('href'),'/app/wages');o.window.close();
  console.log('APP WAGES OK');srv.close();process.exit(0)
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});
