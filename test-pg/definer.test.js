@@ -59,6 +59,9 @@ async function seed(ha, sql) {
   await sql`INSERT INTO payment_submissions (order_id, method, reference_no, paid_at, amount_claimed, proof_path, proof_mime, proof_hash, submitted_at) VALUES ('po-1', 'card', 'REF-1', 1, 1000, 'p', 'image/png', 'h-1', 1)`;
   await sql`INSERT INTO refund_requests (id, store_id, order_id, reason, status, created_at, updated_at) VALUES ('rf-1', 'S2', 'po-3', 'duplicate', 'new', 40, 40)`;
   await sql`INSERT INTO receipts (no, store_id, order_id, issued_at, amount_iqd, snapshot) VALUES ('R-1', 'S2', 'po-3', 30, 1000, '{}')`;
+  // P4-S.3 (0008): po-3 decided at 31; a refund rejected at 45 in S1 (none approved: dhahab_admin_refunds 'approved' finds nothing)
+  await sql`UPDATE payment_orders SET decided_at=31, decision_reason='مقبول' WHERE id='po-3'`;
+  await sql`INSERT INTO refund_requests (id, store_id, order_id, reason, status, decision_reason, created_at, updated_at) VALUES ('rf-2', 'S1', 'po-1', 'duplicate', 'rejected', 'لا', 44, 45)`;
   await sql`INSERT INTO invoices (id, store_id, no, type, t, by, lines, total, pay, received) VALUES ('inv-1', 'S1', 'N1', 'sale', ${Date.now() - 86400e3}, 'م', '[]', 0, 'cash', 1)`;
   await sql`INSERT INTO audit (store_id, t, type, actor, det, prev, hash) VALUES ('S1', 5, 'x', 'م', 'd', 'GENESIS', 'h')`;
   await sql`INSERT INTO store_meta (store_id, tags, governorate) VALUES ('S1', '["vip"]', 'بغداد')`;
@@ -124,6 +127,11 @@ const CASES = () => [
   ['all', 'dhahab_snap_revs', ['S1', '2026-12-24'], 'SELECT * FROM store_daily_snapshots WHERE store_id=? AND day=? ORDER BY rev', ['S1', '2026-12-24']],
   // P4-S.1 (0007): the counts per platform message (seeded below)
   ['all', 'dhahab_msg_stats', [], "SELECT m.id message_id, (SELECT COUNT(*) FROM message_deliveries d WHERE d.message_id=m.id) delivered, (SELECT COUNT(*) FROM message_reads r WHERE r.message_id=m.id AND r.action='read') readers, (SELECT COUNT(*) FROM message_reads r WHERE r.message_id=m.id AND r.action='dismissed') dismissed FROM platform_messages m ORDER BY m.id", []],
+  // P4-S.3 (0008): the decisions the lifecycle messages read since a time
+  ['all', 'dhahab_life_orders', [0], "SELECT id, store_id, status, decision_reason, decided_at FROM payment_orders WHERE status IN ('approved','rejected') AND decided_at>=? ORDER BY decided_at NULLS FIRST, id", [0]],
+  ['all', 'dhahab_life_orders', [32], "SELECT id, store_id, status, decision_reason, decided_at FROM payment_orders WHERE status IN ('approved','rejected') AND decided_at>=? ORDER BY decided_at NULLS FIRST, id", [32], false],
+  ['all', 'dhahab_life_refunds', [0], "SELECT id, store_id, status, decision_reason, updated_at FROM refund_requests WHERE status IN ('approved','rejected') AND updated_at>=? ORDER BY updated_at, id", [0]],
+  ['all', 'dhahab_life_refunds', [46], "SELECT id, store_id, status, decision_reason, updated_at FROM refund_requests WHERE status IN ('approved','rejected') AND updated_at>=? ORDER BY updated_at, id", [46], false],
   ['one', 'dhahab_refund_view', ['rf-1'], 'SELECT r.*, o.amount_iqd order_amount, o.receipt_no, s.name store_name FROM refund_requests r JOIN payment_orders o ON o.id=r.order_id JOIN stores s ON s.id=r.store_id WHERE r.id=?', ['rf-1']],
 ];
 

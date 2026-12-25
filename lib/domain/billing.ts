@@ -20,8 +20,20 @@ const DEFAULTS: Rec = {
   trial_days: 14, grace_days: 7, readonly_retention_days: 90, expiry_notice_days: [7, 3, 1, 0], usd_rate: 1500,
   max_offline_days: 7, entitlement_ttl_days: 7, order_ttl_hours: 48, outage_hours: 48, review_days_min: 3, review_days_max: 5,
   payout_days_min: 5, payout_days_max: 10, trial_plan_code: 'trial', currency: 'IQD',
-  promo_per_day: 1, // P4-S.2: رسائل المنصة الترويجية لكل متجر في يوم UTC (phase-4.md البند 5؛ قرار المنسّق التقني إلى حين قرار المالك د2)
+  promo_per_day: 1, // P4-S.2: رسائل المنصة الترويجية لكل متجر في يوم بغداد (phase-4.md البند 5؛ قرار المنسّق التقني إلى حين قرار المالك د2)
+  // P4-S.3: نصوص رسائل دورة الاشتراك (phase-4.md البند 4)، تُعدَّل من اللوحة. مسودة د1 تعرضها المنسّق على المالك
+  lifecycle_texts: {
+    trial_3d: 'تبقّى 3 أيام على نهاية تجربتك المجانية. اشترك الآن ليستمر عملك بلا انقطاع.',
+    trial_1d: 'تنتهي تجربتك المجانية غداً. اشترك اليوم لتبقى بياناتك وعملك كما هما.',
+    renew_3d: 'يحين تجديد اشتراكك بعد 3 أيام. جدّده من صفحة الاشتراك.',
+    grace: 'انتهت مدة اشتراكك، وبدأت مهلة السماح. جدّد قبل نهايتها ليبقى التعديل متاحاً.',
+    readonly: 'متجرك الآن في وضع القراءة فقط. بياناتك محفوظة ويمكنك تصديرها، وجدّد اشتراكك لتعود إلى العمل.',
+    pay_ok: 'وصلنا دفعتك وفعّلنا اشتراكك. شكراً لك.',
+    pay_no: 'لم نقبل إيصال الدفع: {السبب}. أرسل إيصالاً صحيحاً من صفحة الاشتراك.',
+    refund: 'قرّرنا طلب الاسترداد: {القرار}.',
+  },
 };
+const LIFECYCLE_MAX = 500;
 const RANGES: Rec = { trial_days: [0, 365], grace_days: [0, 60], readonly_retention_days: [0, 3650], usd_rate: [1, 100000], max_offline_days: [1, 30], entitlement_ttl_days: [1, 30], order_ttl_hours: [1, 720],
   outage_hours: [1, 720], review_days_min: [1, 60], review_days_max: [1, 60], payout_days_min: [1, 90], payout_days_max: [1, 90], promo_per_day: [0, 10] };
 
@@ -47,6 +59,7 @@ function addMonths(ts?: any, n?: any) {
 async function getSettings(db?: any, tx?: any) {
   const out = { ...DEFAULTS };
   for (const r of await (tx || clientOf(db)).all('SELECT key,value FROM platform_settings')) if (r.key in DEFAULTS) out[r.key] = jp(r.value, DEFAULTS[r.key]);
+  out.lifecycle_texts = { ...DEFAULTS.lifecycle_texts, ...(out.lifecycle_texts || {}) }; // P4-S.3: نص أُضيف بعد حفظ الإعداد يأخذ افتراضه
   return out;
 }
 async function setSettings(db?: any, patch?: any, now: any = Date.now()) {
@@ -58,6 +71,16 @@ async function setSettings(db?: any, patch?: any, now: any = Date.now()) {
       else if (k === 'expiry_notice_days') {
         if (!Array.isArray(v) || v.length > 8 || v.some((x?: any) => !Number.isInteger(x) || x < 0 || x > 90)) throw new BillingError('BAD_SETTING', 'أيام التنبيه: حتى 8 أرقام صحيحة بين 0 و90');
         await tx.run(UP, [k, JSON.stringify([...new Set(v)].sort((a?: any, b?: any) => b - a)), now]);
+      } else if (k === 'lifecycle_texts') { // P4-S.3: نصوص معروفة المفاتيح، كل نص من 1 إلى 500 حرف، بلا HTML، ويُدمج مع الحالي
+        if (!v || typeof v !== 'object' || Array.isArray(v)) throw new BillingError('BAD_SETTING', 'نصوص الرسائل: كائن');
+        const cur = (await getSettings(db, tx)).lifecycle_texts, next: Rec = { ...cur };
+        for (const [tk, tv] of Object.entries(v as Rec)) {
+          if (!(tk in DEFAULTS.lifecycle_texts)) throw new BillingError('BAD_SETTING', 'نص رسالة غير معروف: ' + tk);
+          const s = typeof tv === 'string' ? tv.trim() : '';
+          if (!s || s.length > LIFECYCLE_MAX || /<\s*[a-zA-Z!/?]/.test(s) || /[\u0000-\u001f\u007f]/.test(s)) throw new BillingError('BAD_SETTING', `نص الرسالة ${tk}: من 1 إلى ${LIFECYCLE_MAX} حرف، سطر واحد بلا HTML`);
+          next[tk] = s;
+        }
+        await tx.run(UP, [k, JSON.stringify(next), now]);
       } else if (k === 'trial_plan_code') {
         if (!(await tx.one('SELECT 1 FROM plans WHERE code=? AND active=1', [String(v)]))) throw new BillingError('BAD_SETTING', 'باقة التجربة غير موجودة أو معطَّلة');
         await tx.run(UP, [k, JSON.stringify(String(v)), now]);
