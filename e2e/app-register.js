@@ -59,7 +59,7 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  fill(s,{rs:'متجر قائم'});s.submit();assert.ok(await until(()=>/اسم المتجر مستخدم بالفعل/.test(s.alert()||'')),'NAME_TAKEN from the server');
  assert.equal(s.stored()&&s.stored().auth,null,'nothing written');
  // التسجيل ثم الدخول
- fill(s,{rs:ok.rs});s.submit();assert.ok(await until(()=>s.nav.length),'registered and logged in');
+ fill(s,{rs:ok.rs});s.submit();assert.ok(await until(()=>s.w.location.pathname==='/app/'&&!s.nav.length),'registered and logged in');
  let st=s.stored();assert.deepEqual([st.auth.user.name,st.auth.user.role,st.lastStore,st.lastUser,st.sid],['منى','owner',ok.rs,'منى',st.auth.store_id]);
  const me=await (await fetch(base+'/state',{headers:{authorization:'Bearer '+st.auth.token}})).json();assert.ok(me.items,'the session works');
  const row=await clientOf(db1).one('SELECT email FROM users WHERE store_id=? AND name=?',[st.auth.store_id,'منى']);assert.equal(row.email,'mona@example.com','the email was sent');
@@ -84,14 +84,14 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  s.click(s.$('#gfake'));
  assert.ok(await until(()=>/أُنشئ متجرك بحساب Google\. يمكنك تعيين كلمة مرور من الإعدادات/.test((s.$('[role=status]')||{}).textContent||'')),'Google: told they can set a password');
  assert.ok(await until(()=>s.d.activeElement&&s.d.activeElement.textContent==='متابعة'),'focus on continue');
- assert.equal(s.nav.length,0,'not yet: the app opens on continue');assert.ok(s.stored().auth,'already logged in');
- s.click(s.d.activeElement);assert.ok(await until(()=>s.nav.length),'registered with Google');
+ assert.notEqual(s.w.location.pathname,'/app/','not yet: the app opens on continue');assert.ok(s.stored().auth,'already logged in');
+ s.click(s.d.activeElement);assert.ok(await until(()=>s.w.location.pathname==='/app/'&&!s.nav.length),'registered with Google');
  st=s.stored();assert.equal(st.lastStore,'متجر بقوقل');assert.equal(st.auth.user.role,'owner');
  const acc=await clientOf(db2).all('SELECT kind FROM legal_acceptances WHERE store_id=? ORDER BY kind',[st.auth.store_id]);
  assert.deepEqual(acc.map(x=>x.kind),['privacy','terms'],'the agreement was recorded');s.w.close();
  // وبكلمة المرور مع الموافقة
  s=await screen(base);assert.ok(await until(()=>s.$('#rlegal')));fill(s,{...ok,rs:'متجر الموافقة'});s.click(s.$('#rlegal'));
- assert.ok(await until(()=>s.$('#rlegal').checked));s.submit();assert.ok(await until(()=>s.nav.length),'registered with the agreement');
+ assert.ok(await until(()=>s.$('#rlegal').checked));s.submit();assert.ok(await until(()=>s.w.location.pathname==='/app/'&&!s.nav.length),'registered with the agreement');
  assert.equal(s.stored().lastStore,'متجر الموافقة');s.w.close();
  console.log('APP REGISTER OK');srv.close();process.exit(0)
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});

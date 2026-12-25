@@ -74,7 +74,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  s=await screen(seedFor(st));await wait(300);assert.equal(s.rows().length,0);assert.ok(/المالك وحده يدير المستخدمين/.test(s.text()));s.w.close();
  const links=async x=>{const h=await screen(seedFor(x),'/app/settings');const l=[...h.d.querySelectorAll('main a')].map(a=>a.getAttribute('href'));h.w.close();return l};
  const ol=await links(r);assert.ok(ol.includes('/app/users'));assert.ok(!ol.includes('/'),'no card to the old interface any more');assert.ok(!(await links(st)).includes('/app/users'));
- const o=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,x)=>fetch(new URL(u,base+'/'),x);w.localStorage.setItem(C.KEY,seedFor(r))}});
+ const o=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,x)=>fetch(new URL(u,base+'/'),x);w.localStorage.setItem(C.KEY,seedFor(r))}});
  assert.ok(await until(()=>o.window.eval('!!D.auth&&!syncing')),'old app logged in');
  o.window.eval("view='us';render()");assert.ok(await until(()=>o.window.document.querySelector('#nwu a')),'the link in the old users');
  assert.equal(o.window.document.querySelector('#nwu a').getAttribute('href'),'/app/users');o.window.close();

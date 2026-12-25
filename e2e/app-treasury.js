@@ -39,7 +39,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
   return {w,d,$,stored,rows,totals,put,text:()=>$('main').textContent}};
  // القديمة الحقيقية: V.tr على التخزين نفسه
  const oldTr=async state=>{
-  const old=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=()=>Promise.reject(new TypeError('offline'));w.localStorage.setItem(C.KEY,JSON.stringify(state))}});
+  const old=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=()=>Promise.reject(new TypeError('offline'));w.localStorage.setItem(C.KEY,JSON.stringify(state))}});
   await wait(300);const el=old.window.document.createElement('div');el.innerHTML=old.window.eval('V.tr()');
   const tab=t=>[...[...el.querySelectorAll('.card')].find(c=>c.querySelector('h3')?.textContent===t).querySelectorAll('tr')].slice(1).map(r=>[...r.children].map(c=>c.textContent.replace(/^عيار /,'عيار ')));
   const cards=[...el.querySelectorAll('.grid .card .v')].map(v=>v.textContent);old.window.close();return {k:tab('حسب العيار'),o:tab('حسب المنشأ'),cards}};
@@ -71,7 +71,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  s=await screen(seedFor(se));assert.ok(/الخزينة للمالك والمحاسب/.test(s.text())&&!s.$('table'),'not the seller');s.w.close();
  s=await screen(seedFor(r,x=>{x.readSid=A;x.prices={21:121000};x.ptk={}}),true);assert.ok(/لم تُدخَل أسعار العيارات الإلزامية/.test(s.text()));s.w.close();
  // 5) «جرّب الشاشة الجديدة» في رئيسية القديمة وخزينتها (M3.4b.3)
- const old=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,y)=>fetch(new URL(u,base+'/'),y);w.localStorage.setItem(C.KEY,seedFor(r))}});
+ const old=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,y)=>fetch(new URL(u,base+'/'),y);w.localStorage.setItem(C.KEY,seedFor(r))}});
  assert.ok(await until(()=>old.window.eval('!!D.auth&&!syncing')));const od=old.window.document;
  for(const [v,id,href] of [['home','nwh','/app/'],['tr','nwr','/app/treasury']]){
   old.window.eval(`view='${v}';render()`);assert.ok(await until(()=>od.querySelector('#'+id+' a')),'the link in the old '+v);

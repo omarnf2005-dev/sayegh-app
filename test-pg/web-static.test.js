@@ -108,14 +108,35 @@ test('only GET and HEAD: POST and PUT on /app/ and an asset are the 404 of today
   }
 });
 
-test('without a build, /app/ and its assets are the 404 of today, and the old interface at / is unchanged', async () => {
+test('without a build, /app/ and its assets are the 404 of today, and the old interface at / is unchanged (since M4.0.1 at /old/ with a build)', async () => {
   for (const p of ['/app', '/app/', '/app/assets/index-AbC123.js']) {
     const r = await call(empty, 'GET', p);
     assert.equal(r.s, 404, p);
     assert.deepEqual(r.j, NOT_FOUND, p);
   }
-  const [a, b] = [await call(web, 'GET', '/'), await call(empty, 'GET', '/')];
+  const [a, b] = [await call(web, 'GET', '/old/'), await call(empty, 'GET', '/')];
   assert.equal(a.s, 200);
   assert.equal(a.text, b.text, 'the old shell does not depend on the new build');
   assert.match(a.text, /<html/);
+});
+
+// M4.0.1 (docs/migration-plan.md «M4.0: PR plan»، القراران 1 و3): / و/index.html يعطيان index.html الجديدة حين يوجد البناء، بلا تخزين،
+// والقديمة بلا بناء كما كانت. والقديمة على /old و/old/ في الحالين، GET وحده، ولا شيء تحت /old/ غير ذلك.
+test('M4.0.1: / serves the new index.html when built and the old shell when not; the old shell stays at /old/ either way', async () => {
+  const old = (await call(empty, 'GET', '/')).text;
+  assert.ok(old.includes('const NAV='), 'the old shell');
+  for (const p of ['/', '/index.html']) {
+    const r = await call(web, 'GET', p);
+    assert.equal(r.s, 200, p); assert.equal(r.text, INDEX, p);
+    assert.equal(r.h['cache-control'], 'no-cache', p); assert.match(r.h['content-type'], /^text\/html/, p); assert.equal(r.h['x-content-type-options'], 'nosniff', p);
+    const n = await call(empty, 'GET', p);
+    assert.equal(n.s, 200, p); assert.equal(n.text, old, 'no build: ' + p + ' is the old shell, as before');
+  }
+  for (const base of [web, empty]) for (const p of ['/old', '/old/']) {
+    const r = await call(base, 'GET', p);
+    assert.equal(r.s, 200, p); assert.equal(r.text, old, p); assert.equal(r.h['cache-control'], 'no-cache', p);
+  }
+  for (const [m, p] of [['POST', '/old/'], ['GET', '/old/x'], ['GET', '/old/index.html'], ['GET', '/oldx'], ['POST', '/']]) {
+    const r = await call(web, m, p); assert.equal(r.s, 404, m + ' ' + p); assert.deepEqual(r.j, NOT_FOUND, m + ' ' + p);
+  }
 });

@@ -6,7 +6,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const db=await open(':memory:'),srv=http.createServer(createApp(db));await new Promise(r=>srv.listen(0,r));
  const url='http://localhost:'+srv.address().port+'/';let slowOnce=false,failN=0,calls=0;
  const errs=[],vc=new VirtualConsole();vc.on('jsdomError',e=>{if(!/Not implemented/.test(e.message))errs.push(e.message)});
- const dom=await JSDOM.fromURL(url,{runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.confirm=()=>true;w.fetch=async(u,o)=>{
+ const dom=await JSDOM.fromURL(url+'old/',{runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.confirm=()=>true;w.fetch=async(u,o)=>{
   if(String(u).startsWith('/ops/overview')){calls++;if(slowOnce){slowOnce=false;await wait(1500)}if(failN>0){failN--;return new Response('{"error":"SERVER","message":"خطأ داخلي"}',{status:500,headers:{'content-type':'application/json'}})}}
   return fetch(new URL(u,url),o)}}});
  const w=dom.window,ev=s=>w.eval(s),val=(id,v)=>ev(`document.querySelector('#${id}').value=${JSON.stringify(v)}`);await wait(300);

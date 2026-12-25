@@ -10,7 +10,7 @@ const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){if
 (async()=>{
  const db=await open(':memory:'),srv=http.createServer(createApp(db));await new Promise(r=>srv.listen(0,r));
  const base='http://localhost:'+srv.address().port,url=base+'/';
- const dom=await JSDOM.fromURL(url,{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,o)=>fetch(new URL(u,url),o);w.confirm=()=>true}});
+ const dom=await JSDOM.fromURL(url+'old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,o)=>fetch(new URL(u,url),o);w.confirm=()=>true}});
  const w=dom.window,ev=s=>w.eval(s);await wait(200);
  ev("AX_.tab='reg';render()");ev("document.querySelector('#rs').value='متجر التبويبين';document.querySelector('#rn').value='المالك';document.querySelector('#rp').value='owner-pass-1';document.querySelector('#rp2').value='owner-pass-1'");
  await ev("registerSubmit()");assert.ok(await until(()=>ev('!!(D.auth&&D.auth.token)&&!syncing')),'logged in');

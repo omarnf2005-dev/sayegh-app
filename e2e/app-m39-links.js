@@ -48,7 +48,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  s.click(s.link('الفروع'));assert.ok(await until(()=>/^الفروع/.test(s.h1())));s.w.close();
  // 4) «جرّب الشاشة الجديدة» في الشاشات الست بالقديمة
  for(const [view,id,to] of [['cu','nwcu','/app/customers'],['wa','nwwa','/app/messages'],['br','nwbr','/app/branches'],['rv','nwrv','/app/review'],['api','nwap','/app/api-keys'],['imp','nwim','/app/import']]){
-  const old=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,y)=>fetch(new URL(u,base+'/'),y);w.localStorage.setItem(C.KEY,seedFor(r))}});
+  const old=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,y)=>fetch(new URL(u,base+'/'),y);w.localStorage.setItem(C.KEY,seedFor(r))}});
   assert.ok(await until(()=>old.window.eval('!!D.auth&&!syncing')));const od=old.window.document;old.window.eval(`view='${view}';render()`);
   assert.ok(await until(()=>od.querySelector('#'+id+' a')),'the link in the old '+view);
   assert.deepEqual([od.querySelector('#'+id+' a').getAttribute('href'),od.querySelector('#'+id+' a').textContent],[to,'جرّب الشاشة الجديدة'],view); // تبقى مفتوحة: إغلاقها يكسر مؤقّتات القديمة، كما في app-reports

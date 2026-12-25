@@ -73,7 +73,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.equal(s.btn('إيقاف'),undefined,'no disable button');s.w.close();
 
  // 5) رابط الشاشة الجديدة في إعدادات القديمة
- const o=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,x)=>fetch(new URL(u,base+'/'),x);w.localStorage.setItem(C.KEY,seedFor(r))}});
+ const o=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,x)=>fetch(new URL(u,base+'/'),x);w.localStorage.setItem(C.KEY,seedFor(r))}});
  assert.ok(await until(()=>o.window.eval('!!D.auth&&!syncing')),'old app logged in');
  o.window.eval("view='st';render()");assert.ok(await until(()=>o.window.document.querySelector('#nws a')),'the link in the old settings');
  assert.equal(o.window.document.querySelector('#nws a').getAttribute('href'),'/app/security');o.window.close();

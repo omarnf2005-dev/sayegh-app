@@ -41,7 +41,7 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
   const alert=()=>$('[role=alert]')&&$('[role=alert]').textContent;
   const stored=()=>JSON.parse(w.localStorage.getItem(C.KEY)||'null');
   return {dom,w,d,$,text,type,click,submit,alert,stored,nav}};
- const oldApp=async seed=>{const dom=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,o)=>fetch(new URL(u,base+'/'),o);if(seed)w.localStorage.setItem(C.KEY,seed)}});await wait(300);return dom};
+ const oldApp=async seed=>{const dom=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,o)=>fetch(new URL(u,base+'/'),o);if(seed)w.localStorage.setItem(C.KEY,seed)}});await wait(300);return dom};
 
  // 1) جهاز جديد: الحقول، والتحقق قبل الإرسال، وإظهار كلمة المرور، ورسالة الخادم، ثم الدخول
  let s=await screen();
@@ -61,7 +61,7 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  assert.ok(await until(()=>/بيانات الدخول غير صحيحة/.test(s.alert()||'')),'the server\'s message');
  assert.equal(s.$('#lp').getAttribute('aria-invalid'),null);assert.equal(s.stored(),null,'a failed login writes nothing');
  s.type('#lp','owner-pass-1');s.submit();
- assert.ok(await until(()=>s.nav.length),'goes to the app after login');
+ assert.ok(await until(()=>s.w.location.pathname==='/app/'&&!s.nav.length),'goes to the app after login');
  let st=s.stored();
  assert.deepEqual([st.auth.store_id,st.auth.user.name,st.auth.user.role,st.sid,st.lastStore,st.lastUser,st.expired],[A,'أحمد','owner',A,'مجوهرات النور','أحمد',0]);
  const afterLogin=JSON.stringify(st);s.w.close();
@@ -82,7 +82,7 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  assert.ok(/على هذا الجهاز 3 عملية لم تُرسل بعد/.test(s.text()),'pending warning');
  s.click([...s.d.querySelectorAll('button')].find(b=>b.textContent==='تغيير'));
  assert.ok(await until(()=>![...s.d.querySelectorAll('button')].some(b=>b.textContent==='تغيير')),'change shows the fields');
- s.type('#lp','owner-pass-1');s.submit();assert.ok(await until(()=>s.nav.length),'logged in');
+ s.type('#lp','owner-pass-1');s.submit();assert.ok(await until(()=>s.w.location.pathname==='/app/'&&!s.nav.length),'logged in');
  st=s.stored();assert.deepEqual(st.outbox.map(x=>x.op_id),[PX],'this store\'s operations were sent, the other store\'s wait');
  const state=await (await fetch(base+'/state',{headers:{authorization:'Bearer '+st.auth.token}})).json();
  assert.equal(state.prices['21'],120002,'the server applied them in order');
@@ -94,7 +94,7 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  assert.ok(await until(()=>s.d.activeElement===s.$('#lc')),'and takes the focus');
  assert.ok(/رمز التحقق الثنائي/.test(s.text()));assert.equal(s.$('#lc').getAttribute('autocomplete'),'one-time-code');
  s.type('#lc','000000');s.submit();assert.ok(await until(()=>/رمز التحقق غير صحيح/.test(s.alert()||'')),'a wrong code');
- s.type('#lc',totp(secret));s.submit();assert.ok(await until(()=>s.nav.length),'the right code');
+ s.type('#lc',totp(secret));s.submit();assert.ok(await until(()=>s.w.location.pathname==='/app/'&&!s.nav.length),'the right code');
  assert.equal(s.stored().auth.store_id,B);assert.equal(s.stored().lastStore,'متجر الثنائي');s.w.close();
 
  // 4أ) حساب Google غير مرتبط بأي متجر: رسالة الخادم ورابط متجر جديد
@@ -105,7 +105,7 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  s=await screen();assert.ok(await until(()=>s.$('#gfake')));s.w.__cred=gTok('g-two');s.click(s.$('#gfake'));
  assert.ok(await until(()=>s.$('#ch')),'choose a store');assert.equal(s.$('#ch').textContent,'اختر المتجر');
  assert.equal(s.$('#lp'),null,'the form gives way to the choice');
- s.click(s.$('button[aria-label="دخول إلى متجر قوقل 2"]'));assert.ok(await until(()=>s.nav.length),'logged in to the chosen store');
+ s.click(s.$('button[aria-label="دخول إلى متجر قوقل 2"]'));assert.ok(await until(()=>s.w.location.pathname==='/app/'&&!s.nav.length),'logged in to the chosen store');
  assert.equal(s.stored().auth.store_id,G2);assert.equal(s.stored().lastStore,'متجر قوقل 2');s.w.close();
 
  // 5) الرابط في الدخول القديم: يظهر حين توجد الواجهة الجديدة، ولا يظهر بلا بناء

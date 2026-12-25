@@ -5,7 +5,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const db=await open(':memory:'),srv=http.createServer(createApp(db));await new Promise(r=>srv.listen(0,r));
  const url='http://localhost:'+srv.address().port+'/';
  const mk=async()=>{const errs=[],opened=[],vc=new VirtualConsole();vc.on('jsdomError',e=>{if(!/Not implemented/.test(e.message))errs.push(e.message)});
-  const dom=await JSDOM.fromURL(url,{runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.fetch=(u,o)=>fetch(new URL(u,url),o);w.confirm=()=>true;w.print=()=>{};w.open=(u)=>{opened.push(u)};w.prompt=()=>'GA-77'}});
+  const dom=await JSDOM.fromURL(url+'old/',{runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.fetch=(u,o)=>fetch(new URL(u,url),o);w.confirm=()=>true;w.print=()=>{};w.open=(u)=>{opened.push(u)};w.prompt=()=>'GA-77'}});
   const w=dom.window;w.addEventListener('error',e=>errs.push(e.message));const ev=s=>w.eval(s);
   return{w,ev,errs,opened,val:(id,v)=>ev(`document.querySelector('#${id}').value=${JSON.stringify(v)}`),sync:async()=>{await ev("sync()");await wait(500)},login:async(s,n,p)=>{ev(`document.querySelector('#ls').value=${JSON.stringify(s)};document.querySelector('#ln').value=${JSON.stringify(n)};document.querySelector('#lp').value=${JSON.stringify(p)}`);await ev("loginSubmit()");await wait(700)}}};
  const O=await mk();await wait(200);

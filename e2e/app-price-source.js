@@ -105,7 +105,7 @@ const GOOD={gold:{karat_24:{gram:120000,mithqal:600000},karat_22:{gram:110000,mi
  const links=async(x,at)=>{const h=await screen(seedFor(x),at);const l=[...h.d.querySelectorAll('main a')].map(a=>a.getAttribute('href'));h.w.close();return l};
  assert.ok((await links(r,'/app/settings')).includes('/app/price-source'));assert.ok(!(await links(sr,'/app/settings')).includes('/app/price-source'));
  assert.ok((await links(r,'/app/prices')).includes('/app/price-source'));assert.ok(!(await links(sr,'/app/prices')).includes('/app/price-source'));
- const o=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,x)=>fetch(new URL(u,base+'/'),x);w.localStorage.setItem(C.KEY,seedFor(r))}});
+ const o=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,x)=>fetch(new URL(u,base+'/'),x);w.localStorage.setItem(C.KEY,seedFor(r))}});
  assert.ok(await until(()=>o.window.eval('!!D.auth&&!syncing')),'old app logged in');
  o.window.eval("view='pr';render()");assert.ok(await until(()=>o.window.document.querySelector('#nwq a')),'the link in the old price source card');
  assert.equal(o.window.document.querySelector('#nwq a').getAttribute('href'),'/app/price-source');o.window.close();

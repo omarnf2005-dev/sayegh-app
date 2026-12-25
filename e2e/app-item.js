@@ -87,7 +87,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.ok(await until(async()=>(await srvItem('itm-003')).status==='جديد'));
  const mine=JSON.parse(s.w.localStorage.getItem(C.KEY));s.w.close();
  // 4) مطابقة setSt الحقيقي في القديمة: العملية والوصف والتحديث المحلي
- const old=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=()=>Promise.reject(new TypeError('offline'));w.localStorage.setItem(C.KEY,seedFor(r))}});
+ const old=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=()=>Promise.reject(new TypeError('offline'));w.localStorage.setItem(C.KEY,seedFor(r))}});
  await wait(300);old.window.eval(`D.items=${JSON.stringify(mine.items)};D.outbox=[];D.auL=[];sim=true`);
  old.window.eval("setSt('itm-005','محجوزة','  أم علي ')");const od=JSON.parse(old.window.eval('JSON.stringify(D)'));old.window.close();
  s=await screen(seedFor(r),true);s.w.eval(`(()=>{const x=JSON.parse(localStorage.getItem(${JSON.stringify(C.KEY)}));x.items=${JSON.stringify(mine.items)};x.outbox=[];x.auL=[];localStorage.setItem(${JSON.stringify(C.KEY)},JSON.stringify(x));dispatchEvent(new Event('dhahab:store'))})()`);

@@ -88,7 +88,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  s=await screen(seedFor(se));assert.ok(await until(()=>s.stored().readSid===A&&s.name('lnk-new3')));await s.openItem('lnk-new3');assert.ok(s.pbtn('بيع هذه القطعة'),'the seller sells');s.w.close();
  s=await screen(seedFor(ac));assert.ok(await until(()=>s.stored().readSid===A&&s.name('lnk-new3')));await s.openItem('lnk-new3');assert.equal(s.pbtn('بيع هذه القطعة'),undefined,'not the accountant');s.w.close();
  // 5) «جرّب الشاشة الجديدة» في البيع والاستبدال والفواتير بالقديمة
- const old=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,y)=>fetch(new URL(u,base+'/'),y);w.localStorage.setItem(C.KEY,seedFor(r))}});
+ const old=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,y)=>fetch(new URL(u,base+'/'),y);w.localStorage.setItem(C.KEY,seedFor(r))}});
  assert.ok(await until(()=>old.window.eval('!!D.auth&&!syncing')));const od=old.window.document;
  for(const [v,id,href] of [['pos','nwo','/app/sale'],['ex','nwe','/app/exchange'],['iv','nwv','/app/invoices']]){
   old.window.eval(`view='${v}';render()`);assert.ok(await until(()=>od.querySelector('#'+id+' a')),'the link in the old '+v);
