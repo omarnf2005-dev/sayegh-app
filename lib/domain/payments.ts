@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import * as billing from './billing.ts';
+import { capabilities, assertCan } from './capabilities.ts'; // P3-S.1 (د8)
 import * as keys from '../auth/keys.ts';
 import * as legal from './legal.ts';
 import { clientOf } from '../db/client-of.ts';
@@ -118,8 +119,8 @@ async function quote(db?: any, store?: any, body?: any, now: any = Date.now(), t
   // 3b PR 6 (31-د): بلا tx (GET /payments/quote) معاملة مقفلة، فالمعاينة (preview) نقطة حفظ داخلها تكتب ثم تتراجع تحت القفل
   if (!tx) return withStoreTx(db, store, null, (t?: any) => quote(db, store, body, now, t));
   const { kind, plan_id, period } = body;
-  const sub = await billing.ensureSubscription(db, store, now, tx); need(!sub.suspended, 'SUSPENDED', 'الاشتراك موقوف — تواصل مع إدارة المنصة', 403);
-  need(sub.kind !== 'partner', 'PARTNER', 'اشتراكك مجاني كشريك تجريبي ولا يحتاج دفعاً', 400);
+  const sub = await billing.ensureSubscription(db, store, now, tx);
+  assertCan(capabilities(sub, billing.computeStatus(sub, await billing.getSettings(db, tx), now), now), 'pay', PayError); // P3-S.1، ود8
   // إصلاح: plan_id الغائب كان يُربط undefined فيرمي المشغّل (500)؛ يُرفض الآن كباقة غير متاحة (400)
   need(typeof plan_id === 'string' && plan_id !== '', 'BAD_PLAN', 'الباقة غير متاحة');
   const plan = await billing.getPlan(db, plan_id, tx); need(plan && plan.active && !plan.internal, 'BAD_PLAN', 'الباقة غير متاحة');
@@ -180,6 +181,10 @@ async function submitProof(db?: any, store?: any, userId?: any, body?: any, { up
   });
   if (expired) throw new PayError('ORDER_EXPIRED', 'انتهت مهلة الطلب — أنشئ طلباً جديداً', 409);
   need(o.status === 'pending', 'BAD_STATE', 'هذا الطلب لا يقبل تأكيد دفع في حالته الحالية', 409);
+  { // د8 (موافقة المالك الصريحة 2026-12-25): لا تأكيد دفع لطلب فُتح قبل إيقاف المتجر
+    const sub = await billing.getSubscription(db, store);
+    assertCan(capabilities(sub, billing.computeStatus(sub, await billing.getSettings(db), now), now), 'pay', PayError);
+  }
   need(body.ack_refund_policy === true, 'ACK_REQUIRED', 'يجب الاطلاع على سياسة الاسترداد والموافقة عليها قبل الإرسال');
   const method: any = await clientOf(db).one('SELECT * FROM payment_methods WHERE id=? AND active=1', [String(body.method_id || '')]); need(method, 'BAD_METHOD', 'اختر طريقة الدفع التي استخدمتها');
   const ref = String(body.reference_no || '').trim().toUpperCase(); need(/^[A-Z0-9][A-Z0-9\-_\/]{3,39}$/.test(ref), 'BAD_REFERENCE', 'رقم العملية: 4 إلى 40 خانة (أرقام وحروف إنجليزية و - _ /)');

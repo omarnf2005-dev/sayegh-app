@@ -144,7 +144,7 @@ test('التخفيض المجدول والإلغاء والتراجع عنه', a
   assert.equal((await B.undoCancel(db, c, { now: end - 1 })).cancel_at_period_end, false); assert.equal((await B.entitlement(db, c, end)).status, 'grace');
   await B.requestCancel(db, c, { reason: 'سبب آخر', now: end - 10 }); await failsAsync(() => B.undoCancel(db, c, { now: end }), 'CANNOT_UNDO'); await failsAsync(() => B.undoCancel(db, st, { now: end }), 'NOT_CANCELLED');
   const gr = mkStore(db); await B.startTrial(db, gr, { now: T0 }); await B.activate(db, gr, { planId: pro, period: 'month', now: start });
-  await B.requestCancel(db, gr, { reason: 'في السماح', now: end + DAY }); assert.equal((await B.entitlement(db, gr, end + DAY + 1)).status, 'readonly', 'cancel during grace ends access immediately');
+  await failsAsync(() => B.requestCancel(db, gr, { reason: 'في السماح', now: end + DAY }), 'NOT_CANCELLABLE'); assert.equal((await B.entitlement(db, gr, end + DAY + 1)).status, 'grace', 'no cancel during grace: access lasts until grace ends'); // P3-S.1، د2
   await B.activate(db, c, { planId: pro, period: 'month', now: end + 40 * DAY }); assert.equal((await B.getSubscription(db, c)).cancel_at_period_end, false, 'renewal clears cancellation');
 });
 

@@ -8,6 +8,7 @@ import { clientOf, withTx } from '../db/client-of.ts';
 import { withStoreTx } from '../db/store-lock.ts';
 import { withStore } from '../db/store-context.ts';
 import { cross, crossDo } from '../db/cross-store.ts';
+import { capabilities, assertCan } from './capabilities.ts'; // P3-S.1: حراس الإجراءات من دالة واحدة
 
 type Rec = Record<string, any>;
 
@@ -254,8 +255,7 @@ async function requestCancel(db?: any, store?: any, { reason, note = '', now = D
   need(String(reason || '').trim().length >= 2, 'REASON_REQUIRED', 'اختر سبب الإلغاء');
   return storeTx(db, store, tx, async (t?: any) => {
     const S = await getSettings(db, t), sub = await ensureSubscription(db, store, now, t), st = computeStatus(sub, S, now);
-    need(sub.kind === 'paid', 'NOT_PAID', 'لا يوجد اشتراك مدفوع لإلغائه');
-    need(['active', 'grace'].includes(st.status), 'NOT_CANCELLABLE', 'لا يمكن الإلغاء في الحالة الحالية');
+    assertCan(capabilities(sub, st, now), 'cancel', BillingError); // P3-S.1، ود2 (موافقة المالك الصريحة 2026-12-25): لا إلغاء في السماح
     const before = brief(sub);
     await t.run('UPDATE subscriptions SET cancel_at_period_end=1,cancel_reason=?,cancel_note=?,cancel_requested_at=?,pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?', [String(reason).slice(0, 80), String(note).slice(0, 500), now, now, store]);
     const after = await getSubscription(db, store, t); await logEvent(db, store, 'cancel.requested', actor, reason, before, brief(after), now, t); return after;
@@ -263,9 +263,8 @@ async function requestCancel(db?: any, store?: any, { reason, note = '', now = D
 }
 async function undoCancel(db?: any, store?: any, { now = Date.now(), actor = 'owner' }: any = {}) {
   return withStoreTx(db, store, null, async (tx?: any) => {
-    const sub = await ensureSubscription(db, store, now, tx);
-    need(sub.cancel_at_period_end, 'NOT_CANCELLED', 'لا يوجد إلغاء مجدول');
-    need(now < sub.period_end, 'CANNOT_UNDO', 'انتهت الفترة؛ جدّد الاشتراك بدل التراجع عن الإلغاء');
+    const S = await getSettings(db, tx), sub = await ensureSubscription(db, store, now, tx);
+    assertCan(capabilities(sub, computeStatus(sub, S, now), now), 'undo_cancel', BillingError); // P3-S.1
     const before = brief(sub);
     await tx.run('UPDATE subscriptions SET cancel_at_period_end=0,cancel_reason=NULL,cancel_note=NULL,cancel_requested_at=NULL,updated_at=? WHERE store_id=?', [now, store]);
     const after = await getSubscription(db, store, tx); await logEvent(db, store, 'cancel.undone', actor, '', before, brief(after), now, tx); return after;
@@ -280,7 +279,7 @@ const proratedHalfUp = (diffIqd?: any, remainingDays?: any, periodDays?: any) =>
 };
 async function quoteUpgrade(db?: any, store?: any, planId?: any, now: any = Date.now(), tx?: any) {
   const S = await getSettings(db, tx), sub = await ensureSubscription(db, store, now, tx), st = computeStatus(sub, S, now);
-  need(sub.kind === 'paid' && st.status === 'active', 'NOT_UPGRADABLE', 'الترقية متاحة للاشتراك المدفوع الفعّال فقط');
+  assertCan(capabilities(sub, st, now), 'upgrade', BillingError); // P3-S.1
   need(sub.plan_id !== planId, 'SAME_PLAN', 'هذه هي باقتك الحالية');
   const plan = await purchasable(db, planId, tx), price = await getPrice(db, plan.id, sub.period, tx); need(price, 'NO_PRICE', 'لا يوجد سعر لهذه المدة في الباقة المطلوبة');
   const cur = sub.price_snapshot.price_iqd; need(price.price_iqd > cur, 'NOT_AN_UPGRADE', 'هذه ليست ترقية؛ استخدم جدولة التخفيض لنهاية الفترة');
@@ -301,7 +300,7 @@ async function applyUpgrade(db?: any, store?: any, planId?: any, { now = Date.no
 async function scheduleChange(db?: any, store?: any, { planId, period, now = Date.now(), actor = 'owner' }: any = {}) {
   return withStoreTx(db, store, null, async (tx?: any) => {
     const S = await getSettings(db, tx), sub = await ensureSubscription(db, store, now, tx), st = computeStatus(sub, S, now);
-    need(sub.kind === 'paid' && ['active', 'grace'].includes(st.status), 'NOT_SCHEDULABLE', 'التغيير المجدول متاح للاشتراك المدفوع فقط');
+    assertCan(capabilities(sub, st, now), 'schedule', BillingError); // P3-S.1
     const plan = await purchasable(db, planId, tx), per = period || sub.period; need(PERIODS[per], 'BAD_PERIOD', 'مدة غير صالحة'); need(await getPrice(db, plan.id, per, tx), 'NO_PRICE', 'لا يوجد سعر لهذه المدة');
     need(plan.id !== sub.plan_id || per !== sub.period, 'SAME_PLAN', 'لا يوجد تغيير');
     const fit = await checkLimits(db, store, plan, tx); if (fit.length) throw limitsError(fit);
@@ -311,7 +310,8 @@ async function scheduleChange(db?: any, store?: any, { planId, period, now = Dat
 }
 async function cancelScheduled(db?: any, store?: any, { now = Date.now(), actor = 'owner' }: any = {}) {
   return withStoreTx(db, store, null, async (tx?: any) => {
-    const sub = await ensureSubscription(db, store, now, tx); need(sub.pending_plan_id, 'NO_PENDING', 'لا يوجد تغيير مجدول'); const before = brief(sub);
+    const S = await getSettings(db, tx), sub = await ensureSubscription(db, store, now, tx);
+    assertCan(capabilities(sub, computeStatus(sub, S, now), now), 'cancel_schedule', BillingError); const before = brief(sub); // P3-S.1
     await tx.run('UPDATE subscriptions SET pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?', [now, store]);
     const after = await getSubscription(db, store, tx); await logEvent(db, store, 'change.unscheduled', actor, '', before, brief(after), now, tx); return after;
   });
