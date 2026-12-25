@@ -4,20 +4,21 @@
 // مزامنة بعد أن تضيف عملية (requestSync)، كما enq في core.js (setTimeout(sync,60)).
 export const requestSync = (): void => { setTimeout(() => dispatchEvent(new Event('dhahab:sync')), 60); };
 import { useEffect, useRef, useState } from 'react';
-import { ApiError, expire, syncAll } from '../client/index.ts';
+import { ApiError, expire, onSim, simulating, syncAll } from '../client/index.ts';
 import { navigate } from './route.ts';
 import { api } from './session.ts';
 import { pullLabels } from '../labels/state.ts';
 import { changed } from './store-hook.ts';
 
 async function ping(): Promise<boolean> {
+  if (simulating()) return false; // M3.9.6: كـ ping() في core.js
   const c = new AbortController(), t = setTimeout(() => c.abort(), 4000);
   try { const r = await fetch('/health', { cache: 'no-store', signal: c.signal }); return r.ok; } catch { return false; } finally { clearTimeout(t); }
 }
 
-export function useSync(): { online: boolean; syncing: boolean; now: () => void } {
+export function useSync(): { online: boolean; syncing: boolean; sim: boolean; now: () => void } {
   const [online, setOnline] = useState(true);
-  const [syncing, setSyncing] = useState(false);
+  const [syncing, setSyncing] = useState(false), [sim, setSimState] = useState(simulating());
   const busy = useRef(false), on = useRef(true);
 
   async function run() {
@@ -44,11 +45,13 @@ export function useSync(): { online: boolean; syncing: boolean; now: () => void 
     const c = () => { void check(); }, vis = () => { if (!document.hidden) void check(); };
     const req = () => { if (on.current) void run(); };
     addEventListener('online', c); addEventListener('offline', c); document.addEventListener('visibilitychange', vis); addEventListener('dhahab:sync', req);
+    // M3.9.6: المحاكاة انقطاع فوراً، وإيقافها فحص ومزامنة كـ toggleSim في core.js
+    const off = onSim(() => { setSimState(simulating()); if (simulating()) { on.current = false; setOnline(false); } else void check(); });
     const a = setInterval(() => { if (on.current) void run(); }, 30000), b = setInterval(() => { if (!on.current) void check(); }, 8000);
     return () => {
       removeEventListener('online', c); removeEventListener('offline', c); document.removeEventListener('visibilitychange', vis); removeEventListener('dhahab:sync', req);
-      clearInterval(a); clearInterval(b);
+      clearInterval(a); clearInterval(b); off();
     };
   }, []);
-  return { online, syncing, now: () => { void check(); } };
+  return { online, syncing, sim, now: () => { void check(); } };
 }

@@ -4,7 +4,7 @@
 // ومنذ M3.4b.1 «الرئيسية» إلى /، وكل قسم قديم إلى قسمه في القديمة (/#cu، وكان /#am حتى M3.5.1 و/#rp حتى M3.7.4، يفتحه boot.js لمن يراه دوره)، وشارة بعدد
 // الأمانات المستحقة اليوم أو قبله على «الأمانات» (القرار 8 في خطة M3.4b، كما badge في mods1.js). ومنذ M3.5.1 «الأمانات» إلى /amanat.
 import { useEffect, useState, type ReactNode } from 'react';
-import { mine, ROLE, update } from '../client/index.ts';
+import { mine, ROLE, setSim, update } from '../client/index.ts';
 import { Button } from '../ui/Button.tsx';
 import { Link } from '../ui/Link.tsx';
 import { NetStatus } from '../ui/NetStatus.tsx';
@@ -68,7 +68,7 @@ function Item({ s, active, badge = 0, className = '' }: { s: Section; active: bo
 
 export function AppShell({ section, children }: { section: string; children: ReactNode }) {
   const s = useStored();
-  const { online, syncing, now } = useSync();
+  const { online, syncing, sim, now } = useSync();
   const [more, setMore] = useState(false);
   useEffect(() => { if (!s.auth) navigate('/login', true); }, [s.auth]);
   if (!s.auth) return null;
@@ -82,8 +82,9 @@ export function AppShell({ section, children }: { section: string; children: Rea
     if (n && !confirm('توجد ' + n + ' عملية لم تُزامَن بعد. ستبقى محفوظة على الجهاز وتُرسل عند عودة الاتصال. متابعة الخروج؟')) return;
     update(localStorage, (x) => { x.auth = null; }); changed();
   };
-  const net = <button type="button" onClick={now} title="اضغط لفحص الاتصال بالخادم ومزامنة العمليات الآن" className="rounded-full">
-    <NetStatus state={online ? (syncing || pending ? 'pending' : 'online') : 'offline'} pending={pending} />
+  // M3.9.6: والضغط في المحاكاة يوقفها ثم يفحص ويزامن، كـ netClick في core.js
+  const net = <button type="button" onClick={() => { if (sim) setSim(false); else now(); }} title={sim ? 'اضغط لإيقاف محاكاة الانقطاع' : 'اضغط لفحص الاتصال بالخادم ومزامنة العمليات الآن'} className="rounded-full">
+    <NetStatus state={sim ? 'sim' : online ? (syncing || pending ? 'pending' : 'online') : 'offline'} pending={pending} />
   </button>;
 
   return (
