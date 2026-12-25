@@ -69,12 +69,12 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
  assert.ok(cards.includes('أمانات مستحقة اليوم2 ⚠من أصل 3 أمانة')&&cards.includes('قطع غير موسومة2 ⚠يجب وسمها قبل عرضها للبيع'),cards);
  assert.equal(s.trCard().getAttribute('href'),'/app/treasury','the treasury card opens the treasury (M3.4b.2)');
  // 3) يحتاجك الآن، وشارة الأمانات
- let nd=s.needs();assert.deepEqual(nd,[['أمانة حسين كاظم · خاتم أمانة 6.1 غ','متأخرة يومين','/app/amanat'],['أمانة أم علي · سوار أمانة 18.2 غ','مستحقة اليوم','/app/amanat'],['قطعتان بانتظار الوسم','عرض','/app/inventory?f=unstamped'],['2 تذكير أمانة مقترح','فتح','/#wa']],'the lines, oldest due first, then the owner’s reminders');
+ let nd=s.needs();assert.deepEqual(nd,[['أمانة حسين كاظم · خاتم أمانة 6.1 غ','متأخرة يومين','/app/amanat'],['أمانة أم علي · سوار أمانة 18.2 غ','مستحقة اليوم','/app/amanat'],['قطعتان بانتظار الوسم','عرض','/app/inventory?f=unstamped'],['2 تذكير أمانة مقترح','فتح','/app/messages']],'the lines, oldest due first, then the owner’s reminders');
  assert.ok(/يحتاجك الآن · \d/.test(s.$('#hm_n').textContent));
  assert.equal(s.d.querySelector('nav[aria-label="الأقسام"] [aria-current=page]').textContent,'الرئيسية','the home section');
  assert.equal([...s.d.querySelectorAll('nav[aria-label="الأقسام"] a')].find(a=>/^الأمانات/.test(a.textContent)).textContent,'الأمانات2','the amanat badge: two due');
  s.w.__off=true;{const x=s.stored();x.rej=[{t:1,type:'بيع',msg:'مرفوض'}];x.outbox.push({op_id:'loc-card-1',type:'sale',payload:{},t:Date.now()+1000,sid:A});x.invL.unshift({op_id:'loc-card-1',no:null,type:'sale',t:Date.now()+1000,by:'أحمد',lines:[{item:{name:'محبس',w:7.3,k:21}}],total:1021500,pay:'card'});s.w.localStorage.setItem(C.KEY,JSON.stringify(x));s.w.dispatchEvent(new s.w.Event('dhahab:store'))}
- assert.ok(await until(()=>s.needs().some(n=>n[0]==='1 عملية رُفضت أو تعارضت عند المزامنة'&&n[1]==='مراجعة'&&n[2]==='/#rv')),'the rejected one');
+ assert.ok(await until(()=>s.needs().some(n=>n[0]==='1 عملية رُفضت أو تعارضت عند المزامنة'&&n[1]==='مراجعة'&&n[2]==='/app/review')),'the rejected one');
  // 4) آخر الفواتير
  const rows=[...s.d.querySelectorAll('section[aria-labelledby=hm_i] tbody tr')];assert.equal(rows.length,5,'the latest five');
  assert.deepEqual(rows.map(t=>t.dataset.op),H.recentInvoices(s.stored()).map(v=>v.op_id),'newest first');
@@ -94,7 +94,7 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
  s=await screen(seedFor(se));assert.ok(await until(()=>s.stored().readSid===A&&s.stored().invS.length===1));
  assert.equal(s.trCard(),null,'no treasury for a seller');const sc=[...s.sec('أرقام اليوم').children].map(c=>c.textContent).join(' | ');
  assert.equal([...s.sec('أرقام اليوم').children].find(c=>/مبيعات اليوم/.test(c.textContent)).getAttribute('href'),'/app/invoices','the seller\'s own invoices');assert.ok(sc.includes('مبيعات اليوم (فواتيرك)'+fm(H.salesToday(s.stored()).total)+' د.ع1 فاتورة')&&H.salesToday(s.stored()).n===1,sc);assert.ok(s.link('+ بيع جديد'));assert.equal(s.link('تحديث السعر'),undefined,'only the owner updates prices');
- assert.ok(!s.needs().some(n=>n[2]==='/#wa'),'WhatsApp is the owner’s');s.w.close();
+ assert.ok(!s.needs().some(n=>n[2]==='/app/messages'),'WhatsApp is the owner’s');s.w.close();
  // 7) المحاسب: بلا أزرار، ولا رابط لما لا يفتحه
  s=await screen(seedFor(ac));assert.ok(await until(()=>s.stored().readSid===A&&s.stored().am.length===3));
  for(const t of ['استبدال','إضافة قطعة','استلام أمانة','+ بيع جديد'])assert.equal(s.link(t),undefined,'no '+t);

@@ -1,7 +1,7 @@
 // M3.3.1 (خطة M3.3): قائمة المخزون (/app/inventory) في jsdom على الخادم الحقيقي، من نسخة الاختبار web/dist-e2e/ (تفشل إن غابت). يثبت:
 // الجدول (الاسم والباركود، والوزن بالغرام والمثقال، والعيار والمنشأ، والحالة ووسم «غير موسومة»، والسعر المتوقع بأرقام المحرك، و«لا سعر»
 // لعيار بلا سعر)، والمجاميع بلا الأمانات، والبحث والتصفية والشرائح، والصفحات المحلية من 100 وأن التصفية تعيدها إلى الأولى، واختيار
-// الفرع المشترك مع القديمة، وتنبيه ما قبل القراءة الأولى، والأدوار (رابط الاستيراد للمالك، و/#imp في القديمة)، والروابط بين الواجهتين.
+// الفرع المشترك مع القديمة، وتنبيه ما قبل القراءة الأولى، والأدوار (رابطا الاستيراد والفروع للمالك منذ M3.9.7، و/#imp في القديمة)، والروابط بين الواجهتين.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -94,11 +94,12 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  s.set('#inv_br','');assert.ok(await until(()=>s.rows().length===100));s.w.close();
  // 5) قبل القراءة الأولى، والأدوار، والروابط
  s=await screen(seedFor(r),'/app/inventory',true);assert.ok(await until(()=>/لم تُقرأ بيانات المتجر على هذا الجهاز بعد/.test(s.text())),'not read yet');assert.ok(/لا توجد قطع/.test(s.text()));s.w.close();
- s=await screen(seedFor(r));const imp=[...s.d.querySelectorAll('main a')].find(a=>a.textContent==='استيراد من Excel');assert.equal(imp.getAttribute('href'),'/#imp','import, in the old app for now');
+ s=await screen(seedFor(r));const imp=[...s.d.querySelectorAll('main a')].find(a=>a.textContent==='استيراد من Excel');assert.equal(imp.getAttribute('href'),'/app/import','import, in the new app (M3.9.7)');
+ assert.equal([...s.d.querySelectorAll('main a')].find(a=>a.textContent==='الفروع').getAttribute('href'),'/app/branches','the branches (M3.9.7)');
  const navs=[...s.d.querySelectorAll('nav[aria-label="الأقسام"]')];assert.equal(navs[0].querySelector('[aria-current=page]').textContent,'المخزون');
  assert.equal([...navs[0].querySelectorAll('a')].find(a=>a.textContent==='المخزون').getAttribute('href'),'/app/inventory');
  assert.equal([...navs[1].querySelectorAll('a')].find(a=>a.textContent==='المخزون').getAttribute('href'),'/app/inventory','and in the phone bar');s.w.close();
- s=await screen(seedFor(sl));assert.ok(await until(()=>s.rows().length===100),'the seller sees the list');assert.equal([...s.d.querySelectorAll('main a')].find(a=>a.textContent==='استيراد من Excel'),undefined,'no import for the seller');
+ s=await screen(seedFor(sl));assert.ok(await until(()=>s.rows().length===100),'the seller sees the list');assert.equal([...s.d.querySelectorAll('main a')].find(a=>a.textContent==='استيراد من Excel'),undefined,'no import for the seller');assert.equal([...s.d.querySelectorAll('main a')].find(a=>a.textContent==='الفروع'),undefined,'no branches for the seller');
  assert.equal(s.$('#inv_br'),null,'no branch picker for the seller');s.w.close();
  const oldAt=async(x,hash)=>{const o=await JSDOM.fromURL(base+'/'+hash,{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,y)=>fetch(new URL(u,base+'/'),y);w.localStorage.setItem(C.KEY,seedFor(x))}});assert.ok(await until(()=>o.window.eval('!!D.auth&&!syncing')));await wait(300);return o};
  let o=await oldAt(r,'#imp');assert.equal(o.window.eval('view'),'imp','/#imp opens the old import');assert.ok(/استيراد البيانات/.test(o.window.document.querySelector('h2').textContent));o.window.close();

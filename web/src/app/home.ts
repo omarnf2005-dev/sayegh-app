@@ -87,12 +87,12 @@ export function needs(s: State, now = Date.now()): Need[] {
     out.push({ text: 'أمانة ' + a.customer + (a.name ? ' · ' + a.name + ' ' + g(a.w) + ' غ' : ''), tag: a.late ? 'متأخرة ' + days(a.late) : 'مستحقة اليوم', tone: a.late ? 'bad' : 'warn', to: '/amanat' }); // M3.5.4: الشاشة الجديدة، والمحاسب يراها بلا كتابة
   }
   const rej = arr(s.rej).length;
-  if (rej) out.push({ text: rej + ' عملية رُفضت أو تعارضت عند المزامنة', tag: 'مراجعة', tone: 'bad', to: acc ? null : '/#rv' });
+  if (rej) out.push({ text: rej + ' عملية رُفضت أو تعارضت عند المزامنة', tag: 'مراجعة', tone: 'bad', to: acc ? null : '/review' }); // M3.9.7: الشاشة الجديدة
   const un = unstamped(s);
   if (un) out.push({ text: pieces(un) + ' بانتظار الوسم', tag: 'عرض', tone: 'warn', to: '/inventory?f=unstamped' });
   if (owner) {
     const p = waPending(s), sg = amSuggestions(s, now);
-    if (p || sg) out.push({ text: [p ? p + ' رسالة واتساب جاهزة للإرسال' : '', sg ? sg + ' تذكير أمانة مقترح' : ''].filter(Boolean).join(' · '), tag: 'فتح', tone: 'warn', to: '/#wa' });
+    if (p || sg) out.push({ text: [p ? p + ' رسالة واتساب جاهزة للإرسال' : '', sg ? sg + ' تذكير أمانة مقترح' : ''].filter(Boolean).join(' · '), tag: 'فتح', tone: 'warn', to: '/messages' }); // M3.9.7: الشاشة الجديدة
     if (new Date(now).getDay() === 0) out.push({ text: 'اليوم الأحد: تقرير الشراء الأسبوعي جاهز — افتحه وأرسله إلى واتساب المدير', tag: 'فتح', tone: 'info', to: '/analytics' });
   }
   return out;

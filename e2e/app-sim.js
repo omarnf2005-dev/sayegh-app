@@ -17,7 +17,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const r=await call('POST','/auth/login',{store_id:A,name:'أحمد',password:'owner-pass-1'});
  await call('POST','/users',{name:'علي',role:'seller',password:'seller-pass-1'},r.token);
  const sl=await call('POST','/auth/login',{store_id:A,name:'علي',password:'seller-pass-1'});
- await call('POST','/sync',{ops:[{op_id:C.uid(),type:'price.set',payload:{prices:{18:98000,21:121000,24:141000}},t:Date.now()}]},r.token);
+ const pr=await call('POST','/sync/push',{ops:[{op_id:C.uid(),type:'price.set',payload:{prices:{18:98000,21:121000,24:141000}},t:Date.now()}]},r.token);assert.equal(pr.results[0].status,'applied',JSON.stringify(pr));
  const seedFor=x=>{const s=mem();C.applyLogin(s,x);return s.getItem(C.KEY)};
  class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
  const screen=async(seed,url='/app/settings',storage)=>{

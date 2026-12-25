@@ -82,7 +82,8 @@ export function Inventory() {
         {role !== 'accountant' && hasRead(s) ? <Button tone="primary" aria-expanded={adding} aria-controls="ai_f" onClick={() => { setAdding(!adding); setAdded(null); }}>+ إضافة قطعة</Button> : null}
         {owner || role === 'accountant' ? <Link to="/workshop" className="inline-flex min-h-[46px] items-center rounded-ctl border border-line bg-card px-5 font-bold text-ink no-underline">الورشة</Link> : null}
         {owner || role === 'accountant' ? <Link to="/suppliers" className="inline-flex min-h-[46px] items-center rounded-ctl border border-line bg-card px-5 font-bold text-ink no-underline">الموردون</Link> : null}
-        {owner ? <a href="/#imp" className="inline-flex min-h-[46px] items-center rounded-ctl border border-line bg-card px-5 font-bold text-ink no-underline">استيراد من Excel</a> : null}
+        {owner ? <Link to="/branches" className="inline-flex min-h-[46px] items-center rounded-ctl border border-line bg-card px-5 font-bold text-ink no-underline">الفروع</Link> : null}
+        {owner ? <Link to="/import" className="inline-flex min-h-[46px] items-center rounded-ctl border border-line bg-card px-5 font-bold text-ink no-underline">استيراد من Excel</Link> : null}
       </div>
       {adding && role !== 'accountant' && hasRead(s) ? <AddItem onDone={(text, id) => { setAdding(false); setAdded({ text, id }); reset(); }} /> : null}
       {added ? <Alert tone="ok">{added.text}{labels ? <> · <button type="button" id="inv_lbl_new" onClick={() => toPrint([added.id])} className="font-bold underline">طباعة ملصقها</button></> : null}</Alert> : null}
