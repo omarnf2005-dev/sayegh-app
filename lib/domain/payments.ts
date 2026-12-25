@@ -276,7 +276,10 @@ async function ordersFor(db?: any, store?: any, now: any = Date.now()) { await w
 async function receiptFor(db?: any, no?: any, store?: any) {
   // 4.8b: لمتجر معروف قراءة في سياقه (تحت RLS)، وبلا متجر دالة DEFINER
   const r = store ? await withStore(store, () => clientOf(db).one('SELECT * FROM receipts WHERE no=?', [no])) : await cross(clientOf(db), 'one', 'dhahab_receipt', [no], 'SELECT * FROM receipts WHERE no=?', [no]); if (!r || (store && r.store_id !== store)) return null;
-  return { no: r.no, issued_at: r.issued_at, amount_iqd: r.amount_iqd, ...jp(r.snapshot, {}) };
+  const snap = jp(r.snapshot, {});
+  // اسم مدير المنصة الذي اعتمد الدفع (approved_by في اللقطة) لا يصل إلى المتجر (ملاحظة المنسّق على #312)، ويبقى في القراءة بلا متجر
+  if (store && snap && typeof snap === 'object') delete snap.approved_by;
+  return { no: r.no, issued_at: r.issued_at, amount_iqd: r.amount_iqd, ...snap };
 }
 
 // ---------- الاسترداد ----------
