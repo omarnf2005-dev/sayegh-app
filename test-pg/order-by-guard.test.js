@@ -135,6 +135,7 @@ const ALLOW = [
   ['lib/domain/health.ts', 'SELECT store_id k, MAX(last_login_at) c FROM users', 'P5-S2.3: one row per store, read only into a Map keyed by store_id (lookup, order unused); passed through a local helper, so the scanner finds no call'],
   ['lib/domain/health.ts', 'SELECT store_id k, COUNT(*) c FROM items', 'P5-S2.3: one row per store, read only into a Map keyed by store_id (lookup, order unused); passed through a local helper, so the scanner finds no call'],
   ['lib/domain/health.ts', 'SELECT store_id k, COUNT(*) c FROM conflicts', 'P5-S2.3: one row per store, read only into a Map keyed by store_id (lookup, order unused); passed through a local helper, so the scanner finds no call'],
+  ['lib/domain/actions.ts', 'SELECT o.*, s.name store_name, p.code plan_code', 'P5-S2.4: ORDER BY o.created_at, o.id (o.id unique) in the text, held in a constant passed to cross(), so the scanner finds no call; the lists are sorted again in JS'],
   ['lib/domain/admin.ts', 'SELECT store_id k, COUNT(*) c FROM branches', 'one row per store, read only into a Map keyed by store_id (lookup, order unused)'],
   ['lib/domain/admin.ts', 'SELECT store_id k, COUNT(*) c FROM users', 'one row per store, read only into a Map keyed by store_id (lookup, order unused)'],
   ['lib/domain/admin.ts', 'SELECT store_id k, COUNT(*) c FROM invoices', 'one row per store, read only into a Map keyed by store_id (lookup, order unused)'],

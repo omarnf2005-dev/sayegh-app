@@ -82,7 +82,7 @@ export function totals(rows: Rec[]) {
 }
 
 /** تصحيح لقطة: صف بـ rev التالي، والحقول الباقية من آخر rev، وسبب إلزامي، ويُسجَّل في platform_audit. */
-export async function correctSnapshot(db: any, o: { day: string, store_id: string, fields: Rec, reason: unknown, admin: { id: string, name: string, role: string } }, now: number = Date.now()) {
+export async function correctSnapshot(db: any, o: { day: string, store_id: string, fields: Rec, reason: unknown, admin: { id: string, name: string, role: string }, ip?: string }, now: number = Date.now()) {
   const reason = typeof o.reason === 'string' ? o.reason.trim() : '';
   need(reason.length >= 1 && reason.length <= REASON_MAX && !/[\u0000-\u001f\u007f]/.test(reason), 'BAD_REASON', `سبب التصحيح: من 1 إلى ${REASON_MAX} حرف، سطر واحد`);
   need(o.fields && typeof o.fields === 'object' && !Array.isArray(o.fields) && Object.keys(o.fields).length > 0, 'BAD_FIELDS', 'حقول التصحيح: كائن غير فارغ');
@@ -101,7 +101,7 @@ export async function correctSnapshot(db: any, o: { day: string, store_id: strin
     const row = { ...after, store_id: o.store_id, day: o.day, rev: Number(last.rev) + 1, taken_at: now, taken_by: o.admin.id, reason };
     need(await insert(t, row) === 1, 'CONFLICT', 'صُحّحت اللقطة في الوقت نفسه؛ أعد المحاولة', 409);
     await t.run('INSERT INTO platform_audit(t,admin_id,admin_name,role,action,store_id,target,before,after,reason,ip) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-      [now, o.admin.id, o.admin.name, o.admin.role, 'snapshot.correct', o.store_id, o.day + ':' + row.rev, JSON.stringify(before), JSON.stringify(after), reason, null]);
+      [now, o.admin.id, o.admin.name, o.admin.role, 'snapshot.correct', o.store_id, o.day + ':' + row.rev, JSON.stringify(before), JSON.stringify(after), reason, o.ip || null]); // P5-S2.4: عنوان الطلب من المسار
     return { rev: row.rev, before, after };
   });
 }

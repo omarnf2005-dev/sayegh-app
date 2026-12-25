@@ -8,6 +8,10 @@ import * as billing from '../domain/billing.ts';
 import * as legal from '../domain/legal.ts';
 import * as payments from '../domain/payments.ts';
 import * as msgs from '../domain/messages.ts';
+import * as metrics from '../domain/metrics.ts';
+import * as snapshots from '../domain/snapshots.ts';
+import { healthScores, SIGNALS } from '../domain/health.ts';
+import { actionLists, LISTS } from '../domain/actions.ts';
 import { verifyTotp } from '../auth/totp.ts';
 import { makeToken, readToken, SESSION_MS } from '../auth/admin-token.ts';
 import { clientOf } from '../db/client-of.ts';
@@ -44,6 +48,51 @@ R('GET', '/subscribers.csv', ALL, async (c?: any) => {
   const head = ['store_id', 'name', 'plan', 'status', 'days_left', 'access_ends_at', 'branches', 'users', 'invoices_30d', 'last_activity', 'governorate', 'created_at'];
   const lines = [head.join(',')].concat(filterSubs(await subscriberRows(c.db, c.now), c.query, c.now).map((r?: any) => [r.store_id, r.name, r.plan_code, r.status, r.days_left, isoD(r.access_ends_at), r.branches, r.users, r.invoices_30d, isoD(r.last_activity), r.governorate, isoD(r.created_at)].map(csvCell).join(',')));
   return { __csv: '\ufeff' + lines.join('\r\n') + '\r\n' };
+});
+// ---------- P5-S2.4: التحليلات وقوائم الإجراءات (قراءة لكل أدوار المنصة) ----------
+// الفترة الافتراضية آخر 30 يوماً بأيام بغداد حتى اليوم، والاحتفاظ آخر 12 شهراً حتى الشهر الحالي. والقيم من metrics.ts وhealth.ts وactions.ts كما هي.
+const today = (c?: any) => snapshots.dayOf(c.now);
+const span = (c?: any) => { const to = c.query.to || today(c), from = c.query.from || (Number.isFinite(metrics.dayStart(to)) ? new Date(metrics.dayStart(to) + 3 * 3600e3 - 29 * DAY).toISOString().slice(0, 10) : to); return [from, to]; };
+const months = (c?: any) => { const to = c.query.to || today(c).slice(0, 7), from = c.query.from || (/^\d{4}-\d{2}$/.test(to) ? metrics.addMonthsDay(to + '-01', -11).slice(0, 7) : to); return [from, to]; };
+const csvOut = (name: string, head: string[], rows: any[][]) => ({ __csv: '\ufeff' + [head.join(',')].concat(rows.map((r) => r.map(csvCell).join(','))).join('\r\n') + '\r\n', __csvName: name });
+const ACTION_LIMIT = 200;
+const ACTION_COLS: Rec = {
+  at_risk: ['store_id', 'name', 'plan_code', 'status', 'score', 'reason', 'last_login_at', 'last_activity'],
+  ending_trials: ['store_id', 'name', 'plan_code', 'status', 'access_ends_at', 'days_left', 'score'],
+  grace: ['store_id', 'name', 'plan_code', 'status', 'access_ends_at', 'days_left', 'open_order'],
+  upgrade: ['store_id', 'name', 'plan_code', 'status', 'branches', 'max_branches', 'users', 'max_users', 'over'],
+  unpaid_orders: ['store_id', 'name', 'order_id', 'kind', 'plan_code', 'period', 'amount_iqd', 'created_at', 'expires_at'],
+};
+const TIMES = new Set(['last_login_at', 'last_activity', 'access_ends_at', 'created_at', 'expires_at']);
+const cell = (k: string, v: any) => (TIMES.has(k) ? isoD(v) : Array.isArray(v) ? v.join(' ') : typeof v === 'boolean' ? (v ? 1 : 0) : v);
+R('GET', '/analytics/day', ALL, async (c?: any) => metrics.dayMetrics(c.db, c.query.day || today(c)));
+R('GET', '/analytics/flows', ALL, async (c?: any) => { const [from, to] = span(c); return metrics.flowMetrics(c.db, from, to); });
+R('GET', '/analytics/funnel', ALL, async (c?: any) => { const [from, to] = span(c); return metrics.trialFunnel(c.db, from, to, c.now); });
+R('GET', '/analytics/retention', ALL, async (c?: any) => { const [from, to] = months(c); return { from, to, cohorts: await metrics.retention(c.db, from, to, c.now) }; });
+R('GET', '/analytics/retention.csv', ALL, async (c?: any) => {
+  const [from, to] = months(c), rows = await metrics.retention(c.db, from, to, c.now), k = (x: any, f: string) => (x ? x[f] : '');
+  return csvOut('retention.csv', ['month', 'size', 'm1_due', 'm1_retained', 'm1_rate', 'm3_due', 'm3_retained', 'm3_rate', 'm6_due', 'm6_retained', 'm6_rate'],
+    rows.map((r: any) => [r.month, r.size, ...['m1', 'm3', 'm6'].flatMap((m) => [k(r[m], 'due'), k(r[m], 'retained'), k(r[m], 'rate') ?? ''])]));
+});
+const healthSorted = async (c?: any) => (await healthScores(c.db, c.now)).sort((a, b) => a.score - b.score || (a.store_id < b.store_id ? -1 : 1)); // الأضعف أولاً
+R('GET', '/analytics/health', ALL, async (c?: any) => ({ weights: (await billing.getSettings(c.db)).health_weights, ...paginate(await healthSorted(c), c.query) })); // PERF-6: صفحات كقائمة المشتركين
+R('GET', '/analytics/health.csv', ALL, async (c?: any) => csvOut('health.csv', ['store_id', 'name', 'plan', 'status', 'score', 'last_login_at', 'last_activity', ...SIGNALS],
+  (await healthSorted(c)).map((r) => [r.store_id, r.name, r.plan_code, r.status, r.score, isoD(r.last_login_at), isoD(r.last_activity), ...r.components.map((x) => x.score)])));
+R('GET', '/analytics/actions', ALL, async (c?: any) => { // PERF-6: أول ACTION_LIMIT صف من كل قائمة، وعددها كله في counts، والقائمة كاملة في CSV
+  const L: Rec = await actionLists(c.db, c.now);
+  return { at: L.at, counts: Object.fromEntries(LISTS.map((k) => [k, L[k].length])), ...Object.fromEntries(LISTS.map((k) => [k, L[k].slice(0, ACTION_LIMIT)])) };
+});
+R('GET', '/analytics/actions.csv', ALL, async (c?: any) => {
+  const list = String(c.query.list || ''); need((LISTS as readonly string[]).includes(list), 'القائمة: ' + LISTS.join(' أو '), 'BAD_LIST');
+  const rows = (await actionLists(c.db, c.now) as Rec)[list] as Rec[], cols = ACTION_COLS[list];
+  return csvOut(list + '.csv', cols, rows.map((r) => cols.map((k: string) => cell(k, r[k]))));
+});
+R('GET', '/analytics/snapshots', ALL, async (c?: any) => { const day = String(c.query.day || today(c)); need(Number.isFinite(metrics.dayStart(day)), 'اليوم بصيغة YYYY-MM-DD', 'BAD_PERIOD'); return { day, ...paginate(await snapshots.snapshotsFor(c.db, day), c.query) }; });
+R('POST', '/snapshots/correct', OWN, async (c?: any) => { // تصحيح اللقطة (P5-S1.2): مراجعة جديدة لا تعديل، والتدقيق snapshot.correct في معاملتها
+  const day = c.body.day, store = c.body.store_id;
+  need(typeof day === 'string' && Number.isFinite(metrics.dayStart(day)), 'اليوم بصيغة YYYY-MM-DD', 'BAD_PERIOD');
+  need(typeof store === 'string' && store.length >= 1 && store.length <= 80, 'معرّف المتجر مطلوب', 'BAD_STORE');
+  return snapshots.correctSnapshot(c.db, { day, store_id: store, fields: c.body.fields, reason: c.body.reason, admin: c.admin, ip: c.ip }, c.now);
 });
 // الدفعة 4 PR 4.6: تفاصيل المشترك تُقرأ في سياق متجره؛ وصفّه في قائمة المشتركين (عابر للمتاجر، 4.8) يُحسب خارج السياق
 R('GET', '/subscribers/:id', ALL, async (c?: any) => withStore(c.params.id, async () => {
@@ -315,8 +364,8 @@ function handler(db?: any, opts: any = {}) {
       if (!route.roles.includes(adm.role)) throw new AdminError(403, 'FORBIDDEN', 'لا تملك صلاحية هذا الإجراء');
       const audit = async (action?: any, o: any = {}) => clientOf(db).run('INSERT INTO platform_audit(t,admin_id,admin_name,role,action,store_id,target,before,after,reason,ip) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
         [now, adm.id, adm.name, adm.role, action, o.store || null, o.target || null, o.before ? JSON.stringify(o.before) : null, o.after ? JSON.stringify(o.after) : null, String(o.reason || ''), ip]); // غير متزامن: كل مستدعٍ يكتب await c.audit
-      const out = await route.fn({ db, opts, admin: adm, body, query: q, params: Object.fromEntries(route.keys.map((k?: any, i?: any) => [k, decodeURIComponent(m[i + 1])])), now, audit });
-      if (out && out.__csv) { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="subscribers.csv"', 'cache-control': 'no-store' }); res.end(out.__csv); return true; }
+      const out = await route.fn({ db, opts, admin: adm, body, query: q, params: Object.fromEntries(route.keys.map((k?: any, i?: any) => [k, decodeURIComponent(m[i + 1])])), now, ip, audit });
+      if (out && out.__csv) { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${out.__csvName || 'subscribers.csv'}"`, 'cache-control': 'no-store' }); res.end(out.__csv); return true; }
       if (out && out.__file) { res.writeHead(200, { 'content-type': out.__file.mime, 'content-disposition': 'inline', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; sandbox" }); res.end(fs.readFileSync(out.__file.path)); return true; }
       send(200, out, nextHeaders(out)); return true; // M1.6.12 (PERF-6): مؤشّر الصفحة التالية في x-next-cursor
     } catch (e) {
