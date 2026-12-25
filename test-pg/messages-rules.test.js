@@ -26,6 +26,7 @@ const { createApp } = require('../server.js');
 const B = require('../billing');
 const A = require('../admin');
 const { subscriberRows } = require('../lib/domain/admin.ts');
+const { dayStart } = require('../lib/domain/messages.ts');
 
 const DAY = B.DAY;
 let db, srv, base, dir, n = 0, ownerA, support, finance;
@@ -197,18 +198,21 @@ test('the store: every role reads; one delivery per store; read and dismiss per 
   finally { db.prepare("UPDATE legal_documents SET status='archived' WHERE id='lg-p4'").run(); }
 });
 
-test('the promo limit: one a UTC day by default, a delivered one keeps showing, other kinds do not count; the setting is 0 to 10', async (t) => {
+test('the promo limit: one a Baghdad day by default, a delivered one keeps showing, other kinds do not count; the setting is 0 to 10', async (t) => {
   t.after(cleanup);
   const s = await newStore();
-  const day = Math.floor(Date.now() / DAY) * DAY + 2 * DAY, to = { stores: [s.id] };
+  const B3 = 3 * 3600e3, day = Math.floor((Date.now() + B3) / DAY) * DAY - B3 + 2 * DAY, to = { stores: [s.id] }; // P4-S.3: the day of Baghdad (21:00 UTC), not of UTC
+  assert.equal(dayStart(day + DAY - 1), day); assert.equal(dayStart(day + DAY), day + DAY);
   const p1 = await post({ title: 'عرض 1', kind: 'promo', target: to, starts_at: day });
   const p2 = await post({ title: 'عرض 2', kind: 'promo', target: to, starts_at: day + 1 });
   const cr = await post({ title: 'حرجة', kind: 'critical', target: to, starts_at: day + 2 });
   at(day + 3);
   assert.deepEqual(new Set(ids(await mine(s))), new Set([p1.id, cr.id]), 'the second promo waits');
   assert.deepEqual(new Set(ids(await mine(s))), new Set([p1.id, cr.id]), 'and again the same day');
+  at(day + 3 * 3600e3);
+  assert.ok(!ids(await mine(s)).includes(p2.id), 'UTC midnight is not the boundary: still the same day in Baghdad');
   at(day + DAY - 1);
-  assert.ok(!ids(await mine(s)).includes(p2.id), 'until the last millisecond of the UTC day');
+  assert.ok(!ids(await mine(s)).includes(p2.id), 'until the last millisecond of the Baghdad day');
   at(day + DAY);
   assert.deepEqual(new Set(ids(await mine(s))), new Set([p1.id, p2.id, cr.id]), 'the next day: delivered, and the first keeps showing');
   const p3 = await post({ title: 'عرض 3', kind: 'promo', target: to, starts_at: day + DAY });

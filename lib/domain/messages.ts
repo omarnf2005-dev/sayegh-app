@@ -8,7 +8,7 @@
 // - الاستهداف JSON بمفتاح واحد: all، أو plans (رموز باقات)، أو states (حالات الاشتراك)، أو stores (معرّفات متاجر).
 // - يرى المتجر الرسالة المنشورة النشطة التي تستهدفه (كل الأدوار)، ويُسجَّل تسليمها أول مرة. والترويجية بحد يومي لكل متجر
 //   (promo_per_day في الإعدادات، الافتراض 1، بقرار المنسّق التقني إلى حين قرار المالك د2): ترويجية لم تُسلَّم بعد لا تُعرض إن سُلّم
-//   في يوم UTC نفسه عدد الحد من الترويجيات. وغير الترويجية، والحرجة منها، خارج الحد.
+//   في يوم بغداد نفسه (منذ P4-S.3) عدد الحد من الترويجيات. وغير الترويجية، والحرجة منها، خارج الحد.
 // - القراءة عند العرض في القائمة (markRead) والإغلاق (dismiss، للرسالة القابلة للإغلاق)، مرة لكل مستخدم.
 import crypto from 'node:crypto';
 import * as billing from './billing.ts';
@@ -167,7 +167,9 @@ export async function adminPage(db: any, after: [number, string] | null, now: nu
 export async function adminOne(db: any, id: unknown, now: number) { return out(await getRow(db, id), now); }
 
 // ===== المتجر =====
-const dayStart = (now: number) => Math.floor(now / DAY) * DAY;
+// P4-S.3 (قرار المنسّق التقني): يوم الترويجية يوم بغداد (UTC+3 بلا توقيت صيفي)، لا يوم UTC
+const BAGHDAD = 3 * 3600e3;
+export const dayStart = (now: number) => Math.floor((now + BAGHDAD) / DAY) * DAY - BAGHDAD;
 
 /** رسائل المتجر الآن للمستخدم: المنشورة النشطة التي تستهدفه، ويُسجَّل تسليم الجديد منها، والترويجية بحدها اليومي. */
 export async function storeMessages(db: any, store: string, userId: string, now: number) {
@@ -225,4 +227,68 @@ export async function dismiss(db: any, store: string, userId: string, id: unknow
     for (const action of ['read', 'dismissed']) await tx.run('INSERT INTO message_reads(store_id,message_id,user_id,action,t) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING', [store, id, userId, action, now]);
     return { ok: true };
   });
+}
+
+// ===== رسائل دورة الاشتراك (P4-S.3، phase-4.md البند 4) =====
+// تكتبها lifecycleTick وحدها، من مهمة tick في boot.ts (كل 10 دقائق)، لا معالج طلب. لكل حدث مفتاح lifecycle_key فريد = المتجر والحدث
+// والفترة، فتُكتب الرسالة مرة واحدة لكل فترة مهما تكررت المهمة أو تعددت نسخها (ON CONFLICT DO NOTHING). والنصوص من الإعداد
+// lifecycle_texts. وحين يزول سبب رسالة حالة (اشترك في التجربة، أو جدّد، أو خرج من السماح أو القراءة فقط) تُلغى رسالته.
+const LIFE_WINDOW = 7 * DAY; // قرارات الدفع والاسترداد في آخر 7 أيام؛ الأقدم منها لا يُكتب له شيء عند أول تشغيل
+const LIFE_KIND: Rec = { trial_3d: 'warning', trial_1d: 'warning', renew_3d: 'warning', grace: 'warning', readonly: 'critical', pay_ok: 'info', pay_no: 'warning', refund: 'info' };
+const LIFE_TITLE: Rec = { trial_3d: 'تجربتك تنتهي قريباً', trial_1d: 'تجربتك تنتهي غداً', renew_3d: 'تجديد الاشتراك', grace: 'مهلة السماح', readonly: 'وضع القراءة فقط',
+  pay_ok: 'قُبل الدفع', pay_no: 'لم يُقبل الدفع', refund: 'قرار الاسترداد' };
+const STATE_EVENTS = new Set(['trial_3d', 'trial_1d', 'renew_3d', 'grace', 'readonly']);
+export const lifeKey = (store: string, event: string, period: string | number) => `${store}|${event}|${period}`;
+const plainArg = (s: unknown) => String(s ?? '').replace(/<[^>]*>/g, '').replace(/[<>\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300) || '—'; // ما يدخل النص من خارجه: بلا وسم ولا محارف تحكم
+const fill = (t: string, vars: Rec) => t.replace(/\{([^{}]+)\}/g, (all, k) => (k in vars ? plainArg(vars[k]) : all));
+
+/** أحداث الحالة التي تصح الآن لاشتراك: [الحدث، الفترة، نهاية الرسالة]. */
+export function stateEvents(sub: Rec, st: Rec, now: number): [string, number, number | null][] {
+  const out: [string, number, number | null][] = [];
+  if (st.status === 'trial') {
+    const left = sub.trial_ends_at - now;
+    if (left > DAY && left <= 3 * DAY) out.push(['trial_3d', sub.trial_ends_at, sub.trial_ends_at]);
+    if (left > 0 && left <= DAY) out.push(['trial_1d', sub.trial_ends_at, sub.trial_ends_at]);
+  } else if (st.status === 'active' && sub.kind === 'paid') {
+    const left = sub.period_end - now;
+    if (left > 0 && left <= 3 * DAY) out.push(['renew_3d', sub.period_end, sub.period_end]);
+  } else if (st.status === 'grace') out.push(['grace', sub.period_end, sub.grace_ends_at]);
+  else if (st.status === 'readonly') out.push(['readonly', st.readonly_since, null]);
+  return out;
+}
+
+async function putLife(db: any, store: string, event: string, period: string | number, text: string, ends: number | null, now: number) {
+  const r = await clientOf(db).run('INSERT INTO platform_messages(id,title,body,kind,target,starts_at,ends_at,dismissible,status,source,lifecycle_key,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,1,?,?,?,?,?,?) ON CONFLICT(lifecycle_key) DO NOTHING',
+    [crypto.randomUUID(), LIFE_TITLE[event], text, LIFE_KIND[event], JSON.stringify({ stores: [store] }), now, ends != null && ends > now ? ends : null, 'scheduled', 'lifecycle', lifeKey(store, event, period), 'system', now, now]);
+  return Number(r.changes);
+}
+
+/** مهمة رسائل الدورة: تكتب الجديد، وتلغي رسالة حالة زال سببها. تعيد عدد ما كتبت وما ألغت. */
+export async function lifecycleTick(db: any, now: number = Date.now()) {
+  const S: Rec = await billing.getSettings(db), T: Rec = S.lifecycle_texts, c = clientOf(db);
+  let wrote = 0, cancelled = 0;
+  const valid = new Set<string>();
+  for (const sub of (await cross(c, 'all', 'dhahab_subscriptions_all', [], 'SELECT * FROM subscriptions', [])) as Rec[]) {
+    const st = billing.computeStatus({ ...sub, suspended: !!sub.suspended, cancel_at_period_end: !!sub.cancel_at_period_end }, S, now);
+    for (const [ev, period, ends] of stateEvents(sub, st, now)) {
+      valid.add(lifeKey(sub.store_id, ev, period));
+      wrote += await putLife(db, sub.store_id, ev, period, T[ev], ends, now);
+    }
+  }
+  for (const m of (await c.all("SELECT id, lifecycle_key FROM platform_messages WHERE source='lifecycle' AND status='scheduled' ORDER BY id")) as Rec[]) {
+    const ev = String(m.lifecycle_key).split('|')[1] as string;
+    if (STATE_EVENTS.has(ev) && !valid.has(m.lifecycle_key)) {
+      cancelled += Number((await c.run("UPDATE platform_messages SET status='cancelled',updated_at=? WHERE id=? AND status='scheduled'", [now, m.id])).changes);
+    }
+  }
+  const since = now - LIFE_WINDOW;
+  for (const o of (await cross(c, 'all', 'dhahab_life_orders', [since], "SELECT id, store_id, status, decision_reason, decided_at FROM payment_orders WHERE status IN ('approved','rejected') AND decided_at>=? ORDER BY decided_at NULLS FIRST, id", [since])) as Rec[]) {
+    const ev = o.status === 'approved' ? 'pay_ok' : 'pay_no';
+    wrote += await putLife(db, o.store_id, ev, o.id, fill(T[ev], { 'السبب': o.decision_reason }), o.decided_at + LIFE_WINDOW, now);
+  }
+  for (const r of (await cross(c, 'all', 'dhahab_life_refunds', [since], "SELECT id, store_id, status, decision_reason, updated_at FROM refund_requests WHERE status IN ('approved','rejected') AND updated_at>=? ORDER BY updated_at, id", [since])) as Rec[]) {
+    const decision = r.status === 'approved' ? 'قُبل' + (r.decision_reason ? '، ' + r.decision_reason : '') : 'رُفض' + (r.decision_reason ? '، ' + r.decision_reason : '');
+    wrote += await putLife(db, r.store_id, 'refund', r.id + ':' + r.status, fill(T.refund, { 'القرار': decision }), r.updated_at + LIFE_WINDOW, now);
+  }
+  return { wrote, cancelled };
 }
