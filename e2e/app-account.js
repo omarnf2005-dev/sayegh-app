@@ -107,7 +107,12 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  s.click(radio('auto'));assert.ok(await until(()=>!s.d.documentElement.hasAttribute('data-theme')));assert.equal(s.w.sessionStorage.getItem('dhahab_theme'),null);s.w.close();
  // dig الذي كتبته القديمة يقرؤه أي شاشة من أول رسم، ولوحة المنصة لا تتأثر
  s=await screen(seedFor(r,x=>{x.dig=1;x.hc=1}));assert.ok(await until(()=>/٤–٨ أرقام/.test(s.text())&&!/[0-9]/.test(s.text())),'Arabic-Indic digits from the first render: '+s.text().slice(0,200));
- assert.ok(s.d.documentElement.classList.contains('hc'));s.w.close();
+ assert.ok(s.d.documentElement.classList.contains('hc'));
+ // ولوحة مالك المنصة بلا تبديل: الانتقال إليها بلا إعادة تحميل يوقفهما، والعودة منها تعيدهما (ملاحظة المنسّق على #303)
+ const go=u=>{s.w.history.pushState(null,'',u);s.w.dispatchEvent(new s.w.PopStateEvent('popstate'))};
+ go('/app/admin/login');assert.ok(await until(()=>/6 أرقام/.test(s.d.body.textContent)&&!s.d.documentElement.classList.contains('hc')),'the panel: Western digits and no hc: '+s.d.body.textContent.slice(0,160));
+ assert.ok(!/[٠-٩]/.test(s.d.body.textContent),'no Arabic-Indic digit in the panel');
+ s.w.history.back();assert.ok(await until(()=>s.w.location.pathname==='/app/account'&&/٤–٨ أرقام/.test(s.text())&&s.d.documentElement.classList.contains('hc')),'back: on again');s.w.close();
  // 8) M4.1.1b: رمز عملة المتجر في كل الشاشات بدل «د.ع»
  db.prepare("UPDATE stores SET currency='د.إ' WHERE id=?").run(A);
  s=await screen(seedFor(r),'/app/');assert.ok(await until(()=>s.stored().st&&s.stored().st.currency==='د.إ'&&/د\.إ/.test(s.text())),'the store\'s symbol on the home screen');

@@ -73,6 +73,30 @@ test('dig and hc are not applied in the platform owner\'s panel (/app/admin), as
   stop();
 });
 
+test('moving into the admin panel and back without a reload (navigate() and popstate) turns dig and hc off there and on again', async () => {
+  const { w, d, m } = page('http://x/app/account', { dig: 1, hc: 1 });
+  m.innerHTML = '<p id="a">الرمز 4–8</p>';
+  const keep = { location: globalThis.location, history: globalThis.history, dispatchEvent: globalThis.dispatchEvent, Event: globalThis.Event };
+  Object.assign(globalThis, { location: w.location, history: w.history, dispatchEvent: w.dispatchEvent.bind(w), Event: w.Event });
+  try {
+    const R = require('../web/src/app/route.ts');
+    const stop = D.startDisplay(d), a = () => d.getElementById('a').textContent, hc = () => d.documentElement.classList.contains('hc');
+    assert.deepEqual([a(), hc()], ['الرمز ٤–٨', true]);
+    R.navigate('/admin/plans'); await tick();
+    assert.equal(w.location.pathname, '/app/admin/plans');
+    assert.deepEqual([a(), hc()], ['الرمز 4–8', false], 'navigate() into the panel: off');
+    const b = d.createElement('b'); b.textContent = 'الباقة 25000'; m.append(b); await tick();
+    assert.equal(b.textContent, 'الباقة 25000', 'the panel\'s own text stays');
+    R.navigate('/account'); await tick();
+    assert.deepEqual([a(), hc()], ['الرمز ٤–٨', true], 'navigate() back: on again');
+    w.history.pushState(null, '', '/app/admin'); w.dispatchEvent(new w.PopStateEvent('popstate')); await tick();
+    assert.deepEqual([a(), hc()], ['الرمز 4–8', false], 'forward or back into the panel (popstate): off');
+    w.history.pushState(null, '', '/app/'); w.dispatchEvent(new w.PopStateEvent('popstate')); await tick();
+    assert.deepEqual([a(), hc()], ['الرمز ٤–٨', true]);
+    stop();
+  } finally { Object.assign(globalThis, keep); }
+});
+
 test('hc: the hc class on html follows the shared storage, as body.hc in the old app', async () => {
   const { w, d } = page('http://x/app/', { hc: 1 });
   const stop = D.startDisplay(d);

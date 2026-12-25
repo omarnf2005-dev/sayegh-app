@@ -2,10 +2,12 @@
 // وdigs في public/core.js، وصارت في قسم «العرض» بـ «حسابي» (قرار المنسّق بتفويض المالك العام، على #302):
 // - الأرقام العربية الهندية: dig في التخزين المشترك (0 أو 1). تُبدَّل الأرقام في نصوص الصفحة وحدها عند العرض، كما digs، فلا يتغيّر رقم
 //   محسوب ولا مخزَّن ولا مُرسَل، ولا قيمة حقل يكتب فيه المستخدم. ولا تُبدَّل في code وpre وkbd وsamp وما عليه data-raw (مفتاح API والسر
-//   ورابط otpauth تُنسخ كما هي)، ولا في لوحة مالك المنصة (/app/admin)، كما لم تفعل admin.html.
+//   ورابط otpauth تُنسخ كما هي)، ولا في لوحة مالك المنصة (/app/admin)، كما لم تفعل admin.html. ويُعاد الحكم عند كل تنقّل داخل
+//   التطبيق (navigate() وحدث ROUTE_EV، والرجوع والتقدّم بـ popstate)، فالانتقال إلى اللوحة يوقفهما والعودة منها تعيدهما.
 // - التباين العالي: hc في التخزين المشترك، صنف hc على html.
 // - الوضع الليلي: «حسب الجهاز» (الافتراضي) أو «فاتح» أو «داكن»، للجلسة وحدها كما th() (في sessionStorage)، data-theme على html.
 import { load } from '../client/index.ts';
+import { ROUTE_EV } from './route.ts';
 
 export const AR = '٠١٢٣٤٥٦٧٨٩';
 export const arDigits = (v: string): string => v.replace(/[0-9]/g, (d) => AR.charAt(Number(d)));
@@ -70,6 +72,6 @@ export function startDisplay(doc: Document = document): () => void {
   };
   applyTheme(doc, themeOf(win.sessionStorage));
   apply();
-  win.addEventListener('storage', apply); win.addEventListener(EV, apply); win.addEventListener('popstate', apply);
-  return () => { mo.disconnect(); win.removeEventListener('storage', apply); win.removeEventListener(EV, apply); win.removeEventListener('popstate', apply); };
+  win.addEventListener('storage', apply); win.addEventListener(EV, apply); win.addEventListener('popstate', apply); win.addEventListener(ROUTE_EV, apply);
+  return () => { mo.disconnect(); win.removeEventListener('storage', apply); win.removeEventListener(EV, apply); win.removeEventListener('popstate', apply); win.removeEventListener(ROUTE_EV, apply); };
 }

@@ -21,7 +21,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const screen=async(p,seed)=>{
   const html=(await (await fetch(base+p)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
-   w.__off=false;w.__offApi=false;w.fetch=(u,o)=>w.__off||(w.__offApi&&!String(u).includes('/health'))?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});
+   w.__off=false;w.__offApi=false;w.__pass=false;w.__hold=null;w.fetch=(u,o)=>w.__pass&&!String(u).includes('/health')?(w.__held=(w.__held||0)+1,Promise.resolve(w.__hold).then(()=>fetch(new URL(u,base+'/'),o&&{...o,signal:undefined}))):w.__off||(w.__offApi&&!String(u).includes('/health'))?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});
    w.confirm=()=>true;if(seed)w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);
   const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));
@@ -62,6 +62,12 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  // الخادم يجيب /health لكن المزامنة تنقطع: دون اتصال
  s.w.__offApi=true;s.click(s.$('header button'));assert.ok(await until(()=>/دون اتصال/.test(s.net()||'')),'a failed sync shows offline');
  s.w.__offApi=false;s.click(s.$('header button'));assert.ok(await until(()=>s.net()==='متصل · كل شيء محفوظ'),'and back');
+ // M4.1.1b: مزامنة بدأت قبل الانقطاع ونجحت بعده لا تُظهر «متصل» فوق فحص أحدث منها (سبب الفشل المتقطّع في «offline» أعلاه)
+ let release;s.w.__hold=new Promise(r=>{release=r});s.w.__held=0;s.w.__pass=true;s.w.dispatchEvent(new s.w.Event('dhahab:sync'));
+ assert.ok(await until(()=>s.w.__held>0),'a sync is under way');
+ s.w.__off=true;s.w.dispatchEvent(new s.w.Event('offline'));assert.ok(await until(()=>/دون اتصال/.test(s.net()||'')),'offline while it runs');
+ release();await wait(400);assert.ok(/دون اتصال/.test(s.net()||''),'the late success does not show online: '+s.net());
+ s.w.__pass=false;s.w.__hold=null;s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.net()==='متصل · كل شيء محفوظ'),'and back once the server answers');
  // «المزيد» على الهاتف (الهيكل نفسه في الشاشة الثانية، فتُقرأ القوائم من جديد)
  const nav2=[...s.d.querySelectorAll('nav[aria-label=الأقسام]')];
  const more=[...nav2[1].querySelectorAll('button')].find(b=>b.textContent==='المزيد');assert.equal(more.getAttribute('aria-expanded'),'false');
