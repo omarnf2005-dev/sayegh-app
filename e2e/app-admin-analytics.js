@@ -2,10 +2,12 @@
 // يثبت: القسم في القائمة بعد «المشتركون» لأدوار المنصة الثلاثة، و?tab=، و«اليوم» (يوم بغداد افتراضاً، والحالات الثماني بأعدادها وروابطها إلى
 // المشتركين، وMRR وARR و«معرّض للخسارة» والمدفوعون كأرقام الخادم، و«لا لقطة» ليوم بلا لقطة)، و«الفترة» (آخر 30 يوماً افتراضاً، والتدفقات
 // ونسبة churn ومقامها في حالاته الثلاث: بلا لقطة، وصفر، وعدد، والدفعات والاستردادات، والقمع رسماً بجدوله البديل كأرقام الخادم، والفترة
-// المرفوضة قبل أي طلب برسالة الخادم). ومراقب CSP (e2e/csp-watch.js) لا يلتقط شيئاً.
+// المرفوضة قبل أي طلب برسالة الخادم). ومنذ P5-U.3 «الاحتفاظ» (المجموعات كأرقام retention، و«لم يحن»، والشدّة مع النص، والأشهر المرفوضة قبل
+// الطلب، وCSV) و«صحة المتاجر» (الأضعف أولاً كـ healthScores، والمكوّنات ورابط المشترك، وCSV) والأوزان في «الإعدادات» (المجموع، والرفض
+// قبل الطلب، والحفظ للمالك وحده). ومراقب CSP (e2e/csp-watch.js) لا يلتقط شيئاً.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader,VirtualConsole}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),{totp}=require('../lib/auth/totp.ts'),A=require('../admin'),B=require('../billing');
-const Sn=require('../lib/domain/snapshots.ts'),Mt=require('../lib/domain/metrics.ts');
+const Sn=require('../lib/domain/snapshots.ts'),Mt=require('../lib/domain/metrics.ts'),Hm=require('../lib/domain/health.ts');
 const {cspWatch}=require('./csp-watch.js');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -25,14 +27,21 @@ const money=n=>Number(n).toLocaleString('en-US');
  await paid(S.active,now+10*DAY,now+17*DAY);await paid(S.grace,now-2*DAY,now+5*DAY);await paid(S.susp,now+30*DAY,now+37*DAY,',suspended=1,suspended_at='+(now-DAY));
  await db.prepare("INSERT INTO subscription_events(store_id,t,type,actor,before,after) VALUES(?,?,'activated','system','{}','{}')").run(S.active,now-1000);
  await Sn.takeDailySnapshots(db,now);
+ // للاحتفاظ: أول دفعة لمتجر السماح قبل 65 يوماً، ولقطة بعد شهر منها وهو مدفوع
+ const actDay=Sn.dayOf(now-65*DAY),m1Day=Mt.addMonthsDay(actDay,1);
+ await db.prepare("INSERT INTO subscription_events(store_id,t,type,actor,before,after) VALUES(?,?,'activated','system','{}','{}')").run(S.grace,now-65*DAY);
+ await db.prepare("UPDATE subscriptions SET period_start=? WHERE store_id=?").run(now-70*DAY,S.grace);
+ await Sn.takeDailySnapshots(db,Mt.dayStart(m1Day)+12*3600e3);
+ await db.prepare("UPDATE subscriptions SET period_start=? WHERE store_id=?").run(now-20*DAY,S.grace);
 
  class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
  const screen=async(p,seed)=>{
   const html=(await (await fetch(base+p)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const vc=new VirtualConsole(),v=[],reqs=[];vc.on('jsdomError',e=>{if(!/navigation/i.test(e.message))console.error(e)});
+  const vc=new VirtualConsole(),v=[],reqs=[],blobs=[];vc.on('jsdomError',e=>{if(!/navigation/i.test(e.message))console.error(e)});
   let watch;
   const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
    w.fetch=(u,o)=>{reqs.push(String(u));return fetch(new URL(u,base+'/'),o)};
+   w.URL.createObjectURL=b=>{blobs.push(b);return 'blob:'+base+'/x'+blobs.length};w.URL.revokeObjectURL=()=>{};
    w.sessionStorage.setItem('adm_token',seed.token);w.sessionStorage.setItem('adm_admin',JSON.stringify(seed.admin));
    watch=cspWatch(w,base,v)}});
   const w=dom.window,d=w.document,$=s=>d.querySelector(s),text=()=>d.body.textContent;
@@ -44,7 +53,7 @@ const money=n=>Number(n).toLocaleString('en-US');
   const nav=()=>[...d.querySelectorAll('nav[aria-label="أقسام المنصة"] a')].map(a=>a.textContent);
   const stats=()=>[...d.querySelectorAll('main .rounded-\\[16px\\].border')].filter(x=>!x.querySelector('form,table,svg')&&x.tagName==='DIV').map(x=>[...x.querySelectorAll('p')].map(p=>p.textContent));
   const alert=()=>{const a=$('main [role=alert],main [role=status]');return a&&a.textContent};
-  return {w,d,$,text,type,click,btn,submit,csp,nav,stats,alert,reqs}};
+  return {w,d,$,text,type,click,btn,submit,csp,nav,stats,alert,reqs,blobs}};
  const sessionOf=async(name,a)=>{const r=await call('POST','/admin/api/login',{name,password:'admin-pass-123',code:totp(a.totp_secret)});return {token:r.token,admin:r.admin}};
  const so=await sessionOf('owner1',owner),sf=await sessionOf('fin1',fin),ss=await sessionOf('sup1',sup);
 
@@ -54,7 +63,7 @@ const money=n=>Number(n).toLocaleString('en-US');
  assert.deepEqual(s.nav().slice(0,3),['الرئيسية','المشتركون','التحليلات']);
  assert.equal(s.$('nav[aria-label="أقسام المنصة"] a[aria-current]').textContent,'التحليلات');
  assert.equal(s.$('main h1').textContent,'التحليلات');
- assert.deepEqual([...s.d.querySelectorAll('[role=tab]')].map(t=>t.textContent+':'+t.getAttribute('aria-selected')),['اليوم:true','الفترة:false']);
+ assert.deepEqual([...s.d.querySelectorAll('[role=tab]')].map(t=>t.textContent+':'+t.getAttribute('aria-selected')),['اليوم:true','الفترة:false','الاحتفاظ:false','صحة المتاجر:false']);
  assert.equal(s.$('main h2').textContent,'لقطة يوم '+today,'the Baghdad day by default');
  const strip=()=>[...s.d.querySelectorAll('nav[aria-label="حالات المتاجر في اللقطة"] > *')].map(x=>x.children[0].textContent+':'+x.children[1].textContent);
  assert.deepEqual(strip(),['فعّال:1','تجربة:1','إلغاء مجدول:0','سماح:1','قراءة فقط:0','منتهي:0','موقوف:1','بلا اشتراك:0']);
@@ -116,7 +125,60 @@ const money=n=>Number(n).toLocaleString('en-US');
  // ?tab=period يفتح التبويب مباشرة
  s=await screen('/app/admin/analytics?tab=period',sf);assert.ok(await until(()=>s.$('section[aria-label="التدفقات"]')),'finance: the period tab from ?tab=');
 
- // 3) الأدوار: المالية والدعم يريان القسم ويقرآنه
+ // 3) «الاحتفاظ»: المجموعات كأرقام الخادم، و«لم يحن»، والشدّة مع النص
+ s=await screen('/app/admin/analytics?tab=retention',so);
+ assert.ok(await until(()=>s.$('table[aria-label="جدول الاحتفاظ"]')),'retention loaded');
+ const mTo=today.slice(0,7),mFrom=Mt.addMonthsDay(mTo+'-01',-11).slice(0,7);
+ assert.equal(s.$('main h2').textContent,'من '+mFrom+' إلى '+mTo,'the last 12 months');
+ const co=await Mt.retention(db,mFrom,mTo,Date.now());
+ const cell=x=>!x?'لم يحن':(x.rate===null?'—':(Math.floor(x.rate/10)+'.'+x.rate%10+'%'))+x.retained+' من '+x.due;
+ const ret=[...s.d.querySelectorAll('table[aria-label="جدول الاحتفاظ"] tbody tr')].map(r=>[...r.cells].map(c=>c.textContent));
+ assert.deepEqual(ret,co.map(c=>[c.month,String(c.size),cell(c.m1),cell(c.m3),cell(c.m6)]),'the cohorts as the server');
+ const g=co.find(c=>c.month===actDay.slice(0,7));assert.ok(g&&g.m1&&g.m1.retained===1&&g.m1.due===1,'the fixture: one retained after a month');
+ assert.ok(ret.some(r=>r.includes('100.0%1 من 1')),'100% shown with its count');
+ const shaded=[...s.d.querySelectorAll('table[aria-label="جدول الاحتفاظ"] td')].find(td=>td.textContent==='100.0%1 من 1');assert.match(shaded.className,/bg-gold\/65/,'the darkest shade, with its text');
+ s.click(s.btn('تصدير CSV'));assert.ok(await until(()=>s.blobs.length===1),'CSV downloaded');
+ const rc=Buffer.from(await s.blobs[0].arrayBuffer()).toString('utf8');assert.ok(rc.startsWith('\ufeffmonth,size,m1_due'),'the server file as it is');
+ const rb=s.reqs.length;s.type('#an_mf','2026-12');s.type('#an_mt','2026-01');s.submit();
+ assert.ok(await until(()=>s.alert()==='الأشهر بصيغة YYYY-MM، والبداية قبل النهاية'),'months refused before the request');
+ await wait(150);assert.equal(s.reqs.length,rb,'no request');s.csp('retention');
+
+ // 4) «صحة المتاجر»: الأضعف أولاً، والمكوّنات ورابط المشترك
+ s=await screen('/app/admin/analytics?tab=health',so);
+ assert.ok(await until(()=>s.$('table[aria-label="جدول صحة المتاجر"] tbody tr')),'health loaded');
+ const hs=(await Hm.healthScores(db,Date.now())).sort((a,b)=>a.score-b.score||(a.store_id<b.store_id?-1:1));
+ const hrows=()=>[...s.d.querySelectorAll('table[aria-label="جدول صحة المتاجر"] > tbody > tr')].filter(r=>r.cells.length===6).map(r=>[r.cells[0].textContent,r.cells[3].textContent]);
+ assert.deepEqual(hrows(),hs.map(x=>[x.name,String(x.score)]),'weakest first, the server scores');
+ assert.ok(s.text().includes('الأوزان الحالية: آخر دخول 20 · آخر نشاط 20 · الفواتير في 30 يوماً 25 · نشاط المخزون في 30 يوماً 10 · تعارضات المزامنة المفتوحة 10 · الدفع 15'));
+ assert.ok([...s.d.querySelectorAll('main a')].some(a=>a.textContent==='تعديل الأوزان في الإعدادات'&&a.getAttribute('href')==='/app/admin/settings'),'the owner: a link to the weights');
+ s.click(s.$('table[aria-label="جدول صحة المتاجر"] tbody button'));
+ assert.ok(await until(()=>s.$('table[aria-label^="مكوّنات درجة"]')),'the components open');
+ const comp=[...s.$('table[aria-label^="مكوّنات درجة"]').querySelectorAll(':scope > tbody > tr')].map(r=>[...r.cells].map(c=>c.textContent));
+ assert.deepEqual(comp.map(r=>[r[0],r[2],r[3],r[4]]),hs[0].components.map(c=>[{login:'آخر دخول',activity:'آخر نشاط',invoices:'الفواتير في 30 يوماً',inventory:'نشاط المخزون في 30 يوماً',sync:'تعارضات المزامنة المفتوحة',payment:'الدفع'}[c.key],String(c.score),String(c.weight),String(c.points)]),'the six components');
+ assert.equal([...s.d.querySelectorAll('main a')].find(a=>a.textContent==='فتح المشترك').getAttribute('href'),'/app/admin/subs?id='+hs[0].store_id);
+ s.click(s.btn('تصدير CSV'));assert.ok(await until(()=>s.blobs.length===1));assert.ok(Buffer.from(await s.blobs[0].arrayBuffer()).toString('utf8').startsWith('\ufeffstore_id,name,plan,status,score'));
+ s.csp('health');
+ s=await screen('/app/admin/analytics?tab=health',ss);assert.ok(await until(()=>s.$('table[aria-label="جدول صحة المتاجر"] tbody tr')),'support reads health');
+ assert.ok(![...s.d.querySelectorAll('main a')].some(a=>a.textContent==='تعديل الأوزان في الإعدادات'),'support: no link to edit');
+
+ // 5) الأوزان في «الإعدادات»: المجموع، والرفض قبل الطلب، والحفظ للمالك وحده
+ s=await screen('/app/admin/settings',so);assert.ok(await until(()=>s.$('#hw_login')),'the weights section');
+ const sumText=()=>s.$('section[aria-labelledby=hw_h] [aria-live]').textContent;
+ assert.equal(sumText(),'المجموع: 100 من 100');
+ s.type('#hw_login','30');assert.ok(await until(()=>sumText()==='المجموع: 110 من 100'));
+ const wb=s.reqs.filter(u=>u.endsWith('/admin/api/settings')).length;
+ s.click(s.btn('حفظ الأوزان'));assert.ok(await until(()=>s.$('section[aria-labelledby=hw_h]').textContent.includes('مجموع الأوزان 110، ويجب أن يكون 100')),'refused before the request');
+ s.type('#hw_login','1.5');s.click(s.btn('حفظ الأوزان'));assert.ok(await until(()=>s.$('section[aria-labelledby=hw_h]').textContent.includes('كل وزن عدد صحيح من 0 إلى 100')));
+ assert.equal(s.reqs.filter(u=>u.endsWith('/admin/api/settings')).length,wb,'no POST for refused weights');
+ s.type('#hw_login','10');s.type('#hw_payment','25');assert.ok(await until(()=>sumText()==='المجموع: 100 من 100'));
+ s.click(s.btn('حفظ الأوزان'));assert.ok(await until(()=>s.$('section[aria-labelledby=hw_h]').textContent.includes('تم حفظ الأوزان')),'saved');
+ assert.deepEqual((await B.getSettings(db)).health_weights,{login:10,activity:20,invoices:25,inventory:10,sync:10,payment:25},'the server has them');
+ s.csp('weights');
+ s=await screen('/app/admin/analytics?tab=health',so);assert.ok(await until(()=>s.text().includes('الأوزان الحالية: آخر دخول 10 ·')),'the health tab shows the new weights');
+ s=await screen('/app/admin/settings',sf);assert.ok(await until(()=>s.$('#hw_login')));
+ assert.ok(s.$('#hw_login').disabled,'finance: read only');assert.ok(!s.btn('حفظ الأوزان'),'finance: no save');
+
+ // 6) الأدوار: المالية والدعم يريان القسم ويقرآنه
  for(const [who,ses] of [['finance',sf],['support',ss]]){
   s=await screen('/app/admin/analytics',ses);
   assert.ok(await until(()=>s.$('nav[aria-label="حالات المتاجر في اللقطة"]')),who+' reads the day');

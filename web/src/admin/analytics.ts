@@ -169,3 +169,23 @@ export function correctionBody(day: string, store: string, row: Record<string, u
   if (!r || r.length > 500 || /[\u0000-\u001f\u007f]/.test(r)) return { error: 'سبب التصحيح: من 1 إلى 500 حرف، سطر واحد' };
   return { body: { day, store_id: store, fields, reason: r } };
 }
+
+/** P5-U.3: نموذج الأوزان نصاً من قيم الخادم، وقيمه أعداداً لـ weightsProblem وللطلب: الرقم الصحيح عدداً، وغيره يبقى نصاً فيرفضه الفحص. */
+export const weightsForm = (w: Record<string, unknown> | null | undefined): Record<string, string> =>
+  Object.fromEntries(Object.keys(SIGNALS).map((k) => [k, w && w[k] != null ? String(w[k]) : '']));
+export const weightsOf = (form: Record<string, string>): Record<string, unknown> =>
+  Object.fromEntries(Object.keys(SIGNALS).map((k) => { const s = (form[k] ?? '').trim(); return [k, /^\d{1,3}$/.test(s) ? Number(s) : s]; }));
+/** مجموع الأوزان كما كُتبت الآن، أو null حين لا يكون كلها أعداداً. */
+export function weightsSum(form: Record<string, string>): number | null {
+  let s = 0;
+  for (const v of Object.values(weightsOf(form))) { if (typeof v !== 'number') return null; s += v; }
+  return s;
+}
+/** قيمة الإشارة كما تُعرض: الوقت لآخر دخول وآخر نشاط، والعدد، والحالة للدفع. */
+export function signalValue(key: string, v: unknown, time: (t: unknown) => string): string {
+  if (key === 'login' || key === 'activity') return v == null ? 'لا شيء' : time(v);
+  if (key === 'payment') return stateLabel(String(v ?? 'none'));
+  return String(Number(v) || 0);
+}
+/** النقاط كما يحسبها الخادم (الوزن × الدرجة ÷ 100)، بلا تقريب جديد. */
+export const points = (p: unknown): string => (typeof p === 'number' && Number.isFinite(p) ? String(p) : '—');

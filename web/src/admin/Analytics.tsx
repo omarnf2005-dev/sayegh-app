@@ -3,17 +3,20 @@
 // (#331). التبويبات بـ ?tab=: «اليوم» (لقطة يوم بغداد: الحالات الثماني، وMRR وARR و«معرّض للخسارة» والمدفوعون) و«الفترة» (التدفقات
 // ونسبة churn بمقامها، وأثر الترقية والتخفيض، والدفعات والاستردادات، والقمع رسماً مع جدوله البديل). والفحص قبل الطلب بقواعد الخادم ورسائله
 // (analytics.ts)، والفارغ يُترك ليوم الخادم وفترته الافتراضية، والنسب من أجزاء الألف كما هي بلا تقريب جديد. والخادم هو الحكم في كل شيء.
+// ومنذ P5-U.3 «الاحتفاظ» (مجموعات شهر أول دفعة بعد 1 و3 و6 أشهر، بشدّة لونية ونص معاً) و«صحة المتاجر» (الأضعف أولاً بالصفحات، والمكوّنات
+// الست، والأوزان الحالية وتعديلها في «الإعدادات» للمالك)، و«تصدير CSV» لكلٍّ ملف الخادم نفسه.
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Field } from '../ui/Field.tsx';
 import { Link } from '../ui/Link.tsx';
 import { adminApi } from './useAdmin.ts';
-import { useLoad } from './parts.tsx';
-import { money } from './subs.ts';
-import { churnBase, dayProblem, FLOWS, funnelBars, paths, pct, periodProblem, STATES, stateLabel, stateTone, type Funnel } from './analytics.ts';
+import { StatusTag, useLoad } from './parts.tsx';
+import { dt, money } from './subs.ts';
+import { can, type Admin } from './labels.ts';
+import { churnBase, csv, dayProblem, FLOWS, funnelBars, monthsProblem, paths, pct, periodProblem, points, retCell, scoreTone, signalValue, SIGNALS, STATES, stateLabel, stateTone, subLink, type Funnel, type RetCell } from './analytics.ts';
 
-export const TABS: ReadonlyArray<readonly [string, string]> = [['day', 'اليوم'], ['period', 'الفترة']];
+export const TABS: ReadonlyArray<readonly [string, string]> = [['day', 'اليوم'], ['period', 'الفترة'], ['retention', 'الاحتفاظ'], ['health', 'صحة المتاجر']];
 const TAB = 'inline-flex min-h-[44px] items-center px-4 font-bold ';
 const CARD = 'rounded-[16px] border border-line bg-card p-4';
 const TONE: Record<string, string> = { ok: 'text-ok', warn: 'text-warn', bad: 'text-bad', '': '' };
@@ -25,7 +28,7 @@ type Flows = { from: string; to: string; churn_base: number | null; churn_rate: 
 
 const tabOf = (): string => { const t = new URLSearchParams(location.search).get('tab') || ''; return TABS.some(([k]) => k === t) ? t : 'day'; };
 
-export function Analytics() {
+export function Analytics({ admin }: { admin: Admin }) {
   const [tab, setTab] = useState(tabOf);
   const pick = (t: string) => { setTab(t); const u = new URL(location.href); u.searchParams.set('tab', t); history.replaceState(null, '', u.pathname + u.search); };
   return (
@@ -34,7 +37,7 @@ export function Analytics() {
       <nav role="tablist" aria-label="التحليلات" className="flex flex-wrap gap-1 border-b border-line">
         {TABS.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => pick(k)} className={TAB + (tab === k ? 'border-b-[3px] border-gold text-ink' : 'text-muted')}>{label}</button>)}
       </nav>
-      {tab === 'period' ? <PeriodTab /> : <DayTab />}
+      {tab === 'period' ? <PeriodTab /> : tab === 'retention' ? <RetentionTab /> : tab === 'health' ? <HealthTab admin={admin} /> : <DayTab />}
     </main>
   );
 }
@@ -128,6 +131,119 @@ function PeriodTab() {
             </table>
           </div>
         </section>
+      </>) : null}
+    </section>
+  );
+}
+
+/** «تصدير CSV»: ملف الخادم نفسه كما هو، كتصدير المشتركين. */
+function useCsv(): [string, (path: string, name: string) => Promise<void>] {
+  const [err, setErr] = useState('');
+  const get = async (path: string, name: string) => {
+    setErr('');
+    try {
+      const b = await adminApi.file(path, 'تعذّر التصدير');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } catch (x) { setErr(x instanceof Error ? x.message : 'تعذّر التصدير'); }
+  };
+  return [err, get];
+}
+
+const SHADE = ['', 'bg-gold/10', 'bg-gold/25', 'bg-gold/45', 'bg-gold/65'];
+type Cohort = { month: string; size: number; m1: RetCell; m3: RetCell; m6: RetCell };
+
+function RetentionTab() {
+  const [draft, setDraft] = useState({ from: '', to: '' }), [p, setP] = useState({ from: '', to: '' }), [bad, setBad] = useState('');
+  const { data: r, error } = useLoad(async () => (await adminApi.call('GET', paths.retention(p.from, p.to))).body as unknown as { from: string; to: string; cohorts: Cohort[] }, [p.from, p.to]);
+  const [csvErr, getCsv] = useCsv();
+  const show = (e: FormEvent) => { e.preventDefault(); const x = monthsProblem(draft.from, draft.to); setBad(x || ''); if (!x) setP({ ...draft }); };
+  const qs = new URLSearchParams(Object.entries(p).filter(([, v]) => v)).toString();
+  return (
+    <section aria-label="الاحتفاظ" className="flex flex-col gap-3">
+      <form onSubmit={show} className={CARD + ' flex flex-wrap items-end gap-2.5'}>
+        <Field id="an_mf" label="من شهر" type="month" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} />
+        <Field id="an_mt" label="إلى شهر" type="month" value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} />
+        <Button type="submit" tone="primary">عرض</Button>
+        <Button onClick={() => getCsv(csv.retention() + (qs ? '?' + qs : ''), 'retention.csv')}>تصدير CSV</Button>
+        <p className="w-full text-[13px] text-muted">فارغان: آخر 12 شهراً. والمجموعة شهر أول دفعة للمتجر، والنسبة من بقي مدفوعاً ممن حان موعده.</p>
+      </form>
+      {bad ? <Alert tone="bad">{bad}</Alert> : null}
+      {csvErr ? <Alert tone="bad">{csvErr}</Alert> : null}
+      {error ? <Alert tone="bad">{error}</Alert> : null}
+      {!r && !error ? <p>جارٍ التحميل…</p> : null}
+      {r ? (<>
+        <h2 className="text-[18px] font-extrabold">من <span className="num">{r.from}</span> إلى <span className="num">{r.to}</span></h2>
+        <div className="overflow-x-auto rounded-[16px] border border-line bg-card">
+          <table aria-label="جدول الاحتفاظ" className="w-full text-[14px]">
+            <thead className="bg-bg text-muted"><tr>{['شهر أول دفعة', 'المتاجر', 'بعد شهر', 'بعد 3 أشهر', 'بعد 6 أشهر'].map((h) => <th key={h} scope="col" className="whitespace-nowrap p-2.5 text-start">{h}</th>)}</tr></thead>
+            <tbody>
+              {r.cohorts.length ? r.cohorts.map((c) => (
+                <tr key={c.month} className="border-t border-line">
+                  <th scope="row" className="num p-2.5 text-start">{c.month}</th><td className="num p-2.5">{c.size}</td>
+                  {[c.m1, c.m3, c.m6].map((x, i) => { const v = retCell(x); return <td key={i} className={'p-2.5 ' + SHADE[v.level]}><span className="num block font-bold">{v.text}</span>{v.sub ? <span className="num block text-[12px] text-muted">{v.sub}</span> : null}</td>; })}
+                </tr>
+              )) : <tr><td colSpan={5} className="p-2.5 text-muted">لا متجر دفع أول مرة في هذه الأشهر.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </>) : null}
+    </section>
+  );
+}
+
+type Comp = { key: string; value: unknown; score: number; weight: number; points: number };
+type HRow = { store_id: string; name: string; plan_name?: string; status: string; score: number; last_login_at: number | null; last_activity: number | null; components: Comp[] };
+type HPage = { weights: Record<string, number>; rows: HRow[]; total: number; page: number; pages: number };
+
+function HealthTab({ admin }: { admin: Admin }) {
+  const [page, setPage] = useState(1), [open, setOpen] = useState<string | null>(null);
+  const { data: r, error } = useLoad(async () => (await adminApi.call('GET', paths.health(page, 50))).body as unknown as HPage, [page]);
+  const [csvErr, getCsv] = useCsv();
+  return (
+    <section aria-label="صحة المتاجر" className="flex flex-col gap-3">
+      {r ? (
+        <div className={CARD + ' flex flex-wrap items-center gap-2.5'}>
+          <p className="flex-1 text-[14px]"><b>الأوزان الحالية:</b> {Object.entries(SIGNALS).map(([k, l]) => l + ' ' + (r.weights[k] ?? 0)).join(' · ')}</p>
+          {can(admin, 'owner') ? <Link to="/admin/settings">تعديل الأوزان في الإعدادات</Link> : null}
+          <Button onClick={() => getCsv(csv.health(), 'health.csv')}>تصدير CSV</Button>
+        </div>
+      ) : null}
+      {csvErr ? <Alert tone="bad">{csvErr}</Alert> : null}
+      {error ? <Alert tone="bad">{error}</Alert> : null}
+      {!r && !error ? <p>جارٍ التحميل…</p> : null}
+      {r ? (<>
+        <p className="text-[13px] text-muted">الأضعف أولاً. الدرجة من 0 إلى 100، وتحت 40 خطر.</p>
+        <div className="overflow-x-auto rounded-[16px] border border-line bg-card">
+          <table aria-label="جدول صحة المتاجر" className="w-full text-[14px]">
+            <thead className="bg-bg text-muted"><tr>{['المتجر', 'الباقة', 'الحالة', 'الدرجة', 'آخر دخول', 'آخر نشاط'].map((h) => <th key={h} scope="col" className="whitespace-nowrap p-2.5 text-start">{h}</th>)}</tr></thead>
+            <tbody>
+              {r.rows.length ? r.rows.flatMap((x) => [
+                <tr key={x.store_id} className="border-t border-line">
+                  <td className="p-2.5"><button type="button" aria-expanded={open === x.store_id} className="font-bold text-gold-ink underline" onClick={() => setOpen(open === x.store_id ? null : x.store_id)}>{x.name}</button></td>
+                  <td className="p-2.5">{x.plan_name || ''}</td><td className="p-2.5"><StatusTag status={x.status} /></td>
+                  <td className="p-2.5"><span className={'num font-extrabold ' + TONE[scoreTone(x.score)]}>{x.score}</span>
+                    <svg viewBox="0 0 100 6" aria-hidden="true" className="block h-1.5 w-24"><rect width={100} height={6} rx={3} fill="var(--color-line)" /><rect width={x.score} height={6} rx={3} fill={x.score < 40 ? 'var(--color-bad)' : 'var(--color-gold)'} /></svg></td>
+                  <td className="num whitespace-nowrap p-2.5">{dt(x.last_login_at)}</td><td className="num whitespace-nowrap p-2.5">{dt(x.last_activity)}</td>
+                </tr>,
+                open === x.store_id ? (
+                  <tr key={x.store_id + ':c'} className="bg-bg"><td colSpan={6} className="p-2.5">
+                    <table aria-label={'مكوّنات درجة ' + x.name} className="w-full text-[13px]">
+                      <thead className="text-muted"><tr>{['الإشارة', 'القيمة', 'الدرجة', 'الوزن', 'النقاط'].map((h) => <th key={h} scope="col" className="p-1.5 text-start">{h}</th>)}</tr></thead>
+                      <tbody>{x.components.map((c) => <tr key={c.key}><td className="p-1.5">{SIGNALS[c.key] || c.key}</td><td className="num p-1.5">{signalValue(c.key, c.value, dt)}</td><td className="num p-1.5">{c.score}</td><td className="num p-1.5">{c.weight}</td><td className="num p-1.5">{points(c.points)}</td></tr>)}</tbody>
+                    </table>
+                    <Link to={subLink(x.store_id)} className="mt-1.5 inline-block">فتح المشترك</Link>
+                  </td></tr>
+                ) : null,
+              ]) : <tr><td colSpan={6} className="p-2.5 text-muted">لا متاجر</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex items-center justify-center gap-2">
+          <Button disabled={r.page <= 1} onClick={() => setPage(r.page - 1)}>السابق</Button>
+          <span className="text-[13px] text-muted">صفحة <span className="num">{r.page}</span> من <span className="num">{r.pages}</span></span>
+          <Button disabled={r.page >= r.pages} onClick={() => setPage(r.page + 1)}>التالي</Button>
+        </div>
       </>) : null}
     </section>
   );
