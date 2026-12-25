@@ -130,10 +130,16 @@ test('no file the panel can reach writes HTML, styles or scripts at run time, an
 const OLD = fs.readFileSync(path.join(ROOT, 'public', 'admin.html'), 'utf8');
 const oldConst = (name) => { const m = OLD.match(new RegExp('const ' + name + '=(\\[[\\s\\S]*?\\]|\\{[^;]*?\\});')); assert.ok(m, name); return new Function('return ' + m[1])(); };
 
+// The one deliberate difference: the new labels write «منتهي» where the old page writes «منتهٍ», because the tanween drops below the
+// badge in the Tajawal font (the coordinator's choice after the panel screenshots, 2026-12-25). The status value `expired` is the same.
+const asNew = (v) => JSON.parse(JSON.stringify(v).replaceAll('منتهٍ', 'منتهي'));
 test('the labels, the sections with their roles and the settings fields are those of public/admin.html', () => {
-  for (const k of ['SL', 'RL', 'PL', 'FL', 'AL', 'DS', 'PS', 'FLG', 'KL', 'RR']) assert.deepEqual(LB[k], oldConst(k), k);
+  for (const k of ['SL', 'RL', 'PL', 'FL', 'AL', 'DS', 'PS', 'FLG', 'KL', 'RR']) assert.deepEqual(LB[k], asNew(oldConst(k)), k);
   assert.deepEqual(LB.NAV.map((n) => [n[0], n[1], [...n[2]]]), oldConst('NAV'));
-  assert.deepEqual(BO.SF.map((x) => [...x]), oldConst('SF'));
+  assert.deepEqual(BO.SF.map((x) => [...x]), asNew(oldConst('SF')));
+  assert.equal(oldConst('SL').expired, 'منتهٍ', 'the old page is unchanged');
+  assert.equal(LB.SL.expired, 'منتهي'); assert.equal(LB.PS.expired, 'منتهي');
+  assert.ok(!JSON.stringify([LB.SL, LB.PS, BO.SF]).includes('منتهٍ'), 'no «منتهٍ» left in the new labels');
   const owner = { id: 'a', name: 'م', role: 'owner' }, support = { ...owner, role: 'support' }, finance = { ...owner, role: 'finance' };
   assert.deepEqual(LB.navOf(owner).map((n) => n[0]), ['home', 'subs', 'plans', 'settings', 'payments', 'legal', 'admins', 'audit']);
   assert.deepEqual(LB.navOf(support).map((n) => n[0]), ['home', 'subs', 'plans', 'settings', 'legal']);
@@ -309,7 +315,7 @@ test('M3.8.2: dates as the old page, the strip, the Arabic counts and the decisi
   assert.equal(SU.dd(null), '—');
   assert.equal(SU.left(null), '—'); assert.equal(SU.left(0), '0 يوم'); assert.equal(SU.left(12), '12 يوم');
   assert.equal(SU.money(null), '—'); assert.equal(SU.money(1250000), '1,250,000');
-  assert.deepEqual(SU.strip({ active: 3, grace: 1 }, 4).map((x) => [x.status, x.label, x.count]), [['', 'الكل', 4], ['active', 'فعّال', 3], ['trial', 'تجربة', 0], ['grace', 'سماح', 1], ['readonly', 'قراءة فقط', 0], ['expired', 'منتهٍ', 0], ['suspended', 'موقوف', 0]]);
+  assert.deepEqual(SU.strip({ active: 3, grace: 1 }, 4).map((x) => [x.status, x.label, x.count]), [['', 'الكل', 4], ['active', 'فعّال', 3], ['trial', 'تجربة', 0], ['grace', 'سماح', 1], ['readonly', 'قراءة فقط', 0], ['expired', 'منتهي', 0], ['suspended', 'موقوف', 0]]);
   assert.deepEqual(SU.strip({ cancelled_pending: 2 }, 2).at(-1), { status: 'cancelled_pending', label: 'إلغاء مجدول', count: 2 });
   const W = ['لا شيء', 'واحد', 'اثنان', 'جمع', 'مفرد'];
   for (const [n, t] of [[0, 'لا شيء'], [1, 'واحد'], [2, 'اثنان'], [3, '3 جمع'], [10, '10 جمع'], [11, '11 مفرد'], [100, '100 مفرد'], [103, '103 جمع'], [111, '111 مفرد']]) assert.equal(SU.count(n, W), t, String(n));

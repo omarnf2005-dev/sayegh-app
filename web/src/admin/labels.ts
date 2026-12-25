@@ -4,7 +4,7 @@
 export type Role = 'owner' | 'support' | 'finance';
 export type Admin = { id: string; name: string; role: Role };
 
-export const SL: Record<string, string> = { trial: 'تجربة', active: 'فعّال', grace: 'سماح', readonly: 'قراءة فقط', expired: 'منتهٍ', suspended: 'موقوف', cancelled_pending: 'إلغاء مجدول', none: '—' };
+export const SL: Record<string, string> = { trial: 'تجربة', active: 'فعّال', grace: 'سماح', readonly: 'قراءة فقط', expired: 'منتهي', suspended: 'موقوف', cancelled_pending: 'إلغاء مجدول', none: '—' };
 export const RL: Record<Role, string> = { owner: 'مالك', support: 'دعم', finance: 'مالية' };
 export const PL: Record<string, string> = { month: 'شهري', quarter: '3 أشهر', year: 'سنوي' };
 export const FL: Record<string, string> = { workshop: 'الورشة', suppliers: 'الموردون', analytics: 'التحليلات', amanat: 'الأمانات', customers: 'الزبائن', api: 'واجهة API' };
@@ -16,7 +16,7 @@ export const AL: Record<string, string> = {
   'method.create': 'إضافة طريقة دفع', 'method.update': 'تعديل طريقة دفع',
 };
 export const DS: Record<string, string> = { draft: 'مسودة', published: 'منشور', archived: 'مؤرشف' };
-export const PS: Record<string, string> = { pending: 'بانتظار الدفع', submitted: 'بانتظار المراجعة', approved: 'معتمد', rejected: 'مرفوض', expired: 'منتهٍ', cancelled: 'ملغى' };
+export const PS: Record<string, string> = { pending: 'بانتظار الدفع', submitted: 'بانتظار المراجعة', approved: 'معتمد', rejected: 'مرفوض', expired: 'منتهي', cancelled: 'ملغى' };
 export const FLG: Record<string, string> = { amount_mismatch: 'مبلغ مخالف', duplicate_proof: 'إيصال مكرر' };
 export const KL: Record<string, string> = { subscribe: 'اشتراك', renew: 'تجديد', upgrade: 'ترقية' };
 export const RR: Record<string, string> = { duplicate: 'تكرار الدفع', wrong_amount: 'خطأ في المبلغ', outage: 'عطل جسيم' };

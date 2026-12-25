@@ -58,7 +58,7 @@ const DIST=path.join(__dirname,'..','web','dist-e2e'),DAY=864e5;
  let s=await screen('/app/admin',so);
  assert.ok(await until(()=>s.$('nav[aria-label="حالات الاشتراك"]')),'home loaded');
  assert.equal(s.$('main h1').textContent,'الرئيسية');assert.ok(s.text().includes('7 متجراً'));
- assert.deepEqual(s.strip(),['الكل:7','فعّال:1','تجربة:1','سماح:1','قراءة فقط:1','منتهٍ:1','موقوف:1','إلغاء مجدول:1']);
+ assert.deepEqual(s.strip(),['الكل:7','فعّال:1','تجربة:1','سماح:1','قراءة فقط:1','منتهي:1','موقوف:1','إلغاء مجدول:1']);
  assert.equal(s.$('nav[aria-label="حالات الاشتراك"] a').getAttribute('href'),'/app/admin/subs','الكل');
  assert.equal([...s.d.querySelectorAll('nav[aria-label="حالات الاشتراك"] a')][3].getAttribute('href'),'/app/admin/subs?status=grace');
  assert.deepEqual(s.queue(),['لا إيصالات دفع | بانتظار المراجعة | مراجعة','لا طلبات استرداد | جديدة | فتح','اشتراكان | تنتهي خلال 7 أيام | عرض']);
@@ -96,8 +96,8 @@ const DIST=path.join(__dirname,'..','web','dist-e2e'),DAY=864e5;
  s.csp('subscribers');
  // ?status= و?expiring= تبدأ بها التصفية، ونص التجارب
  s=await screen('/app/admin/subs?status=expired',so);assert.ok(await until(()=>s.rows().length===1&&s.rows()[0][0]==='ذهب قديم'),'?status=');
- {const tag=[...s.d.querySelectorAll('main tbody td span')].find(x=>x.textContent==='منتهٍ');assert.ok(tag,'the expired tag');const c=tag.className.split(' ');
-  assert.ok(c.includes('inline-block')&&c.includes('leading-5')&&c.includes('whitespace-nowrap')&&!c.includes('inline-flex'),'a block with its own line height, so «منتهٍ» stays inside its border: '+tag.className)}
+ {const tag=[...s.d.querySelectorAll('main tbody td span')].find(x=>x.textContent==='منتهي');assert.ok(tag,'the expired tag');const c=tag.className.split(' ');
+  assert.ok(c.includes('inline-block')&&c.includes('leading-5')&&c.includes('whitespace-nowrap')&&!c.includes('inline-flex'),'a block with its own line height, so «منتهي» stays inside its border: '+tag.className)}
  s=await screen('/app/admin/subs?expiring=7',so);assert.ok(await until(()=>s.rows().length===3),'?expiring=7: the active, the grace and the trial within 7 days');
  assert.deepEqual(s.rows().map(r=>r[0]).sort(),['صاغة الموصل','مجوهرات النور','ذهب الفرات'].sort());
  assert.ok(s.text().includes('«ينتهي خلال» يشمل التجارب والاشتراكات المدفوعة.'));

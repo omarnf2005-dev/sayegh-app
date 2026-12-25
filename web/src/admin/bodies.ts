@@ -79,7 +79,7 @@ export function planBody(f: PlanForm, isNew: boolean): Built<PlanBody> {
 /** حقول الإعدادات العددية كـ SF في القديمة، بترتيبها. */
 export const SF: ReadonlyArray<readonly [string, string]> = [
   ['trial_days', 'مدة التجربة الافتراضية (أيام)'], ['grace_days', 'مدة السماح بعد انتهاء الاشتراك (أيام)'],
-  ['readonly_retention_days', 'مدة بقاء القراءة فقط قبل «منتهٍ» (أيام)'], ['max_offline_days', 'أقصى مدة أوفلاين تُقبل عملياتها بعد الانتهاء (أيام)'],
+  ['readonly_retention_days', 'مدة بقاء القراءة فقط قبل «منتهي» (أيام)'], ['max_offline_days', 'أقصى مدة أوفلاين تُقبل عملياتها بعد الانتهاء (أيام)'],
   ['entitlement_ttl_days', 'صلاحية تصريح الجهاز (أيام)'], ['usd_rate', 'سعر الدولار (د.ع) للتحليلات'],
   ['outage_hours', 'حد العطل الجسيم (ساعات) — سياسة الاسترداد'], ['review_days_min', 'مراجعة الاسترداد: من (أيام عمل)'],
   ['review_days_max', 'مراجعة الاسترداد: إلى'], ['payout_days_min', 'تحويل المبلغ: من (أيام عمل)'], ['payout_days_max', 'تحويل المبلغ: إلى'],
