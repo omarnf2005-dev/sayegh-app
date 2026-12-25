@@ -62,6 +62,13 @@ async function seed(ha, sql) {
   await sql`INSERT INTO invoices (id, store_id, no, type, t, by, lines, total, pay, received) VALUES ('inv-1', 'S1', 'N1', 'sale', ${Date.now() - 86400e3}, 'م', '[]', 0, 'cash', 1)`;
   await sql`INSERT INTO audit (store_id, t, type, actor, det, prev, hash) VALUES ('S1', 5, 'x', 'م', 'd', 'GENESIS', 'h')`;
   await sql`INSERT INTO store_meta (store_id, tags, governorate) VALUES ('S1', '["vip"]', 'بغداد')`;
+  // P4-S.1: two messages, delivered to both stores, read in both and dismissed in one
+  for (const id of ['m1', 'm2']) await sql`INSERT INTO platform_messages (id, title, body, kind, starts_at, status, created_at, updated_at) VALUES (${id}, 'عنوان', 'نص', 'info', 1, 'active', 1, 1)`;
+  for (const st of ['S1', 'S2']) {
+    await sql`INSERT INTO message_deliveries (store_id, message_id, delivered_at) VALUES (${st}, 'm1', 2)`;
+    await sql`INSERT INTO message_reads (store_id, message_id, user_id, action, t) VALUES (${st}, 'm1', 'u', 'read', 3)`;
+  }
+  await sql`INSERT INTO message_reads (store_id, message_id, user_id, action, t) VALUES ('S2', 'm1', 'u', 'dismissed', 4)`;
   // P5-S1.1: snapshots of one day, S1 corrected once
   for (const [st, rev, mrr, reason] of [['S1', 1, 0, ''], ['S1', 2, 5000, 'تصحيح'], ['S2', 1, 3000, '']]) {
     await sql`INSERT INTO store_daily_snapshots (store_id, day, rev, status, plan_id, plan_code, kind, period, price_iqd, mrr_iqd, branches, users, last_activity, open_orders, taken_at, taken_by, reason)
@@ -115,6 +122,8 @@ const CASES = () => [
   ['all', 'dhahab_snap_taken', ['2026-12-01'], 'SELECT DISTINCT store_id FROM store_daily_snapshots WHERE day=? ORDER BY store_id', ['2026-12-01'], false],
   ['all', 'dhahab_snap_day', ['2026-12-24'], 'SELECT x.* FROM store_daily_snapshots x WHERE x.day=? AND x.rev=(SELECT MAX(y.rev) FROM store_daily_snapshots y WHERE y.store_id=x.store_id AND y.day=x.day) ORDER BY x.store_id', ['2026-12-24']],
   ['all', 'dhahab_snap_revs', ['S1', '2026-12-24'], 'SELECT * FROM store_daily_snapshots WHERE store_id=? AND day=? ORDER BY rev', ['S1', '2026-12-24']],
+  // P4-S.1 (0007): the counts per platform message (seeded below)
+  ['all', 'dhahab_msg_stats', [], "SELECT m.id message_id, (SELECT COUNT(*) FROM message_deliveries d WHERE d.message_id=m.id) delivered, (SELECT COUNT(*) FROM message_reads r WHERE r.message_id=m.id AND r.action='read') readers, (SELECT COUNT(*) FROM message_reads r WHERE r.message_id=m.id AND r.action='dismissed') dismissed FROM platform_messages m ORDER BY m.id", []],
   ['one', 'dhahab_refund_view', ['rf-1'], 'SELECT r.*, o.amount_iqd order_amount, o.receipt_no, s.name store_name FROM refund_requests r JOIN payment_orders o ON o.id=r.order_id JOIN stores s ON s.id=r.store_id WHERE r.id=?', ['rf-1']],
 ];
 

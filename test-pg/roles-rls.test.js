@@ -41,8 +41,8 @@ const TABLES = [...STORE_TABLES].sort();
 const PLAIN = TABLES.filter((t) => t !== 'stores' && t !== 'payment_submissions');
 // P5-S1.1 (0006): platform data with a store_id under RLS, with no policy and no privilege for the application; its functions alone
 const PLATFORM_RLS = ['store_daily_snapshots'];
-const NO_UPDATE = new Set(['platform_audit', 'audit', 'invoices', 'invoice_lines', 'receipts', 'subscription_events']);
-const NO_DELETE = new Set(['plans', 'plan_prices', 'platform_settings', 'platform_admins', 'legal_documents', 'payment_methods', 'receipt_counters']);
+const NO_UPDATE = new Set(['platform_audit', 'audit', 'invoices', 'invoice_lines', 'receipts', 'subscription_events', 'message_deliveries', 'message_reads']); // P4-S.1: the message tables
+const NO_DELETE = new Set(['plans', 'plan_prices', 'platform_settings', 'platform_admins', 'legal_documents', 'payment_methods', 'receipt_counters', 'platform_messages']);
 const asApp = (name) => postgres(URL_, { database: name, max: 1, connection: { role: APP }, onnotice: () => {} });
 // One transaction as dhahab_app in the context of `store` (or none), always rolled back.
 const ROLLBACK = new Error('rollback');
@@ -66,8 +66,8 @@ test('catalogue: RLS (ENABLE and FORCE) with the app and migrator policies on ex
     const pol = await sql`SELECT tablename, policyname, roles::text[] roles, cmd, permissive FROM pg_policies WHERE schemaname='public' ORDER BY tablename, policyname`;
     // PR 4.8 (0003 and 0004): the owner of the DEFINER functions reads the tables they read, through a SELECT policy of its own, and
     // inserts for the start-up partner assignment alone (definer_bootstrap)
-    const DEFINER_READS = new Set(['api_keys', 'audit', 'branches', 'customers', 'invoices', 'payment_orders', 'payment_submissions', 'receipts',
-      'refund_requests', 'store_meta', 'stores', 'subscriptions', 'users', 'workshops']);
+    const DEFINER_READS = new Set(['api_keys', 'audit', 'branches', 'customers', 'invoices', 'message_deliveries', 'message_reads', 'payment_orders', 'payment_submissions', 'receipts',
+      'refund_requests', 'store_meta', 'stores', 'subscriptions', 'users', 'workshops']); // P4-S.1: the message counts (dhahab_msg_stats)
     const DEFINER_INSERTS = new Set(['subscription_events', 'subscriptions']);
     for (const t of TABLES) {
       const want = [['app_store', [APP], 'ALL', 'PERMISSIVE']];
@@ -126,7 +126,7 @@ test('as dhahab_app, statements without a store_id condition see and change only
         assert.equal((await inStore(app, null, (tx) => tx.unsafe(`SELECT COUNT(*)::int n FROM ${ident(t)}`)))[0].n, 0, `${t}: no context, no row`);
         assert.equal((await inStore(app, '', (tx) => tx.unsafe(`SELECT COUNT(*)::int n FROM ${ident(t)}`)))[0].n, 0, `${t}: an empty context, no row`);
       }
-      assert.equal(PLAIN.length, 34); // M3.4c.0: item_labels (0005_labels.sql)
+      assert.equal(PLAIN.length, 36); // M3.4c.0: item_labels (0005_labels.sql); P4-S.1: message_deliveries and message_reads (0007)
       // with data in both stores (withDb): items, branches, workshops, suppliers, origins, price_history, subscriptions
       for (const t of ['items', 'branches', 'workshops', 'suppliers', 'origins', 'price_history', 'subscriptions']) {
         assert.equal((await sql.unsafe(`SELECT COUNT(DISTINCT store_id)::int n FROM ${ident(t)}`))[0].n, 2, `${t} has rows of both stores`);

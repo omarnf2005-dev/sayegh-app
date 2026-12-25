@@ -257,9 +257,10 @@ const TRIGGERS = [
   ['inv_no_update', 'invoices'], ['inv_no_delete', 'invoices'],
   ['il_no_update', 'invoice_lines'], ['il_no_delete', 'invoice_lines'], // PR 4.7 (0002_roles_rls.sql, and db.js)
   ['snap_no_update', 'store_daily_snapshots'], ['snap_no_delete', 'store_daily_snapshots'], // P5-S1.1 (0006_daily_snapshots.sql, and db.js)
+  ['mdel_no_update', 'message_deliveries'], ['mdel_no_delete', 'message_deliveries'], ['mread_no_update', 'message_reads'], ['mread_no_delete', 'message_reads'], // P4-S.1 (0007)
 ];
 
-test('all 16 triggers (12 converted, 2 on invoice_lines from PR 4.7, 2 on store_daily_snapshots from P5-S1.1) exist, are BEFORE row triggers, and match db.js trigger names', async () => {
+test('all 20 triggers (12 converted, 2 on invoice_lines from PR 4.7, 2 on store_daily_snapshots from P5-S1.1, 4 on the message tables from P4-S.1) exist, are BEFORE row triggers, and match db.js trigger names', async () => {
   await withDb(async (sql) => {
     const rows = await sql`
       SELECT t.tgname AS name, c.relname AS tbl, (t.tgtype & 2) <> 0 AS is_before, (t.tgtype & 1) <> 0 AS is_row
@@ -278,6 +279,7 @@ test('all 16 triggers (12 converted, 2 on invoice_lines from PR 4.7, 2 on store_
 const INV = "INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,received) VALUES('i1','s1','N1','sale',1,'u','[]',10,'cash',1)";
 const SNAP0 = "INSERT INTO stores(id,name,created_at) VALUES('s1','s',1)";
 const SNAP1 = "INSERT INTO store_daily_snapshots(store_id,day,rev,status,taken_at,taken_by) VALUES('s1','2026-12-25',1,'trial',1,'system')";
+const PMSG = "INSERT INTO platform_messages(id,title,body,kind,starts_at,status,created_at,updated_at) VALUES('m1','t','b','info',1,'active',1,1)";
 const CASES = [
   { name: 'audit update', setup: ["INSERT INTO audit(store_id,t,type,%A,det,prev,hash) VALUES('s1',1,'x','u','d','GENESIS','h')"], stmt: "UPDATE audit SET det='z'", msg: 'audit is append-only' },
   { name: 'audit delete', setup: ["INSERT INTO audit(store_id,t,type,%A,det,prev,hash) VALUES('s1',1,'x','u','d','GENESIS','h')"], stmt: 'DELETE FROM audit', msg: 'audit is append-only' },
@@ -287,6 +289,11 @@ const CASES = [
   { name: 'snapshot update (P5-S1.1)', setup: [SNAP0, SNAP1], stmt: "UPDATE store_daily_snapshots SET mrr_iqd=1", msg: 'snapshots are append-only' },
   { name: 'snapshot delete (P5-S1.1)', setup: [SNAP0, SNAP1], stmt: 'DELETE FROM store_daily_snapshots', msg: 'snapshots are append-only' },
   { name: 'snapshot correction: a new row is allowed (P5-S1.1)', setup: [SNAP0, SNAP1], stmt: "INSERT INTO store_daily_snapshots(store_id,day,rev,status,taken_at,taken_by,reason) VALUES('s1','2026-12-25',2,'trial',2,'a','سبب')", msg: null },
+  { name: 'message delivery update (P4-S.1)', setup: [SNAP0, PMSG, "INSERT INTO message_deliveries(store_id,message_id,delivered_at) VALUES('s1','m1',2)"], stmt: 'UPDATE message_deliveries SET delivered_at=3', msg: 'message deliveries are append-only' },
+  { name: 'message delivery delete (P4-S.1)', setup: [SNAP0, PMSG, "INSERT INTO message_deliveries(store_id,message_id,delivered_at) VALUES('s1','m1',2)"], stmt: 'DELETE FROM message_deliveries', msg: 'message deliveries are append-only' },
+  { name: 'message read update (P4-S.1)', setup: [SNAP0, PMSG, "INSERT INTO message_reads(store_id,message_id,user_id,action,t) VALUES('s1','m1','u1','read',2)"], stmt: 'UPDATE message_reads SET t=3', msg: 'message reads are append-only' },
+  { name: 'message read delete (P4-S.1)', setup: [SNAP0, PMSG, "INSERT INTO message_reads(store_id,message_id,user_id,action,t) VALUES('s1','m1','u1','read',2)"], stmt: 'DELETE FROM message_reads', msg: 'message reads are append-only' },
+  { name: 'platform message: cancelled by an update (P4-S.1)', setup: [PMSG], stmt: "UPDATE platform_messages SET status='cancelled' WHERE id='m1'", msg: null },
   { name: 'invoice line delete (PR 4.7)', setup: ["INSERT INTO stores(id,name,created_at) VALUES('s1','s',1)", INV, "INSERT INTO invoice_lines(invoice_id,line_no,store_id,metal,wage,stamp,total) VALUES('i1',1,'s1',5,3,2,10)"], stmt: 'DELETE FROM invoice_lines', msg: 'invoice lines are immutable' },
   { name: 'receipt update', setup: ["INSERT INTO receipts(no,store_id,order_id,issued_at,amount_iqd,snapshot) VALUES('R1','s1','o1',1,5,'{}')"], stmt: "UPDATE receipts SET amount_iqd=6", msg: 'receipts are immutable' },
   { name: 'receipt delete', setup: ["INSERT INTO receipts(no,store_id,order_id,issued_at,amount_iqd,snapshot) VALUES('R1','s1','o1',1,5,'{}')"], stmt: 'DELETE FROM receipts', msg: 'receipts are immutable' },
@@ -359,7 +366,8 @@ test('partial unique indexes keep their meaning (ux_pay_idem, ux_refund_open)', 
 const BIGINT_TIME = new Set(['t', 'gp_t', 't_sent', 'received_t', 'created_t', 'updated_t', 'updated_at', 'created_at', 'added_at', 'returned_at', 'started_at',
   'trial_ends_at', 'period_start', 'period_end', 'grace_ends_at', 'suspended_at', 'cancel_requested_at', 'expires_at', 'submitted_at', 'decided_at',
   'published_at', 'accepted_at', 'issued_at', 'paid_at', 'refunded_at', 'last_login', 'last_used', 'iqw_pause_until',
-  'last_activity', 'taken_at']); // store_daily_snapshots (P5-S1.1)
+  'last_activity', 'taken_at', // store_daily_snapshots (P5-S1.1)
+  'starts_at', 'ends_at', 'delivered_at']); // platform_messages and message_deliveries (P4-S.1)
 const BIGINT_MONEY = new Set(['total', 'price', 'fee', 'amount', 'amount_iqd', 'price_iqd', 'value_iqd', 'extra_iqd', 'shipping', 'fees', 'gp_in', 'total_cost',
   'stamp_fee', 'aml_usd', 'amount_claimed', 'refund_amount', 'gp', 'cost', 'metal', 'wage', 'stamp', 'mrr_iqd']); // invoice_lines (D19) joins db.js in batch 4 PR 4.1
 const BIGINT_COUNTER = new Set(['seq', 'last', 'cursor']); // stores.seq, reviews.seq, receipt_counters.last, audit.seq, changes.cursor, users/origins/branches.seq
@@ -470,7 +478,7 @@ test('tenant tables: every table with a store-like key is known; those without a
       `;
     assert.deepEqual(rows.map((r) => r.table_name).sort(), [
       'legal_documents', 'payment_methods', 'payment_submissions', 'plan_prices', 'plans', 'platform_admins',
-      'platform_settings', 'receipt_counters', 'schema_migrations', 'stores',
+      'platform_messages', 'platform_settings', 'receipt_counters', 'schema_migrations', 'stores', // platform_messages: P4-S.1
     ]);
   });
 });

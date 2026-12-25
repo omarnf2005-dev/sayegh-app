@@ -53,6 +53,7 @@ export const CROSS_FUNCTIONS: Readonly<Record<string, string>> = Object.freeze({
   dhahab_snap_taken: 'snapshots.ts: المتاجر التي لها لقطة في اليوم (P5-S1)',
   dhahab_snap_day: 'snapshots.ts: اليوم كما هو، آخر مراجعة لكل متجر (P5-S1)',
   dhahab_snap_revs: 'snapshots.ts: كل مراجعات متجر في يوم، الأقدم أولاً (P5-S1)',
+  dhahab_msg_stats: 'messages.ts: عدد التسليم والقراءة والإغلاق لكل رسالة منصة (P4)',
 });
 
 /** الدوال التي يجوز استدعاؤها داخل سياق متجر: لا تعيد شيئاً من متجر آخر إلا نعم أو لا. */

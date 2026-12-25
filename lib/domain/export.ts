@@ -23,6 +23,8 @@ const SPEC: Record<string, Spec> = {
   price_history: { key: ['id'], cols: ['id', 't', 'k', 'price', 'by', 'source'] },
   items: { key: ['id'], cols: ['id', 'name', 'w', 'k', 'origin', 'status', 'stamped', 'stamp_no', 'barcode', 'note', 'ver', 'updated_at', 'cost', 'added_at', 'branch_id', 'pub'] },
   item_labels: { key: ['item_id'], cols: ['item_id', 't', 'by', 'n'] },
+  message_deliveries: { key: ['message_id', 'channel'], cols: ['message_id', 'channel', 'delivered_at'] }, // P4-S.1
+  message_reads: { key: ['message_id', 'user_id', 'action'], cols: ['message_id', 'user_id', 'action', 't'] },
   invoices: { key: ['id'], cols: ['id', 'no', 'type', 't', 'by', 'lines', 'total', 'pay', 'card_no', 'received', 'customer', 'ex_ref', 'device', 'cust_id', 'branch_id', 'aml_flag'] },
   invoice_lines: { key: ['invoice_id', 'line_no'], cols: ['invoice_id', 'line_no', 'item_id', 'gp', 'gp_t', 'wage_override', 'fee', 'cost', 'metal', 'wage', 'stamp', 'total', 'detail'] },
   pos_tx: { key: ['tx_id'], cols: ['tx_id', 'amount', 't', 'used_by'] },
