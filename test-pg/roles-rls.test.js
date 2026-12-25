@@ -39,6 +39,8 @@ const { createApp } = require('../server');
 const APP = 'dhahab_app';
 const TABLES = [...STORE_TABLES].sort();
 const PLAIN = TABLES.filter((t) => t !== 'stores' && t !== 'payment_submissions');
+// P5-S1.1 (0006): platform data with a store_id under RLS, with no policy and no privilege for the application; its functions alone
+const PLATFORM_RLS = ['store_daily_snapshots'];
 const NO_UPDATE = new Set(['platform_audit', 'audit', 'invoices', 'invoice_lines', 'receipts', 'subscription_events']);
 const NO_DELETE = new Set(['plans', 'plan_prices', 'platform_settings', 'platform_admins', 'legal_documents', 'payment_methods', 'receipt_counters']);
 const asApp = (name) => postgres(URL_, { database: name, max: 1, connection: { role: APP }, onnotice: () => {} });
@@ -59,7 +61,7 @@ const ident = (t) => `"${t.replace(/"/g, '""')}"`;
 test('catalogue: RLS (ENABLE and FORCE) with the app and migrator policies on exactly the store tables, and nowhere else', async () => {
   await withDb(async ({ sql }) => {
     const rls = await sql`SELECT relname, relrowsecurity r, relforcerowsecurity f FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='r' ORDER BY relname`;
-    assert.deepEqual(rls.filter((x) => x.r).map((x) => x.relname).sort(), TABLES, 'the tables under RLS are STORE_TABLES');
+    assert.deepEqual(rls.filter((x) => x.r).map((x) => x.relname).sort(), [...TABLES, ...PLATFORM_RLS].sort(), 'the tables under RLS are STORE_TABLES and the platform\'s snapshots');
     for (const x of rls) assert.equal(x.f, x.r, `${x.relname}: FORCE goes with ENABLE`);
     const pol = await sql`SELECT tablename, policyname, roles::text[] roles, cmd, permissive FROM pg_policies WHERE schemaname='public' ORDER BY tablename, policyname`;
     // PR 4.8 (0003 and 0004): the owner of the DEFINER functions reads the tables they read, through a SELECT policy of its own, and
@@ -74,13 +76,16 @@ test('catalogue: RLS (ENABLE and FORCE) with the app and migrator policies on ex
       want.push(['migrator_all', ['dhahab_migrator'], 'ALL', 'PERMISSIVE']);
       assert.deepEqual(pol.filter((p) => p.tablename === t).map((p) => [p.policyname, p.roles, p.cmd, p.permissive]), want, t);
     }
-    assert.equal(pol.length, TABLES.length * 2 + DEFINER_READS.size + DEFINER_INSERTS.size, 'no other policy');
+    assert.deepEqual(pol.filter((p) => p.tablename === 'store_daily_snapshots').map((p) => [p.policyname, p.roles, p.cmd, p.permissive]),
+      [['definer_read', ['dhahab_definer'], 'SELECT', 'PERMISSIVE'], ['definer_snapshot', ['dhahab_definer'], 'INSERT', 'PERMISSIVE'], ['migrator_all', ['dhahab_migrator'], 'ALL', 'PERMISSIVE']],
+      'store_daily_snapshots: no policy for the application');
+    assert.equal(pol.length, TABLES.length * 2 + DEFINER_READS.size + DEFINER_INSERTS.size + 3, 'no other policy');
     const withStoreId = await sql`SELECT DISTINCT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name='store_id' ORDER BY table_name`;
-    assert.deepEqual(withStoreId.map((r) => r.table_name).filter((t) => t !== 'platform_audit').sort(), PLAIN, 'every store_id table but platform_audit is under a store policy');
+    assert.deepEqual(withStoreId.map((r) => r.table_name).filter((t) => t !== 'platform_audit' && !PLATFORM_RLS.includes(t)).sort(), PLAIN, 'every store_id table but the platform\'s is under a store policy');
   });
 });
 
-test('roles: three NOLOGIN roles without BYPASSRLS; the application owns nothing, creates nothing, and has DML on every table but schema_migrations', async () => {
+test('roles: three NOLOGIN roles without BYPASSRLS; the application owns nothing, creates nothing, and has DML on every table but schema_migrations and the snapshots', async () => {
   await withDb(async ({ sql }) => {
     const roles = await sql`SELECT rolname, rolcanlogin, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb FROM pg_roles WHERE rolname LIKE 'dhahab\\_%' ORDER BY rolname`;
     assert.deepEqual(roles.map((r) => r.rolname), ['dhahab_app', 'dhahab_definer', 'dhahab_migrator']);
@@ -94,7 +99,7 @@ test('roles: three NOLOGIN roles without BYPASSRLS; the application owns nothing
         has_table_privilege(${APP}, ${'public.' + t}, 'TRUNCATE') tr, has_table_privilege(${APP}, ${'public.' + t}, 'REFERENCES') rf`)[0];
       // PR 4.8b (0004, least privilege): no DELETE on the platform tables, and no UPDATE or DELETE on platform_audit or on the
       // append-only store tables; nothing at all on schema_migrations
-      const want = t !== 'schema_migrations', u = want && !NO_UPDATE.has(t), d = u && !NO_DELETE.has(t);
+      const want = t !== 'schema_migrations' && !PLATFORM_RLS.includes(t), u = want && !NO_UPDATE.has(t), d = u && !NO_DELETE.has(t); // P5-S1.1: nothing on the snapshots either
       assert.deepEqual([p.s, p.i, p.u, p.d, p.tr, p.rf], [want, want, u, d, false, false], t);
     }
     for (const { relname } of await sql`SELECT relname FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='S'`) {

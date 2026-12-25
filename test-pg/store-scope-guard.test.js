@@ -70,11 +70,11 @@ const production = () => assembled().filter((s) => DML_START.test(s.sql));
 const touching = (s) => unconstrained(s.sql, composite);
 
 test('store scope: the composite-PK tables come from the migrated schema (every PRIMARY KEY with store_id and more than one column)', () => {
-  for (const t of ['items', 'customers', 'invoices', 'suppliers', 'workshops', 'work_orders', 'purchase_orders', 'po_receipts', 'supplier_payments', 'wa_queue', 'amanat', 'wages', 'origins', 'branches', 'goaml', 'pos_tx', 'ops', 'reviews', 'invoice_lines', 'item_labels']) { // item_labels: M3.4c.0
+  for (const t of ['items', 'customers', 'invoices', 'suppliers', 'workshops', 'work_orders', 'purchase_orders', 'po_receipts', 'supplier_payments', 'wa_queue', 'amanat', 'wages', 'origins', 'branches', 'goaml', 'pos_tx', 'ops', 'reviews', 'invoice_lines', 'item_labels', 'store_daily_snapshots']) { // item_labels: M3.4c.0; store_daily_snapshots: P5-S1.1
     assert.ok(composite.has(t), `${t} is composite`);
   }
   for (const t of ['users', 'stores', 'audit', 'price_history', 'conflicts', 'api_keys', 'subscriptions', 'store_meta']) assert.ok(!composite.has(t), `${t} is single-column`);
-  assert.equal(composite.size, 20, [...composite].sort().join(' '));
+  assert.equal(composite.size, 21, [...composite].sort().join(' '));
 });
 
 test('store scope: every production statement on a composite-PK table constrains its store_id, or is in the allowlist with a reason', () => {

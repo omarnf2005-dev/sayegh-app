@@ -43,9 +43,10 @@ const ok = async (s) => { const r = await call('/export/data', s.token); assert.
 /** The store tables: every table under RLS in the migrations (0002 and later), the source of truth for what belongs to a store. */
 const MIG = path.join(__dirname, '..', 'lib', 'db', 'migrations');
 const storeTables = () => [...new Set(fs.readdirSync(MIG).filter((f) => f.endsWith('.sql')).flatMap((f) =>
-  [...fs.readFileSync(path.join(MIG, f), 'utf8').matchAll(/ALTER TABLE (\w+) ENABLE ROW LEVEL SECURITY/g)].map((m) => m[1])))];
-/** Tables with a store_id column that belong to the platform, not to the store (its own audit of admin actions). */
-const PLATFORM = ['platform_audit'];
+  [...fs.readFileSync(path.join(MIG, f), 'utf8').matchAll(/ALTER TABLE (\w+) ENABLE ROW LEVEL SECURITY/g)].map((m) => m[1])))].filter((t) => !PLATFORM.includes(t));
+/** Tables with a store_id column that belong to the platform, not to the store (its own audit of admin actions, and the daily
+ *  snapshots of P5-S1.1, under RLS but for the platform's functions alone). */
+const PLATFORM = ['platform_audit', 'store_daily_snapshots'];
 const colsOf = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
 const SECRET = /hash|salt|secret|token|key|provider_ref|refund_ref|proof_path|google_sub/; // the platform's own columns (notes, flags, admins) are held by the leak test below
 

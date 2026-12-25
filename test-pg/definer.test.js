@@ -62,6 +62,11 @@ async function seed(ha, sql) {
   await sql`INSERT INTO invoices (id, store_id, no, type, t, by, lines, total, pay, received) VALUES ('inv-1', 'S1', 'N1', 'sale', ${Date.now() - 86400e3}, 'م', '[]', 0, 'cash', 1)`;
   await sql`INSERT INTO audit (store_id, t, type, actor, det, prev, hash) VALUES ('S1', 5, 'x', 'م', 'd', 'GENESIS', 'h')`;
   await sql`INSERT INTO store_meta (store_id, tags, governorate) VALUES ('S1', '["vip"]', 'بغداد')`;
+  // P5-S1.1: snapshots of one day, S1 corrected once
+  for (const [st, rev, mrr, reason] of [['S1', 1, 0, ''], ['S1', 2, 5000, 'تصحيح'], ['S2', 1, 3000, '']]) {
+    await sql`INSERT INTO store_daily_snapshots (store_id, day, rev, status, plan_id, plan_code, kind, period, price_iqd, mrr_iqd, branches, users, last_activity, open_orders, taken_at, taken_by, reason)
+      VALUES (${st}, '2026-12-24', ${rev}, 'active', 'P0', 'p0', 'paid', 'month', 5000, ${mrr}, 1, 2, 5, 0, ${rev}, 'system', ${reason})`;
+  }
   return (await sql`SELECT id FROM users WHERE store_id='S2'`)[0].id;
 }
 // [how, fn, fnArgs, the SQLite statement, its params, found (default true), unordered (GROUP BY: compared sorted)]
@@ -104,6 +109,12 @@ const CASES = () => [
   ['one', 'dhahab_proof_hash_seen', ['h-1'], 'SELECT 1 FROM payment_submissions WHERE proof_hash=?', ['h-1']],
   ['one', 'dhahab_proof_hash_seen', ['h-x'], 'SELECT 1 FROM payment_submissions WHERE proof_hash=?', ['h-x'], false],
   ['one', 'dhahab_receipt', ['R-1'], 'SELECT * FROM receipts WHERE no=?', ['R-1']],
+  // P5-S1.1 (0006): the daily snapshots (seeded below: S1 with a correction, S2 once)
+  ['all', 'dhahab_snap_extra', [], "SELECT s.id store_id, sub.price_snapshot, (SELECT COUNT(*) FROM payment_orders o WHERE o.store_id=s.id AND o.status IN ('pending','submitted')) open_orders FROM stores s LEFT JOIN subscriptions sub ON sub.store_id=s.id ORDER BY s.id", []],
+  ['all', 'dhahab_snap_taken', ['2026-12-24'], 'SELECT DISTINCT store_id FROM store_daily_snapshots WHERE day=? ORDER BY store_id', ['2026-12-24']],
+  ['all', 'dhahab_snap_taken', ['2026-12-01'], 'SELECT DISTINCT store_id FROM store_daily_snapshots WHERE day=? ORDER BY store_id', ['2026-12-01'], false],
+  ['all', 'dhahab_snap_day', ['2026-12-24'], 'SELECT x.* FROM store_daily_snapshots x WHERE x.day=? AND x.rev=(SELECT MAX(y.rev) FROM store_daily_snapshots y WHERE y.store_id=x.store_id AND y.day=x.day) ORDER BY x.store_id', ['2026-12-24']],
+  ['all', 'dhahab_snap_revs', ['S1', '2026-12-24'], 'SELECT * FROM store_daily_snapshots WHERE store_id=? AND day=? ORDER BY rev', ['S1', '2026-12-24']],
   ['one', 'dhahab_refund_view', ['rf-1'], 'SELECT r.*, o.amount_iqd order_amount, o.receipt_no, s.name store_name FROM refund_requests r JOIN payment_orders o ON o.id=r.order_id JOIN stores s ON s.id=r.store_id WHERE r.id=?', ['rf-1']],
 ];
 
@@ -116,13 +127,14 @@ test('registry: the dhahab_ functions are exactly CROSS_FUNCTIONS, SECURITY DEFI
     assert.deepEqual(fns.map((f) => f.proname), Object.keys(CROSS_FUNCTIONS).sort(), 'one function per registered path, no other');
     for (const f of fns) {
       const boot = f.proname === 'dhahab_bootstrap_partners'; // the start-up partner assignment: the one that writes, migrations connection only
+      const snap = f.proname === 'dhahab_snap_insert'; // P5-S1.1: the daily snapshot row, written by the application's job
       assert.deepEqual([f.prosecdef, f.provolatile, f.owner, f.proconfig, f.app, f.pub, f.mig],
-        [true, boot ? 'v' : 's', 'dhahab_definer', ['search_path=pg_catalog, public'], !boot, false, boot], f.proname);
+        [true, boot || snap ? 'v' : 's', 'dhahab_definer', ['search_path=pg_catalog, public'], !boot, false, boot], f.proname);
     }
     const writes = await sql`SELECT c.relname, has_table_privilege('dhahab_definer', c.oid, 'INSERT') i FROM pg_class c WHERE c.relnamespace='public'::regnamespace AND c.relkind='r'
       AND has_table_privilege('dhahab_definer', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE') ORDER BY c.relname`;
-    assert.deepEqual(writes.map((w) => [w.relname, w.i]), [['subscription_events', true], ['subscriptions', true]], 'dhahab_definer only inserts, for the bootstrap step');
-    for (const t of ['subscription_events', 'subscriptions']) {
+    assert.deepEqual(writes.map((w) => [w.relname, w.i]), [['store_daily_snapshots', true], ['subscription_events', true], ['subscriptions', true]], 'dhahab_definer only inserts, for the bootstrap step and the snapshots');
+    for (const t of ['store_daily_snapshots', 'subscription_events', 'subscriptions']) {
       assert.equal((await sql`SELECT has_table_privilege('dhahab_definer', ${'public.' + t}, 'UPDATE,DELETE,TRUNCATE') w`)[0].w, false, t);
     }
     assert.equal((await sql`SELECT to_regprocedure('dhahab_session_user(text)') f`)[0].f, null, '4.8b: the st-less session read is gone');
@@ -151,8 +163,8 @@ test('parity: through cross(), each function returns exactly the rows of the SQL
       }
       assert.equal(Boolean(how === 'one' ? viaFn : viaFn.length), found, `${fn}(${fnArgs}): finds rows or not, as the case says`);
     }
-    const reads = Object.keys(CROSS_FUNCTIONS).filter((f) => f !== 'dhahab_bootstrap_partners').sort();
-    assert.deepEqual([...tested].sort(), reads, 'every read function has a parity case (the bootstrap step is compared in context-billing-admin)');
+    const reads = Object.keys(CROSS_FUNCTIONS).filter((f) => f !== 'dhahab_bootstrap_partners' && f !== 'dhahab_snap_insert').sort();
+    assert.deepEqual([...tested].sort(), reads, 'every read function has a parity case (the bootstrap step is compared in context-billing-admin, the snapshot insert in snapshots-schema)');
   });
 });
 
