@@ -20,7 +20,11 @@ check /health 200 application/json
 check / 200 text/html
 check /old/ 200 text/html # M4.0.1: القديمة على /old/ حتى M4.1
 check /app/ 200 text/html
-check /admin 200 text/html
+# M4.1.1: /admin يحوّل إلى اللوحة الجديدة، والقديمة على /old/admin حتى M4.1.2
+[ "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$base/admin")" = "302 $base/app/admin" ] || { echo "FAIL: /admin does not redirect to /app/admin"; exit 1; }
+echo "ok   /admin -> 302 /app/admin"
+check /app/admin 200 text/html
+check /old/admin 200 text/html
 check /sw.js 200 text/javascript
 check /core.js 404 application/json
 check /app/assets/missing.js 404 application/json

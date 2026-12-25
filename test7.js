@@ -202,7 +202,7 @@ test('لوحة الإدارة: قائمة المدفوعات والتفاصيل 
   assert.equal((await fetch(h.base + `/admin/api/payments/${o1.id}/proof`, { headers: { authorization: 'Bearer ' + sup.token } })).status, 403); assert.equal((await fetch(h.base + `/admin/api/payments/${o1.id}/proof`)).status, 401); assert.equal((await fetch(h.base + `/admin/api/payments/${o1.id}/proof`, { headers: { authorization: 'Bearer ' + st.token } })).status, 401, 'store tokens cannot read proofs');
   h.db.prepare('UPDATE payment_submissions SET proof_path=? WHERE order_id=?').run('../../../../etc/passwd', o1.id); assert.equal((await fetch(h.base + `/admin/api/payments/${o1.id}/proof`, { headers: { authorization: 'Bearer ' + fin.token } })).status, 404, 'path traversal is refused');
   assert.equal((await h.adm('GET', '/payments/' + o2.id + '/proof', fin.token)).s, 404);
-  const page = await h.raw('GET', '/admin'); assert.match(page.text, /طلبات الدفع/); h.close();
+  const page = await fetch(h.base + '/admin', { redirect: 'manual' }); assert.equal(page.status, 302); assert.equal(page.headers.get('location'), '/app/admin'); h.close();
 });
 
 test('واجهة المزوّد: مزوّد وهمي يسوّي الطلب عبر دالة الاعتماد نفسها', async () => {
