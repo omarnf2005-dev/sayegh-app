@@ -176,7 +176,12 @@ test('GET /subscription/history: who acted, without the admin name; only the sto
   // trial.started is written with the owner's name at sign-up: still the store, by its type
   assert.deepEqual(r.j.events.map((e) => [e.type, e.by]), [['admin.extended', 'platform'], ['activated', 'system'], ['trial.started', 'store']]);
   assert.ok(!r.text.includes('مدير المنصة السري'), 'the admin name never reaches the store');
-  assert.equal(r.j.events[0].reason, 'تعويض عن انقطاع');
+  // the reason of a platform event is the admin's own note: never sent to the store; the store's and the system's reasons are
+  assert.equal(r.j.events[0].reason, null); assert.ok(!r.text.includes('تعويض عن انقطاع'), 'the admin note never reaches the store');
+  assert.equal(r.j.events[1].reason, 'pro/month'); assert.equal(r.j.events[2].reason, '14 يوماً');
+  await B.setSuspended(db, a.id, true, { reason: 'اشتباه احتيال داخلي', actor: 'مدير المنصة السري' });
+  const s2 = await call('GET', '/subscription/history', { token: a.token });
+  assert.equal(s2.j.events[0].by, 'platform'); assert.equal(s2.j.events[0].reason, null); assert.ok(!s2.text.includes('اشتباه احتيال داخلي'));
   for (const e of r.j.events) assert.deepEqual(Object.keys(e).sort(), ['after', 'before', 'by', 'reason', 't', 'type']);
   assert.ok(!r.j.events.some((e) => e.type === 'cancel.requested'), 'another store\'s events never show');
 });

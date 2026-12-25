@@ -48,7 +48,9 @@ async function historyPage(db?: any, store?: any, after?: [number, number] | nul
     `SELECT id,t,type,actor,reason,before,after FROM subscription_events WHERE store_id=?${after ? ' AND (t<? OR (t=? AND id<?))' : ''} ORDER BY t DESC, id DESC LIMIT ${HISTORY_PAGE + 1}`,
     after ? [store, after[0], after[0], after[1]] : [store]);
   const pg = pageOf(rows, HISTORY_PAGE, (r?: any) => [r.t, r.id]);
-  return { events: pg.rows.map((e: Rec) => ({ t: e.t, type: e.type, by: byOf(e.type, e.actor), reason: e.reason, before: jp(e.before), after: jp(e.after) })), next: pg.next };
+  // سبب حدث المنصة ملاحظة كتبها مدير المنصة لنفسه (إيقاف وتمديد وتعديل وقرار دفع أو استرداد)، فلا يصل إلى المتجر (ملاحظة المنسّق على
+  // #311): null. وما كُتب ليراه المشترك من قرارات المنصة يصله من مساره (decision_reason في /payments/orders و/refunds).
+  return { events: pg.rows.map((e: Rec) => { const by = byOf(e.type, e.actor); return { t: e.t, type: e.type, by, reason: by === 'platform' ? null : e.reason, before: jp(e.before), after: jp(e.after) }; }), next: pg.next };
 }
 
 export { HISTORY_PAGE, view, historyPage };
