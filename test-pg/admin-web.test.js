@@ -6,7 +6,7 @@
 //  2. that CSP fits what the page loads: web/index.html has no inline script, style or event handler, and every outside address it
 //     loads is allowed by the CSP; and no file the panel can reach (its import graph from App.tsx) writes HTML, styles or scripts at run
 //     time (innerHTML, dangerouslySetInnerHTML, a <style> or <script> element, eval, new Function, document.write);
-//  3. the labels and the panel's sections with their roles are those of public/admin.html, read from the old page itself;
+//  3. the labels and the panel's sections with their roles are those of public/admin.html, read from the old page itself (since M4.1.0 its frozen copy in test-pg/fixtures/old-ui/);
 //  4. the session is kept in sessionStorage under adm_token and adm_admin alone, and a broken one reads as none;
 //  5. the API wrapper: the token in authorization, x-next-cursor, the server's message, code and details, 401 clears the session and
 //     says the session ended (but not on /login), no connection says the panel needs the server, all() joins the pages, file();
@@ -126,8 +126,9 @@ test('no file the panel can reach writes HTML, styles or scripts at run time, an
   }
 });
 
-// The old page's constants, read from public/admin.html itself.
-const OLD = fs.readFileSync(path.join(ROOT, 'public', 'admin.html'), 'utf8');
+// The old page's constants, read from its frozen copy (M4.1.0: test-pg/fixtures/old-ui/admin.html, the bytes of public/admin.html at the
+// commit in SOURCE.json, checked by test-pg/old-ui-freeze.test.js), so this file outlives the old page.
+const OLD = require('./lib/old-ui.cjs').oldAdmin();
 const oldConst = (name) => { const m = OLD.match(new RegExp('const ' + name + '=(\\[[\\s\\S]*?\\]|\\{[^;]*?\\});')); assert.ok(m, name); return new Function('return ' + m[1])(); };
 
 // The one deliberate difference: the new labels write «منتهي» where the old page writes «منتهٍ», because the tanween drops below the

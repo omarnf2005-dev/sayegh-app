@@ -16,6 +16,8 @@ const { JSDOM } = require('jsdom');
 const dbjs = require('../db.js');
 const { createApp } = require('../server.js');
 const C = require('../web/src/client/index.ts');
+// M4.1.0: الواجهة القديمة من نسختها المجمّدة (test-pg/fixtures/old-ui/)، لا مما يخدمه الخادم، فيبقى هذا الملف بعد حذفها من public/.
+const OLD = require('./lib/old-ui.cjs');
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 5000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await wait(50); } return false; };
@@ -24,8 +26,8 @@ const memStorage = (init = {}) => { const m = new Map(Object.entries(init)); ret
 let db, dir, srv, base;
 const doms = [];
 async function oldApp(seed) {
-  const dom = await JSDOM.fromURL(base + '/', {
-    runScripts: 'dangerously', pretendToBeVisual: true,
+  const dom = new JSDOM(OLD.oldIndex(), {
+    url: base + '/', runScripts: 'dangerously', pretendToBeVisual: true,
     beforeParse(w) { w.fetch = (u, o) => fetch(new URL(u, base + '/'), o); if (seed) w.localStorage.setItem(C.KEY, seed); },
   });
   doms.push(dom);
@@ -232,7 +234,7 @@ test('applyLogin writes what finishLogin writes: into another store and into the
 });
 
 test('the fields cleared on a store change are the ones in finishLogin, with the same values', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'core.js'), 'utf8');
+  const src = OLD.read('core.js');
   const body = src.slice(src.indexOf('async function finishLogin'));
   const m = body.match(/Object\.assign\(D,(\{[^}]*(?:\{\}[^}]*)*\})\)/);
   assert.ok(m, 'finishLogin clears with Object.assign(D,{...})');
@@ -272,7 +274,7 @@ test('pullState writes what refresh() writes: owner, then seller', async () => {
   const stale = (text) => { const x = JSON.parse(text); Object.assign(x, { items: [{ id: 'stale' }], wages: {}, prices: { 21: 1 }, pt: 1, ptk: {}, st: { name: 'قديم' }, orgs: [], am: [], cu: [], br: [], wa: [], myBr: 'x', totp: true, me: null, invS: [{ no: 'stale' }], invL: [{ op_id: 'stale' }], ph: [] }); return JSON.stringify(x); };
   const compare = async (seedText, what) => {
     const before = stale(seedText);
-    const dom = await JSDOM.fromURL(base + '/', { runScripts: 'dangerously', pretendToBeVisual: true, beforeParse(w) {
+    const dom = new JSDOM(OLD.oldIndex(), { url: base + '/', runScripts: 'dangerously', pretendToBeVisual: true, beforeParse(w) {
       w.__allow = false;
       w.fetch = (u, o) => (!w.__allow && !String(u).includes('/health') ? Promise.reject(new Error('offline')) : fetch(new URL(u, base + '/'), o));
       w.localStorage.setItem(C.KEY, before);
