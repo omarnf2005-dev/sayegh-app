@@ -11,10 +11,10 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  const db=await open(':memory:'),srv=http.createServer(createApp(db,{webDir:DIST}));await new Promise(r=>srv.listen(0,r));
  const base='http://localhost:'+srv.address().port;
  class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}} // لا شبكة خارجية (الخطوط)
- const load=async p=>{
-  const r=await fetch(base+p);assert.equal(r.status,200,p);assert.equal(r.headers.get('cache-control'),'no-cache',p);
+ const load=async(p,beforeParse)=>{
+  const r=await fetch(base+p);assert.equal(r.status,200,p);assert.equal(r.headers.get('cache-control'),p.startsWith('/app/admin')?'no-store':'no-cache',p);
   const html=(await r.text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true});
+  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,...(beforeParse?{beforeParse}:{})});
   assert.ok(await until(()=>dom.window.document.querySelector('h1')),'rendered '+p);return dom};
  const h1=d=>d.window.document.querySelector('h1').textContent;
  // 1) البداية
@@ -36,5 +36,13 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  assert.equal(w.location.pathname,'/app/no-such/screen');w.close();
  // 5) الأصل المفقود وما فيه نقطة يبقيان 404
  for(const p of ['/app/assets/missing.js','/app/x.js','/app/assets/','/app/assets'])assert.equal((await fetch(base+p)).status,404,p);
+ // 6) M4.0.0: الجديدة تسجّل عامل الخدمة بنفسها (/sw.js، مرة واحدة)، ولوحة المنصة لا تسجّله، والصفحة تربط الـ manifest والأيقونة
+ const reg=async p=>{const calls=[];const d=await load(p,w=>Object.defineProperty(w.navigator,'serviceWorker',{value:{register:(u,o)=>{calls.push([u,o]);return Promise.resolve({})}}}));
+  const doc=d.window.document;d.window.close();return {calls,manifest:doc.querySelector('link[rel=manifest]')?.getAttribute('href'),icon:doc.querySelector('link[rel=icon]')?.getAttribute('href')}};
+ const st=await reg('/app/');assert.deepEqual(st.calls,[['/sw.js',undefined]],'the store app registers the service worker');
+ assert.equal(st.manifest,'/manifest.webmanifest');assert.equal(st.icon,'/icon.svg');
+ assert.equal((await reg('/app/inventory')).calls.length,1,'from any screen');
+ assert.deepEqual((await reg('/app/admin/login')).calls,[],'the owner panel does not');
+ for(const [p,t] of [['/manifest.webmanifest','application/manifest+json'],['/icon.svg','image/svg+xml'],['/sw.js','text/javascript']]){const r=await fetch(base+p);assert.equal(r.status,200,p);assert.ok(r.headers.get('content-type').startsWith(t),p)}
  console.log('APP SHELL OK');srv.close();process.exit(0)
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});
