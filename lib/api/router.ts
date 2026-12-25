@@ -150,7 +150,14 @@ function createApp(db?: any, opts: any = {}) {
       const url = new URL(req.url, 'http://x');
       if (await adm(req, res, url)) return;
       if (await pub(req, res, url)) return;
+      // M4.0.1 (docs/migration-plan.md «M4.0: PR plan»، القراران 1 و3): / يخدم الواجهة الجديدة حين يوجد البناء، والقديمة بلا بناء كما كانت
+      // (test:pg وtest:on-pg لا يبنيان الواجهة). والقديمة على /old/ في الحالين حتى تُحذف في M4.1، بلا رابط إليها من الجديدة.
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
+        const newIndex = readWebFile(path.join(webDir, 'index.html'));
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', ...(newIndex ? { 'x-content-type-options': 'nosniff' } : {}) });
+        return res.end(newIndex ?? assembleIndex());
+      }
+      if (req.method === 'GET' && (url.pathname === '/old' || url.pathname === '/old/')) {
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
         return res.end(assembleIndex());
       }

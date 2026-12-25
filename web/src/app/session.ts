@@ -1,6 +1,8 @@
 // M3.1.2: ما تشترك فيه شاشتا الدخول ومتجر جديد: طلبات الخادم، ورسالة الخطأ بالعربية، وإنهاء الدخول كما finishLogin في core.js
-// (applyLogin)، ثم إرسال طابور المتجر (وفشله لا يمنع الدخول: ترسله الواجهة القديمة لاحقاً)، ثم فتح التطبيق على / لأن بقية الشاشات قديمة.
+// (applyLogin)، ثم إرسال طابور المتجر (وفشله لا يمنع الدخول: ترسله الواجهة القديمة لاحقاً)، ثم فتح التطبيق (منذ M4.0.1 داخله، بلا إعادة تحميل).
 import { ApiError, applyLogin, createApi, load, pushAll, type LoginResult } from '../client/index.ts';
+import { navigate } from './route.ts';
+import { changed } from './store-hook.ts';
 
 export const api = createApi((u, i) => fetch(u, i), () => load(localStorage).auth?.token ?? null);
 export const NET = 'لا اتصال بالخادم: تأكد أنه يعمل ثم حاول مرة أخرى';
@@ -11,7 +13,8 @@ export async function enter(r: LoginResult): Promise<void> {
   applyLogin(localStorage, r);
   try { await pushAll(localStorage, api); } catch { /* يبقى في الطابور */ }
 }
-export const openApp = (): void => location.assign('/');
+// M4.0.1 (خطة M4.0، القرار 7): / صار الواجهة الجديدة، فيُفتح التطبيق داخلها بلا إعادة تحميل، والشاشات تقرأ الدخول من التخزين.
+export const openApp = (): void => { changed(); navigate('/'); };
 
 export async function finish(r: LoginResult): Promise<void> {
   await enter(r);

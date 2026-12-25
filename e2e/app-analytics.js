@@ -262,7 +262,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
 
  // «جرّب الشاشة الجديدة» تحت الشاشات الست في القديمة، كل واحدة إلى تبويبها (M3.7b.4)
  for(const v of ['an','fc','wi','vz','ao','ai']){
-  const old=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,y)=>fetch(new URL(u,base+'/'),y);w.localStorage.setItem(C.KEY,seeded())}});
+  const old=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,y)=>fetch(new URL(u,base+'/'),y);w.localStorage.setItem(C.KEY,seeded())}});
   assert.ok(await until(()=>old.window.eval('!!D.auth&&!syncing')));const od=old.window.document;old.window.eval(`view='${v}';render()`);
   const id={an:'nwn',fc:'nwf',wi:'nwy',vz:'nwz',ao:'nwc',ai:'nwj'}[v];
   assert.ok(await until(()=>od.querySelector('#'+id+' a')),'the link in the old '+v);

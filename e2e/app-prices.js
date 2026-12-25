@@ -102,7 +102,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.ok(!/الأجور والمنشأ/.test(h.text()),'the seller does not see the owner cards');h.w.close();
  h=await hub(seedFor(r));assert.ok(/الأجور والمنشأ/.test(h.text()),'the owner does');h.w.close();
  // 5) رابط الشاشة الجديدة في سعر اليوم بالقديمة
- const o=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,x)=>fetch(new URL(u,base+'/'),x);w.localStorage.setItem(C.KEY,seedFor(r))}});
+ const o=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,x)=>fetch(new URL(u,base+'/'),x);w.localStorage.setItem(C.KEY,seedFor(r))}});
  assert.ok(await until(()=>o.window.eval('!!D.auth&&!syncing')),'old app logged in');
  o.window.eval("view='pr';render()");assert.ok(await until(()=>o.window.document.querySelector('#nwp a')),'the link in the old prices');
  assert.equal(o.window.document.querySelector('#nwp a').getAttribute('href'),'/app/prices');o.window.close();

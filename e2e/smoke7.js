@@ -7,7 +7,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  const doc=(kind,title,body)=>db.prepare("INSERT INTO legal_documents(id,kind,version,title,body,status,requires_reacceptance,published_at,created_by,created_at) VALUES(?,?,1,?,?,'published',0,?,?,?)").run(crypto.randomUUID(),kind,title,body,Date.now(),'t',Date.now());
  doc('terms','شروط الاستخدام','**البند 1:** يلتزم المشترك بالنظام.\n- نقطة أولى\n- نقطة ثانية\nمدة التجربة {trial_days} يوماً.');doc('privacy','سياسة الخصوصية','نحمي بياناتك ولا نشاركها مع أي طرف ثالث أبداً.');
  const errs=[],vc=new VirtualConsole();vc.on('jsdomError',e=>{if(!/Not implemented/.test(e.message))errs.push(e.message)});
- const dom=await JSDOM.fromURL(url,{runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.confirm=()=>true;w.fetch=(u,o)=>fetch(new URL(u,url),o)}});
+ const dom=await JSDOM.fromURL(url+'old/',{runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.confirm=()=>true;w.fetch=(u,o)=>fetch(new URL(u,url),o)}});
  const w=dom.window,ev=s=>w.eval(s),val=(id,v)=>ev(`document.querySelector('#${id}').value=${JSON.stringify(v)}`),txt=s=>ev(`document.querySelector('${s}').textContent`);await wait(500);
  ev("AX_.tab='reg';render()");await wait(700);assert.ok(ev("!!document.querySelector('#rlegal')"),'consent checkbox shown');assert.ok(txt('#app').includes('شروط الاستخدام')&&txt('#app').includes('سياسة الخصوصية'));
  await ev("showLegal('terms')");await wait(600);const m=txt('#mo');assert.ok(m.includes('البند 1')&&m.includes('مدة التجربة 14 يوماً'),'terms text rendered with variables');assert.ok(ev("document.querySelector('#mo b')")!==null,'bold rendered');ev("closeM()");

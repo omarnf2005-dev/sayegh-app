@@ -4,7 +4,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
  const db=await open(':memory:'),srv=http.createServer(createApp(db));await new Promise(r=>srv.listen(0,r));
  const url='http://localhost:'+srv.address().port+'/';
- const dom=await JSDOM.fromURL(url,{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,o)=>fetch(new URL(u,url),o);w.confirm=()=>true;w.print=()=>{}}});
+ const dom=await JSDOM.fromURL(url+'old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,o)=>fetch(new URL(u,url),o);w.confirm=()=>true;w.print=()=>{}}});
  const w=dom.window,ev=s=>w.eval(s),errs=[];w.addEventListener('error',e=>errs.push(e.message));
  await wait(200);
  ev("AX_.tab='reg';render()");ev("document.querySelector('#rs').value='متجر الاختبار';document.querySelector('#rn').value='المالك';document.querySelector('#rp').value='owner-pass-1';document.querySelector('#rp2').value='owner-pass-1'");

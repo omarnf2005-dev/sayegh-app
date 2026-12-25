@@ -49,7 +49,7 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
   return {w,d,$,set,click,press,btn,stored,put,rows,nos:()=>rows().map(l=>l.dataset.no||l.dataset.op),text:()=>$('main').textContent}};
  // القديمة الحقيقية: ivl بالتصفية نفسها على التخزين نفسه
  const oldList=async(state,f)=>{
-  const old=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=()=>Promise.reject(new TypeError('offline'));w.localStorage.setItem(C.KEY,JSON.stringify(state))}});
+  const old=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=()=>Promise.reject(new TypeError('offline'));w.localStorage.setItem(C.KEY,JSON.stringify(state))}});
   await wait(300);const out=JSON.parse(old.window.eval(`IVF=${JSON.stringify(f)};ivl();JSON.stringify(IV_.map(x=>x.no||x.op_id))`));old.window.close();return out};
 
  // 1) المالك: فواتير الخادم بمعرّف عمليتها، ومحلية بانتظار الترقيم أولاً

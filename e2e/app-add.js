@@ -72,7 +72,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.ok(await until(async()=>{const x=await srvItem(id2);return x&&x.barcode==='GD'+id2.slice(0,8)&&x.name==='قطعة'&&x.w===100000}),'GD barcode, default name, 100,000 g');s.w.close();
  // 5) مطابقة addItem الحقيقي في القديمة
  const fields={name:'خاتم فص',w:'3.25',k:'18',st:'عند الورشة',stamped:'0',barcode:'',note:'تلميع'};
- const old=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,o)=>fetch(new URL(u,base+'/'),o);w.localStorage.setItem(C.KEY,seedFor(r))}});
+ const old=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,o)=>fetch(new URL(u,base+'/'),o);w.localStorage.setItem(C.KEY,seedFor(r))}});
  assert.ok(await until(()=>old.window.eval('!!D.auth&&!syncing&&D.orgs.length')));old.window.eval("sim=true;view='inv';I_.add=1;render()");
  const ov=(q,v)=>old.window.eval(`document.querySelector(${JSON.stringify(q)}).value=${JSON.stringify(v)}`);
  ov('#an',fields.name);ov('#aw',fields.w);ov('#ak',fields.k);ov('#ao',T);ov('#as2',fields.st);ov('#as',fields.stamped);ov('#ab',fields.barcode);ov('#anote',fields.note);

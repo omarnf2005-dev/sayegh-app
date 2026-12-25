@@ -11,7 +11,7 @@ const tok=(c={})=>{const n=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  const db=await open(':memory:'),srv=http.createServer(createApp(db,{googleClientId:CLIENT,googleFetch:async()=>({ok:true,headers:new Headers(),json:async()=>({keys:[jwk]})})}));
  await new Promise(r=>srv.listen(0,r));const url='http://localhost:'+srv.address().port+'/';
  let down=false;const errs=[],vc=new VirtualConsole();vc.on('jsdomError',e=>{if(!/Not implemented/.test(e.message))errs.push(e.message)});
- const dom=await JSDOM.fromURL(url,{runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.confirm=()=>true;w.fetch=async(u,o)=>{if(down)throw new TypeError('fetch failed');return fetch(new URL(u,url),o)}}});
+ const dom=await JSDOM.fromURL(url+'old/',{runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){w.confirm=()=>true;w.fetch=async(u,o)=>{if(down)throw new TypeError('fetch failed');return fetch(new URL(u,url),o)}}});
  const w=dom.window,ev=s=>w.eval(s),val=(id,v)=>ev(`document.querySelector('#${id}').value=${JSON.stringify(v)}`),txt=s=>ev(`document.querySelector('${s}').textContent`);
  const reg=async(s,n,p,p2)=>{ev("AX_.tab='reg';render()");val('rs',s);val('rn',n);val('rp',p);val('rp2',p2===undefined?p:p2);await ev("registerSubmit()")};
  const login=async(s,n,p)=>{ev("AX_.tab='in';render()");val('ls',s);val('ln',n);val('lp',p);await ev("loginSubmit()")};

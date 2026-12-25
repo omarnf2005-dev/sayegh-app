@@ -65,7 +65,7 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  s.set('#pin0','5678');s.set('#pin1','');await s.press('تغيير أو إزالة الرمز');await say(s,'أُزيل القفل','removed');assert.equal(s.stored().pinh,'');
  assert.ok(s.$('a[href="/app/security"]'),'the two-factor link');s.w.close();
  // 4) البصمة كما pinHash في القديمة، ورمز عيّنته القديمة يقفل الجديدة بعد الخمول، والنشاط يؤخّره
- const o=await JSDOM.fromURL(base+'/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,x)=>fetch(new URL(u,base+'/'),x);w.localStorage.setItem(C.KEY,seedFor(r))}});
+ const o=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,x)=>fetch(new URL(u,base+'/'),x);w.localStorage.setItem(C.KEY,seedFor(r))}});
  assert.ok(await until(()=>o.window.eval('!!D.auth&&!syncing')),'old app logged in');
  assert.deepEqual([o.window.eval("pinHash('1234')"),o.window.eval("pinHash('5678')")],[h1234,h5678],'the same hash as the old interface');
  o.window.eval("view='st';render()");assert.ok(await until(()=>o.window.document.querySelector('#nwa a')),'the link in the old account card');
