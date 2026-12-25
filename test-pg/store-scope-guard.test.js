@@ -57,6 +57,7 @@ const DML_START = /^\s*(SELECT|UPDATE|DELETE|WITH|INSERT|REPLACE)\b/i;
 
 // Statements that legitimately do not constrain store_id. Every entry needs a written reason (>= 20 characters).
 const ALLOW = [
+  ['lib/domain/health.ts', 'SELECT store_id k, COUNT(*) c FROM items', 'platform health score (P5-S2.3): counts the items changed in 30 days per store with GROUP BY store_id, read only into a Map for the owner of the platform, through dhahab_health_items on PostgreSQL (the SQLite statement mirrors it)'],
   ['lib/domain/admin.ts', 'SELECT store_id k, COUNT(*) c FROM branches', 'platform dashboard: counts branches per store with GROUP BY store_id, read only into a Map for the owner of the platform, so it must span all stores'],
   ['lib/domain/admin.ts', 'SELECT store_id k, COUNT(*) c FROM invoices', 'platform dashboard: counts invoices per store with GROUP BY store_id, read only into a Map for the owner of the platform, so it must span all stores'],
   ['lib/domain/snapshots.ts', 'SELECT DISTINCT store_id FROM store_daily_snapshots WHERE day=?', 'platform job (P5-S1.2): the stores that already have a snapshot of the day, across the stores, read only, through dhahab_snap_taken on PostgreSQL (the SQLite statement mirrors it); the table is the platform\'s alone (P5-S1.1)'],

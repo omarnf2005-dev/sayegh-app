@@ -130,6 +130,35 @@
           "type": "number",
           "value": 7
         },
+        "health_weights": {
+          "type": "object",
+          "entries": {
+            "activity": {
+              "type": "number",
+              "value": 20
+            },
+            "inventory": {
+              "type": "number",
+              "value": 10
+            },
+            "invoices": {
+              "type": "number",
+              "value": 25
+            },
+            "login": {
+              "type": "number",
+              "value": 20
+            },
+            "payment": {
+              "type": "number",
+              "value": 15
+            },
+            "sync": {
+              "type": "number",
+              "value": 10
+            }
+          }
+        },
         "lifecycle_texts": {
           "type": "object",
           "entries": {

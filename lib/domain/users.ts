@@ -110,7 +110,12 @@ async function login(db?: any, fails?: any, body?: any) {
     if (!verifyTotp(u.totp_secret, body.code)) { failLock(fails, key, f); throw new Reject('AUTH', 'رمز التحقق غير صحيح'); }
   }
   fails.delete(key);
+  await stampLogin(db, u);
   return { user: u, storeName: st.name };
+}
+// P5-S2.3: وقت آخر دخول ناجح، تحت قفل المتجر، لدرجة الصحة («آخر دخول» بجانب «آخر نشاط»، قرار المنسّق التقني بتفويض المالك العام)
+async function stampLogin(db?: any, u?: any, now: number = Date.now()) {
+  await withStoreTx(db, u.store_id, null, (t?: any) => t.run('UPDATE users SET last_login_at=? WHERE store_id=? AND id=?', [now, u.store_id, u.id]));
 }
 
 // Google: تسجيل متجر جديد بعد التحقق من الرمز (التحقق نفسه يبقى في server.js لأنه غير متزامن)
@@ -120,7 +125,9 @@ async function googleRegister(db?: any, g?: any, rawStoreName?: any, body?: any,
   if (await nameTaken(db, store)) throw new Reject('NAME_TAKEN', 'اسم المتجر مستخدم بالفعل — اختر اسماً مختلفاً، أو سجّل الدخول إن كان متجرك');
   const docs = await legalRequired(db, body), owner = (g.name || g.email.split('@')[0]).slice(0, 60), sid = await createStore(db, store, owner, null, { email: g.email, google_sub: g.sub });
   await withStoreTx(db, sid, null, async (t?: any) => { await recordLegal(db, sid, docs, t, ip); await audit(db, sid, owner, 'مستخدم', 'إنشاء الحساب عبر Google (' + g.email + ')', undefined, t); });
-  return { user: await withStore(sid, () => clientOf(db).one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE store_id=? AND google_sub=?', [sid, g.sub])), storeName: store };
+  const user = await withStore(sid, () => clientOf(db).one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE store_id=? AND google_sub=?', [sid, g.sub]));
+  await stampLogin(db, user);
+  return { user, storeName: store };
 }
 // Google: دخول بحساب مرتبط. تُرجع { choose } أو { user, storeName }
 async function googleLogin(db?: any, sub?: any, storeRef?: any) {
@@ -128,6 +135,7 @@ async function googleLogin(db?: any, sub?: any, storeRef?: any) {
   if (!rows.length) throw new Reject('NO_ACCOUNT', 'لا يوجد حساب مرتبط بهذا الحساب في Google — أنشئ متجراً جديداً بحساب Google، أو اربطه من الإعدادات بعد الدخول');
   let u: any = rows[0];
   if (rows.length > 1) { u = rows.find((r?: any) => r.store_id === storeRef); if (!u) return { choose: rows.map((r?: any) => ({ store_id: r.store_id, store_name: r.sname, role: r.role })) }; }
+  await stampLogin(db, u);
   return { user: u, storeName: u.sname };
 }
 // Google: ربط حساب Google بالمستخدم الحالي

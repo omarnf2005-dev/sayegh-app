@@ -64,6 +64,10 @@ async function seed(ha, sql) {
   await sql`INSERT INTO refund_requests (id, store_id, order_id, reason, status, decision_reason, created_at, updated_at) VALUES ('rf-2', 'S1', 'po-1', 'duplicate', 'rejected', 'لا', 44, 45)`;
   // P5-S2.2 (0009): subscription events in both stores, at 50 and 60
   await sql`INSERT INTO subscription_events (store_id, t, type, actor, before, after) VALUES ('S1', 50, 'activated', 'system', NULL, '{"kind":"paid"}'), ('S2', 60, 'status.readonly', 'system', '{"status":"grace"}', '{"status":"readonly"}')`;
+  // P5-S2.3 (0010): a sign-in in S1, items changed at 70 in S2, and conflicts open and resolved
+  await sql`UPDATE users SET last_login_at=80 WHERE store_id='S1'`;
+  await sql`UPDATE items SET updated_at=70 WHERE store_id='S2' AND id='i1'`;
+  await sql`INSERT INTO conflicts (store_id, op_id, reason, op, status, t) VALUES ('S1', 'c1', 'r', '{}', 'open', 1), ('S1', 'c2', 'r', '{}', 'open', 1), ('S2', 'c3', 'r', '{}', 'resolved', 1)`;
   await sql`INSERT INTO invoices (id, store_id, no, type, t, by, lines, total, pay, received) VALUES ('inv-1', 'S1', 'N1', 'sale', ${Date.now() - 86400e3}, 'م', '[]', 0, 'cash', 1)`;
   await sql`INSERT INTO audit (store_id, t, type, actor, det, prev, hash) VALUES ('S1', 5, 'x', 'م', 'd', 'GENESIS', 'h')`;
   await sql`INSERT INTO store_meta (store_id, tags, governorate) VALUES ('S1', '["vip"]', 'بغداد')`;
@@ -134,6 +138,11 @@ const CASES = () => [
   ['all', 'dhahab_life_orders', [32], "SELECT id, store_id, status, decision_reason, decided_at FROM payment_orders WHERE status IN ('approved','rejected') AND decided_at>=? ORDER BY decided_at NULLS FIRST, id", [32], false],
   ['all', 'dhahab_life_refunds', [0], "SELECT id, store_id, status, decision_reason, updated_at FROM refund_requests WHERE status IN ('approved','rejected') AND updated_at>=? ORDER BY updated_at, id", [0]],
   ['all', 'dhahab_life_refunds', [46], "SELECT id, store_id, status, decision_reason, updated_at FROM refund_requests WHERE status IN ('approved','rejected') AND updated_at>=? ORDER BY updated_at, id", [46], false],
+  // P5-S2.3 (0010): the health signals per store
+  ['all', 'dhahab_health_logins', [], 'SELECT store_id k, MAX(last_login_at) c FROM users WHERE last_login_at IS NOT NULL GROUP BY store_id ORDER BY store_id', []],
+  ['all', 'dhahab_health_items', [50], 'SELECT store_id k, COUNT(*) c FROM items WHERE updated_at>=? GROUP BY store_id ORDER BY store_id', [50]],
+  ['all', 'dhahab_health_items', [71], 'SELECT store_id k, COUNT(*) c FROM items WHERE updated_at>=? GROUP BY store_id ORDER BY store_id', [71], false],
+  ['all', 'dhahab_health_conflicts', [], "SELECT store_id k, COUNT(*) c FROM conflicts WHERE status='open' GROUP BY store_id ORDER BY store_id", []],
   // P5-S2.2 (0009): the rows of a period across the stores
   ['all', 'dhahab_metric_events', [0, 100], "SELECT id, store_id, t, type, before, after FROM subscription_events WHERE t>=? AND t<? ORDER BY t, id", [0, 100]],
   ['all', 'dhahab_metric_events', [50, 60], "SELECT id, store_id, t, type, before, after FROM subscription_events WHERE t>=? AND t<? ORDER BY t, id", [50, 60]],

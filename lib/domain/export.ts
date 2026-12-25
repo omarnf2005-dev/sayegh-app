@@ -16,7 +16,7 @@ const SPEC: Record<string, Spec> = {
   stores: { from: 'id', key: ['id'], cols: ['id', 'name', 'seq', 'stamp_fee', 'aml_usd', 'usd_rate', 'created_at', 'scrap_pct', 'mithqal_g', 'currency', 'dial_code', 'manager_wa', 'waste_max_pct', 'po_tol_pct', 'lead_days', 'conc_pct', 'pos_verify', 'tpl', 'price_source', 'iqw_license', 'iqw_interval', 'iqw_status', 'iqw_pause_until', 'iqw_override_h', 'aml_enforce', 'labels_on', 'label_size', 'label_code', 'label_dpi', 'label_dx'],
     hide: { iqw_key: 'مفتاح IQWealth المشفَّر (SEC-1)' } },
   branches: { key: ['id'], cols: ['id', 'name', 'active'] },
-  users: { key: ['id'], cols: ['id', 'name', 'role', 'active', 'branch_id', 'totp_on', 'email', 'has_pw'],
+  users: { key: ['id'], cols: ['id', 'name', 'role', 'active', 'branch_id', 'totp_on', 'email', 'has_pw', 'last_login_at'],
     hide: { salt: 'ملح كلمة المرور', hash: 'تجزئة كلمة المرور', totp_secret: 'بذرة التحقق الثنائي (SEC-6)', google_sub: 'معرّف حساب Google للدخول' } },
   origins: { key: ['name'], cols: ['name', 'active'] },
   wages: { key: ['origin', 'k'], cols: ['origin', 'k', 'fee'] },
