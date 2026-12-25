@@ -55,11 +55,16 @@ export function amStage(due: string, now = Date.now()): string | null {
   const diff = Math.round((day0(due) - day0(ymd(now))) / 864e5);
   return diff <= -7 ? 'amanat_late' : diff === 0 ? 'amanat_due' : diff > 0 && diff <= 3 ? 'amanat_before' : diff < 0 ? 'amanat_late' : null;
 }
-/** تذكيرات الأمانات المقترحة كما amSuggest: مرحلة لم تُجهَّز رسالتها بعد (أو أُهملت). */
-export function amSuggestions(s: State, now = Date.now()): number {
-  const wa = arr(s.wa);
-  return arr(s.am).filter((a) => { const k = amStage(String(a.due), now); return k && !wa.some((w) => w.ref === 'am:' + a.item_id + ':' + k && w.status !== 'dismissed'); }).length;
+/** تذكيرات الأمانات المقترحة كما amSuggest: مرحلة لم تُجهَّز رسالتها بعد (أو أُهملت)، بترتيب am، ومنذ M3.9.1 بالأمانة ومرحلتها ومرجعها. */
+export function amSuggest(s: State, now = Date.now()): { item_id: string; k: string; ref: string }[] {
+  const wa = arr(s.wa), out: { item_id: string; k: string; ref: string }[] = [];
+  for (const a of arr(s.am)) {
+    const k = amStage(String(a.due), now), ref = 'am:' + String(a.item_id) + ':' + k;
+    if (k && !wa.some((w) => w.ref === ref && w.status !== 'dismissed')) out.push({ item_id: String(a.item_id), k, ref });
+  }
+  return out;
 }
+export const amSuggestions = (s: State, now = Date.now()): number => amSuggest(s, now).length;
 export const waPending = (s: State): number => arr(s.wa).filter((w) => w.status === 'pending').length;
 
 /** تنبيه الأسعار كما SC0: عيار إلزامي بلا سعر، أو سعر اليوم غير محدَّث. */

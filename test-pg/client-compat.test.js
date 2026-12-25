@@ -841,6 +841,60 @@ test('customers.ts saves as cuSave, lists as cul, suggests what cuWa and waPrev 
   assert.equal(W.portalLink('https://x.example', 'tk'), 'https://x.example/c/tk');
 });
 
+// M3.9.1: رسائل واتساب (messages.ts) كما V.wa وwaOpen وwaMark وamSuggest الحقيقية في public/mods1.js.
+test('messages.ts groups as V.wa, opens and marks as waOpen and waMark, and suggests what amSuggest suggests', async () => {
+  const M = require('../web/src/app/messages.ts');
+  const dom = await oldApp(saved);
+  const now = Date.now(), ymd = (t) => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const cu = [{ id: 'cu-1', name: 'زينب', phone: '9647902223141', active: true }];
+  const wa = [
+    ...Array.from({ length: 17 }, (_, i) => ({ id: 'ws' + i, t: now - i * 1000, cust_id: i % 2 ? 'cu-1' : null, phone: '96477000000' + String(i).padStart(2, '0'), text: 'مرسلة ' + i, kind: 'custom', ref: '', status: 'sent', by: 'م' })),
+    { id: 'wp1', t: now, cust_id: 'cu-1', phone: '9647902223141', text: 'جاهزة', kind: 'thanks', ref: '', status: 'pending', by: 'علي' },
+    { id: 'wo1', t: now, cust_id: null, phone: '9647705554433', text: 'فُتحت', kind: 'offer', ref: '', status: 'opened', by: 'م' },
+    { id: 'wd1', t: now, phone: '9647705554433', text: 'أُهملت', kind: 'amanat_due', ref: 'am:am-2:amanat_due', status: 'dismissed', by: 'م' },
+    { id: 'wx1', t: now, phone: '9647705554433', text: 'جُهّزت', kind: 'amanat_before', ref: 'am:am-3:amanat_before', status: 'pending', by: 'م' },
+  ];
+  const am = [
+    { item_id: 'am-1', cust_id: 'cu-1', customer: 'زينب', phone: '9647902223141', due: ymd(now + 3 * 864e5) },
+    { item_id: 'am-2', customer: 'أم علي', phone: '07701112233', due: ymd(now) },
+    { item_id: 'am-3', customer: 'حسين', phone: '07701112234', due: ymd(now + 864e5) },
+    { item_id: 'am-4', customer: 'بعيد', phone: '07701112235', due: ymd(now + 4 * 864e5) },
+    { item_id: 'am-5', customer: 'متأخر', phone: '07701112236', due: ymd(now - 7 * 864e5) },
+    { item_id: 'am-6', customer: 'متأخر قليلاً', phone: '07701112237', due: ymd(now - 2 * 864e5) },
+  ];
+  const s0 = saleState({ auth: { token: 't', store_id: 'st1', user: { name: 'المالك', role: 'owner' } }, cu, wa, am, st: { name: 'مجوهرات النور', dial_code: '964' } });
+  s0.items = [...s0.items, ...am.map((a) => ({ id: a.item_id, name: 'أمانة ' + a.item_id, w: 1, k: 21, origin: 'تركي', status: 'أمانة' }))];
+  const fresh = () => { oldSet(dom, s0); ev(dom, `D.cu=${JSON.stringify(cu)};D.wa=${JSON.stringify(wa)};D.am=${JSON.stringify(am)};D.items=${JSON.stringify(s0.items)};D.st=${JSON.stringify(s0.st)};D.auth.user.role='owner';window.open=(u)=>{window.__o=u};save()`); }; // save() merges the stored queue (GONE in core.js), so each case starts from an empty one
+  fresh();
+  const old = JSON.parse(ev(dom, "JSON.stringify({p:D.wa.filter(w=>w.status==='pending').map(w=>w.id),o:D.wa.filter(w=>w.status==='opened').map(w=>w.id),s:D.wa.filter(w=>w.status==='sent').slice(0,15).map(w=>w.id),sg:amSuggest().map(x=>[x.a.item_id,x.k,x.ref]),cn:D.wa.map(w=>(cust(w.cust_id)||{}).name||w.phone)})"));
+  const g = M.waGroups(s0);
+  assert.deepEqual([g.pending.map((w) => w.id), g.opened.map((w) => w.id), g.sent.map((w) => w.id)], [old.p, old.o, old.s], 'the groups and the last 15 sent');
+  assert.deepEqual(wa.map((w) => M.nameOf(s0, w)), old.cn);
+  assert.deepEqual(M.suggestions(s0, now).map((x) => [x.a.item_id, x.k, x.ref]), old.sg, 'amSuggest');
+  assert.equal(old.sg.length, 4, 'am-1 (3 days), am-2 (dismissed: suggested again), am-5 (a week late), am-6 (late)');
+  // waOpen and waMark
+  for (const [id, act] of [['wp1', 'open'], ['wo1', 'open'], ['wo1', 'sent'], ['wp1', 'dismissed'], ['nope', 'sent']]) {
+    fresh();
+    const o = JSON.parse(ev(dom, `window.__o=null;var seen=new Set(D.outbox.map(x=>x.op_id)),a0=D.auL.length;${act === 'open' ? `waOpen('${id}')` : `waMark('${id}','${act}')`};JSON.stringify({ops:D.outbox.filter(x=>!seen.has(x.op_id)).map(x=>[x.type,x.payload]),au:D.auL.slice(0,D.auL.length-a0).map(a=>a.det),wa:D.wa.map(w=>w.status),link:window.__o})`));
+    const st = newStorage(s0), link = act === 'open' ? M.openWa(st, s0, id) : (M.markWa(st, id, act), null), n = C.load(st);
+    assert.deepEqual(n.outbox.map((x) => [x.type, x.payload]), o.ops, id + ' ' + act);
+    assert.deepEqual(n.auL.slice(0, n.outbox.length).map((a) => a.det), o.au);
+    assert.deepEqual(n.wa.map((w) => w.status), o.wa, 'the local statuses');
+    assert.equal(link, o.link);
+  }
+  // «تجهيز وفتح واتساب» as amWa
+  for (const id of ['am-1', 'am-5']) {
+    fresh();
+    const o = JSON.parse(ev(dom, `window.__o=null;var seen=new Set(D.outbox.map(x=>x.op_id));amWa('${id}');JSON.stringify({ops:D.outbox.filter(x=>!seen.has(x.op_id)).map(x=>[x.type,{...x.payload,id:'x'}]),link:window.__o})`));
+    const st = newStorage(s0), a = M.suggestions(s0, now).find((x) => x.a.item_id === id).a, r = M.prepare(st, s0, a, now), n = C.load(st);
+    assert.deepEqual(n.outbox.map((x) => [x.type, { ...x.payload, id: 'x' }]), o.ops, id);
+    assert.equal(r.link, o.link);
+  }
+  assert.equal(M.openWa(newStorage(s0), s0, 'nope'), null, 'waOpen does nothing for a message that is not there');
+  assert.equal(M.canSee({ auth: { user: { role: 'seller' } } }), false);
+  dom.window.close();
+});
+
 // M3.4b.0: the home and treasury numbers (web/src/app/home.ts) against V.home, V.tr and homeExtra in the real old interface.
 const H = require('../web/src/app/home.ts');
 const homeState = () => {

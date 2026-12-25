@@ -3,7 +3,7 @@
 // الزبون (وعلى الهاتف صفحة برجوع): «تعديل» و«مراسلة واتساب» و«بيع لها»، والإنفاق والفواتير وآخر زيارة والتفضيل من إحصاءات الخادم،
 // والمشتريات من /customers/profile (تحتاج اتصالاً كالقديمة)، والأمانات لدى المتجر من am المشترك، والملاحظات. والهوية مخفية: وسم «هوية
 // محفوظة» وحده، وحقلاها في النموذج تحت «الهوية (اختياري)» مطويّين، وصورتها تُصغَّر كالقديمة ولا تُعرض. للمالك والبائع (القرار 9)،
-// و«رابط البوابة» للمالك، ولا نموذج ولا أزرار قبل القراءة الأولى (hasRead).
+// و«رابط البوابة» للمالك، ولا نموذج ولا أزرار قبل القراءة الأولى (hasRead). ومنذ M3.9.1 «رسائل واتساب» في الترويسة للمالك بعدد ما ينتظر.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError } from '../client/index.ts';
 import { Alert } from '../ui/Alert.tsx';
@@ -11,6 +11,7 @@ import { Button } from '../ui/Button.tsx';
 import { Link } from '../ui/Link.tsx';
 import { AppShell } from './AppShell.tsx';
 import { groups } from './amanat.ts';
+import { amSuggestions, waPending } from './home.ts';
 import { getCart, setCart } from './cart.ts';
 import {
   ago, countText, cuForm, customerOf, customerRows, ID_MAX, IMG_Q, IMG_SIDE, INV_LIMIT, invItems, NAME_MAX, NOTES_MAX, portalLink,
@@ -239,6 +240,7 @@ export function Customers() {
     return () => { alive = false; clearInterval(t); };
   }, [sid, role]);
   if (role !== 'owner' && role !== 'seller') return <AppShell section="cu"><h1 className="text-screen font-extrabold">الزبائن</h1><Alert>الزبائن للمالك والبائع.</Alert></AppShell>;
+  const waN = waPending(s) + amSuggestions(s); // M3.9.1 (القرار 3): ما ينتظر في رسائل واتساب، كبند «يحتاجك الآن» في الرئيسية
   const rows = customerRows(s, q), all = customerRows(s, ''), stats = statsOf(s), noPhone = all.filter((c) => !c.phone).length;
   const picked = sel ? (customerOf(s, sel) as CustRow | undefined) : undefined, open = mode === 'add' || !!picked;
   const choose = (id: string) => { setSel(id); setMode(''); setNote(null); };
@@ -246,7 +248,10 @@ export function Customers() {
 
   return (
     <AppShell section="cu">
-      <h1 className="text-screen font-extrabold">الزبائن</h1>
+      <div className="flex items-center gap-2.5">
+        <h1 className="flex-1 text-screen font-extrabold">الزبائن</h1>
+        {role === 'owner' ? <Link to="/messages" className="font-bold">رسائل واتساب{waN ? ' (' + waN + ')' : ''}</Link> : null}
+      </div>
       {!write ? <Alert tone="warn">لم تُقرأ بيانات المتجر على هذا الجهاز بعد: اتصل بالخادم مرة ليظهر الزبائن.</Alert> : null}
       {statErr ? <Alert tone="bad">تعذّر تحميل إحصاءات الزبائن: {statErr}</Alert> : null}
       {note ? <Alert tone={note.tone}>{note.text}</Alert> : null}
