@@ -182,3 +182,37 @@ test('the worker (node:vm): install stores SHELL under the new name, activate de
   assert.deepEqual(old.log.added, ['dhahab-shell-v1', BASE]);
   assert.deepEqual(old.log.deleted, []);
 });
+
+// M4.0.0 (docs/migration-plan.md «M4.0: PR plan»، القرار 5): فتح شاشة من الواجهة الجديدة أو إعادة تحميلها يأتي من الشبكة، وعند الانقطاع
+// تجيب الذاكرة بقشرة /app/. ولا تُجاب من الذاكرة الأصولُ خارج SHELL ولوحة المنصة وAPI وطلب غير تنقّل ومصدر آخر، ولا يُخزَّن الجواب.
+test('M4.0.0: navigating to a screen under /app/ goes to the network, and offline gets the cached /app/ shell', async () => {
+  setId(undefined);
+  const { text } = await sw(built);
+  const run = (online, cached) => {
+    const handlers = {}, puts = [], asked = [];
+    const caches = { open: async () => ({ addAll: async () => {}, put: async (k) => puts.push(k.url || k) }), keys: async () => [], delete: async () => true,
+      match: async (k) => { asked.push(typeof k === 'string' ? k : k.url); return cached && k === '/app/' ? 'cached-shell' : undefined; } };
+    const ERR = { error: true };
+    vm.runInNewContext(text, { self: { addEventListener: (t, fn) => { handlers[t] = fn; }, skipWaiting() {}, clients: { claim() {} } }, caches, URL,
+      location: { origin: 'https://shop.example' }, Response: { error: () => ERR },
+      fetch: async (r) => { if (!online) throw new TypeError('offline'); return { from: 'network', url: r.url, clone: () => ({}) }; } });
+    const go = async (url, mode = 'navigate', method = 'GET') => {
+      let p = null; handlers.fetch({ request: { url, method, mode }, respondWith: (x) => { p = x; } }); return p === null ? 'not answered' : await p;
+    };
+    return { go, puts, asked, ERR };
+  };
+  const on = run(true, true);
+  for (const p of ['/app/inventory', '/app/sale?cust=c1', '/app/labels/print', '/app/settings/']) { const r = await on.go('https://shop.example' + p); assert.deepEqual([r.from, r.url], ['network', 'https://shop.example' + p], p); }
+  assert.deepEqual(on.puts, [], 'a screen response is not stored: the shell is /app/ itself');
+  const off = run(false, true);
+  for (const p of ['/app/inventory', '/app/sale?cust=c1', '/app/review']) assert.equal(await off.go('https://shop.example' + p), 'cached-shell', p);
+  const none = run(false, false);
+  assert.equal(await none.go('https://shop.example/app/inventory'), none.ERR, 'nothing cached yet: a network error, not undefined');
+  for (const [u, mode, m] of [['https://shop.example/app/admin', 'navigate'], ['https://shop.example/app/admin/payments', 'navigate'], ['https://shop.example/app/assets/x', 'navigate'],
+    ['https://shop.example/app/assets/gone-Zz1.js', 'navigate'], ['https://shop.example/app/inventory', 'cors'], ['https://shop.example/app/inventory', 'navigate', 'POST'],
+    ['https://shop.example/state', 'navigate'], ['https://shop.example/old/', 'navigate'], ['https://shop.example/app/file.txt', 'navigate'], ['https://evil.example/app/inventory', 'navigate']]) {
+    assert.equal(await off.go(u, mode, m), 'not answered', mode + ' ' + u);
+  }
+  await off.go('https://shop.example/app/');
+  assert.equal(off.asked.at(-1), 'https://shop.example/app/', '/app/ itself stays a SHELL path, answered as before by its own request');
+});
