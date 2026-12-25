@@ -26,17 +26,11 @@ test('M4.1.0: the frozen old interface is the eight files of SOURCE.json, each w
   assert.deepEqual(OLD.PARTS, ['core.js', 'mods1.js', 'mods2.js', 'mods3.js', 'mods4.js', 'boot.js']);
 });
 
-test('M4.1.0: while public/ still holds the old interface, the frozen copy is the same bytes, and oldIndex() is the page on /old/', async () => {
-  for (const f of FILES) assert.deepEqual(fs.readFileSync(path.join(ROOT, 'public', f)), fs.readFileSync(path.join(OLD.DIR, f)), f);
-  const dbjs = require('../db.js'), { createApp } = require('../server.js');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'old-ui-')), db = await dbjs.open(':memory:');
-  const srv = http.createServer(createApp(db, { archiveDir: path.join(dir, 'a'), uploadDir: path.join(dir, 'u'), webDir: path.join(dir, 'no-build') }));
-  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-  try {
-    const base = `http://127.0.0.1:${srv.address().port}`;
-    assert.equal(await (await fetch(base + '/old/')).text(), OLD.oldIndex(), 'the page the server serves');
-    assert.equal(await (await fetch(base + '/old/admin')).text(), OLD.oldAdmin(), 'the old panel the server serves (on /old/admin since M4.1.1)');
-  } finally { await new Promise((r) => srv.close(r)); fs.rmSync(dir, { recursive: true, force: true }); }
+// M4.1.2: the old interface is gone from public/. Only the service worker, the manifest and the icon stay, and the frozen copy is the only
+// place its files live (its bytes are checked against SOURCE.json above).
+test('M4.1.2: public/ holds none of the old interface any more, only sw.js, manifest.webmanifest and icon.svg', () => {
+  assert.deepEqual(fs.readdirSync(path.join(ROOT, 'public')).sort(), ['icon.svg', 'manifest.webmanifest', 'sw.js']);
+  for (const f of FILES) assert.equal(fs.existsSync(path.join(ROOT, 'public', f)), false, f);
 });
 
 // Condition of the coordinator's review on #301: the frozen copy is for test-pg alone. The Docker image does not copy test-pg/ (deploy/Dockerfile

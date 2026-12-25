@@ -2179,7 +2179,7 @@ test('whatIf() gives what V.wi gives for its three scenarios, with fractions in 
   assert.deepEqual([AN.change(0, 5), AN.change(100, 125)], [0, 25]);
   assert.deepEqual([AN.wiNum('12.5'), AN.wiNum(''), AN.wiNum('x'), AN.wiNum('-0.5', 9), AN.wiNum(' ', 9)], [12.5, 0, 0, -0.5, 9], 'a fraction kept, empty or not a number the fallback');
   assert.deepEqual(AN.SCENARIOS.map(([k]) => k), ['wage', 'scrap', 'stop']);
-  assert.ok(fs.readFileSync(path.join(__dirname, '../public/mods3.js'), 'utf8').includes(`let WI_={sc:'${AN.WI_DEFAULT.sc}',pct:${AN.WI_DEFAULT.pct},el:${AN.WI_DEFAULT.el},org:''}`), 'the old defaults');
+  assert.ok(OLD.read('mods3.js').includes(`let WI_={sc:'${AN.WI_DEFAULT.sc}',pct:${AN.WI_DEFAULT.pct},el:${AN.WI_DEFAULT.el},org:''}`), 'the old defaults');
   assert.match(AN.WI_NOTE, /تقدير/); assert.match(AN.WI_NOTE, /لا يُكتب/);
 });
 

@@ -1,7 +1,7 @@
 // M4.0.1 (docs/migration-plan.md «M4.0: PR plan»، القرارات 1 إلى 4 و7): / يخدم الواجهة الجديدة حين يوجد البناء، في jsdom على الخادم الحقيقي
 // من نسخة الاختبار web/dist-e2e/. يثبت: / و/index.html صفحة الجديدة نفسها، وبلا دخول تطلب الدخول، وبالدخول تعرض الرئيسية في /، وروابط القديمة
-// المحفوظة (/#am و/#fc وأخواتهما) تفتح الشاشة الجديدة المقابلة، والقسم الذي لا يراه الدور يفتح الرئيسية، و/#غير-معروف يبقى الرئيسية، والقديمة
-// على /old/ و/old تعمل وداخلة بالتخزين نفسه، وبلا بناء / القديمة كما كانت و/old/ أيضاً.
+// المحفوظة (/#am و/#fc وأخواتهما) تفتح الشاشة الجديدة المقابلة، والقسم الذي لا يراه الدور يفتح الرئيسية، و/#غير-معروف يبقى الرئيسية.
+// ومنذ M4.1.2 (حذف القديمة): /old/ و/old لا شيء (404)، وبلا بناء / صفحة «لم تُبنَ الواجهة» قصيرة بلا سكربت.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -18,10 +18,9 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  await call('POST','/users',{name:'علي',role:'seller',password:'seller-pass-1'},r.token);
  const se=await call('POST','/auth/login',{store_id:A,name:'علي',password:'seller-pass-1'});
  const seed=x=>{const s=mem();C.applyLogin(s,x);return s.getItem(C.KEY)};
- // 1) الخادم: / و/index.html صفحة الجديدة نفسها بلا تخزين، و/old/ و/old القديمة
+ // 1) الخادم: / و/index.html صفحة الجديدة نفسها بلا تخزين، و/old/ و/old لا شيء منذ M4.1.2
  for(const p of ['/','/index.html']){const x=await fetch(base+p);assert.equal(x.status,200,p);assert.equal(x.headers.get('cache-control'),'no-cache',p);assert.equal(await x.text(),NEW,p+': the new app')}
- for(const p of ['/old/','/old']){const x=await fetch(base+p),t=await x.text();assert.equal(x.status,200,p);assert.match(t,/const NAV=/,p+': the old app');assert.ok(!t.includes('/app/assets/'),p)}
- assert.equal((await fetch(base+'/old/x')).status,404,'only /old/ itself');
+ for(const p of ['/old/','/old','/old/x','/old/admin','/core.js','/shell.html','/admin.html']){assert.equal((await fetch(base+p)).status,404,p+': the old interface is gone')}
  class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
  const vc=()=>{const {VirtualConsole}=require('jsdom'),v=new VirtualConsole(),nav=[];v.on('jsdomError',e=>{if(/navigation/i.test(e.message))nav.push(e.message);else console.error(e)});return {v,nav}};
  const page=async(at,st)=>{
@@ -43,12 +42,11 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  p=await page('/#pos',seed(se));assert.ok(await until(()=>p.w.location.pathname==='/app/sale'),'the seller sells');p.close();
  p=await page('/#nope',seed(r));await wait(300);assert.equal(p.w.location.pathname,'/','an unknown hash stays on the home');p.close();
  p=await page('/app/inventory#am',seed(r));await wait(300);assert.equal(p.w.location.pathname,'/app/inventory','only / maps old links');p.close();
- // 5) القديمة على /old/ داخلة بالتخزين نفسه
- const o=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,x)=>fetch(new URL(u,base+'/'),x);w.localStorage.setItem(C.KEY,seed(r))}});
- assert.ok(await until(()=>o.window.eval('!!D.auth&&!syncing')),'the old app on /old/ opens logged in');assert.equal(o.window.location.pathname,'/old/');
- // 6) بلا بناء: / القديمة كما كانت، و/old/ أيضاً
+ // 5) بلا بناء: / صفحة قصيرة تقول إن الواجهة لم تُبنَ وكيف تُبنى، بلا سكربت ولا نمط، و/old/ لا شيء
  const srv2=http.createServer(createApp(db,{webDir:path.join(DIST,'no-build')}));await new Promise(r=>srv2.listen(0,r));const b2='http://localhost:'+srv2.address().port;
- for(const q of ['/','/old/']){const t=await (await fetch(b2+q)).text();assert.match(t,/const NAV=/,'no build: '+q+' is the old app')}
+ for(const q of ['/','/index.html']){const x=await fetch(b2+q),t=await x.text();assert.equal(x.status,200,q);assert.equal(x.headers.get('cache-control'),'no-cache',q);assert.equal(x.headers.get('x-content-type-options'),'nosniff',q);
+  assert.ok(t.includes('<title>ذَهَب</title>')&&/لم تُبنَ الواجهة على هذا الخادم بعد/.test(t)&&t.includes('npm run build:web'),'no build: '+q);assert.ok(!/<script|<style|\sstyle=|\son[a-z]+=/i.test(t),'no script or style: '+q)}
+ assert.equal((await fetch(b2+'/old/')).status,404,'no build: /old/ is gone too');
  srv2.close();
  console.log('APP ROOT OK');srv.close();process.exit(0)
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});

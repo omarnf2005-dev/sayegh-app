@@ -99,7 +99,7 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  s.click(s.btn('+ إصدار جديد',s.$('main section[aria-label="سياسة الاسترداد"]')));assert.ok(await until(()=>s.$('#lg_t')&&s.$('#lg_t').textContent==='إصدار جديد — سياسة الاسترداد'));
  s.type('#lt','سياسة الاسترداد');s.type('#lb','قصير');s.click(s.btn('حفظ كمسودة'));assert.ok(await until(()=>s.msg()==='النص قصير جداً أو طويل جداً'),'the server length');
  s.type('#lb','نراجع الطلب خلال {review_days_min} إلى {review_days_max} أيام عمل. <b>ليس HTML</b>');s.click(s.btn('حفظ كمسودة'));
- assert.ok(await until(()=>s.$('#lg_t')&&s.$('#lg_t').textContent.includes('v2')&&s.msg()==='حُفظت المسودة'),'the new draft opens');
+ assert.ok(await until(()=>s.$('#lg_t')&&s.$('#lg_t').textContent.includes('v2')&&s.msg()==='حُفظت المسودة'&&s.$('#lb')),'the new draft opens'); // M4.1.2: والحقول، فهي تُملأ بعد أول رسم للمستند (كان سباقاً في الاختبار)
  assert.ok(s.$('#lg_t').textContent.includes('مسودة'));assert.equal(s.$('#lb').value,'نراجع الطلب خلال {review_days_min} إلى {review_days_max} أيام عمل. <b>ليس HTML</b>');
  const pre=()=>s.$('pre[aria-label="معاينة"]');
  assert.ok(await until(()=>pre()&&pre().textContent.startsWith('نراجع الطلب خلال 3 إلى 5 أيام عمل.')),'the preview with the settings');

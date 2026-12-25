@@ -3,6 +3,7 @@
 // وأزرار الحالة المسموح بها وحدها، واسم الزبون إلزاماً للحجز، وأن العملية في الطابور وتحديثها المحلي مطابقان لـ setSt الحقيقي في
 // القديمة، ووصولها إلى الخادم، ودون اتصال، والمحاسب بلا أي زر يغيّر شيئاً، والبائع بالأزرار.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const OLDUI=require('../test-pg/lib/old-ui.cjs'); // M4.1.2: القديمة من نسختها المجمّدة، مرجعاً للمقارنة بعد حذفها
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -87,7 +88,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.ok(await until(async()=>(await srvItem('itm-003')).status==='جديد'));
  const mine=JSON.parse(s.w.localStorage.getItem(C.KEY));s.w.close();
  // 4) مطابقة setSt الحقيقي في القديمة: العملية والوصف والتحديث المحلي
- const old=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=()=>Promise.reject(new TypeError('offline'));w.localStorage.setItem(C.KEY,seedFor(r))}});
+ const old=new JSDOM(OLDUI.oldIndex(),{url:base+'/',runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=()=>Promise.reject(new TypeError('offline'));w.localStorage.setItem(C.KEY,seedFor(r))}});
  await wait(300);old.window.eval(`D.items=${JSON.stringify(mine.items)};D.outbox=[];D.auL=[];sim=true`);
  old.window.eval("setSt('itm-005','محجوزة','  أم علي ')");const od=JSON.parse(old.window.eval('JSON.stringify(D)'));old.window.close();
  s=await screen(seedFor(r),true);s.w.eval(`(()=>{const x=JSON.parse(localStorage.getItem(${JSON.stringify(C.KEY)}));x.items=${JSON.stringify(mine.items)};x.outbox=[];x.auL=[];localStorage.setItem(${JSON.stringify(C.KEY)},JSON.stringify(x));dispatchEvent(new Event('dhahab:store'))})()`);

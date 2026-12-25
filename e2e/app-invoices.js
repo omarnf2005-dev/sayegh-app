@@ -4,6 +4,7 @@
 // أو «الرقم يُعطى عند المزامنة» ثم يعود، والطباعة، وتبويب «الفواتير» في البيع والاستبدال، والبائع يرى فواتيره وحده، والمحاسب يرى الكل
 // بلا تبويبات البيع ولا شكر واتساب، وتنبيه ما قبل القراءة الأولى.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const OLDUI=require('../test-pg/lib/old-ui.cjs'); // M4.1.2: القديمة من نسختها المجمّدة، مرجعاً للمقارنة بعد حذفها
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -49,7 +50,7 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
   return {w,d,$,set,click,press,btn,stored,put,rows,nos:()=>rows().map(l=>l.dataset.no||l.dataset.op),text:()=>$('main').textContent}};
  // القديمة الحقيقية: ivl بالتصفية نفسها على التخزين نفسه
  const oldList=async(state,f)=>{
-  const old=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=()=>Promise.reject(new TypeError('offline'));w.localStorage.setItem(C.KEY,JSON.stringify(state))}});
+  const old=new JSDOM(OLDUI.oldIndex(),{url:base+'/',runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=()=>Promise.reject(new TypeError('offline'));w.localStorage.setItem(C.KEY,JSON.stringify(state))}});
   await wait(300);const out=JSON.parse(old.window.eval(`IVF=${JSON.stringify(f)};ivl();JSON.stringify(IV_.map(x=>x.no||x.op_id))`));old.window.close();return out};
 
  // 1) المالك: فواتير الخادم بمعرّف عمليتها، ومحلية بانتظار الترقيم أولاً

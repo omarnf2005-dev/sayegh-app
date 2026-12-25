@@ -166,11 +166,6 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
   s.w.close();
  }
 
- // «جرّب الشاشة الجديدة» في موردي القديمة (M3.6.2)
- {const old=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,y)=>fetch(new URL(u,base+'/'),y);w.localStorage.setItem(C.KEY,seedFor(r))}});
- assert.ok(await until(()=>old.window.eval('!!D.auth&&!syncing')));const od=old.window.document;old.window.eval("view='sp';render()");
- assert.ok(await until(()=>od.querySelector('#nwd a')),'the link in the old sp');
- assert.deepEqual([od.querySelector('#nwd a').getAttribute('href'),od.querySelector('#nwd a').textContent],['/app/suppliers','جرّب الشاشة الجديدة']);} // تبقى مفتوحة كما في الورشة: مزامنتها الخلفية تكتب في النافذة بعد إغلاقها
 
  srv.close();console.log('app-suppliers OK');process.exit(0);
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});

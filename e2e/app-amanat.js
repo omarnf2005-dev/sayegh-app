@@ -160,10 +160,5 @@ const PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAA
  assert.equal(s.$('#am_f'),null,'no form before the first read');assert.equal(s.btn('+ أمانة'),undefined);assert.equal(s.d.querySelectorAll('section[aria-label="قائمة الأمانات"] button').length,0,'no buttons');
  put(x=>{x.readSid=A});assert.ok(await until(()=>s.$('#am_f')&&s.btn('تسليم',s.row('f1'))),'back after the read');s.w.close();
 
- // «جرّب الشاشة الجديدة» في أمانات القديمة (M3.5.4)
- {const old=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,y)=>fetch(new URL(u,base+'/'),y);w.localStorage.setItem(C.KEY,seedFor(r))}});
- assert.ok(await until(()=>old.window.eval('!!D.auth&&!syncing')));const od=old.window.document;old.window.eval("view='am';render()");
- assert.ok(await until(()=>od.querySelector('#nwm a')),'the link in the old am');
- assert.deepEqual([od.querySelector('#nwm a').getAttribute('href'),od.querySelector('#nwm a').textContent],['/app/amanat','جرّب الشاشة الجديدة']);} // تبقى مفتوحة: مزامنتها الخلفية تكتب في النافذة بعد إغلاقها، والعملية تنتهي بعدها
  srv.close();console.log('app-amanat OK');process.exit(0);
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});

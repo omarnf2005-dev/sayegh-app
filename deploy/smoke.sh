@@ -1,6 +1,6 @@
 #!/bin/sh
 # M2.2 (docs/migration-plan.md «M2: PR plan»): فحص صورة Docker المبنية. يشغّلها بحجم بيانات جديد وسر عشوائي، وينتظر /health، ثم يطلب
-# الواجهة الجديدة على / و/app/ والقديمة على /old/ (منذ M4.0.1) ولوحة المنصة، ويتأكد أن ملفات public/ غير المخدومة تبقى 404، وأن العملية تعمل بالمستخدم node وتكتب القاعدة
+# الواجهة الجديدة على / و/app/ ولوحة المنصة، ويتأكد أن الواجهة القديمة (حُذفت في M4.1.2) وملفاتها 404، وأن العملية تعمل بالمستخدم node وتكتب القاعدة
 # في /data. لا نشر ولا شبكة خارجية. الاستعمال: sh deploy/smoke.sh <image>
 set -eu
 img="${1:?image}"; port="${SMOKE_PORT:-18787}"; name="dhahab-smoke-$$"
@@ -18,22 +18,22 @@ check() { # path expected-status expected-content-type-prefix
 }
 check /health 200 application/json
 check / 200 text/html
-check /old/ 200 text/html # M4.0.1: القديمة على /old/ حتى M4.1
+check /old/ 404 application/json # M4.1.2: القديمة حُذفت
 check /app/ 200 text/html
-# M4.1.1: /admin يحوّل إلى اللوحة الجديدة، والقديمة على /old/admin حتى M4.1.2
+# M4.1.1: /admin يحوّل إلى اللوحة الجديدة، والقديمة على /old/admin حُذفت في M4.1.2
 [ "$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$base/admin")" = "302 $base/app/admin" ] || { echo "FAIL: /admin does not redirect to /app/admin"; exit 1; }
 echo "ok   /admin -> 302 /app/admin"
 check /app/admin 200 text/html
-check /old/admin 200 text/html
+check /old/admin 404 application/json
 check /sw.js 200 text/javascript
 check /core.js 404 application/json
+check /admin.html 404 application/json
 check /app/assets/missing.js 404 application/json
 asset="$(curl -s "$base/app/" | grep -o '/app/assets/index-[A-Za-z0-9_-]*\.js' | head -n 1)"
 [ -n "$asset" ] || { echo "FAIL: no script in /app/"; exit 1; }
-# M4.0.1: / يخدم الواجهة الجديدة نفسها، و/old/ القديمة
+# M4.0.1: / يخدم الواجهة الجديدة نفسها
 [ "$(curl -s "$base/")" = "$(curl -s "$base/app/")" ] || { echo "FAIL: / is not the new app"; exit 1; }
-curl -s "$base/old/" | grep -q 'const NAV=' || { echo "FAIL: /old/ is not the old app"; exit 1; }
-echo "ok   / is the new app, /old/ the old one"
+echo "ok   / is the new app"
 check "$asset" 200 text/javascript
 # M2.3: عامل الخدمة يخزّن الواجهة الجديدة وأصلها، وباسم ذاكرة من معرّف البناء إن مُرّر (SMOKE_BUILD_ID)
 sw="$(curl -s "$base/sw.js")"

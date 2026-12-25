@@ -3,6 +3,7 @@
 // Google بلا كلمة مرور، وربط حساب Google، ورمز القفل (التعيين والتغيير والإزالة وبصمته كما pinHash في القديمة)، وقفل الشاشة بعد الخمول
 // وفتحها، وأن النشاط يؤخّره، وأن رمزاً عيّنته القديمة يقفل الجديدة، ورابط التحقق الثنائي، وبطاقتها ورابطها في القديمة.
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const OLDUI=require('../test-pg/lib/old-ui.cjs'); // M4.1.2: القديمة من نسختها المجمّدة، مرجعاً للمقارنة بعد حذفها
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -65,11 +66,9 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  s.set('#pin0','5678');s.set('#pin1','');await s.press('تغيير أو إزالة الرمز');await say(s,'أُزيل القفل','removed');assert.equal(s.stored().pinh,'');
  assert.ok(s.$('a[href="/app/security"]'),'the two-factor link');s.w.close();
  // 4) البصمة كما pinHash في القديمة، ورمز عيّنته القديمة يقفل الجديدة بعد الخمول، والنشاط يؤخّره
- const o=await JSDOM.fromURL(base+'/old/',{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,x)=>fetch(new URL(u,base+'/'),x);w.localStorage.setItem(C.KEY,seedFor(r))}});
+ const o=new JSDOM(OLDUI.oldIndex(),{url:base+'/',runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){w.fetch=(u,x)=>fetch(new URL(u,base+'/'),x);w.localStorage.setItem(C.KEY,seedFor(r))}});
  assert.ok(await until(()=>o.window.eval('!!D.auth&&!syncing')),'old app logged in');
  assert.deepEqual([o.window.eval("pinHash('1234')"),o.window.eval("pinHash('5678')")],[h1234,h5678],'the same hash as the old interface');
- o.window.eval("view='st';render()");assert.ok(await until(()=>o.window.document.querySelector('#nwa a')),'the link in the old account card');
- assert.equal(o.window.document.querySelector('#nwa a').getAttribute('href'),'/app/account');
  o.window.eval("D.pinh=pinHash('2468');save()");const fromOld=o.window.localStorage.getItem(C.KEY);o.window.close();
  s=await screen(fromOld,'/app/settings',400);
  for(let i=0;i<6;i++){await wait(120);s.d.dispatchEvent(new s.w.KeyboardEvent('keydown',{key:'a',bubbles:true}))}

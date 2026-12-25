@@ -4,7 +4,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import * as billing from '../domain/billing.ts';
 import * as legal from '../domain/legal.ts';
 import * as payments from '../domain/payments.ts';
@@ -20,7 +19,6 @@ import { decodeCursor, tuple, pageOf, withNext, nextHeaders } from './page.ts'; 
 
 type Rec = Record<string, any>;
 
-const __dirname = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'); // جذر المستودع، كما كان __dirname لـ admin.js
 
 const { DAY, PERIODS, FEATURES } = billing;
 const MAX_BODY = 1e6;
@@ -262,13 +260,11 @@ R('POST', '/payment-methods/:id', OWN, async (c?: any) => { const m = await paym
 // ---------- المعالج ----------
 const fails = new Map();
 function handler(db?: any, opts: any = {}) {
-  const page = () => fs.readFileSync(path.join(__dirname, 'public', 'admin.html'));
   return async (req?: any, res?: any, url?: any) => {
     const p = url.pathname;
     // M4.1.1 (docs/migration-plan.md «M4.1: PR plan»، القرار 1، موافقة المالك الصريحة 2026-12-25): /admin و/admin/ يحوّلان (302، لا دائماً)
-    // إلى لوحة المنصة الجديدة /app/admin، والقديمة على /old/admin حتى تُحذف في M4.1.2.
+    // إلى لوحة المنصة الجديدة /app/admin. والقديمة (/old/admin) حُذفت في M4.1.2.
     if (p === '/admin' || p === '/admin/') { res.writeHead(302, { location: '/app/admin', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' }); res.end(); return true; }
-    if (p === '/old/admin') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' }); res.end(page()); return true; }
     if (!p.startsWith('/admin/api/')) return false;
     const send = (s?: any, o?: any, extra: any = {}) => { res.writeHead(s, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', ...extra }); res.end(JSON.stringify(o)); };
     try {
