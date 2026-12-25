@@ -947,6 +947,66 @@ test('branches.ts counts and values as V.br (without the wage of an item with no
   dom.window.close();
 });
 
+// M3.9.3: المراجعة (review.ts) كما V.rv وresolveCf وmoreCf الحقيقية في public/core.js، على الخادم الحقيقي.
+test('review.ts lists as V.rv, removes as «تمت المراجعة», reads more as moreCf and resolves as resolveCf', async () => {
+  const R = require('../web/src/app/review.ts');
+  const dom = await oldApp(saved), s0 = JSON.parse(saved), sid = s0.auth.store_id, token = s0.auth.token;
+  const st = db.prepare("INSERT INTO conflicts(store_id,op_id,reason,op,status,t) VALUES(?,?,?,?,'open',?)");
+  db.exec('BEGIN'); for (let i = 0; i < 502; i++) st.run(sid, 'rv-op' + i, i % 2 ? 'ITEM_ALREADY_SOLD' : 'سبب ' + i, JSON.stringify({ type: i % 3 ? 'sale' : 'item.add' }), 1000 + i); db.exec('COMMIT');
+  const now = Date.now();
+  const rej = [{ t: now, type: 'بيع', status: 'conflict', msg: 'بيعت مسبقاً: قلادة' }, { t: now, type: 'customer.set', status: 'rejected', msg: 'رقم واتساب غير صالح' }, { t: now, type: 'بيع', status: 'conflict', msg: 'بيعت مسبقاً: قلادة' }];
+  const sl = Array.from({ length: 30 }, (_, i) => ({ t: now - i, type: ['بيع', 'تحديث سعر', 'customer.set'][i % 3], status: ['applied', 'conflict', 'rejected'][i % 3], msg: i % 3 ? 'م' + i : '' }));
+  ev(dom, `D.rej=${JSON.stringify(rej)};D.sl=${JSON.stringify(sl)};D.auth.user.role='owner';save()`);
+  await ev(dom, 'refresh()');
+  assert.ok(await until(() => ev(dom, 'D.cf.length===500&&!!D._n_cf')), 'the old app read the first page');
+  const ns = newStorage({ ...s0, rej, sl }), api = C.createApi(nodeFetch, () => token, base);
+  await C.pullState(ns, api);
+  const rows = (dom2) => JSON.parse(ev(dom2, "JSON.stringify([...document.querySelectorAll('.it')].map(e=>e.textContent))"));
+  ev(dom, "go('rv')");
+  const html = rows(dom), n = C.load(ns);
+  assert.deepEqual(n.cf.map((c) => c.id), JSON.parse(ev(dom, 'JSON.stringify(D.cf.map(c=>c.id))')), 'the same first page');
+  assert.equal(n._n_cf, ev(dom, 'D._n_cf'));
+  // what V.rv shows: the rejected with their tag and message, the conflicts with the old raw type, the last 25 of the log
+  const mine = [
+    ...R.rejOf(n).map((r) => r.type + ' ' + R.rejTag(r) + r.msg + 'تمت المراجعة'),
+    ...R.cfOf(n).map((c) => String(c.op.type) + ' · ' + c.reason + new Date(c.t).toLocaleDateString('en-GB')),
+    ...R.slOf(n).map((r) => R.slTag(r) + ' ' + r.type + (r.msg ? ' · ' + r.msg : '')),
+  ];
+  assert.equal(html.length, mine.length, 'as many rows');
+  mine.forEach((m, i) => assert.ok(html[i].replace(/\s+/g, ' ').startsWith(m.replace(/\s+/g, ' ')), i + ': ' + html[i] + ' / ' + m));
+  assert.equal(R.slOf(n).length, 25);
+  assert.equal(R.cfType(n.cf[0]), 'إضافة مخزون', 'the new screen names the operation in Arabic (the deliberate difference)');
+  // «تمت المراجعة» on the second of two equal rows: one removed, as D.rej.splice
+  ev(dom, 'D.rej.splice(2,1);save()'); R.reviewed(ns, rej[2], 2);
+  assert.deepEqual(C.load(ns).rej, JSON.parse(ev(dom, 'JSON.stringify(D.rej)')));
+  R.reviewed(ns, { t: 1, type: 'x', status: 'rejected' }); assert.equal(C.load(ns).rej.length, 2, 'a row that is not there: nothing removed');
+  const two = newStorage({ rej: [{ ...rej[0], msg: 'أ' }, { ...rej[0], msg: 'ب' }] }); R.reviewed(two, { ...rej[0], msg: 'ب' }); assert.deepEqual(C.load(two).rej.map((r) => r.msg), ['أ'], 'the row with its own message');
+  const moved = newStorage({ rej: [rej[1], rej[0]] }); R.reviewed(moved, rej[0], 0); assert.deepEqual(C.load(moved).rej, [rej[1]], 'another tab moved the row: removed by its values');
+  // «عرض المزيد»
+  await ev(dom, 'moreCf()');
+  assert.equal(await R.moreCf(ns, api), null);
+  assert.deepEqual(C.load(ns).cf.map((c) => c.id), JSON.parse(ev(dom, 'JSON.stringify(D.cf.map(c=>c.id))')), 'the next page');
+  assert.equal(C.load(ns).cf.length, 502); assert.equal(C.load(ns)._n_cf, null); assert.equal(ev(dom, 'D._n_cf'), null);
+  assert.equal(await R.moreCf(ns, api), null, 'no next page: nothing to read');
+  // «تمت المعالجة»: the old resolves one, the new another; the server has both resolved, and each reads again
+  const [a, b] = C.load(ns).cf;
+  await ev(dom, `resolveCf(${a.id})`);
+  assert.equal(await R.resolve(ns, api, b.id), null);
+  const notes = db.prepare('SELECT id,status,note,resolved_by FROM conflicts WHERE id IN (?,?) ORDER BY id').all(a.id, b.id);
+  assert.deepEqual(notes.map((x) => [x.status, x.note, x.resolved_by]), [['resolved', 'تمت المراجعة', 'المالك'], ['resolved', 'تمت المراجعة', 'المالك']]);
+  assert.equal(C.load(ns).cf.length, 500, 'read again: the first page of what is still open');
+  assert.equal(await R.resolve(ns, async () => { throw new C.ApiError('غير موجود', 404, 'NOT_FOUND'); }, 1), 'غير موجود');
+  assert.equal(await R.resolve(ns, async () => { throw new C.ApiError('net', 0, '', true); }, 1), 'يتطلب اتصالاً بالإنترنت');
+  // roles
+  const seller = { ...C.load(ns), auth: { ...s0.auth, user: { ...s0.auth.user, role: 'seller' } } };
+  assert.deepEqual(R.cfOf(seller), [], 'no conflicts for the seller'); assert.equal(R.canSee(seller), true);
+  assert.equal(R.canSee({ auth: { user: { role: 'accountant' } } }), false); assert.equal(R.canSee({ auth: null }), false);
+  assert.deepEqual(['conflict', 'rejected', 'error', 'x'].map((status) => R.rejTag({ status })), ['تعارض', 'مرفوضة', 'مرفوضة', 'مرفوضة'], 'as V.rv: a conflict, and anything else refused');
+  assert.deepEqual(['applied', 'conflict', 'rejected', 'error'].map((status) => R.slTag({ status })), ['نجحت', 'تعارض', 'فشلت', 'فشلت']);
+  db.exec("UPDATE conflicts SET status='resolved' WHERE op_id LIKE 'rv-op%'");
+  dom.window.close();
+});
+
 // M3.4b.0: the home and treasury numbers (web/src/app/home.ts) against V.home, V.tr and homeExtra in the real old interface.
 const H = require('../web/src/app/home.ts');
 const homeState = () => {
