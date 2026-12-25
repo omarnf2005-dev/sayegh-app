@@ -11,8 +11,12 @@ const TONE: Record<string, string> = {
   active: 'text-ok border-ok', trial: 'text-muted border-line', grace: 'text-warn border-warn', readonly: 'text-warn border-warn',
   expired: 'text-bad border-bad', suspended: 'text-ink border-line', cancelled_pending: 'text-warn border-warn',
 };
+/** وسم بلون حالة اشتراك (tone) ونصّ آخر، لحالات الدفع والاسترداد والطرق (M3.8.3). */
+export function Tag({ tone, children }: { tone: string; children: React.ReactNode }) {
+  return <span className={'inline-flex whitespace-nowrap rounded-full border px-2.5 text-[12px] font-bold ' + (TONE[tone] || 'text-ink border-line')}>{children}</span>;
+}
 export function StatusTag({ status }: { status: string }) {
-  return <span className={'inline-flex whitespace-nowrap rounded-full border px-2.5 text-[12px] font-bold ' + (TONE[status] || 'text-ink border-line')}>{SL[status] || status}</span>;
+  return <Tag tone={status}>{SL[status] || status}</Tag>;
 }
 const COUNT: Record<string, string> = { active: 'text-ok', grace: 'text-warn', readonly: 'text-warn', expired: 'text-bad', cancelled_pending: 'text-warn' };
 

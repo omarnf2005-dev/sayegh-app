@@ -291,6 +291,7 @@ test('the bodies: those the old page sends, and what it would round or send as t
   assert.deepEqual(BO.refundBody('approve', 'م', rf), { body: { decision: 'approve', reason: 'م', amount: 25000, method: 'تحويل', ref: 'R1', action: 'stop_renewal' } });
   assert.deepEqual(BO.refundBody('reject', 'لا', rf), { body: { decision: 'reject', reason: 'لا' } });
   for (const amount of ['', '1.5', '-1']) assert.deepEqual(BO.refundBody('approve', '', { ...rf, amount }), { error: 'مبلغ الاسترداد عدد صحيح بالدينار' }, amount);
+  assert.deepEqual(BO.refundBody('reject', '  ', rf), { error: 'سبب الرفض إلزامي' }, 'M3.8.3: an empty reason before the request');
   // payment method: the account number goes only when typed, and never comes back
   const mf = { kind: 'visa', label: 'بطاقة', sort: '', account_holder: 'ع', instructions: 'ت', active: true, account_ref: '' };
   assert.deepEqual(BO.methodBody(mf), { body: { kind: 'visa', label: 'بطاقة', sort: 0, account_holder: 'ع', instructions: 'ت', active: true } });
@@ -326,4 +327,30 @@ test('M3.8.2: dates as the old page, the strip, the Arabic counts and the decisi
   assert.equal(SU.queues({ expiring_paid: new Array(19).fill(0) }, support)[0].note, 'تنتهي خلال 7 أيام', 'under the cap: no note');
   assert.deepEqual(SU.EXPIRING.map((x) => [...x]), [['', '—'], ['3', '3 أيام'], ['7', '7 أيام'], ['14', '14 يوماً'], ['30', '30 يوماً']]);
   assert.deepEqual(SU.SORTS.map((x) => [...x]), [['created', 'الأحدث'], ['expiry', 'الأقرب انتهاءً'], ['name', 'الاسم'], ['activity', 'آخر نشاط']]);
+});
+
+// M3.8.3: the payments helpers (web/src/admin/pay.ts)
+const PY = require('../web/src/admin/pay.ts');
+test('M3.8.3: the payment and refund colours, the refund actions and flags as the old page, the query, and the next order to review', () => {
+  assert.deepEqual(Object.fromEntries(Object.entries(PY.PCOL).map(([k, v]) => [k, 's-' + v])), oldConst('PCOL'), 'PCOL');
+  const ref = OLD.slice(OLD.indexOf('async function refundOpen'), OLD.indexOf('async function refundDecide'));
+  assert.deepEqual(PY.RX.map((x) => [...x]), [...ref.matchAll(/<option value="(\w+)">([^<]+)<\/option>/g)].map((m) => [m[1], m[2]]), 'RX');
+  assert.ok(ref.includes("{new:'جديد',approved:'معتمد',rejected:'مرفوض'}") || OLD.includes("{new:'جديد',approved:'معتمد',rejected:'مرفوض'}"));
+  assert.deepEqual(PY.RS, { new: 'جديد', approved: 'معتمد', rejected: 'مرفوض' });
+  assert.deepEqual(Object.fromEntries(Object.entries(PY.RCOL).map(([k, v]) => [k, 's-' + v])), { new: 's-grace', approved: 's-active', rejected: 's-readonly' });
+  const money = (n) => Number(n).toLocaleString('en-US'), E = (x) => x;
+  const oldFlag = new Function('money', 'E', 'return (f)=>' + ref.match(/\$\{x\.flags\.map\(\(f\)=>`<div class="al in">\$\{([\s\S]*?)\}<\/div>`\)/)[1])(money, E);
+  for (const f of [{ flag: 'duplicate_candidate', orders: ['a', 'b'] }, { flag: 'claimed_differs', claimed: 20000, expected: 25000 }, { flag: 'other' }]) assert.equal(PY.refundFlag(f), oldFlag(f), f.flag);
+  assert.equal(PY.tabOf('refunds'), 'refunds'); assert.equal(PY.tabOf('methods'), 'methods'); assert.equal(PY.tabOf(null), 'orders'); assert.equal(PY.tabOf('x'), 'orders');
+  assert.deepEqual(PY.PAY_DEFAULT, { status: 'submitted', q: '', page: 1 }, 'the old page starts with what waits');
+  assert.equal(PY.payQuery({ status: 'all', q: 'ref 1', page: 2 }), 'status=all&q=ref+1&page=2');
+  assert.equal(PY.claimedDiffers({ amount_claimed: null, amount_iqd: 5 }), false); assert.equal(PY.claimedDiffers({ amount_claimed: 5, amount_iqd: 5 }), false); assert.equal(PY.claimedDiffers({ amount_claimed: 4, amount_iqd: 5 }), true);
+  const rows = (...r) => r.map(([id, status]) => ({ id, status }));
+  const order = ['a', 'b', 'c', 'd'];
+  assert.equal(PY.nextOf(order, rows(['a', 'submitted'], ['b', 'submitted'], ['c', 'submitted']), 'b'), 'c', 'the one after');
+  assert.equal(PY.nextOf(order, rows(['a', 'submitted'], ['c', 'submitted']), 'b'), 'c', 'the current gone from the list after reading it again');
+  assert.equal(PY.nextOf(order, rows(['a', 'submitted'], ['c', 'approved'], ['d', 'rejected']), 'c'), 'a', 'decided ones are skipped, then from the start');
+  assert.equal(PY.nextOf(order, rows(['a', 'submitted'], ['b', 'approved']), 'a'), null, 'never back to itself');
+  assert.equal(PY.nextOf(order, rows(['d', 'submitted']), 'x'), 'd', 'not in the order: from the start');
+  assert.equal(PY.nextOf(['a', 'b'], rows(['a', 'submitted'], ['b', 'submitted'], ['z', 'submitted']), 'b'), 'a', 'only the order opened');
 });

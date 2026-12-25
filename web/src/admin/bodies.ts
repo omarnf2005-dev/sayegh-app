@@ -112,9 +112,9 @@ export function decideBody(act: 'approve' | 'reject', note: string, reason: stri
   return reason.trim() ? ok({ reason }) : no('سبب الرفض إلزامي، ويظهر للمحل');
 }
 
-/** قرار الاسترداد كـ refundDecide: المبلغ عدد صحيح بالدينار عند الاعتماد. */
+/** قرار الاسترداد كـ refundDecide: المبلغ عدد صحيح بالدينار عند الاعتماد، وسبب الرفض إلزامي. */
 export function refundBody(decision: 'approve' | 'reject', reason: string, f: { amount: string; method: string; ref: string; action: string }) {
-  if (decision === 'reject') return ok({ decision, reason });
+  if (decision === 'reject') return reason.trim() ? ok({ decision, reason }) : no<never>('سبب الرفض إلزامي'); // M3.8.3: الفارغ قبل الطلب، والخادم يشترط 3 أحرف
   const a = intOf(f.amount);
   if (a === null || a === undefined || a < 0) return no<never>('مبلغ الاسترداد عدد صحيح بالدينار');
   return ok({ decision, reason, amount: a, method: f.method, ref: f.ref, action: f.action });

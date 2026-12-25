@@ -1,0 +1,118 @@
+// M3.8.3: مراجعة طلب الدفع كـ payOpen في public/admin.html، في نافذة تملأ الشاشة على الهاتف (التصميم المعتمد: واحداً واحداً):
+// الحالة والمطلوب والمُدّعى (بلون المخالفة) وحالة المحل الآن، وأعلام المراجعة، والطريقة والمرجع والتواريخ والإيصال، والإيصال المرفق من الخادم
+// بالرمز (صورة أو رابط PDF، ورابط blob يُلغى عند الإغلاق أو الانتقال، القرار 8)، ثم القرار لما ينتظر المراجعة:
+// «قبول وتفعيل» بتأكيد القديمة، و«رفض مع سبب» بسبب إلزامي قبل الطلب (decideBody، والخادم يشترط 3 أحرف)، و«التالي» إلى ما بعده بانتظار
+// المراجعة في القائمة (nextOf). وبعد القرار رسالته، وتُقرأ التفاصيل والقائمة من جديد.
+import { useEffect, useRef, useState } from 'react';
+import { Alert } from '../ui/Alert.tsx';
+import { Button } from '../ui/Button.tsx';
+import { Field } from '../ui/Field.tsx';
+import { FLG, KL, PL, PS } from './labels.ts';
+import { adminApi } from './useAdmin.ts';
+import { decideBody } from './bodies.ts';
+import { dt, money } from './subs.ts';
+import { claimedDiffers, nextOf, PCOL } from './pay.ts';
+import { StatusTag, Tag, useLoad } from './parts.tsx';
+
+export type OrderRow = {
+  id: string; store_name: string; kind: string; plan_name?: string; period: string; amount_iqd: number; status: string; created_at: number;
+  decision_reason?: string | null; receipt_no?: string | null; method: string | null; reference_no: string | null; paid_at: number | null; amount_claimed: number | null; flags: string[];
+};
+type Detail = {
+  order: OrderRow; submission: { proof_mime: string } | null; expected: { amount_iqd: number };
+  store: { status: string }; other_orders: { id: string; kind: string; status: string; amount_iqd: number }[];
+};
+type Proof = { url: string; image: boolean } | { error: string } | null;
+
+const Stat = ({ children, k }: { children: React.ReactNode; k: string }) => (
+  <div className="rounded-[14px] border border-line bg-bg px-3 py-2.5">{children}<span className="block text-[13px] text-muted">{k}</span></div>
+);
+
+/** الإيصال المرفق من الخادم، ورابطه يُلغى حين تُغلق النافذة أو يُفتح طلب آخر. */
+function useProof(id: string, has: boolean): Proof {
+  const [p, setP] = useState<Proof>(null);
+  useEffect(() => {
+    if (!has) return;
+    let live = true, url = '';
+    setP(null);
+    adminApi.file('/payments/' + encodeURIComponent(id) + '/proof', 'تعذّر تحميل الإيصال').then(
+      (b) => { url = URL.createObjectURL(b); if (live) setP({ url, image: b.type.startsWith('image/') }); else URL.revokeObjectURL(url); },
+      (e) => { if (live) setP({ error: e instanceof Error ? e.message : 'تعذّر تحميل الإيصال' }); },
+    );
+    return () => { live = false; if (url) URL.revokeObjectURL(url); };
+  }, [id, has]);
+  return p;
+}
+
+export function PayPanel({ id, order, rows, onOpen, onClose, onChanged }: { id: string; order: readonly string[]; rows: ReadonlyArray<{ id: string; status: string }>; onOpen: (id: string) => void; onClose: () => void; onChanged: () => void }) {
+  const { data: d, error, reload } = useLoad(async () => (await adminApi.call('GET', '/payments/' + encodeURIComponent(id))).body as unknown as Detail, [id]);
+  const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null), [busy, setBusy] = useState(false);
+  const [note, setNote] = useState(''), [reason, setReason] = useState('');
+  const close = useRef<HTMLButtonElement>(null);
+  const proof = useProof(id, !!d?.submission);
+  useEffect(() => { setMsg(null); setNote(''); setReason(''); close.current?.focus(); }, [id]);
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [onClose]);
+  const decide = async (act: 'approve' | 'reject') => {
+    const b = decideBody(act, note, reason);
+    if (b.error !== undefined) { setMsg({ tone: 'bad', text: b.error }); return; }
+    if (act === 'approve' && !confirm('اعتماد الدفعة وتفعيل/تجديد الاشتراك فوراً؟')) return;
+    setBusy(true); setMsg(null);
+    try {
+      const r = await adminApi.call('POST', '/payments/' + encodeURIComponent(id) + '/' + act, b.body);
+      setMsg({ tone: 'ok', text: act === 'approve' ? 'تم الاعتماد — الإيصال ' + String(r.body.receipt_no) : 'تم الرفض' }); reload(); onChanged();
+    } catch (x) { setMsg({ tone: 'bad', text: x instanceof Error ? x.message : 'خطأ' }); }
+    setBusy(false);
+  };
+  const next = nextOf(order, rows, id), o = d && d.order.id === id ? d.order : null, open = o?.status === 'submitted';
+  return (
+    <div role="dialog" aria-modal="true" aria-labelledby="pp_t" className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/50 md:px-2.5 md:py-6">
+      <div className="flex min-h-full w-full max-w-[860px] flex-col gap-3 border-line bg-card p-4 md:min-h-0 md:rounded-[16px] md:border">
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="pp_t" className="text-[20px] font-extrabold">{o ? (KL[o.kind] || o.kind) + ' — ' + o.store_name : 'مراجعة الدفعة'}</h2>
+          <Button ref={close} onClick={onClose}>إغلاق</Button>
+        </div>
+        {error ? <Alert tone="bad">{error}</Alert> : null}
+        {!o && !error ? <p>جارٍ التحميل…</p> : null}
+        {msg ? <Alert tone={msg.tone}>{msg.text}</Alert> : null}
+        {o && d ? (
+          <>
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+              <Stat k={(o.plan_name || '') + ' · ' + (PL[o.period] || o.period)}><Tag tone={PCOL[o.status] || ''}>{PS[o.status] || o.status}</Tag></Stat>
+              <Stat k="المطلوب (د.ع)"><b className="num block text-[18px]">{money(d.expected.amount_iqd)}</b></Stat>
+              <Stat k="المُدّعى دفعه"><b className={'num block text-[18px]' + (claimedDiffers(o) ? ' text-bad' : '')}>{o.amount_claimed == null ? '—' : money(o.amount_claimed)}</b></Stat>
+              <Stat k="حالة المحل الآن"><StatusTag status={d.store.status} /></Stat>
+            </div>
+            {o.flags.length ? <Alert tone="bad">أعلام المراجعة: {o.flags.map((g) => FLG[g] || g).join('، ')}</Alert> : null}
+            <p className="text-[13px] text-muted">
+              الطريقة: {o.method || '—'} · رقم العملية: <b dir="ltr">{o.reference_no || '—'}</b> · تاريخ الدفع: <span className="num">{dt(o.paid_at)}</span> · أُنشئ: <span className="num">{dt(o.created_at)}</span>
+              {o.receipt_no ? <> · الإيصال: <b className="num">{o.receipt_no}</b></> : null}{o.decision_reason ? <> · السبب: {o.decision_reason}</> : null}
+            </p>
+            {d.submission ? (
+              <section aria-label="الإيصال المرفق" className="flex flex-col gap-2 rounded-[14px] border border-line p-3.5">
+                <h3 className="font-extrabold">الإيصال المرفق</h3>
+                {!proof ? <p className="text-[13px] text-muted">جارٍ التحميل…</p> : 'error' in proof ? <Alert tone="bad">{proof.error}</Alert>
+                  : proof.image ? <img src={proof.url} alt="الإيصال" className="max-h-[420px] max-w-full rounded-[8px] border border-line" />
+                  : <a className="font-bold text-gold-ink underline" href={proof.url} target="_blank" rel="noopener">فتح ملف PDF</a>}
+              </section>
+            ) : <p className="text-[13px] text-muted">لم يُرسل التاجر تأكيد الدفع بعد.</p>}
+            {open ? (
+              <section aria-label="القرار" className="flex flex-col gap-2.5 rounded-[14px] border border-line p-3.5">
+                <h3 className="font-extrabold">القرار</h3>
+                <Field id="pnote" label="ملاحظة الاعتماد (اختيارية)" value={note} onChange={(e) => setNote(e.target.value)} />
+                <Field id="prej" label="سبب الرفض (إلزامي عند الرفض — يظهر للمحل)" value={reason} onChange={(e) => setReason(e.target.value)} />
+                <div className="flex flex-wrap gap-2">
+                  <Button tone="primary" disabled={busy} onClick={() => decide('approve')}>قبول وتفعيل</Button>
+                  <Button tone="danger" disabled={busy} onClick={() => decide('reject')}>رفض مع سبب</Button>
+                </div>
+              </section>
+            ) : null}
+            {d.other_orders.length ? <p className="text-[13px] text-muted">طلبات أخرى للمحل: {d.other_orders.map((x) => (KL[x.kind] || x.kind) + ' ' + money(x.amount_iqd) + ' (' + (PS[x.status] || x.status) + ')').join(' · ')}</p> : null}
+          </>
+        ) : null}
+        <div className="flex justify-end">
+          <Button disabled={!next || busy} onClick={() => next && onOpen(next)}>{next ? 'التالي' : 'لا غيره بانتظار المراجعة'}</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
