@@ -4,7 +4,8 @@
 //  1. each of the eight states gives its fields and its share of the monthly revenue: paid active, cancelled at period end and grace
 //     count (the owner's rule of 2026-12-25), the rest is zero; the share rounds half up at the boundaries of a quarter and a year;
 //     grace alone is also «at risk», a part of MRR and not added to it;
-//  2. the job writes rev 1 once per store and UTC day: twice the same day, at UTC midnight exactly, and two runs at once; a missed
+//  2. the job writes rev 1 once per store and Baghdad day (P5-S2.1: from 21:00 UTC, UTC midnight is not the boundary): twice the
+//     same day, at the boundary exactly, and two runs at once; a missed
 //     day stays empty;
 //  3. a correction is a new row with the next rev and a reason, the other fields from the latest rev, in platform_audit; rev 1 never
 //     changes, the read gives the latest rev; a correction without a reason, with a field outside the list or a bad amount, or of a
@@ -84,11 +85,15 @@ test('the eight states: their fields and their share of MRR (paid active, cancel
   assert.equal(snaps.mrrOf('active', 'paid', 'month', null), 0);
 });
 
-test('once per store and UTC day: twice the same day, at UTC midnight exactly, two runs at once; a missed day stays empty', async () => {
+test('once per store and Baghdad day: twice the same day, at 21:00 UTC exactly, two runs at once; a missed day stays empty', async () => {
   const a = await store(), b = await store();
   set(a, paid('month', 1000, { period_end: T0 + 40 * DAY, grace_ends_at: T0 + 47 * DAY }));
-  const end = Date.UTC(2026, 11, 21, 0, 0, 0);
-  await snaps.takeDailySnapshots(db, end - 1); // 23:59:59.999 of the 21st's eve: still the 20th
+  const end = Date.UTC(2026, 11, 20, 21, 0, 0); // midnight of the 21st in Baghdad
+  assert.equal(snaps.dayOf(end - 1), '2026-12-20');
+  assert.equal(snaps.dayOf(end), '2026-12-21');
+  assert.equal(snaps.dayOf(Date.UTC(2026, 11, 21, 0, 0, 0) - 1), '2026-12-21', 'UTC midnight is not the boundary');
+  assert.equal(snaps.dayOf(Date.UTC(2026, 11, 20, 0, 0, 0)), '2026-12-20', '03:00 in Baghdad');
+  await snaps.takeDailySnapshots(db, end - 1); // 23:59:59.999 in Baghdad: still the 20th
   const before20 = (await snaps.snapshotsFor(db, '2026-12-20')).length;
   assert.equal((await snaps.takeDailySnapshots(db, end - 1)).wrote, 0, 'the same day again: nothing');
   assert.ok((await rowOf('2026-12-20', a)) && (await rowOf('2026-12-20', b)), 'the stores made after the first run get theirs that day');
@@ -97,7 +102,7 @@ test('once per store and UTC day: twice the same day, at UTC midnight exactly, t
   assert.equal((await rowOf('2026-12-20', a)).price_iqd, 1000, 'the row of the day does not change');
   const [x, y] = await Promise.all([snaps.takeDailySnapshots(db, end), snaps.takeDailySnapshots(db, end)]);
   assert.equal(x.day, '2026-12-21');
-  assert.equal(x.wrote + y.wrote, before20, 'midnight UTC starts a new day, and two runs at once write each store once');
+  assert.equal(x.wrote + y.wrote, before20, 'midnight in Baghdad starts a new day, and two runs at once write each store once');
   assert.equal((await rowOf('2026-12-21', a)).price_iqd, 9999);
   assert.equal(db.prepare("SELECT COUNT(*) c FROM store_daily_snapshots WHERE day='2026-12-21'").get().c, before20);
   await snaps.takeDailySnapshots(db, end + 2 * DAY);
