@@ -1007,6 +1007,53 @@ test('review.ts lists as V.rv, removes as «تمت المراجعة», reads mor
   dom.window.close();
 });
 
+// M3.9.4: مفاتيح API (apikeys.ts) كما akNew وakRevoke وmoreOf('apik') الحقيقية في public/mods4.js وcore.js، على الخادم الحقيقي.
+test('apikeys.ts creates, revokes and pages as akNew, akRevoke and moreOf, and checks the name as akNew and the server', async () => {
+  const K = require('../web/src/app/apikeys.ts');
+  const dom = await oldApp(saved), s0 = JSON.parse(saved), w = dom.window, sent = [];
+  const real = w.fetch; w.fetch = (u, o) => { sent.push([String(u), (o && o.method) || 'GET', o && o.body ? JSON.parse(o.body) : null]); return real(u, o); };
+  w.confirm = () => true;
+  ev(dom, "D.auth.user.role='owner';go('api')");
+  const mine = [], api0 = C.createApi(nodeFetch, () => s0.auth.token, base), api = async (m, p, b) => { mine.push([p, m, b ?? null]); return api0(m, p, b); };
+  const oldReq = () => sent.filter((x) => x[0].includes('/apikeys')).map(([u, m, b]) => [u.replace(base, ''), m, b]);
+  for (const [n, sc, t] of [['  نظام المحاسبة  ', 'read,pos', '1'], ['لوحة', 'pos', '0'], ['ن'.repeat(60), 'read', '0']]) {
+    sent.length = 0; mine.length = 0;
+    ev(dom, `$('#ak_n').value=${JSON.stringify(n)};$('#ak_s').value='${sc}';$('#ak_t').value='${t}'`);
+    await ev(dom, 'akNew()');
+    const o = oldReq().find((x) => x[1] === 'POST');
+    const r = await K.createKey(api, { name: n, scopes: sc, sandbox: t === '1' });
+    assert.deepEqual(mine[0], o, n);
+    assert.match(r.key, t === '1' ? /^dhs_test_[0-9a-f]{40}$/ : /^dhs_live_[0-9a-f]{40}$/); assert.equal(r.note, 'احتفظ بالمفتاح الآن — لن يُعرض مرة أخرى.');
+  }
+  // the name: empty as akNew, and over 60 as the server, both before any request
+  for (const n of ['', '   ', 'ن'.repeat(61)]) { mine.length = 0; assert.equal(await K.createKey(api, { name: n, scopes: 'read', sandbox: false }), 'اسم المفتاح مطلوب'); assert.equal(mine.length, 0, JSON.stringify(n)); }
+  sent.length = 0; ev(dom, "$('#ak_n').value='   '"); await ev(dom, 'akNew()'); assert.equal(oldReq().filter((x) => x[1] === 'POST').length, 0, 'the old refuses the empty name too');
+  const srvRefuses = await api0('POST', '/apikeys', { name: 'ن'.repeat(61), scopes: 'read', sandbox: false }).catch((e) => e.message); assert.equal(srvRefuses, 'اسم المفتاح مطلوب');
+  // the list and revoke
+  const l = await K.listKeys(api);
+  ev(dom, "D._t_apik=0;ensure('apik','/apikeys',0,true)"); assert.ok(await until(() => ev(dom, 'D.apik&&D.apik.rows.length===6')));
+  assert.equal(l.rows.length, 6); assert.deepEqual(l.rows, JSON.parse(ev(dom, 'JSON.stringify(D.apik.rows)')), 'the same rows, newest first');
+  assert.ok(!JSON.stringify(l.rows).includes('key_hash') && l.rows.every((x) => x.prefix.length === 13));
+  sent.length = 0; mine.length = 0; const id = l.rows[0].id;
+  await ev(dom, `akRevoke('${id}')`); assert.equal(await K.revokeKey(api, l.rows[1].id), null);
+  assert.deepEqual(mine[0].slice(0, 2).concat([Object.keys(mine[0][2])]), oldReq().find((x) => x[1] === 'POST').slice(0, 2).concat([Object.keys(oldReq().find((x) => x[1] === 'POST')[2])]), 'POST /apikeys/revoke {id}');
+  const after = (await K.listKeys(api)).rows; assert.deepEqual(after.filter((x) => !x.active).map((x) => x.id).sort(), [id, l.rows[1].id].sort());
+  assert.equal(await K.revokeKey(api, 'nope'), 'مفتاح غير موجود');
+  // pages as moreOf('apik','/apikeys',['rows'])
+  const st = db.prepare('INSERT INTO api_keys(id,store_id,name,prefix,key_hash,created_at) VALUES(?,?,?,?,?,?)');
+  db.exec('BEGIN'); for (let i = 0; i < 200; i++) st.run('ck' + i, s0.auth.store_id, 'م ' + i, 'dhs_live_' + i, 'h' + i, 1000 + i); db.exec('COMMIT');
+  ev(dom, "D._t_apik=0;ensure('apik','/apikeys',0,true)");
+  assert.ok(await until(() => ev(dom, '!!D._n_apik&&D.apik.rows.length===200')));
+  const p1 = await K.listKeys(api); assert.equal(p1.next, ev(dom, 'D._n_apik')); assert.equal(K.keysUrl(p1.next), JSON.parse(ev(dom, "JSON.stringify(withAfter('/apikeys',D._n_apik))")));
+  await ev(dom, "moreOf('apik','/apikeys',['rows'])"); const p2 = await K.listKeys(api, p1.next);
+  assert.deepEqual([...p1.rows, ...p2.rows].map((x) => x.id), JSON.parse(ev(dom, 'JSON.stringify(D.apik.rows.map(x=>x.id))'))); assert.equal(p2.next, null); assert.equal(K.keysUrl(null), '/apikeys');
+  assert.equal(await K.listKeys(async () => { throw new C.ApiError('net', 0, '', true); }), 'يتطلب اتصالاً بالإنترنت');
+  assert.equal(K.canSee({ auth: { user: { role: 'seller' } } }), false); assert.equal(K.canSee({ auth: { user: { role: 'owner' } } }), true); assert.equal(K.canSee({ auth: null }), false);
+  assert.ok(K.docs('https://x.example').startsWith('curl https://x.example/api/v1/prices -H "x-api-key: dhs_live_…"'));
+  db.exec("DELETE FROM api_keys WHERE id LIKE 'ck%'");
+  dom.window.close();
+});
+
 // M3.4b.0: the home and treasury numbers (web/src/app/home.ts) against V.home, V.tr and homeExtra in the real old interface.
 const H = require('../web/src/app/home.ts');
 const homeState = () => {
