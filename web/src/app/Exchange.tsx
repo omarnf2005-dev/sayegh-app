@@ -12,7 +12,7 @@ import { setCart } from './cart.ts';
 import { CAR, f } from './format.ts';
 import { Receipt, type Invoice } from './Receipt.tsx';
 import { navigate } from './route.ts';
-import { aboveLimit, buyScrap, emptyCart, over, scrapDefault, scrapProblem, scrapTotal } from './sale.ts';
+import { aboveLimit, amlWarn, buyScrap, emptyCart, over, scrapDefault, scrapProblem, scrapTotal, threshold } from './sale.ts';
 import { SaleTabs } from './SaleTabs.tsx';
 import { changed, hasRead, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
@@ -27,9 +27,9 @@ export function Exchange() {
   // السعر المقترح يتبع سعر اليوم ما لم يكتب البائع سعراً (null)، فيظهر حين تصل الأسعار بعد فتح الشاشة.
   const [w, setW] = useState(''), [k, setK] = useState(21), [typed, setTyped] = useState<string | null>(null);
   const price = typed ?? String(scrapDefault(s, k));
-  const [cn, setCn] = useState(''), [ci, setCi] = useState(''), [ok, setOk] = useState(false), [err, setErr] = useState('');
+  const [cn, setCn] = useState(''), [ci, setCi] = useState(''), [ok, setOk] = useState(false), [aw, setAw] = useState(false), [err, setErr] = useState('');
   const [done, setDone] = useState<{ inv: Invoice; op: string } | null>(null);
-  const x = { w: Number(w), k, price: Number(price), cn, ci };
+  const x = { w: Number(w), k, price: Number(price), cn, ci, aw };
   const total = Number.isFinite(x.w * x.price) ? scrapTotal(x.w || 0, x.price || 0) : 0;
   const problem = scrapProblem(s, x);
 
@@ -51,7 +51,7 @@ export function Exchange() {
         <section aria-label="شراء الكسر" className="flex max-w-[640px] flex-col gap-3 rounded-[14px] border border-line bg-card p-4">
           <div className="grid gap-3 md:grid-cols-2">
             <div className="flex flex-col gap-1"><label htmlFor="ex_w" className="text-[13px] text-muted">وزن الذهب القديم (غ)</label>
-              <input id="ex_w" inputMode="decimal" value={w} onChange={(e) => { setW(e.target.value); setOk(false); }} className={IN + ' num'} /></div>
+              <input id="ex_w" inputMode="decimal" value={w} onChange={(e) => { setW(e.target.value); setOk(false); setAw(false); }} className={IN + ' num'} /></div>
             <div className="flex flex-col gap-1"><label htmlFor="ex_k" className="text-[13px] text-muted">العيار</label>
               <select id="ex_k" value={k} onChange={(e) => { const v = Number(e.target.value); setK(v); setTyped(null); setOk(false); }} className={IN}>
                 {CAR.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -59,7 +59,7 @@ export function Exchange() {
             <div className="flex flex-col gap-1"><label htmlFor="ex_st" className="text-[13px] text-muted">الحالة</label>
               <input id="ex_st" value="كسر" disabled className={IN + ' opacity-70'} /></div>
             <div className="flex flex-col gap-1"><label htmlFor="ex_g" className="text-[13px] text-muted">سعر شراء الكسر للغرام ({pct}% من سعر اليوم — قابل للتعديل)</label>
-              <input id="ex_g" inputMode="numeric" value={price} onChange={(e) => { setTyped(e.target.value); setOk(false); }} className={IN + ' num'} /></div>
+              <input id="ex_g" inputMode="numeric" value={price} onChange={(e) => { setTyped(e.target.value); setOk(false); setAw(false); }} className={IN + ' num'} /></div>
           </div>
           <div className="flex justify-between border-t border-dashed border-line pt-2 text-[22px] font-extrabold text-gold-ink"><span>الثمن</span><span className="num">{f(total)} {CUR}</span></div>
           {aboveLimit(s, total) ? (
@@ -75,8 +75,17 @@ export function Exchange() {
               </div>
             </div>
           ) : null}
+          {amlWarn(s, x, total) ? (
+            <div id="ex_aml" className="flex flex-col gap-2 rounded-ctl border border-warn px-3 py-2.5 text-warn">
+              <p className="font-bold">المبلغ يبلغ حد الإبلاغ (<span className="num">{f(threshold(s))}</span> {CUR}) ولم تُكتب هوية الزبون. يمكنك إتمام العملية، وتُسجَّل في سجل التدقيق تحت مسؤولية المحل.</p>
+              <label className="flex items-center gap-2.5 font-bold">
+                <input id="ex_aw" type="checkbox" checked={aw} onChange={(e) => setAw(e.target.checked)} className="size-[22px] accent-gold" />
+                <span>أفهم ذلك وأريد الإتمام</span>
+              </label>
+            </div>
+          ) : null}
           <label className="flex items-center gap-2.5 rounded-ctl border border-gold bg-gold/10 px-3 py-2.5 font-bold">
-            <input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} className="size-[22px] accent-gold" />
+            <input id="ex_ok" type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} className="size-[22px] accent-gold" />
             <span>تأكيد دفع الثمن نقداً للزبون في المجلس</span>
           </label>
           {err ? <Alert tone="bad">{err}</Alert> : problem && (w || price) ? <p id="ex_why" className="text-[13px] text-muted">{problem}</p> : null}

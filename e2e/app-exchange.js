@@ -36,7 +36,7 @@ const fm=n=>Math.round(n).toLocaleString('en-US');
   const press=async el=>{assert.ok(el,'the button is there');await wait(60);click(el)};
   const btn=t=>[...d.querySelectorAll('main button')].find(b=>b.textContent.trim()===t);
   const stored=()=>JSON.parse(w.localStorage.getItem(C.KEY));
-  return {w,d,$,set,click,press,btn,stored,box:()=>$('input[type=checkbox]'),buy:()=>btn('إتمام شراء الكسر'),text:()=>$('main').textContent}};
+  return {w,d,$,set,click,press,btn,stored,box:()=>$('#ex_ok')||$('#sl_ok'),buy:()=>btn('إتمام شراء الكسر'),text:()=>$('main').textContent}};
 
  // 1) الافتراضيات والتذكير
  let s=await screen(seedFor(r));assert.ok(await until(()=>s.stored().readSid&&s.stored().st.scrap_pct===92));
@@ -51,9 +51,9 @@ const fm=n=>Math.round(n).toLocaleString('en-US');
  s.click(s.box());assert.ok(await until(()=>s.box().checked));s.set('#ex_w','3.3');assert.ok(await until(()=>!s.box().checked),'a new weight clears the confirmation');s.click(s.box());assert.ok(await until(()=>!s.buy().disabled));
  assert.ok(s.text().includes(fm(Math.round(3.3*111780))+' د.ع'),'the price as the server computes it');
  // 3) الشراء دون اتصال: العملية كما exBuy والإيصال
- s.w.__off=true;await s.press(s.buy());assert.ok(await until(()=>/فاتورة شراء كسر/.test(s.text())),'the receipt');
+ s.w.__off=true;await s.press(s.buy());assert.ok(await until(()=>/ورقة شراء كسر/.test(s.text())),'the receipt');
  const op=s.stored().outbox.at(-1);assert.deepEqual([op.type,op.payload],['scrap.buy',{w:3.3,k:21,price:111780,received:true}]);
- assert.equal(s.stored().auL[0].det,`3.3غ عيار 21 · ${fm(Math.round(3.3*111780))} د.ع`);assert.ok(/المدفوع للزبون/.test(s.text())&&/الرقم يُعطى عند المزامنة/.test(s.text()));
+ assert.equal(s.stored().auL[0].det,`3.3غ عيار 21 · ${fm(Math.round(3.3*111780))} د.ع`);assert.ok(/المدفوع للزبون/.test(s.text())&&/يُعطى الرقم النهائي عند المزامنة/.test(s.text()));
  assert.equal(s.stored().items[0].id,'ks-'+op.op_id,'the scrap item, as exBuy adds it');
  // 4) الخطوة الثانية في البيع بـ ex_op
  await s.press(s.btn('الخطوة ٢: بيع الذهب الجديد'));assert.ok(await until(()=>s.w.location.pathname==='/app/sale'&&/الخطوة ٢ من ٢: بيع الذهب الجديد/.test(s.$('h1').textContent)),'step 2');
@@ -76,12 +76,20 @@ const fm=n=>Math.round(n).toLocaleString('en-US');
  // 5) فوق الحد: الهوية إلزامية مع القاعدة، واختيارية بدونها
  s=await screen(seedFor(r));assert.ok(await until(()=>s.stored().readSid));s.set('#ex_w','50');s.set('#ex_g','120000');
  assert.ok(await until(()=>/اسم الزبون ورقم هويته إلزاميان/.test(s.text())));s.click(s.box());await wait(80);assert.equal(s.buy().disabled,true,'blocked without the identity');
- s.set('#ex_cn',' أبو علي ');s.set('#ex_ci',' K-9 ');assert.ok(await until(()=>!s.buy().disabled));s.w.__off=true;await s.press(s.buy());assert.ok(await until(()=>/فاتورة شراء كسر/.test(s.text())));
+ s.set('#ex_cn',' أبو علي ');s.set('#ex_ci',' K-9 ');assert.ok(await until(()=>!s.buy().disabled));s.w.__off=true;await s.press(s.buy());assert.ok(await until(()=>/ورقة شراء كسر/.test(s.text())));
  assert.deepEqual(s.stored().outbox.at(-1).payload,{w:50,k:21,price:120000,received:true,customer:{name:'أبو علي',id_no:'K-9'}});
- assert.ok(/الزبون\s*أبو علي · K-9/.test(s.text()));s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.stored().outbox.length===0));s.w.close();
+ assert.ok(/الزبون: أبو علي/.test(s.text())&&/الهوية: K-9/.test(s.text()));s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.stored().outbox.length===0));s.w.close();
  C.enqueue(ns,'settings.set',{aml_enforce:false});await C.pushAll(ns,napi);
  s=await screen(seedFor(r));assert.ok(await until(()=>s.stored().readSid&&!s.stored().st.aml_enforce));s.set('#ex_w','50');s.set('#ex_g','120000');
- assert.ok(await until(()=>/اختياريان، وتُوسم الفاتورة للمراجعة/.test(s.text())));s.click(s.box());assert.ok(await until(()=>!s.buy().disabled),'buys without them');s.w.close();
+ assert.ok(await until(()=>/اختياريان، وتُوسم الفاتورة للمراجعة/.test(s.text())));s.click(s.box());await wait(80);
+ // INV.6 (قرار المالك 2026-12-29: تنبيه وتأكيد ولا منع): التنبيه وخانة التأكيد، ولا شراء قبلها، ثم الشراء بلا هوية في الخادم
+ assert.ok(/المبلغ يبلغ حد الإبلاغ \([\d,]+ د\.ع\) ولم تُكتب هوية الزبون\. يمكنك إتمام العملية، وتُسجَّل في سجل التدقيق تحت مسؤولية المحل\./.test(s.$('#ex_aml').textContent),'the warning');
+ assert.ok(s.buy().disabled&&s.$('#ex_why').textContent==='أكّد إتمام العملية فوق حد الإبلاغ بلا هوية أولاً','not before the confirmation');
+ s.click(s.$('#ex_aw'));assert.ok(await until(()=>!s.buy().disabled),'buys without them, once confirmed');
+ s.set('#ex_w','51');await wait(80);assert.equal(s.$('#ex_aw').checked,false,'a new amount asks again');s.click(s.$('#ex_aw'));s.click(s.box());assert.ok(await until(()=>!s.buy().disabled));
+ await s.press(s.buy());assert.ok(await until(()=>/ورقة شراء كسر/.test(s.text())));assert.equal(s.stored().outbox.at(-1).payload.customer,undefined,'no customer sent');
+ assert.ok(/توقيع البائع \(اختياري\): ________/.test(s.text()),'the optional signature line');
+ assert.ok(await until(()=>s.stored().outbox.length===0),'the server takes it');s.w.close();
  // 6) السعر المقترح يتبع الأسعار حين تصل، والمحاسب بلا استبدال
  s=await screen(seedFor(r,x=>{x.readSid=A;x.prices={};const {scrap_pct,...st}=x.st;x.st=st}),true);assert.equal(s.$('#ex_g').value,'0');assert.ok(/93% من سعر اليوم/.test(s.text()),'93% when the store has none');
  {const x=s.stored();x.prices={18:98000,21:121000,24:141000};s.w.localStorage.setItem(C.KEY,JSON.stringify(x));s.w.dispatchEvent(new s.w.Event('dhahab:store'))}

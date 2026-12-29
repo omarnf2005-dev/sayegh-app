@@ -481,7 +481,9 @@ const saleState = (over = {}) => ({
   ],
   ...over,
 });
-const strip = (inv) => { const { op_id, t, ...rest } = inv; return rest; };
+// INV.6: الفاتورة المحلية تحمل أيضاً طريقة العرض وبيانات البطاقة والفرع للطباعة، وليست في القديمة؛ تُفحص وحدها (extras).
+const strip = (inv) => { const { op_id, t, print_mode, card_bank, card_last4, branch_id, ...rest } = inv; return rest; };
+const extras = (inv) => [inv.print_mode, inv.card_bank, inv.card_last4, inv.branch_id];
 const oldSet = (dom, s) => ev(dom, `syncing=true;D.auth.user.name=${JSON.stringify(s.auth.user.name)};D.items=${JSON.stringify(s.items)};D.prices=${JSON.stringify(s.prices)};D.ptk=${JSON.stringify(s.ptk)};D.wages=${JSON.stringify(s.wages)};D.st=${JSON.stringify(s.st)};D.outbox=[];D.invL=[];D.auL=[]`);
 const newStorage = (s) => memStorage({ [C.KEY]: JSON.stringify({ ...C.defaults(), ...s }) });
 
@@ -511,6 +513,7 @@ test('sell() queues the sale, its description and its local invoice as core.js d
     assert.deepEqual([after.auL[0].type, after.auL[0].det], [old.au.type, old.au.det]);
     assert.deepEqual(strip(inv), strip(old.inv));
     assert.deepEqual(strip(after.invL[0]), strip(old.inv), 'the local invoice is in invL');
+    assert.deepEqual(extras(inv), ['detailed', null, null, 'main'], 'INV.6: detailed by default, no card details, the branch');
     assert.equal(after.invL[0].op_id, op.op_id);
     assert.deepEqual(after.items.map((i) => i.id), old.ids, 'the sold items are gone, as sell() drops them');
   }
@@ -549,7 +552,8 @@ test('buyScrap() queues scrap.buy, its scrap item and its local invoice as exBuy
     const old = JSON.parse(ev(dom, `view='ex';render();$('#xw').value='${x.w}';$('#xk').value='${x.k}';$('#xg').value='${x.price}';xp();`
       + (x.enforce ? `$('#xcn').value=${JSON.stringify(x.cn)};$('#xci').value=${JSON.stringify(x.ci)};` : '')
       + "exBuy();JSON.stringify({op:D.outbox[D.outbox.length-1],au:D.auL[0],inv:D.invL[0],it:D.items[0],ex:P_.exOp})"));
-    const sc = { w: x.w, k: x.k, price: x.price, cn: x.cn || '', ci: x.ci || '' };
+    // INV.6: فوق حد الإبلاغ بلا هوية تأكيد على الشاشة وحدها (aw)، والقديمة بلا تأكيد
+    const sc = { w: x.w, k: x.k, price: x.price, cn: x.cn || '', ci: x.ci || '', aw: true };
     assert.equal(S.scrapProblem(s, sc), null);
     const storage = newStorage(s), { op, inv } = S.buyScrap(storage, s, sc), after = C.load(storage);
     assert.equal(old.ex, old.op.op_id, 'step 2 sells with this operation');
@@ -559,6 +563,7 @@ test('buyScrap() queues scrap.buy, its scrap item and its local invoice as exBuy
     const { gp_t: a, ...l1 } = old.inv.lines[0], { gp_t: b, ...l2 } = inv.lines[0];
     assert.deepEqual(norm({ ...strip(inv), lines: [l2] }, op.op_id), norm({ ...strip(old.inv), lines: [l1] }, old.op.op_id));
     assert.ok(Math.abs(a - old.op.t) < 1000 && b === op.t);
+    assert.deepEqual([inv.print_mode, inv.branch_id], ['detailed', 'main'], 'INV.6: a scrap sheet is detailed, in its branch');
     assert.deepEqual(norm(after.items[0], op.op_id), norm(old.it, old.op.op_id), 'the scrap item on top, as exBuy() adds it');
     assert.equal(after.invL[0].op_id, op.op_id);
   }
@@ -570,14 +575,18 @@ test('buyScrap() queues scrap.buy, its scrap item and its local invoice as exBuy
   assert.equal(S.scrapProblem(s, { ...base0, price: 111000.5 }), 'اكتب سعر الغرام عدداً صحيحاً بلا كسور', 'old rounds; the new screen refuses');
   assert.equal(S.scrapProblem(s, { ...base0, w: 0 }), 'أدخل الوزن والسعر');
   assert.equal(S.scrapProblem(s, { ...base0, price: 0 }), 'أدخل الوزن والسعر');
-  assert.equal(S.scrapProblem(s, { ...base0, w: 100000 }), null);
+  assert.equal(S.scrapProblem(s, { ...base0, w: 100000, aw: true }), null); // INV.6: فوق الحد، مؤكَّداً
   assert.equal(S.scrapProblem(s, { ...base0, w: 100000.01 }), 'الوزن 100,000 غرام على الأكثر');
   assert.equal(S.scrapProblem(s, { ...base0, k: 20 }), 'عيار غير صالح');
   assert.equal(S.scrapProblem(s, { ...base0, price: 1e9 + 1 }), 'سعر الغرام غير صالح');
   const big = { ...base0, w: 1000 }, sOn = saleState({ st: { ...s.st, aml_enforce: 1 } });
   assert.equal(S.scrapProblem(sOn, big), 'تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان.');
   assert.equal(S.scrapProblem(sOn, { ...big, cn: 'علي', ci: 'A1' }), null);
-  assert.equal(S.scrapProblem(s, big), null, 'the rule off: flagged by the server, not refused');
+  // INV.6 (قرار المالك 2026-12-29: تنبيه وتأكيد ولا منع): القاعدة معطّلة، فوق الحد بلا هوية يطلب التأكيد على الشاشة، ثم لا يُرفض
+  assert.equal(S.scrapProblem(s, big), S.AML_CONFIRM, 'the rule off: confirm first');
+  assert.equal(S.scrapProblem(s, { ...big, aw: true }), null, 'the rule off, confirmed: flagged by the server, not refused');
+  assert.equal(S.scrapProblem(s, { ...big, cn: 'علي', ci: 'A1' }), null, 'with the ID nothing to confirm');
+  assert.equal(S.scrapProblem(sOn, { ...big, aw: true }), 'تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان.', 'the rule on: confirming never replaces the ID');
   assert.throws(() => S.buyScrap(newStorage(s), s, { ...base0, w: 0 }), /أدخل الوزن والسعر/);
   dom.window.close();
 });
