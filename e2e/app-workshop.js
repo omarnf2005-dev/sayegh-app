@@ -3,8 +3,10 @@
 // جديداً (القطع أو الوزن الداخل) دون اتصال ثم الخادم ورقمه بعد القراءة؛ و«قيد التصنيع» و«جاهز»؛ والاستلام بحساب الهدر والتكلفة كما calc()
 // والأجرة الكسرية مرفوضة قبل الطابور ثم الخادم؛ ورابط القطعة إلى المخزون؛ وخطأ القراءة؛ والمحاسب يرى الأوامر وتكلفتها بلا أزرار، والبائع
 // لا يقرأ الورشة ولا شاشة له، ولا كتابة قبل القراءة الأولى.
+// ومنذ P4-U.4 «إرسال الأمر عبر واتساب» و«تذكير الورشة عبر واتساب» للمالك (النص من القالب، والوصف وإلا أسماء القطع، والوزن والعيار والموعد،
+// والرقم رقم الورشة المحفوظ، ورسالة حية واحدة، والتذكير للمتأخر وحده، والورشة بلا رقم مرفوضة قبل الطابور، ثم الخادم بالورشة في الصف).
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
-const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),WK=require('../web/src/app/workshop.ts');
+const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),WK=require('../web/src/app/workshop.ts'),{TPL_DEF}=require('../web/src/app/templates.ts'),{g}=require('../web/src/app/items.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
 const DIST=path.join(__dirname,'..','web','dist-e2e');
@@ -65,7 +67,7 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
  assert.ok(l2.includes('جاهز للاستلام')&&!l2.includes('متأخر'),l2);
  assert.ok(l3.includes('مُستلَم')&&l3.includes('خرج 9.5غ · هدر 0.5غ (5%)')&&l3.includes('هدر مرتفع')&&l3.includes('أجرة 12,000 · تكلفة كلية 1,229,500 د.ع'),l3);
  assert.equal(s.row(o3).querySelectorAll('button').length,0,'no buttons on a received order');
- assert.deepEqual([...s.row(o1).querySelectorAll('button')].map(b=>b.textContent),['قيد التصنيع','جاهز','استلام']);
+ assert.deepEqual([...s.row(o1).querySelectorAll('button')].map(b=>b.textContent),['قيد التصنيع','جاهز','استلام','إرسال الأمر عبر واتساب','تذكير الورشة عبر واتساب'],'and since P4-U.4 the two WhatsApp buttons on a late order');
  const ev=[...s.d.querySelectorAll('section[aria-labelledby="wk_et"] tbody tr')].map(t=>[...t.children].map(c=>c.textContent));
  assert.deepEqual(ev,[['ورشة أبو علي','3','1','5%','0.5','0%','فوق الحد'],['ورشة مغلقة','0','0','—','0','—','']],JSON.stringify(ev));assert.ok(s.text().includes('حد الهدر المسموح 4%'),'the limit from the settings');
  // اسم القطعة المرسلة رابط إلى تفاصيلها
@@ -150,6 +152,35 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
   if(who==='owner'){a.dispatchEvent(new s.w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));assert.ok(await until(()=>s.w.location.pathname==='/app/workshop'&&s.$('h1').textContent.startsWith('الورشة')),'it opens the workshop');}
   s.w.close();
  }
+
+
+ // P4-U.4: واتساب إلى الورشة للمالك
+ {const w2=C.uid(),oa=C.uid(),ob=C.uid(),oc=C.uid(),it=C.uid();
+  C.enqueue(ns,'workshop.set',{id:w2,name:'ورشة بلا رقم',phone:''});C.enqueue(ns,'item.add',{item:{id:it,name:'قرط للتصليح',w:2.25,k:21,origin:org,stamped:true,status:'جديد',note:''}});
+  C.enqueue(ns,'workorder.create',{id:oa,workshop_id:w1,due:ymd(now-2*day),w_expected:2.2,descr:'',item_ids:[it]});
+  C.enqueue(ns,'workorder.create',{id:ob,workshop_id:w1,due:ymd(now+4*day),w_expected:7,descr:'خواتم',w_in:7.5,k:18});
+  C.enqueue(ns,'workorder.create',{id:oc,workshop_id:w2,due:ymd(now+4*day),w_expected:1,descr:'x',w_in:1,k:21});
+  const q=await C.pushAll(ns,napi);assert.equal(q.rejected.length,0,JSON.stringify(q));
+  s=await screen(seedFor(r));assert.ok(await until(()=>s.stored()._t_ops&&s.row(oc)),'read');
+  const opened=[];s.w.open=u=>{opened.push(u)};
+  const wa=(id,t)=>s.btn(t,s.row(id)),ord='إرسال الأمر عبر واتساب',rem='تذكير الورشة عبر واتساب';
+  assert.ok(wa(oa,ord)&&wa(oa,rem),'late: both');assert.ok(wa(ob,ord)&&!wa(ob,rem),'not late: the order alone');assert.ok(!wa(o3,ord)&&!wa(o3,rem),'none on a received order');
+  const O=id=>s.stored().ops.orders.find(x=>x.id===id),stn=s.stored().st.name,A0=O(oa),B0=O(ob);
+  const n0=s.stored().outbox.length;s.w.__off=true;await s.press(wa(oa,ord));assert.ok(await until(()=>/فُتح واتساب والرسالة جاهزة/.test(s.text())));
+  let x=s.stored().outbox.slice(n0);assert.deepEqual(x.map(o=>o.type),['wa.queue','wa.mark']);
+  const want=TPL_DEF.wo_order.replace('{الورشة}','ورشة أبو علي').replace('{المتجر}',stn).replace('{الرقم}',A0.no).replace('{الوصف}','قرط للتصليح').replace('{الوزن}',g(2.25)).replace('{العيار}','21').replace('{التاريخ}',ymd(now-2*day));
+  assert.deepEqual({...x[0].payload,id:0},{id:0,phone:'9647701234567',text:want,kind:'wo_order',ref:oa},'no description: the pieces\' names');assert.equal(opened.at(-1),'https://wa.me/9647701234567?text='+encodeURIComponent(want));
+  await s.press(wa(oa,ord));assert.ok(await until(()=>/فُتحت الرسالة المجهّزة من قبل/.test(s.text())));assert.equal(s.stored().outbox.length,n0+2,'one live message');
+  await s.press(wa(ob,ord));assert.ok(await until(()=>s.stored().outbox.length===n0+4));
+  assert.equal(s.stored().outbox[n0+2].payload.text,TPL_DEF.wo_order.replace('{الورشة}','ورشة أبو علي').replace('{المتجر}',stn).replace('{الرقم}',B0.no).replace('{الوصف}','خواتم').replace('{الوزن}',g(7.5)).replace('{العيار}','18').replace('{التاريخ}',ymd(now+4*day)));
+  await s.press(wa(oa,rem));assert.ok(await until(()=>s.stored().outbox.length===n0+6));
+  assert.deepEqual([s.stored().outbox[n0+4].payload.kind,s.stored().outbox[n0+4].payload.text],['wo_late',TPL_DEF.wo_late.replace('{الورشة}','ورشة أبو علي').replace('{المتجر}',stn).replace('{الرقم}',A0.no).replace('{التاريخ}',ymd(now-2*day))]);
+  await s.press(wa(oc,ord));assert.ok(await until(()=>/لا رقم واتساب صالح للورشة/.test(s.text())));assert.equal(s.stored().outbox.length,n0+6,'refused before the queue');
+  s.online();assert.ok(await until(()=>!s.stored().outbox.length,15000),'sent');
+  const rows=await db.prepare("SELECT kind,ref,workshop_id,supplier_id,phone FROM wa_queue WHERE store_id=? AND kind LIKE 'wo_%' ORDER BY kind,ref").all(A);
+  assert.deepEqual(rows.map(y=>[y.kind,y.ref,y.workshop_id,y.supplier_id,y.phone]),[['wo_late',oa,w1,null,'9647701234567'],...[['wo_order',oa,w1,null,'9647701234567'],['wo_order',ob,w1,null,'9647701234567']].sort((p,q)=>p[1]<q[1]?-1:1)]);
+  s.w.close();
+  s=await screen(seedFor(ac));assert.ok(await until(()=>s.stored()._t_ops&&s.row(oa)));assert.ok(!wa(oa,ord)&&!wa(oa,rem),'the accountant: none');s.w.close();}
 
 
  srv.close();console.log('app-workshop OK');process.exit(0);

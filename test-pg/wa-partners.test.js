@@ -164,3 +164,45 @@ test('PostgreSQL: the composite foreign keys hold, and the new indexes start wit
     }
   });
 });
+
+// P4-U.4: the web app (web/src/app/partner-wa.ts) refuses before the queue what wa.queue refuses, with its message, and what it queues
+// is applied with the same number the server takes; the purchase order's lines carry no price; the reminder is offered for a late
+// order alone, and nothing for a received or unnumbered one.
+const PW = require('../web/src/app/partner-wa.ts');
+test('SQLite: the web app refuses as wa.queue does, and what it queues is applied with the server\'s number', async () => {
+  await sqliteEnv(async ({ h, run, row }) => {
+    const S = (role) => ({ auth: { user: { name: OWNER.name, role } }, st: { name: 'محل S1' }, wa: [] });
+    await applied(h, 'po.create', { id: 'po-web', supplier_id: 'SP1', currency: 'IQD', due: '2030-01-01', lines: [{ w: 12.5, k: 21, origin: 'عراقي', price: 90000 }, { w: 3, k: 18, origin: 'عراقي', price: 80000 }] });
+    await applied(h, 'workorder.create', { id: 'wo-web', workshop_id: 'W1', due: '2030-01-01', k: 21, w_in: 10, w_expected: 9.9, item_ids: [] });
+    const po = { ...(await row("SELECT * FROM purchase_orders WHERE id='po-web' AND store_id='S1'")), lines: [{ w: 12.5, k: 21, origin: 'عراقي', price: 90000 }, { w: 3, k: 18, origin: 'عراقي', price: 80000 }] };
+    const wo = { ...(await row("SELECT * FROM work_orders WHERE id='wo-web' AND store_id='S1'")), item_ids: [] };
+    const cases = [
+      ['po_order', po, '', OWNER], ['po_order', po, '1234567', OWNER], ['wo_order', wo, '', OWNER], ['po_order', po, '9647701234567', SELLER],
+    ];
+    for (const [kind, o, phone, user] of cases) {
+      await run("UPDATE suppliers SET phone=? WHERE id='SP1' AND store_id='S1'", phone);
+      await run("UPDATE workshops SET phone=? WHERE id='W1' AND store_id='S1'", phone);
+      const text = kind.startsWith('po_') ? PW.poText(S(user.role), kind, o, { name: 'مورد' }) : PW.woText(S(user.role), kind, o, { name: 'ورشة' });
+      const mine = PW.partnerProblem(S(user.role), kind, o, phone, text);
+      const r = await apply(h, user, 'wa.queue', { id: 'msg-c' + ++seq, kind, ref: o.id, phone, text });
+      assert.equal(r.status, 'rejected', kind + ' ' + phone);
+      assert.equal(mine, r.message, `${kind} ${phone} ${user.role}`);
+    }
+    await run("UPDATE suppliers SET phone='9647701234567' WHERE id='SP1' AND store_id='S1'");
+    const text = PW.poText(S('owner'), 'po_order', po, { name: 'مورد' });
+    assert.ok(text.includes('\n- 12.5 غ عيار 21 عراقي\n- 3 غ عيار 18 عراقي') && !/90000|90,000|80000/.test(text), 'the lines by weight, carat and origin, no price: ' + text);
+    assert.equal(PW.partnerProblem(S('owner'), 'po_order', po, '9647701234567', text), null);
+    await applied(h, 'wa.queue', { id: 'msg-ok', kind: 'po_order', ref: 'po-web', phone: '9647701234567', text });
+    assert.equal((await row("SELECT phone FROM wa_queue WHERE id='msg-ok' AND store_id='S1'")).phone, '9647701234567', 'the number the link opens is the one stored');
+    assert.equal(PW.partnerProblem(S('owner'), 'po_order', po, '9647701234567', 'x'.repeat(1501)), 'نص الرسالة مطلوب (حتى 1500 حرف)');
+    await run("UPDATE purchase_orders SET status='received' WHERE id='po-web' AND store_id='S1'");
+    const rec = { ...po, status: 'received' }, late = await apply(h, OWNER, 'wa.queue', { id: 'msg-late', kind: 'po_late', ref: 'po-web', phone: '', text });
+    assert.equal(PW.partnerProblem(S('owner'), 'po_late', rec, '9647701234567', text), late.message);
+    const now = Date.parse('2030-01-05T12:00:00');
+    assert.equal(PW.offered(S('owner'), 'po_late', { ...po, status: 'open' }, now), true, 'late, open');
+    assert.equal(PW.offered(S('owner'), 'po_late', { ...po, status: 'open' }, Date.parse('2029-12-30T12:00:00')), false, 'not late yet');
+    assert.equal(PW.offered(S('owner'), 'po_order', rec, now), false, 'received');
+    assert.equal(PW.offered(S('owner'), 'po_order', { ...po, status: 'open', no: '' }, now), false, 'not numbered yet');
+    assert.equal(PW.offered(S('accountant'), 'po_order', { ...po, status: 'open' }, now), false, 'the owner alone');
+  });
+});

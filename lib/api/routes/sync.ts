@@ -27,7 +27,7 @@ function register(R?: any, { db, need }: any = {}) {
       const amanat = (await tx.all('SELECT item_id,customer,phone,reason,due,cust_id,(signature IS NOT NULL) AS has_sig,t FROM amanat WHERE store_id=? AND returned_at IS NULL ORDER BY due', [s])).map((r?: any) => ({ ...r, has_sig: !!r.has_sig }));
       const customers = (await tx.all('SELECT id,name,phone,id_no,notes,active,created_at,(id_image IS NOT NULL) AS has_img' + (a.role === 'owner' ? ',token' : '') + ' FROM customers WHERE store_id=? ORDER BY name', [s])).map((r?: any) => ({ ...r, has_img: !!r.has_img }));
       const branches = (await tx.all('SELECT id,name,active FROM branches WHERE store_id=? ORDER BY rowid', [s])).map((r?: any) => ({ ...r, active: !!r.active }));
-      const wa = a.role === 'owner' ? await tx.all("SELECT id,t,cust_id,phone,text,kind,ref,status,by FROM wa_queue WHERE store_id=? AND (status IN('pending','opened') OR updated_t>?) ORDER BY t DESC LIMIT 200", [s, Date.now() - 30 * 864e5]) : [];
+      const wa = a.role === 'owner' ? await tx.all("SELECT id,t,cust_id,supplier_id,workshop_id,phone,text,kind,ref,status,by FROM wa_queue WHERE store_id=? AND (status IN('pending','opened') OR updated_t>?) ORDER BY t DESC LIMIT 200", [s, Date.now() - 30 * 864e5]) : [];
       return { items, wages, prices, prices_t, pt, cursor, st, origins, amanat, customers, branches, wa };
     });
     const ent = await billing.entitlement(db, s);
