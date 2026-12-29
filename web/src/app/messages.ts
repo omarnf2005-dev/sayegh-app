@@ -6,7 +6,7 @@ import { amSuggest } from './home.ts';
 import { groups, remind, type Amanah } from './amanat.ts';
 import type { Sent } from './customers.ts';
 
-export type Wa = { id: string; t: number; cust_id?: string | null; phone: string; text: string; kind: string; ref?: string; status: string; by?: string };
+export type Wa = { id: string; t: number; cust_id?: string | null; supplier_id?: string | null; workshop_id?: string | null; phone: string; text: string; kind: string; ref?: string; status: string; by?: string };
 const arr = (s: State): Wa[] => (Array.isArray(s.wa) ? (s.wa as Wa[]) : []);
 export const SENT_SHOWN = 15;
 export const canSee = (s: State): boolean => s.auth?.user.role === 'owner';
@@ -16,8 +16,12 @@ export function waGroups(s: State) {
   const all = arr(s);
   return { pending: all.filter((w) => w.status === 'pending'), opened: all.filter((w) => w.status === 'opened'), sent: all.filter((w) => w.status === 'sent').slice(0, SENT_SHOWN) };
 }
-/** اسم الزبون المحفوظ، وإلا الرقم كما cn. */
-export const nameOf = (s: State, w: Wa): string => (w.cust_id && customerOf(s, w.cust_id)?.name) || w.phone;
+const named = (list: unknown, id: string): string => (Array.isArray(list) ? (list as { id: string; name: string }[]).find((x) => x.id === id)?.name || '' : '');
+/** اسم الزبون المحفوظ كما cn، ومنذ P4-U.4 اسم المورد أو الورشة (من ops المشترك إن قُرئ)، وإلا الرقم. */
+export function nameOf(s: State, w: Wa): string {
+  const ops = (s.ops && typeof s.ops === 'object' ? s.ops : {}) as Record<string, unknown>;
+  return (w.cust_id && customerOf(s, w.cust_id)?.name) || (w.supplier_id && named(ops.suppliers, w.supplier_id)) || (w.workshop_id && named(ops.workshops, w.workshop_id)) || w.phone;
+}
 
 /** تذكيرات الأمانات المقترحة كما amSuggest، بالأمانة نفسها التي تعرضها شاشة الأمانات. */
 export function suggestions(s: State, now = Date.now()): { a: Amanah; k: string; ref: string }[] {

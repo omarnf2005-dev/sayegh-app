@@ -18,6 +18,7 @@ import {
 } from './suppliers.ts';
 import { useOps } from './Workshop.tsx';
 import { late } from './workshop.ts';
+import { offered, poText, sendPartner } from './partner-wa.ts';
 import { cur as curOf } from './currency.ts';
 
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
@@ -182,6 +183,13 @@ export function Suppliers() {
   const write = role === 'owner' && hasRead(s) && read0;
   const evs = (v.eval.suppliers as SupEval[]) || [], evOf = (id: string) => evs.find((x) => x.id === id);
   const done = (text: string) => { setNote({ tone: 'ok', text }); setPoOpen(false); setRv(''); after(); };
+  const waPo = (p: Po, kind: 'po_order' | 'po_late') => { // P4-U.4: من واتساب صاحب المحل إلى المورد
+    const sp = v.suppliers.find((x) => x.id === p.supplier_id);
+    if (!sp) { setNote({ tone: 'bad', text: 'المورد غير موجود على هذا الجهاز' }); return; }
+    const r = sendPartner(localStorage, s, kind, p, sp, poText(s, kind, p, sp));
+    setNote({ tone: r.ok ? 'ok' : 'bad', text: r.message });
+    if (r.ok) { changed(); after(); if (r.link) open(r.link, '_blank', 'noopener'); }
+  };
   const saveSp = () => {
     try { saveSupplier(localStorage, s, sn, sp, so); changed(); setSn(''); setSp(''); setSo(''); setSpOpen(false); done('تم حفظ المورد'); }
     catch (x) { setSErr((x as Error).message); }
@@ -232,7 +240,13 @@ export function Suppliers() {
                   {p.pending ? <span className={TAG + ' border-warn text-warn'}>{p.pending === 'create' ? 'بانتظار المزامنة' : 'الاستلام بانتظار المزامنة'}</span> : null}
                 </div>
                 <p className="text-[13px] text-muted num">{p.lines.map((l) => `${l.origin} ع${l.k} ${g(l.w)}غ`).join(' · ')} · {p.currency}{p.currency !== 'IQD' ? ' @' + p.fx_rate : ''} · مستلم {g(got(v, p))}/{g(ordered(p))}غ · تسليم {p.due}</p>
-                {write && open ? <Button write tone="primary" disabled={!!p.pending} aria-expanded={rv === p.id} aria-controls="sp_rv" onClick={() => setRv(rv === p.id ? '' : p.id)} className="mt-2 min-h-[40px]">استلام بالوزن</Button> : null}
+                {write && open ? (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    <Button write tone="primary" disabled={!!p.pending} aria-expanded={rv === p.id} aria-controls="sp_rv" onClick={() => setRv(rv === p.id ? '' : p.id)} className="min-h-[40px]">استلام بالوزن</Button>
+                    {offered(s, 'po_order', p) ? <Button write onClick={() => waPo(p, 'po_order')} className="min-h-[40px]">إرسال الأمر عبر واتساب</Button> : null}
+                    {offered(s, 'po_late', p) ? <Button write onClick={() => waPo(p, 'po_late')} className="min-h-[40px]">تذكير المورد عبر واتساب</Button> : null}
+                  </div>
+                ) : null}
                 {write && rv === p.id && open ? <Receive key={p.id} po={p} onDone={done} onClose={() => setRv('')} /> : null}
               </li>
             );

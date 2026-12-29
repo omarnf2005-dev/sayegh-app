@@ -14,6 +14,7 @@ import { activeOrigins, g, type Item } from './items.ts';
 import { api } from './session.ts';
 import { changed, hasRead, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
+import { offered, sendPartner, woText } from './partner-wa.ts';
 import {
   calc, candidates, createOrder, emptyOrder, inOf, late, newRow, OST, opsOf, receiveOrder, saveWorkshop, setOrderStatus, wasteMax, wsName,
   type Order, type OrderForm, type Row,
@@ -136,6 +137,13 @@ export function Workshop() {
     try { saveWorkshop(localStorage, s, wn, wp); changed(); setWn(''); setWp(''); setWsOpen(false); done('تم حفظ الورشة'); }
     catch (x) { setWErr((x as Error).message); }
   };
+  const waWo = (o: Order, kind: 'wo_order' | 'wo_late', pieces: string[]) => { // P4-U.4: من واتساب صاحب المحل إلى الورشة
+    const ws = v.workshops.find((x) => x.id === o.workshop_id);
+    if (!ws) { setNote({ tone: 'bad', text: 'الورشة غير موجودة على هذا الجهاز' }); return; }
+    const r = sendPartner(localStorage, s, kind, o, ws, woText(s, kind, o, ws, pieces));
+    setNote({ tone: r.ok ? 'ok' : 'bad', text: r.message });
+    if (r.ok) { changed(); requestSync(); after(); if (r.link) open(r.link, '_blank', 'noopener'); }
+  };
   const status = (o: Order, st: 'in_production' | 'ready') => { setOrderStatus(localStorage, o, st); changed(); requestSync(); after(); };
   const copy = async (token: string) => {
     const link = location.origin + '/w/' + token;
@@ -212,6 +220,8 @@ export function Workshop() {
                     <Button write disabled={busy} onClick={() => status(o, 'in_production')} className="min-h-[40px]">قيد التصنيع</Button>
                     <Button write disabled={busy} onClick={() => status(o, 'ready')} className="min-h-[40px]">جاهز</Button>
                     <Button write tone="primary" disabled={busy} aria-expanded={rv === o.id} aria-controls="wk_rv" onClick={() => setRv(rv === o.id ? '' : o.id)} className="min-h-[40px]">استلام</Button>
+                    {offered(s, 'wo_order', o) ? <Button write onClick={() => waWo(o, 'wo_order', pieces.map((i) => i.name))} className="min-h-[40px]">إرسال الأمر عبر واتساب</Button> : null}
+                    {offered(s, 'wo_late', o) ? <Button write onClick={() => waWo(o, 'wo_late', pieces.map((i) => i.name))} className="min-h-[40px]">تذكير الورشة عبر واتساب</Button> : null}
                   </div>
                 ) : null}
                 {write && rv === o.id && open ? <Receive key={o.id} o={o} onDone={done} onClose={() => setRv('')} /> : null}

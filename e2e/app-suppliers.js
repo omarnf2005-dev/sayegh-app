@@ -3,9 +3,11 @@
 // وأمر شراء جديداً دون اتصال ثم الخادم ورقمه، والشحن والرسوم والدفعة أعداداً صحيحة؛ والاستلام تحت الأمر بالفرق وسماح الخادم، والسطر الذي
 // فيه اسم بلا وزن مرفوضاً بموضعه، والتأكيد والملاحظة فوق السماح، ثم الخادم؛ وكشف الحساب بمجاميع الخادم والطباعة والدفعة بانتظار المزامنة،
 // و«أحدث الحركات فقط» عند حدّ القراءة (شرط المنسّق في القرار 7)؛ وخطأ القراءة؛ والمحاسب بلا كتابة، والبائع بلا شاشة ولا قراءة، ولا كتابة قبل
-// القراءتين.
+// القراءتين. ومنذ P4-U.4 «إرسال الأمر عبر واتساب» و«تذكير المورد عبر واتساب» للمالك (النص من القالب برقم الأمر وبنوده بلا سعر وموعده،
+// والرقم رقم المورد المحفوظ، ورسالة حية واحدة تُعاد فتحاً، والتذكير للمتأخر وحده، والمورد بلا رقم مرفوض قبل الطابور برسالة الخادم، ثم الخادم
+// بالمورد في الصف، واسم المورد في «رسائل واتساب»).
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
-const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),SP=require('../web/src/app/suppliers.ts'),FM=require('../web/src/app/format.ts');
+const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),SP=require('../web/src/app/suppliers.ts'),FM=require('../web/src/app/format.ts'),{TPL_DEF}=require('../web/src/app/templates.ts'),{g}=require('../web/src/app/items.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
 const DIST=path.join(__dirname,'..','web','dist-e2e');
@@ -165,6 +167,41 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
   if(who==='owner'){a.dispatchEvent(new s.w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));assert.ok(await until(()=>s.w.location.pathname==='/app/suppliers'&&s.$('h1').textContent.startsWith('الموردون')),'it opens the suppliers');}
   s.w.close();
  }
+
+
+ // 8) P4-U.4: واتساب إلى المورد للمالك
+ {const s3=C.uid(),p3=C.uid(),pa=C.uid(),pb=C.uid();C.enqueue(ns,'supplier.set',{id:s3,name:'مورد بلا رقم',phone:'',notes:''});
+  C.enqueue(ns,'po.create',{id:p3,supplier_id:s3,currency:'IQD',lines:[{w:5,k:18,origin:org,price:100000}],shipping:0,fees:0,due:ymd(now+5*day)});
+  C.enqueue(ns,'po.create',{id:pa,supplier_id:s1,currency:'IQD',lines:[{w:12.5,k:21,origin:org,price:118000},{w:3,k:18,origin:org2,price:95000}],shipping:0,fees:0,due:ymd(now-2*day)});
+  C.enqueue(ns,'po.create',{id:pb,supplier_id:s1,currency:'IQD',lines:[{w:20,k:21,origin:org,price:118000}],shipping:0,fees:0,due:ymd(now+9*day)});
+  const q=await C.pushAll(ns,napi);assert.equal(q.rejected.length,0,JSON.stringify(q));
+  s=await screen(seedFor(r));assert.ok(await until(()=>s.stored()._t_ops&&s.po(p3)),'read');
+  const opened=[];s.w.open=u=>{opened.push(u)};
+  const wa=(id,t)=>s.btn(t,s.po(id)),ord='إرسال الأمر عبر واتساب',rem='تذكير المورد عبر واتساب';
+  assert.ok(wa(pa,ord)&&wa(pa,rem),'the late order: both');assert.ok(wa(pb,ord)&&!wa(pb,rem),'not late: the order alone');
+  for(const x of s.stored().ops.pos.filter(x=>x.status==='received'))assert.ok(!wa(x.id,ord)&&!wa(x.id,rem),'none on a received order');
+  const P2=s.stored().ops.pos.find(x=>x.id===pb),stn=s.stored().st.name;
+  const want=TPL_DEF.po_order.replace('{المورد}','مورد دبي').replace('{المتجر}',stn).replace('{الرقم}',P2.no).replace('{البنود}',`\n- ${g(20)} غ عيار 21 ${org}`).replace('{التاريخ}',ymd(now+9*day));
+  const n0=s.stored().outbox.length;s.w.__off=true;await s.press(wa(pb,ord));
+  assert.ok(await until(()=>/فُتح واتساب والرسالة جاهزة/.test(s.text())),'the note');
+  let ob=s.stored().outbox.slice(n0);assert.deepEqual(ob.map(o=>o.type),['wa.queue','wa.mark']);
+  assert.deepEqual({...ob[0].payload,id:0},{id:0,phone:'971501234567',text:want,kind:'po_order',ref:pb},'the template, the saved number, the order');
+  assert.ok(!want.includes('118000')&&!want.includes('118,000'),'no price in the lines');
+  assert.deepEqual(ob[1].payload,{id:ob[0].payload.id,status:'opened'});assert.equal(opened.at(-1),'https://wa.me/971501234567?text='+encodeURIComponent(want));
+  await s.press(wa(pb,ord));assert.ok(await until(()=>/فُتحت الرسالة المجهّزة من قبل/.test(s.text())),'one live message');
+  assert.equal(s.stored().outbox.length,n0+2,'nothing queued twice');assert.equal(opened.length,2);assert.equal(opened[1],opened[0]);
+  await s.press(wa(pa,rem));assert.ok(await until(()=>s.stored().outbox.length===n0+4));
+  const P1=s.stored().ops.pos.find(x=>x.id===pa);ob=s.stored().outbox.slice(n0+2);
+  assert.deepEqual([ob[0].payload.kind,ob[0].payload.ref,ob[0].payload.text],['po_late',pa,TPL_DEF.po_late.replace('{المورد}','مورد دبي').replace('{المتجر}',stn).replace('{الرقم}',P1.no).replace('{التاريخ}',ymd(now-2*day))]);
+  await s.press(wa(p3,ord));assert.ok(await until(()=>/لا رقم واتساب صالح للمورد/.test(s.text())),'the server\'s message, before the queue');assert.equal(s.stored().outbox.length,n0+4);
+  s.online();assert.ok(await until(()=>!s.stored().outbox.length,15000),'sent');
+  const rows=await db.prepare("SELECT kind,ref,supplier_id,workshop_id,phone,status FROM wa_queue WHERE store_id=? AND kind LIKE 'po_%' ORDER BY kind").all(A);
+  assert.deepEqual(rows.map(x=>({...x})),[{kind:'po_late',ref:pa,supplier_id:s1,workshop_id:null,phone:'971501234567',status:'opened'},{kind:'po_order',ref:pb,supplier_id:s1,workshop_id:null,phone:'971501234567',status:'opened'}]);
+  const seed=s.w.localStorage.getItem(C.KEY);s.w.close();
+  s=await screen(seed,'/app/messages');assert.ok(await until(()=>s.d.querySelectorAll('li[data-wa]').length===2));
+  const ol=[...s.d.querySelectorAll('li[data-wa]')].map(l=>l.textContent);
+  assert.ok(ol.some(t=>t.includes('مورد دبي')&&t.includes('أمر شراء إلى المورد'))&&ol.some(t=>t.includes('مورد دبي')&&t.includes('تذكير المورد بأمر شراء متأخر')),'the supplier\'s name and the kind: '+ol.join(' | '));
+  s.w.close();}
 
 
  srv.close();console.log('app-suppliers OK');process.exit(0);
