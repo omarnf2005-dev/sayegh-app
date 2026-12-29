@@ -26,7 +26,7 @@ const SPEC: Record<string, Spec> = {
   item_labels: { key: ['item_id'], cols: ['item_id', 't', 'by', 'n'] },
   message_deliveries: { key: ['message_id', 'channel'], cols: ['message_id', 'channel', 'delivered_at'] }, // P4-S.1
   message_reads: { key: ['message_id', 'user_id', 'action'], cols: ['message_id', 'user_id', 'action', 't'] },
-  invoices: { key: ['id'], cols: ['id', 'no', 'type', 't', 'by', 'lines', 'total', 'pay', 'card_no', 'received', 'customer', 'ex_ref', 'device', 'cust_id', 'branch_id', 'aml_flag'] },
+  invoices: { key: ['id'], cols: ['id', 'no', 'type', 't', 'by', 'lines', 'total', 'pay', 'card_no', 'received', 'customer', 'ex_ref', 'device', 'cust_id', 'branch_id', 'aml_flag', 'print_mode', 'card_bank', 'card_last4'] },
   invoice_lines: { key: ['invoice_id', 'line_no'], cols: ['invoice_id', 'line_no', 'item_id', 'gp', 'gp_t', 'wage_override', 'fee', 'cost', 'metal', 'wage', 'stamp', 'total', 'detail'] },
   pos_tx: { key: ['tx_id'], cols: ['tx_id', 'amount', 't', 'used_by'] },
   goaml: { key: ['invoice_no'], cols: ['invoice_no', 'status', 'ref', 't', 'by'] },
