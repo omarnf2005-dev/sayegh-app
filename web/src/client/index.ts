@@ -15,3 +15,5 @@ export { withQueued, withQueuedAm } from './items.ts';
 export type { ItemRow } from './items.ts';
 export { pullOps, emptyOps, canReadOps } from './ops.ts';
 export type { Ops } from './ops.ts';
+export { ENT_KEY, readSaved, saveEntitlement, entOf, effectiveNow, clockNow, offlineStatus, writeVerdict, storeStatus, subscriptionMessage, RO_MSG, FEATURE_MSG, REACCEPT_MSG } from './entitlement.ts';
+export type { Ent, Saved, Status, Verdict } from './entitlement.ts';
