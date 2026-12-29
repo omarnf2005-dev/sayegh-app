@@ -141,7 +141,7 @@ function Sales({ p, rows, toCompliance, toAudit }: { p: Period; rows: Invoice[];
               <li key={a.seq ?? i} data-seq={a.seq ?? ''} className="flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 last:border-b-0">
                 <div><div>{a.det}</div><div className="num text-[13px] text-muted">{dt(a.t)} {tm(a.t)} · {a.user}</div></div>
                 {a.done ? <span className={TAG + 'border-line text-muted'}>تمت المراجعة ✓</span>
-                  : owner && a.seq !== undefined ? <Button onClick={() => review(a.seq!)}>تمت المراجعة</Button>
+                  : owner && a.seq !== undefined ? <Button write onClick={() => review(a.seq!)}>تمت المراجعة</Button>
                     : <span className={TAG + 'border-warn text-warn'}>بانتظار المراجعة</span>}
               </li>
             ))}

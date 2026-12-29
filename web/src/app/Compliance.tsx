@@ -169,10 +169,10 @@ function LargeOps({ p, goaml, large, reload }: { p: Period; goaml: boolean; larg
                   {goaml ? (
                     <td className="border-b border-line px-2.5 py-2">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <Button onClick={() => void exp(r.no)}>تصدير</Button>
+                        <Button write onClick={() => void exp(r.no)}>تصدير</Button>
                         {owner ? <>
                           <input aria-label={'رقم المرجع للعملية ' + r.no} placeholder="رقم المرجع" value={refs[r.no] || ''} onChange={(e) => { setRefs({ ...refs, [r.no]: e.target.value }); setErrs({ ...errs, [r.no]: '' }); }} className={IN + ' w-[140px]'} />
-                          <Button onClick={() => reg(r.no)}>تسجيل</Button>
+                          <Button write onClick={() => reg(r.no)}>تسجيل</Button>
                         </> : null}
                       </div>
                       {errs[r.no] ? <p role="alert" className="text-[13px] text-bad">{errs[r.no]}</p> : null}
@@ -234,7 +234,7 @@ function Archive() {
           <Button onClick={() => setView(null)}>إغلاق</Button>
         </section>
       ) : null}
-      {owner ? <Button tone="primary" onClick={() => void run()}>أرشفة الأشهر المغلقة الآن</Button> : null}
+      {owner ? <Button write tone="primary" onClick={() => void run()}>أرشفة الأشهر المغلقة الآن</Button> : null}
       <p className="text-[13px] text-muted">للأرشفة خارج الجهاز اضبط متغير BACKUP_MIRROR_DIR على مجلد مزامَن سحابياً على جهاز الخادم.</p>
     </>
   );

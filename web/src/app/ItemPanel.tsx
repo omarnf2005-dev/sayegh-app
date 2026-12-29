@@ -100,20 +100,20 @@ export function ItemPanel({ item, onClose }: { item: Item; onClose: () => void }
         {owner && !item.stamped ? (
           <form noValidate onSubmit={stamp} className="flex flex-wrap items-end gap-2">
             <Field id="ip_sn" label="رقم الوسمة" value={sno} {...(serr ? { error: serr } : {})} onChange={(e) => setSno(e.target.value)} />
-            <Button type="submit">تم الوسم</Button>
+            <Button write type="submit">تم الوسم</Button>
           </form>
         ) : null}
         {can && item.status === 'جديد' ? (
           <form noValidate onSubmit={hold} className="flex flex-col gap-2">
             <Field id="ip_c" label="اسم الزبون للحجز" value={cust} {...(err ? { error: err } : {})} onChange={(e) => setCust(e.target.value)} />
             <div className="grid grid-cols-2 gap-1.5">
-              <Button type="submit">حجز لزبون</Button>
-              <Button onClick={() => act('عند الورشة', '', 'أُرسلت القطعة للورشة')}>إرسال للورشة</Button>
+              <Button write type="submit">حجز لزبون</Button>
+              <Button write onClick={() => act('عند الورشة', '', 'أُرسلت القطعة للورشة')}>إرسال للورشة</Button>
             </div>
           </form>
         ) : null}
-        {can && item.status === 'محجوزة' ? <Button tone="primary" onClick={() => act('جديد', '', 'أُلغي الحجز')}>إلغاء الحجز</Button> : null}
-        {can && item.status === 'عند الورشة' ? <Button tone="primary" onClick={() => act('جديد', '', 'عادت القطعة من الورشة')}>عودة من الورشة</Button> : null}
+        {can && item.status === 'محجوزة' ? <Button write tone="primary" onClick={() => act('جديد', '', 'أُلغي الحجز')}>إلغاء الحجز</Button> : null}
+        {can && item.status === 'عند الورشة' ? <Button write tone="primary" onClick={() => act('جديد', '', 'عادت القطعة من الورشة')}>عودة من الورشة</Button> : null}
         {item.added_at ? <p className="text-[13px] text-muted">أُضيفت {dt(item.added_at)}</p> : null}
       </section>
     </>

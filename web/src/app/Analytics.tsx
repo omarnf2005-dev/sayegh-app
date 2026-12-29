@@ -102,7 +102,7 @@ function Dashboard({ a, owner, cur }: { a: An; owner: boolean; cur: string }) {
       <Card title="تقرير الشراء الأسبوعي" id="an_wk">
         <p id="an_wkt" className="whitespace-pre-wrap rounded-ctl border border-line bg-bg p-3 text-[14px]">{a.weekly.text}</p>
         <div className="no-print mt-2 flex flex-wrap gap-2">
-          {owner ? <Button tone="primary" onClick={send} aria-describedby={msg && !msg.ok ? 'an_wkm' : undefined}>إرسال إلى واتساب المدير</Button> : null}
+          {owner ? <Button write tone="primary" onClick={send} aria-describedby={msg && !msg.ok ? 'an_wkm' : undefined}>إرسال إلى واتساب المدير</Button> : null}
           <Button onClick={() => void copy()}>نسخ النص</Button>
         </div>
         {msg ? <p id="an_wkm" role={msg.ok ? 'status' : 'alert'} className={'mt-1 text-[13px] ' + (msg.ok ? 'text-ok' : 'text-bad')}>{msg.text}</p> : null}
@@ -186,7 +186,7 @@ function Forecast({ a, owner, after }: { a: An; owner: boolean; after: () => voi
                       اطلب {r.suggest_qty_g} غ · المخزون {r.stock_g}غ {r.pending_g ? '+ قيد التوريد ' + r.pending_g + 'غ ' : ''}· يكفي {r.days_left ?? '—'} يوم · التوريد {r.lead_days} يوم{b ? ' · المورد الأفضل تكلفة: ' + String(b.name) : ''}
                     </div>
                   </div>
-                  {owner ? <span className="no-print flex gap-2"><Button tone="primary" onClick={() => approve(r)}>موافقة</Button><Button onClick={() => reject(r)}>رفض</Button></span> : null}
+                  {owner ? <span className="no-print flex gap-2"><Button write tone="primary" onClick={() => approve(r)}>موافقة</Button><Button write onClick={() => reject(r)}>رفض</Button></span> : null}
                 </li>
               );
             })}
@@ -373,7 +373,7 @@ function Anomalies({ a, owner, after, toFc }: { a: An; owner: boolean; after: ()
             {a.recs.map((r) => (
               <li key={r.cat} data-rec={r.cat} className="flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 last:border-b-0">
                 <div><b>{r.origin} عيار {r.k}</b> <Tag t={'درجة ' + r.score} tone="" /><div className="text-[13px] text-muted">{r.reason} · توقع {r.forecast_g} غ</div></div>
-                {owner ? <span className="no-print flex gap-2"><Button tone="primary" onClick={() => fb(r.cat, true)}>قبول</Button><Button onClick={() => fb(r.cat, false)}>رفض</Button></span> : null}
+                {owner ? <span className="no-print flex gap-2"><Button write tone="primary" onClick={() => fb(r.cat, true)}>قبول</Button><Button write onClick={() => fb(r.cat, false)}>رفض</Button></span> : null}
               </li>
             ))}
           </ul>

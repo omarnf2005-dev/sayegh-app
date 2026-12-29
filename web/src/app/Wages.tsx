@@ -102,7 +102,7 @@ export function Wages() {
                     </td>
                   );
                 })}
-                <td className={cell}><Button type="button" onClick={() => toggle(o.name, !o.active)}>{o.active ? 'تعطيل' : 'تفعيل'}</Button></td>
+                <td className={cell}><Button write type="button" onClick={() => toggle(o.name, !o.active)}>{o.active ? 'تعطيل' : 'تفعيل'}</Button></td>
               </tr>
             ))}
             <tr><th scope="row" className={cell + ' text-start font-bold'}>كسر</th>{CAR.map((c) => <td key={c} className={cell + ' text-[13px] text-muted'}>— خام</td>)}<td className={cell} /></tr>
@@ -111,7 +111,7 @@ export function Wages() {
       </div>
       <form noValidate onSubmit={add} className="flex flex-wrap items-end gap-2">
         <Field id="no" label="منشأ جديد" value={name} onChange={(e) => setName(e.target.value)} className="max-w-[220px]" />
-        <Button type="submit">إضافة منشأ</Button>
+        <Button write type="submit">إضافة منشأ</Button>
       </form>
       <p className="text-[13px] text-muted">{lw ? `آخر تعديل: ${dt(lw.t)} ${tm(lw.t)} — بواسطة: ${lw.user} (${lw.det})` : 'لا تعديلات مسجَّلة'}</p>
     </AppShell>

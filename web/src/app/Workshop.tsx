@@ -75,7 +75,7 @@ function Receive({ o, onDone, onClose }: { o: Order; onDone: (text: string) => v
       </div>
       {k.exceeds ? <Alert tone="bad">الوزن الخارج أكبر من الداخل</Alert> : null}
       {err ? <p id="rv_err" role="alert" className="text-[13px] text-bad">{err}</p> : null}
-      <div className="flex gap-2"><Button tone="primary" onClick={submit} aria-describedby={err ? 'rv_err' : undefined}>تأكيد الاستلام</Button><Button onClick={onClose}>إلغاء</Button></div>
+      <div className="flex gap-2"><Button write tone="primary" onClick={submit} aria-describedby={err ? 'rv_err' : undefined}>تأكيد الاستلام</Button><Button onClick={onClose}>إلغاء</Button></div>
     </section>
   );
 }
@@ -116,7 +116,7 @@ function NewOrder({ onDone, onClose }: { onDone: (text: string) => void; onClose
       )}
       <div><label htmlFor="wo_d" className={LBL}>وصف المطلوب</label><input id="wo_d" placeholder="مثال: سلسلتان 21 بوزن 10غ" value={form.descr} onChange={(e) => set({ descr: e.target.value })} className={IN} /></div>
       {err ? <p id="wo_err" role="alert" className="text-[13px] text-bad">{err}</p> : null}
-      <div className="flex gap-2"><Button tone="primary" onClick={submit} aria-describedby={err ? 'wo_err' : undefined}>إصدار الأمر</Button><Button onClick={onClose}>إلغاء</Button></div>
+      <div className="flex gap-2"><Button write tone="primary" onClick={submit} aria-describedby={err ? 'wo_err' : undefined}>إصدار الأمر</Button><Button onClick={onClose}>إلغاء</Button></div>
       <p className="text-[13px] text-muted">يتطلب سعر غرام العيار المرسَل (لحساب التكلفة). تُعاد القطع للمخزون عند الاستلام بتكلفتها الحقيقية.</p>
     </section>
   );
@@ -148,8 +148,8 @@ export function Workshop() {
         <h1 className="flex-1 text-screen font-extrabold">الورشة والهدر والتكاليف</h1>
         {write ? (
           <>
-            <Button aria-expanded={wsOpen} aria-controls="wk_ws" onClick={() => setWsOpen(!wsOpen)} className="min-h-[44px]">+ ورشة</Button>
-            <Button tone="primary" aria-expanded={woOpen} aria-controls="wk_no" onClick={() => setWoOpen(!woOpen)} className="min-h-[44px]">+ أمر شغل</Button>
+            <Button write aria-expanded={wsOpen} aria-controls="wk_ws" onClick={() => setWsOpen(!wsOpen)} className="min-h-[44px]">+ ورشة</Button>
+            <Button write tone="primary" aria-expanded={woOpen} aria-controls="wk_no" onClick={() => setWoOpen(!woOpen)} className="min-h-[44px]">+ أمر شغل</Button>
           </>
         ) : null}
       </div>
@@ -169,7 +169,7 @@ export function Workshop() {
             <div><label htmlFor="ws_p" className={LBL}>هاتف / واتساب</label><input id="ws_p" inputMode="tel" dir="ltr" value={wp} onChange={(x) => { setWp(x.target.value); setWErr(''); }} className={IN + ' num text-end'} /></div>
           </div>
           {wErr ? <p id="ws_err" role="alert" className="text-[13px] text-bad">{wErr}</p> : null}
-          <Button tone="primary" onClick={saveWs} aria-describedby={wErr ? 'ws_err' : undefined} className="self-start">حفظ</Button>
+          <Button write tone="primary" onClick={saveWs} aria-describedby={wErr ? 'ws_err' : undefined} className="self-start">حفظ</Button>
         </section>
       ) : null}
       {write && woOpen ? <NewOrder onDone={done} onClose={() => setWoOpen(false)} /> : null}
@@ -209,9 +209,9 @@ export function Workshop() {
                 ) : null}
                 {write && open ? (
                   <div className="mt-2 flex flex-wrap gap-1.5">
-                    <Button disabled={busy} onClick={() => status(o, 'in_production')} className="min-h-[40px]">قيد التصنيع</Button>
-                    <Button disabled={busy} onClick={() => status(o, 'ready')} className="min-h-[40px]">جاهز</Button>
-                    <Button tone="primary" disabled={busy} aria-expanded={rv === o.id} aria-controls="wk_rv" onClick={() => setRv(rv === o.id ? '' : o.id)} className="min-h-[40px]">استلام</Button>
+                    <Button write disabled={busy} onClick={() => status(o, 'in_production')} className="min-h-[40px]">قيد التصنيع</Button>
+                    <Button write disabled={busy} onClick={() => status(o, 'ready')} className="min-h-[40px]">جاهز</Button>
+                    <Button write tone="primary" disabled={busy} aria-expanded={rv === o.id} aria-controls="wk_rv" onClick={() => setRv(rv === o.id ? '' : o.id)} className="min-h-[40px]">استلام</Button>
                   </div>
                 ) : null}
                 {write && rv === o.id && open ? <Receive key={o.id} o={o} onDone={done} onClose={() => setRv('')} /> : null}

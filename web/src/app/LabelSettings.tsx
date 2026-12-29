@@ -67,7 +67,7 @@ export function LabelSettings() {
           <p id="lb_sym" className="text-[13px] text-ink">{symbolNote(v)}</p>
           {msg ? <Alert tone={msg.bad ? 'bad' : 'ok'}>{msg.text}</Alert> : null}
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" tone="primary">حفظ إعداد الملصقات</Button>
+            <Button write type="submit" tone="primary">حفظ إعداد الملصقات</Button>
             <Button id="lb_test" onClick={test}>ملصق تجريبي بالإعداد المحفوظ</Button>
           </div>
           <p className="text-[13px] text-muted">على الملصق: الرمز ونص الباركود والوزن والعيار واسم المتجر. والطباعة من المتصفح على طابعة الملصقات المعرّفة في الجهاز. كل تعديل يُسجَّل في التدقيق.</p>

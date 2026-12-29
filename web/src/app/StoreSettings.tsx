@@ -134,7 +134,7 @@ export function StoreSettings() {
           ))}
         </section>
         {msg ? <Alert tone={msg.bad ? 'bad' : 'ok'}>{msg.text}</Alert> : null}
-        <Button type="submit" tone="primary" className="self-start">حفظ الإعدادات</Button>
+        <Button write type="submit" tone="primary" className="self-start">حفظ الإعدادات</Button>
         <p className="text-[13px] text-muted">الحد القانوني الحالي: <span className="num">{f((st.aml_usd || 0) * (st.usd_rate || 0))}</span> {cur({ st })}. كل تعديل يُسجَّل في التدقيق.</p>
       </form>
       <LabelSettings />

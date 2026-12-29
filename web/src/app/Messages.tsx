@@ -56,7 +56,7 @@ export function Messages() {
               <p className="whitespace-pre-wrap text-[13px] text-muted">{w.text}</p>
               <p className="num text-[12px] text-muted">جهّزها {w.by || ''} · {tm(w.t)}</p>
             </div>
-            {write ? <div className="grid grid-cols-2 gap-1.5 md:flex"><Button tone="primary" className="min-h-[44px]" onClick={() => go(w)}>فتح واتساب</Button><Button className="min-h-[44px]" onClick={() => mark(w, 'dismissed')}>إهمال</Button></div> : null}
+            {write ? <div className="grid grid-cols-2 gap-1.5 md:flex"><Button write tone="primary" className="min-h-[44px]" onClick={() => go(w)}>فتح واتساب</Button><Button write className="min-h-[44px]" onClick={() => mark(w, 'dismissed')}>إهمال</Button></div> : null}
           </li>
         ))}
       </Card>
@@ -64,7 +64,7 @@ export function Messages() {
         {g.opened.map((w) => (
           <li key={w.id} data-wa={w.id} className={ROW}>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{who(w)} <Kind k={w.kind} /></div>
-            {write ? <div className="grid grid-cols-2 gap-1.5 md:flex"><Button className="min-h-[44px]" onClick={() => go(w)}>إعادة الفتح</Button><Button tone="primary" className="min-h-[44px]" onClick={() => mark(w, 'sent')}>تم الإرسال ✓</Button></div> : null}
+            {write ? <div className="grid grid-cols-2 gap-1.5 md:flex"><Button write className="min-h-[44px]" onClick={() => go(w)}>إعادة الفتح</Button><Button write tone="primary" className="min-h-[44px]" onClick={() => mark(w, 'sent')}>تم الإرسال ✓</Button></div> : null}
           </li>
         ))}
       </Card>
@@ -75,7 +75,7 @@ export function Messages() {
               <div className="flex flex-wrap items-center gap-2"><b>{a.customer}</b> <Kind k={k} tone={k === 'amanat_late' ? 'border-bad text-bad' : 'border-warn text-warn'} /></div>
               <p className="num text-[13px] text-muted">{a.name ? a.name + ' · ' : ''}استحقاق {a.due}</p>
             </div>
-            {write ? <Button tone="primary" className="min-h-[44px]" onClick={() => {
+            {write ? <Button write tone="primary" className="min-h-[44px]" onClick={() => {
               const r = prepare(localStorage, s, a); setNote({ tone: r.ok ? 'ok' : 'bad', text: r.message });
               if (r.ok) { done(); if (r.link) open(r.link, '_blank', 'noopener'); }
             }}>تجهيز وفتح واتساب</Button> : null}

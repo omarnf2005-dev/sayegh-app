@@ -71,7 +71,7 @@ function Receive({ po, onDone, onClose }: { po: Po; onDone: (text: string) => vo
       ) : null}
       <p className="text-[13px] text-muted">قيمة كل قطعة = وزنها × سعر غرام بندها × سعر الصرف، مقرّبة إلى الدينار، ولها حصة من الشحن والرسوم بوزنها. يحسبها الخادم عند الاستلام.</p>
       {err ? <p id="rc_err" role="alert" className="text-[13px] text-bad">{err}</p> : null}
-      <div className="flex gap-2"><Button tone="primary" onClick={submit} aria-describedby={err ? 'rc_err' : undefined}>تأكيد الاستلام</Button><Button onClick={onClose}>إلغاء</Button></div>
+      <div className="flex gap-2"><Button write tone="primary" onClick={submit} aria-describedby={err ? 'rc_err' : undefined}>تأكيد الاستلام</Button><Button onClick={onClose}>إلغاء</Button></div>
     </section>
   );
 }
@@ -122,7 +122,7 @@ export function NewPo({ onDone, onClose, init, title = 'أمر شراء جديد
       </div>
       <p className="text-[13px] text-muted">تقدير قبل الإرسال: القيمة الملزمة يحسبها الخادم لكل قطعة عند الاستلام.</p>
       {err ? <p id="po_err" role="alert" className="text-[13px] text-bad">{err}</p> : null}
-      <div className="flex gap-2"><Button tone="primary" onClick={submit} aria-describedby={err ? 'po_err' : undefined}>إصدار الأمر</Button><Button onClick={onClose}>إلغاء</Button></div>
+      <div className="flex gap-2"><Button write tone="primary" onClick={submit} aria-describedby={err ? 'po_err' : undefined}>إصدار الأمر</Button><Button onClick={onClose}>إلغاء</Button></div>
     </section>
   );
 }
@@ -161,7 +161,7 @@ function Statement({ id, write, onDone, onClose }: { id: string; write: boolean;
           <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
             <div><label htmlFor="sp_amt" className={LBL}>تسجيل دفعة ({curOf(s)}، عدد صحيح)</label><input id="sp_amt" inputMode="numeric" value={amt} onChange={(e) => { setAmt(e.target.value); setErr(''); }} className={IN + ' num'} /></div>
             <div><label htmlFor="sp_nt" className={LBL}>ملاحظة</label><input id="sp_nt" value={nt} onChange={(e) => { setNt(e.target.value); setErr(''); }} className={IN} /></div>
-            <Button tone="primary" onClick={pay} aria-describedby={err ? 'sp_perr' : undefined} className="min-h-[46px]">تسجيل</Button>
+            <Button write tone="primary" onClick={pay} aria-describedby={err ? 'sp_perr' : undefined} className="min-h-[46px]">تسجيل</Button>
           </div>
           {err ? <p id="sp_perr" role="alert" className="text-[13px] text-bad">{err}</p> : null}
           <p className="text-[13px] text-muted">الدفعة غير المرسلة تظهر «بانتظار المزامنة»، والرصيد رصيد الخادم حتى القراءة التالية.</p>
@@ -192,8 +192,8 @@ export function Suppliers() {
         <h1 className="flex-1 text-screen font-extrabold">الموردون والمشتريات</h1>
         {write ? (
           <>
-            <Button aria-expanded={spOpen} aria-controls="sp_new" onClick={() => setSpOpen(!spOpen)} className="min-h-[44px]">+ مورد</Button>
-            <Button tone="primary" aria-expanded={poOpen} aria-controls="sp_po" onClick={() => setPoOpen(!poOpen)} className="min-h-[44px]">+ أمر شراء</Button>
+            <Button write aria-expanded={spOpen} aria-controls="sp_new" onClick={() => setSpOpen(!spOpen)} className="min-h-[44px]">+ مورد</Button>
+            <Button write tone="primary" aria-expanded={poOpen} aria-controls="sp_po" onClick={() => setPoOpen(!poOpen)} className="min-h-[44px]">+ أمر شراء</Button>
           </>
         ) : null}
       </div>
@@ -214,7 +214,7 @@ export function Suppliers() {
             <div><label htmlFor="sp_o" className={LBL}>ملاحظات</label><input id="sp_o" value={so} onChange={(x) => { setSo(x.target.value); setSErr(''); }} className={IN} /></div>
           </div>
           {sErr ? <p id="sp_err" role="alert" className="text-[13px] text-bad">{sErr}</p> : null}
-          <Button tone="primary" onClick={saveSp} aria-describedby={sErr ? 'sp_err' : undefined} className="self-start">حفظ</Button>
+          <Button write tone="primary" onClick={saveSp} aria-describedby={sErr ? 'sp_err' : undefined} className="self-start">حفظ</Button>
         </section>
       ) : null}
       {write && poOpen ? <NewPo onDone={done} onClose={() => setPoOpen(false)} /> : null}
@@ -232,7 +232,7 @@ export function Suppliers() {
                   {p.pending ? <span className={TAG + ' border-warn text-warn'}>{p.pending === 'create' ? 'بانتظار المزامنة' : 'الاستلام بانتظار المزامنة'}</span> : null}
                 </div>
                 <p className="text-[13px] text-muted num">{p.lines.map((l) => `${l.origin} ع${l.k} ${g(l.w)}غ`).join(' · ')} · {p.currency}{p.currency !== 'IQD' ? ' @' + p.fx_rate : ''} · مستلم {g(got(v, p))}/{g(ordered(p))}غ · تسليم {p.due}</p>
-                {write && open ? <Button tone="primary" disabled={!!p.pending} aria-expanded={rv === p.id} aria-controls="sp_rv" onClick={() => setRv(rv === p.id ? '' : p.id)} className="mt-2 min-h-[40px]">استلام بالوزن</Button> : null}
+                {write && open ? <Button write tone="primary" disabled={!!p.pending} aria-expanded={rv === p.id} aria-controls="sp_rv" onClick={() => setRv(rv === p.id ? '' : p.id)} className="mt-2 min-h-[40px]">استلام بالوزن</Button> : null}
                 {write && rv === p.id && open ? <Receive key={p.id} po={p} onDone={done} onClose={() => setRv('')} /> : null}
               </li>
             );

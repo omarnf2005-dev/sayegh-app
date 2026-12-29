@@ -37,7 +37,7 @@ function Block({ kind, ready, onDone }: { kind: Kind; ready: boolean; onDone: (t
       {d ? <>
         <Alert tone={d.errs.length ? 'warn' : 'ok'}>{summary(d)}</Alert>
         {d.errs.length ? <ul className="text-[13px] text-muted">{d.errs.slice(0, ERRS_SHOWN).map((e, i) => <li key={i}>• {e}</li>)}</ul> : null}
-        {d.rows.length ? <Button type="button" tone="primary" className="self-start" onClick={go}>استيراد {d.rows.length} سجل</Button> : null}
+        {d.rows.length ? <Button write type="button" tone="primary" className="self-start" onClick={go}>استيراد {d.rows.length} سجل</Button> : null}
       </> : null}
     </section>
   );

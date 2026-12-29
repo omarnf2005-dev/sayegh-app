@@ -157,6 +157,25 @@ test('pullState saves the entitlement of /state under its own key, for its store
   assert.equal(other.getItem(E.ENT_KEY), null);
 });
 
+test('P3-U.5: writeVerdict with an op type is guardOp on a plan without the feature, and OP_FEATURES is the server\'s', async () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'lib/domain/billing.ts'), 'utf8');
+  const m = src.match(/const OP_FEATURES: \[RegExp, string\]\[\] = (\[.*\]);/); assert.ok(m);
+  assert.equal(String(E.OP_FEATURES.map(([re, f]) => [re.source, f])), String(eval(m[1]).map(([re, f]) => [re.source, f])), 'the same table');
+  const s = mk(); await STATES.active(s);
+  await B.changePlan(db, s, basic, { reason: 'اختبار', now: T0 + DAY }); // الأساسية: الزبائن وحدها
+  const t = T0 + 2 * DAY, ent = await B.entitlement(db, s, t);
+  assert.equal(ent.features.customers, true); assert.equal(ent.features.workshop, false);
+  for (const type of ['sale', 'item.add', 'customer.set', 'workshop.set', 'workorder.create', 'supplier.set', 'po.create', 'amanah.add', 'amanah.return', 'wa.queue']) {
+    const g = await B.guardOp(db, s, { type, payload: {} }, t, t), v = E.writeVerdict(ent, t, type);
+    assert.equal(v.ok, g === null, type);
+    if (g) { assert.equal(v.code, g.code, type); assert.equal(v.message, g.message, type); }
+  }
+  assert.equal(E.hasFeature(null, 'workshop'), true, 'no pass: the server judges');
+  // Read-only first, as guardOp: a locked feature in a read-only store gives the read-only refusal.
+  const late = (await sub(s)).grace_ends_at + DAY, ro = await B.entitlement(db, s, late);
+  assert.equal(E.writeVerdict(ro, late, 'workshop.set').code, (await B.guardOp(db, s, { type: 'workshop.set', payload: {} }, late, late)).code);
+});
+
 test('the three refusals carry the server\'s Arabic message, word for word, and a bare reply falls back to the same text', () => {
   const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const lit = (f, name) => { const m = src(f).match(new RegExp(`const ${name} = '([^']+)'`)); assert.ok(m, name); return m[1]; };

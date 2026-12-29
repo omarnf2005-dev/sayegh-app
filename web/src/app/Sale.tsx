@@ -191,7 +191,7 @@ export function Sale() {
                         <label htmlFor="sl_qp" className="text-[13px] text-muted">رقم واتساب</label>
                         <input id="sl_qp" inputMode="tel" value={qp} onChange={(e) => setQp(e.target.value)} className={IN + ' num'} />
                         {qErr ? <p role="alert" className="text-[13px] text-bad">{qErr}</p> : null}
-                        <div className="flex gap-2"><Button tone="primary" onClick={saveCu}>حفظ واختيار</Button><Button onClick={() => setQOpen(false)}>إلغاء</Button></div>
+                        <div className="flex gap-2"><Button write tone="primary" onClick={saveCu}>حفظ واختيار</Button><Button onClick={() => setQOpen(false)}>إلغاء</Button></div>
                       </div>
                     ) : null}
                   </div>
@@ -221,7 +221,7 @@ export function Sale() {
                 </label>
                 {problem ? <p id="sl_why" className="text-[13px] text-muted">{problem}</p> : null}
                 <div className="flex gap-2">
-                  <Button tone="primary" disabled={!!problem} aria-describedby={problem ? 'sl_why' : undefined} onClick={complete} className="min-h-[52px] flex-1 text-[17px]">إتمام البيع</Button>
+                  <Button write tone="primary" disabled={!!problem} aria-describedby={problem ? 'sl_why' : undefined} onClick={complete} className="min-h-[52px] flex-1 text-[17px]">إتمام البيع</Button>
                   <Button onClick={cancel} className="min-h-[52px]">إلغاء</Button>
                 </div>
               </div>
