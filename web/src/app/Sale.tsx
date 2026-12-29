@@ -16,7 +16,7 @@ import { useCart } from './cart.ts';
 import { REQ, dt, f, isT, tm } from './format.ts';
 import { expected, g, items, mq, type Item } from './items.ts';
 import { Receipt, type Invoice } from './Receipt.tsx';
-import { aboveLimit, cancelSale, cartTotal, emptyCart, lines, logAttempt, over, parseWage, pickProblem, saleProblem, sell, threshold, unstampedIn, type Cart } from './sale.ts';
+import { aboveLimit, amlWarn, cancelSale, cartTotal, emptyCart, lines, logAttempt, over, parseWage, pickProblem, saleProblem, sell, threshold, unstampedIn, type Cart } from './sale.ts';
 import { activeCustomers, customerOf, quickCustomer } from './customers.ts';
 import { changed, hasRead, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
@@ -43,7 +43,7 @@ export function Sale() {
   const all = items(s), found = search(all, q), ls = lines(s, c), { t } = cartTotal(s, c);
   const problem = c.ids.length ? saleProblem(s, c) : null, limit = threshold(s), unstamped = unstampedIn(s, c);
   // تغيير القطع يرفع تأكيد القبض، ويرفع تأكيد بيع غير الموسومة حين تتغيّر القطع نفسها (موافقة المالك الصريحة 2026-12-24)
-  const edit = (fn: (c: Cart) => Cart) => setC((x) => { const y = fn(x); return { ...y, ok: false, us: y.ids.join() === x.ids.join() ? x.us : false }; });
+  const edit = (fn: (c: Cart) => Cart) => setC((x) => { const y = fn(x); const same = y.ids.join() === x.ids.join(); return { ...y, ok: false, us: same ? x.us : false, aw: same ? !!x.aw : false }; });
   // M3.4.3: في الخطوة الثانية من الاستبدال رقم فاتورة شراء الكسر بمعرّف عمليتها وحده (لا بتخمين، كما الإيصال)، ومنذ M3.4.4 فواتير
   // الخادم تحمل معرّف العملية (/invoices?op=1).
   const exNo = c.exOp ? ([...(Array.isArray(s.invL) ? s.invL : []), ...(Array.isArray(s.invS) ? s.invS : [])] as { op_id?: string; no?: string | null }[]).find((x) => x.op_id === c.exOp && x.no)?.no || '' : '';
@@ -170,6 +170,12 @@ export function Sale() {
                   <div className="flex flex-col gap-1">
                     <label htmlFor="sl_card" className="text-[13px] text-muted">رقم عملية جهاز POS (الخصم والتحويل لحظيان)</label>
                     <input id="sl_card" value={c.card} onChange={(e) => setC((x) => ({ ...x, card: e.target.value }))} className={IN} />
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="flex flex-col gap-1"><label htmlFor="sl_cb" className="text-[13px] text-muted">المصرف أو الجهاز</label>
+                        <input id="sl_cb" value={c.cb || ''} onChange={(e) => setC((x) => ({ ...x, cb: e.target.value }))} className={IN} /></div>
+                      <div className="flex flex-col gap-1"><label htmlFor="sl_l4" className="text-[13px] text-muted">آخر 4 أرقام من البطاقة</label>
+                        <input id="sl_l4" inputMode="numeric" maxLength={4} autoComplete="off" value={c.l4 || ''} onChange={(e) => setC((x) => ({ ...x, l4: e.target.value }))} className={IN + ' num'} /></div>
+                    </div>
                   </div>
                 ) : null}
                 <p className="text-[13px] text-muted">البيع بالتقابض في المجلس، نقداً أو بطاقة فقط. {Number.isFinite(limit) && limit > 0 ? <span className="num">{aboveLimit(s, t) ? 'فوق' : 'دون'} حد طلب الهوية ({f(limit)} {CUR}).</span> : null}</p>
@@ -209,14 +215,28 @@ export function Sale() {
                     </div>
                   </div>
                 ) : null}
+                {amlWarn(s, c, t) ? (
+                  <div id="sl_aml" className="flex flex-col gap-2 rounded-ctl border border-warn px-3 py-2.5 text-warn">
+                    <p className="font-bold">المبلغ يبلغ حد الإبلاغ (<span className="num">{f(limit)}</span> {CUR}) ولم تُكتب هوية الزبون. يمكنك إتمام العملية، وتُسجَّل في سجل التدقيق تحت مسؤولية المحل.</p>
+                    <label className="flex items-center gap-2.5 font-bold">
+                      <input id="sl_aw" type="checkbox" checked={!!c.aw} onChange={(e) => setC((x) => ({ ...x, aw: e.target.checked }))} className="size-[22px] accent-gold" />
+                      <span>أفهم ذلك وأريد الإتمام</span>
+                    </label>
+                  </div>
+                ) : null}
                 {unstamped.length ? (
                   <label className="flex items-center gap-2.5 rounded-ctl border border-warn px-3 py-2.5 font-bold text-warn">
                     <input id="sl_us" type="checkbox" checked={c.us} onChange={(e) => setC((x) => ({ ...x, us: e.target.checked }))} className="size-[22px] accent-gold" />
                     <span>أؤكد بيع {unstamped.length === 1 ? 'قطعة غير موسومة' : unstamped.length + ' قطع غير موسومة'} رغم ذلك (تُسجَّل في سجل التدقيق)</span>
                   </label>
                 ) : null}
+                <fieldset className="flex flex-col gap-1.5">
+                  <legend className="text-[13px] text-muted">طريقة عرض الأسعار في الفاتورة</legend>
+                  <label className="flex items-center gap-2"><input type="radio" name="sl_pm" id="sl_pm_d" checked={(c.pm || 'detailed') === 'detailed'} onChange={() => setC((x) => ({ ...x, pm: 'detailed' }))} /> مفصّلة (الذهب والمصنعية والوسم)</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="sl_pm" id="sl_pm_c" checked={c.pm === 'combined'} onChange={() => setC((x) => ({ ...x, pm: 'combined' }))} /> مدموجة (سعر واحد لكل قطعة)</label>
+                </fieldset>
                 <label className="flex items-center gap-2.5 rounded-ctl border border-gold bg-gold/10 px-3 py-2.5 font-bold">
-                  <input type="checkbox" checked={c.ok} onChange={(e) => setC((x) => ({ ...x, ok: e.target.checked }))} className="size-[22px] accent-gold" />
+                  <input id="sl_ok" type="checkbox" checked={c.ok} onChange={(e) => setC((x) => ({ ...x, ok: e.target.checked }))} className="size-[22px] accent-gold" />
                   <span>قبضت كامل المبلغ <span className="num">{f(t)}</span> {CUR}</span>
                 </label>
                 {problem ? <p id="sl_why" className="text-[13px] text-muted">{problem}</p> : null}

@@ -1,7 +1,7 @@
 // M3.4.4 (خطة M3.4): الفواتير /app/invoices في jsdom على الخادم الحقيقي من نسخة الاختبار web/dist-e2e/. يثبت: فواتير الخادم بمعرّف عمليتها
 // (/invoices?op=1) والمحلية «بانتظار الترقيم» أولاً، والأحدث أولاً، والبحث والتصفية بالنوع واليوم كما ivl الحقيقية في القديمة (الأرقام
 // نفسها بالترتيب نفسه)، و«لا فواتير»، وأول 150، ونوع الفاتورة والدفع بالبطاقة والقطع في كل سطر، و«عرض / طباعة» يفتح الإيصال نفسه برقمه
-// أو «الرقم يُعطى عند المزامنة» ثم يعود، والطباعة، وتبويب «الفواتير» في البيع والاستبدال، والبائع يرى فواتيره وحده، والمحاسب يرى الكل
+// أو «يُعطى الرقم النهائي عند المزامنة» ثم يعود، والطباعة، وتبويب «الفواتير» في البيع والاستبدال، والبائع يرى فواتيره وحده، والمحاسب يرى الكل
 // بلا تبويبات البيع ولا شكر واتساب، وتنبيه ما قبل القراءة الأولى.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
 const OLDUI=require('../test-pg/lib/old-ui.cjs'); // M4.1.2: القديمة من نسختها المجمّدة، مرجعاً للمقارنة بعد حذفها
@@ -74,10 +74,10 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
  assert.deepEqual((await oldList(s.stored(),{q:'',t:'scrap',d:''})),[byOp(sScrap.op_id)],'a real filter, not an empty one');
  s.set('#iv_q','');s.set('#iv_t','');s.set('#iv_d','');assert.ok(await until(()=>s.rows().length===5));
  // 3) الإيصال برقمه، والطباعة، والرجوع؛ والمحلية بلا رقم
- await s.press(s.btn('عرض / طباعة',s.rows().find(l=>l.dataset.op===sNeck.op_id)));assert.ok(await until(()=>s.text().includes('فاتورة بيع '+byOp(sNeck.op_id))&&/POS #55-POS/.test(s.text())),'the same receipt, with its number');
+ await s.press(s.btn('عرض / طباعة',s.rows().find(l=>l.dataset.op===sNeck.op_id)));assert.ok(await until(()=>s.text().includes('رقم '+byOp(sNeck.op_id))&&/عملية الجهاز 55-POS/.test(s.text())),'the same receipt, with its number');
  assert.ok(s.rows().length===0,'the receipt in place of the list');await s.press(s.btn('طباعة'));assert.equal(s.w.__printed,1);
  await s.press(s.btn('رجوع إلى الفواتير'));assert.ok(await until(()=>s.rows().length===5),'back to the list');
- await s.press(s.btn('عرض / طباعة',s.rows()[0]));assert.ok(await until(()=>/الرقم يُعطى عند المزامنة/.test(s.text())&&/سوار محلي/.test(s.text())));await s.press(s.btn('رجوع إلى الفواتير'));
+ await s.press(s.btn('عرض / طباعة',s.rows()[0]));assert.ok(await until(()=>/يُعطى الرقم النهائي عند المزامنة/.test(s.text())&&/سوار محلي/.test(s.text())));await s.press(s.btn('رجوع إلى الفواتير'));
  // 4) أول 150
  s.put(x=>{for(let i=0;i<160;i++)x.invS.push({op_id:'f'+i,no:'S-F'+i,type:'sale',t:Date.now()-3600e3-i*1000,by:'أحمد',lines:[{item:{name:'قطعة',w:1,k:21,origin:T}}],total:1,pay:'cash'})});
  assert.ok(await until(()=>s.rows().length===150),'the first 150, as the old list');assert.deepEqual(s.nos(),await oldList(s.stored(),{q:'',t:'',d:''}));
@@ -87,7 +87,7 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
  assert.deepEqual([s.rows()[0].dataset.op,s.stored().invS[0].by],[sEar.op_id,'علي']);assert.ok(s.d.querySelector('nav[aria-label="البيع والاستبدال"]'),'the sale tabs');s.w.close();
  // 6) المحاسب: الكل، بلا تبويبات البيع ولا شكر واتساب
  s=await screen(seedFor(ac));assert.ok(await until(()=>s.stored().readSid===A&&s.rows().length===4));assert.equal(s.d.querySelector('nav[aria-label="البيع والاستبدال"]'),null,'no sale tabs');
- await s.press(s.btn('عرض / طباعة',s.rows().find(l=>l.dataset.op===sRing.op_id)));assert.ok(await until(()=>s.text().includes('فاتورة بيع '+byOp(sRing.op_id))));
+ await s.press(s.btn('عرض / طباعة',s.rows().find(l=>l.dataset.op===sRing.op_id)));assert.ok(await until(()=>s.text().includes('رقم '+byOp(sRing.op_id))));
  assert.equal(s.btn('شكر عبر واتساب'),undefined);s.w.close();
  // 7) قبل القراءة الأولى
  s=await screen(seedFor(r),true);assert.ok(/لم تُقرأ بيانات المتجر على هذا الجهاز بعد/.test(s.text())&&/لا فواتير/.test(s.text()));s.w.close();
