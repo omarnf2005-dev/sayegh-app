@@ -67,7 +67,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ]
     },
     {
@@ -96,7 +97,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ]
     },
     {
@@ -107,7 +109,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ]
     },
     {
@@ -118,7 +121,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ]
     },
     {
@@ -158,7 +162,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ]
     },
     {
@@ -169,7 +174,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ]
     },
     {
@@ -180,7 +186,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ]
     },
     {
@@ -191,7 +198,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ]
     },
     {
@@ -202,7 +210,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ]
     },
     {
@@ -213,7 +222,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ]
     },
     {
@@ -224,7 +234,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ]
     },
     {
@@ -300,7 +311,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ]
     },
     {
@@ -360,7 +372,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ]
     },
     {
@@ -380,7 +393,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ]
     },
     {
@@ -400,7 +414,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ]
     },
     {
@@ -409,7 +424,8 @@
       "open": false,
       "anon": "401 AUTH غير مصرّح",
       "roles": [
-        "owner"
+        "owner",
+        "manager"
       ]
     },
     {
@@ -461,7 +477,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ],
       "bodyLimit": 2000000
     },
@@ -473,7 +490,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ],
       "bodyLimit": 2000000
     },
@@ -485,7 +503,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ],
       "bodyLimit": 2000000
     },
@@ -497,7 +516,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ],
       "bodyLimit": 2000000
     },
@@ -509,7 +529,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ],
       "bodyLimit": 2000000
     },
@@ -521,7 +542,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ],
       "bodyLimit": 2000000
     },
@@ -533,7 +555,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ],
       "bodyLimit": 2000000
     },
@@ -545,7 +568,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ],
       "bodyLimit": 2000000
     },
@@ -557,7 +581,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ],
       "bodyLimit": 2000000
     },
@@ -589,7 +614,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ],
       "bodyLimit": 2000000
     },
@@ -601,7 +627,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ],
       "bodyLimit": 2000000
     },
@@ -733,7 +760,8 @@
       "roles": [
         "owner",
         "seller",
-        "accountant"
+        "accountant",
+        "manager"
       ],
       "bodyLimit": 2000000
     },
@@ -743,7 +771,8 @@
       "open": false,
       "anon": "401 AUTH غير مصرّح",
       "roles": [
-        "owner"
+        "owner",
+        "manager"
       ],
       "bodyLimit": 2000000
     },
@@ -753,7 +782,8 @@
       "open": false,
       "anon": "401 AUTH غير مصرّح",
       "roles": [
-        "owner"
+        "owner",
+        "manager"
       ],
       "bodyLimit": 2000000
     }

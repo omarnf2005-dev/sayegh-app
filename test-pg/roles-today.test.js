@@ -1,7 +1,7 @@
 'use strict';
 // BM.1 (docs/migration-plan.md «13. BM»): what each store role may do today, before the branch manager role and the login-name rename,
 // so that any unintended change after them shows. Tests only, no production change. What it pins, on SQLite through the real HTTP paths:
-//  1. the users routes are the owner's alone; a user's role is one of three ('manager' is refused by the route; the CHECK takes it since BM.2);
+//  1. the users routes are the owner's alone (and the branch manager's since BM.3); a user's role is one of three (four since BM.3);
 //     a new user is tied to an active branch, the main one by default;
 //  2. a login name never changes today: /users/update ignores a name, the old name still signs in, and the name is unique in a store;
 //  3. the conflicts routes are the owner's alone, and a conflict carries no branch;
@@ -62,12 +62,12 @@ test('the users routes are the owner\'s alone; three roles only; a new user in a
   }
   const list = (await call('GET', '/users', O)).users;
   assert.deepEqual(list.map((u) => [u.name, u.role, u.branch_id]), [['مالك', 'owner', 'main'], ['علي', 'seller', 'main'], ['سعد', 'seller', 'b2'], ['حسن', 'accountant', 'b2']]);
-  const m = await call('POST', '/users', O, { name: 'مدير', role: 'manager', password: 'password-9', branch_id: 'b2' });
-  assert.deepEqual([m.s, m.message], [400, 'بيانات المستخدم غير صالحة'], 'no manager role today');
+  const m = await call('POST', '/users', O, { name: 'مدير', role: 'boss', password: 'password-9', branch_id: 'b2' });
+  assert.deepEqual([m.s, m.message], [400, 'بيانات المستخدم غير صالحة'], 'an unknown role (the manager role since BM.3: test-pg/branch-manager.test.js)');
   for (const br of ['nowhere', 'b3']) assert.equal((await call('POST', '/users', O, { name: 'جديد', role: 'seller', password: 'password-9', branch_id: br })).message, 'فرع غير صالح');
   assert.equal((await push(O, 'branch.set', { id: 'b3', name: 'معطّل', active: false })).status, 'applied');
   assert.equal((await call('POST', '/users', O, { name: 'جديد', role: 'seller', password: 'password-9', branch_id: 'b3' })).message, 'فرع غير صالح', 'an inactive branch');
-  // BM.2: the CHECK takes 'manager' since 0014 (db.js the same); the route still refuses it until BM.3
+  // BM.2: the CHECK takes 'manager' since 0014 (db.js the same), and the route since BM.3
   assert.throws(() => db.prepare("INSERT INTO users(id,store_id,name,role,salt,hash) VALUES('u-x',?,'س','boss','s','h')").run(SID), /CHECK/, 'the CHECK refuses an unknown role');
 });
 
@@ -114,10 +114,10 @@ test('sales by branch, and /invoices by role: the seller by name, the accountant
 
 test('the roles of the routes the branch manager will touch, as the live route table has them today', () => {
   const want = {
-    'GET /users': ['owner'], 'POST /users': ['owner'], 'POST /users/update': ['owner'], 'GET /conflicts': ['owner'], 'POST /conflicts/resolve': ['owner'],
-    'GET /invoices': ['owner', 'seller', 'accountant'], 'GET /audit': ['owner', 'accountant'], 'GET /reports/daily': ['owner', 'accountant'],
+    'GET /users': ['owner', 'manager'], 'POST /users': ['owner', 'manager'], 'POST /users/update': ['owner', 'manager'], // BM.3 'GET /conflicts': ['owner'], 'POST /conflicts/resolve': ['owner'],
+    'GET /invoices': ['owner', 'seller', 'accountant', 'manager'], 'GET /audit': ['owner', 'accountant'], 'GET /reports/daily': ['owner', 'accountant'],
     'GET /reports/large': ['owner', 'accountant'], 'GET /reports/attempts': ['owner', 'accountant'], 'GET /reports/unstamped': ['owner', 'accountant'],
-    'GET /state': ['owner', 'seller', 'accountant'],
+    'GET /state': ['owner', 'seller', 'accountant', 'manager'],
   };
   const got = Object.fromEntries(require('./fixtures/routes.json').store.map((x) => [x.method + ' ' + x.path, x.roles]));
   for (const [k, roles] of Object.entries(want)) assert.deepEqual(got[k], roles, k);

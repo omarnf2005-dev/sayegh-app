@@ -3,7 +3,7 @@
 import * as msgs from '../../domain/messages.ts';
 
 function register(R?: any, { db }: any = {}) {
-  const ALL = ['owner', 'seller', 'accountant'];
+  const ALL = ['owner', 'seller', 'accountant', 'manager']; // BM.3: مدير الفرع
   // @ts-expect-error TS6133: q وb غير مستعملين
   R('GET', '/messages', async (q?: any, b?: any, a?: any) => msgs.storeMessages(db, a.store_id, a.id, Date.now()), ALL); // PERF-6: حتى 200 رسالة نشطة
   // @ts-expect-error TS6133: q غير مستعمل

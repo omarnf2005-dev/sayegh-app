@@ -740,7 +740,9 @@ for (const { label, prepare } of MODES) {
         await c.run("INSERT INTO users(id,store_id,name,role,salt,hash,email) VALUES(?,?,?,'owner','x','y',?)", ['u' + name, 's1', name, name + '@x']);
       }
       for (const s of prod) {
-        const rows = await c.all(s.sql, ['s1', ...Array((s.sql.match(/\?/g) || []).length - 1).fill(0)]); // a cursor clause (rowid>?) with 0: every row
+        // a cursor clause (rowid>?) with 0: every row; and a branch clause (BM.3: GET /users for a branch manager) with the main branch
+        const args = s.sql.split('?').slice(0, -1).map((piece, i) => (i === 0 ? 's1' : /branch_id\s*=\s*$/.test(piece) ? 'main' : 0));
+        const rows = await c.all(s.sql, args);
         assert.deepEqual(rows.map((r) => r.name), s.sql.includes('LIMIT 1') ? ['z'] : ['z', 'a', 'm'], `${s.file}:${s.line}`);
       }
     }, { migrated: true });

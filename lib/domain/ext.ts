@@ -19,7 +19,7 @@ export default (A?: any) => {
   const OWNER_ONLY = ['branch.set', 'item.transfer', 'item.setpub', 'workshop.set', 'workorder.create', 'workorder.status', 'workorder.receive',
     'supplier.set', 'po.create', 'po.receive', 'supplier.pay', 'goaml.mark', 'rec.feedback', 'wa.mark'];
   for (const k of [...OWNER_ONLY, 'customer.set', 'wa.queue']) ROLE_OPS.owner.add(k);
-  for (const k of ['customer.set', 'wa.queue']) ROLE_OPS.seller.add(k);
+  for (const k of ['customer.set', 'wa.queue']) { ROLE_OPS.seller.add(k); ROLE_OPS.manager.add(k); } // BM.3: المدير كالبائع
 
   // ---------- الإعدادات (تحلّ محل النسخة الأولى) ----------
   H['settings.set'] = async (c?: any, p?: any) => {

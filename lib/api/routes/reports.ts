@@ -81,9 +81,10 @@ function registerCore(R?: any, { db, need }: any = {}) {
     // بمحتواها. وبلا op تبقى الحقول كما هي (عقد test8.js)، وأي قيمة غير 1 تُرفض. ومنذ INV.3 يضيف ?op=1 أيضاً طريقة العرض والمصرف أو الجهاز
     // وآخر 4 أرقام من البطاقة، فلا يتغيّر العقد بلاه.
     need(q.op === undefined || q.op === '' || q.op === '1', 'op يجب أن يكون 1'); const withOp = q.op === '1';
-    const own = a.role === 'seller', to = toIn || Date.now() + 1, from = Math.max(fromIn || to - 7 * 864e5, to - (own ? 62 : 366) * 864e5);
-    const rows = await clientOf(db).all(`SELECT id,no,type,t,by,lines,total,pay,card_no,customer,cust_id,branch_id,ex_ref,print_mode,card_bank,card_last4 FROM invoices WHERE store_id=? AND t>=? AND t<? ${own ? 'AND by=?' : ''} ORDER BY t DESC LIMIT 1000`, [a.store_id, from, to, ...(own ? [a.name] : [])]);
-    return { rows: rows.map(({ id, print_mode, card_bank, card_last4, ...r }: any) => ({ ...r, lines: JSON.parse(r.lines).map((l?: any) => (own ? (({ cost, ...x }) => x)(l) : l)), customer: r.customer ? JSON.parse(r.customer) : null, ...(withOp ? { op_id: String(id).slice(4), print_mode, card_bank, card_last4 } : {}) })) };
+    // BM.3: مدير الفرع يرى فواتير فرعه وحده بلا تكلفة، ولمدة السنة كالمالك
+    const own = a.role === 'seller', mgr = a.role === 'manager', noCost = own || mgr, to = toIn || Date.now() + 1, from = Math.max(fromIn || to - 7 * 864e5, to - (own ? 62 : 366) * 864e5);
+    const rows = await clientOf(db).all(`SELECT id,no,type,t,by,lines,total,pay,card_no,customer,cust_id,branch_id,ex_ref,print_mode,card_bank,card_last4 FROM invoices WHERE store_id=? AND t>=? AND t<? ${own ? 'AND by=?' : ''}${mgr ? 'AND branch_id=?' : ''} ORDER BY t DESC LIMIT 1000`, [a.store_id, from, to, ...(own ? [a.name] : []), ...(mgr ? [a.branch_id || 'main'] : [])]);
+    return { rows: rows.map(({ id, print_mode, card_bank, card_last4, ...r }: any) => ({ ...r, lines: JSON.parse(r.lines).map((l?: any) => (noCost ? (({ cost, ...x }) => x)(l) : l)), customer: r.customer ? JSON.parse(r.customer) : null, ...(withOp ? { op_id: String(id).slice(4), print_mode, card_bank, card_last4 } : {}) })) };
   });
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('GET', '/prices/history', async (q?: any, b?: any, a?: any) => {

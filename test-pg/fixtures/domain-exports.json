@@ -760,6 +760,22 @@
           "type": "Set",
           "values": []
         },
+        "manager": {
+          "type": "Set",
+          "values": [
+            "amanah.add",
+            "amanah.return",
+            "attempt.log",
+            "customer.set",
+            "item.add",
+            "item.setstatus",
+            "item.stamp",
+            "label.printed",
+            "sale",
+            "scrap.buy",
+            "wa.queue"
+          ]
+        },
         "owner": {
           "type": "Set",
           "values": [
@@ -1411,7 +1427,7 @@
     "validateNewUser": {
       "type": "function",
       "name": "validateNewUser",
-      "length": 4
+      "length": 5
     },
     "verifyTotp": {
       "type": "function",

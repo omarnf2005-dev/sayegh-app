@@ -58,11 +58,11 @@ async function buildTable() {
     const reg = await fetch(base + '/auth/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ store_name: 'متجر الجدول', name: 'المالك', password: 'owner-pass-1', password_confirm: 'owner-pass-1', accept_legal: true }) }).then((r) => r.json());
     const login = async (name, password) => (await fetch(base + '/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ store_id: reg.store_id, name, password }) }).then((r) => r.json())).token;
     const tokens = { owner: await login('المالك', 'owner-pass-1') };
-    for (const role of ['seller', 'accountant']) {
+    for (const role of ['seller', 'accountant', 'manager']) { // BM.3: manager
       await call(base, 'POST', '/users', { token: tokens.owner, body: { name: 'مستخدم ' + role, role, password: role + '-pass-1' } });
       tokens[role] = await login('مستخدم ' + role, role + '-pass-1');
     }
-    const ROLES = ['owner', 'seller', 'accountant'];
+    const ROLES = ['owner', 'seller', 'accountant', 'manager']; // BM.3
     const closedMsg = (await call(base, 'GET', '/state')).message; // what a closed route answers without a token
     const src = sources();
 
