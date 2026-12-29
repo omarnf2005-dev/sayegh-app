@@ -25,6 +25,7 @@ import * as apiArchive from './routes/archive.ts';
 import * as apiPrices from './routes/prices.ts';
 import * as apiKeys from './routes/apikeys.ts';
 import * as apiLabels from './routes/labels.ts'; // M3.4c.0: ملصقات الباركود
+import * as apiInvoiceInfo from './routes/invoice-info.ts'; // INV.1: معلومات الفاتورة
 import { publicHandler } from './public.ts';
 import * as billing from '../domain/billing.ts';
 import * as legal from '../domain/legal.ts';
@@ -57,6 +58,7 @@ function register(R?: any, { db, need, HttpErr, archiveDir }: any = {}) {
   apiPrices.register(R, ctx);
   apiKeys.register(R, ctx);
   apiLabels.register(R, ctx); // M3.4c.0
+  apiInvoiceInfo.register(R, ctx); // INV.1
 }
 
 const STATIC: any = {

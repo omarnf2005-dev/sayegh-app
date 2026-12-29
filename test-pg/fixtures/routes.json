@@ -163,6 +163,17 @@
     },
     {
       "method": "GET",
+      "path": "/invoice-info",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/invoices",
       "open": false,
       "anon": "401 AUTH غير مصرّح",

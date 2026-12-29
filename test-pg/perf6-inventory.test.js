@@ -28,6 +28,7 @@ const INVENTORY = {
     '/analytics': { kind: 'single', note: 'aggregates over the store' },
     '/apikeys': { kind: 'cursor', today: '200 a page, newest first (created_at DESC, id DESC)' },
     '/archive/get': { kind: 'single', note: 'one month' },
+    '/invoice-info': { kind: 'single', note: 'the store\'s invoice info (INV.1)' },
     '/labels': { kind: 'cursor', today: 'the store settings and 1000 printed pieces a page, by item_id (M3.4c.0)' },
     '/archive/list': { kind: 'cursor', today: 'the newest 240 months in ascending order, the older ones by cursor (display only: the archives on disk are unchanged)' },
     '/audit': { kind: 'param', today: 'limit from 1 to 500, default 500' },

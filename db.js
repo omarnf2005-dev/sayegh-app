@@ -12,7 +12,10 @@ const EXTRA = {
     'aml_enforce INTEGER NOT NULL DEFAULT 0',
     // M3.4c.0: ملصقات الباركود، اختيارية لكل متجر ومعطّلة افتراضياً (موافقة المالك الصريحة 2026-12-24)، و0005_labels.sql في PostgreSQL
     'labels_on INTEGER NOT NULL DEFAULT 0', "label_size TEXT NOT NULL DEFAULT '40x25'", "label_code TEXT NOT NULL DEFAULT 'auto'",
-    'label_dpi INTEGER NOT NULL DEFAULT 203', 'label_dx INTEGER NOT NULL DEFAULT 0'],
+    'label_dpi INTEGER NOT NULL DEFAULT 203', 'label_dx INTEGER NOT NULL DEFAULT 0',
+    // INV.1: «معلومات الفاتورة»، كلها اختيارية بإظهار لكل حقل (أجوبة المالك 2026-12-29)، و0012_invoice_info.sql في PostgreSQL
+    "inv_address TEXT NOT NULL DEFAULT ''", "inv_phone TEXT NOT NULL DEFAULT ''", "inv_license TEXT NOT NULL DEFAULT ''", "inv_tax_no TEXT NOT NULL DEFAULT ''",
+    "inv_policy TEXT NOT NULL DEFAULT ''", "inv_stamp TEXT NOT NULL DEFAULT ''", "inv_show TEXT NOT NULL DEFAULT '{}'", 'inv_kurdistan INTEGER NOT NULL DEFAULT 0'],
   items: ['cost TEXT', 'added_at INTEGER', "branch_id TEXT NOT NULL DEFAULT 'main'", 'pub INTEGER NOT NULL DEFAULT 0'],
   invoices: ['cust_id TEXT', "branch_id TEXT NOT NULL DEFAULT 'main'", 'aml_flag TEXT'],
   users: ["branch_id TEXT NOT NULL DEFAULT 'main'", 'totp_secret TEXT', 'totp_on INTEGER NOT NULL DEFAULT 0', 'email TEXT', 'google_sub TEXT', 'has_pw INTEGER NOT NULL DEFAULT 1', 'last_login_at INTEGER'], // last_login_at: P5-S2.3 (0010_health.sql)
