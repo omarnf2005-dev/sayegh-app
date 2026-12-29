@@ -25,7 +25,7 @@ export function Notices() {
   return (
     <AppShell section="admin">
       <h1 className="text-[22px] font-extrabold">إشعارات المنصة</h1>
-      <p className="text-muted">رسائل إدارة المنصة إلى متجرك. تُغلق المهمة منها من هنا أو من شريطها.</p>
+      <p className="text-muted">رسائل إدارة المنصة إلى متجرك. ويمكنك إغلاق التنبيهات منها هنا أو من اللافتة.</p>
       {!s.read ? <p className="text-muted">{s.err ? 'لا اتصال بالخادم: الإشعارات تحتاج الاتصال' : 'جارٍ التحميل…'}</p>
         : !list.length ? <p id="nt_empty" className="text-muted">لا إشعارات الآن.</p>
         : (

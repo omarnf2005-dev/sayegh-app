@@ -71,6 +71,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  s=await screen('/app/notices',seedFor(o));
  assert.ok(await until(()=>s.$('#nt_list')&&s.$('#nt_list').querySelectorAll('article').length===3),'the list: the store\'s three');
  assert.equal(s.d.querySelector('main h1').textContent,'إشعارات المنصة');
+ assert.equal(s.d.querySelector('main h1').nextElementSibling.textContent,'رسائل إدارة المنصة إلى متجرك. ويمكنك إغلاق التنبيهات منها هنا أو من اللافتة.');
  const tag=a=>[...a.querySelectorAll('span')].some(x=>x.textContent==='جديدة');
  const art=id=>s.$('#nt_list article[data-msg="'+id+'"]');
  assert.ok(await until(()=>tag(art(crit.id))&&tag(art(info.id))),'new on the two unread');
