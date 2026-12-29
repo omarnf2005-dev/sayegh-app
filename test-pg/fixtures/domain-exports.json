@@ -616,6 +616,11 @@
           "name": "",
           "length": 2
         },
+        "invoice_info.set": {
+          "type": "function",
+          "name": "invoice_info.set",
+          "length": 2
+        },
         "item.add": {
           "type": "function",
           "name": "item.add",
@@ -764,6 +769,7 @@
             "branch.set",
             "customer.set",
             "goaml.mark",
+            "invoice_info.set",
             "item.add",
             "item.setpub",
             "item.setstatus",

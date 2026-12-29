@@ -17,7 +17,7 @@ const require = createRequire(import.meta.url);
 type Rec = Record<string, any>;
 
 const ROLE_OPS: Rec = {
-  owner: new Set(['item.add', 'item.stamp', 'price.set', 'wage.set', 'sale', 'scrap.buy', 'attempt.log', 'item.setstatus', 'amanah.add', 'amanah.return', 'settings.set', 'origin.set', 'review.mark', 'labels.set', 'label.printed']),
+  owner: new Set(['item.add', 'item.stamp', 'price.set', 'wage.set', 'sale', 'scrap.buy', 'attempt.log', 'item.setstatus', 'amanah.add', 'amanah.return', 'settings.set', 'origin.set', 'review.mark', 'labels.set', 'label.printed', 'invoice_info.set']),
   seller: new Set(['item.add', 'item.stamp', 'sale', 'scrap.buy', 'attempt.log', 'item.setstatus', 'amanah.add', 'amanah.return', 'label.printed']),
   accountant: new Set(),
 };
@@ -25,6 +25,12 @@ const COMPLIANCE = new Set(['RIBA_DEFERRED', 'NOT_RECEIVED', 'CARD_REF', 'ITEM_U
 const ID_RE = /^[\w-]{6,80}$/;
 // M3.4c.0: مقاسات الملصقات وأنواع الرمز، كما في web/src/labels/sizes.ts (يطابقها اختبار test-pg/labels.test.js)
 const LABEL_SIZES = ['72x10', '40x25', '50x30'], LABEL_CODES = ['auto', 'code128', 'qr'];
+// INV.1: «معلومات الفاتورة» (أجوبة المالك 1 إلى 4 و8 و22 و25، 2026-12-29): كل نص اختياري، ويُطبع حين يُكتب ويُظهر.
+// [عمود، مفتاح الحمولة، التسمية، أقصى طول]. والختم صورة صغيرة data: بحدّ STAMP_MAX حرفاً (نحو 300 كيلوبايت).
+const INV_TEXTS: [string, string, string, number][] = [['inv_address', 'address', 'العنوان', 200], ['inv_phone', 'phone', 'الهاتف', 30],
+  ['inv_license', 'license', 'رقم الإجازة', 60], ['inv_tax_no', 'tax_no', 'الرقم الضريبي', 60], ['inv_policy', 'policy', 'سياسة الإرجاع والاستبدال', 200]];
+const INV_SHOW = ['address', 'phone', 'license', 'tax_no', 'policy', 'stamp'], STAMP_MAX = 400000;
+const STAMP_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/, MARKUP = /<\s*[a-zA-Z!/?]/, CONTROL = /[\u0000-\u001f\u007f]/; // eslint-disable-line no-control-regex
 const sha = (s?: any) => crypto.createHash('sha256').update(s).digest('hex');
 const bad = (m?: any) => new Reject('INVALID', m);
 const SOLD_RACE = Symbol('3b: حارس البيع'); // علامة داخلية لنطاق حارس البيع المتداخل (sale)، لا تخرج منه
@@ -251,6 +257,45 @@ const H: Rec = {
     one('label_dx', p.dx, Number.isInteger(p.dx) && p.dx >= -30 && p.dx <= 30, 'الإزاحة عدد صحيح من −30 إلى 30 (بالعُشر من الملم)');
     await c.tx.run('UPDATE stores SET labels_on=?,label_size=?,label_code=?,label_dpi=?,label_dx=? WHERE id=?', [next.labels_on, next.label_size, next.label_code, next.label_dpi, next.label_dx, c.store]);
     if (diff.length) await audit(c.db, c.store, c.user, 'إعدادات الملصقات', diff.join(' · '), c.t, c.tx);
+    return { status: 'applied' };
+  },
+  // INV.1: «معلومات الفاتورة» للمالك وحده. ما لا يُرسل يبقى، والفارغ يمحو الحقل. والقيمة غير الصالحة ترفض العملية كلها.
+  async 'invoice_info.set'(c?: any, p?: any) {
+    const cur = await c.tx.one('SELECT inv_address,inv_phone,inv_license,inv_tax_no,inv_policy,inv_stamp,inv_show,inv_kurdistan FROM stores WHERE id=?', [c.store]);
+    const next = { ...cur }, diff: string[] = [];
+    for (const [col, key, label, max] of INV_TEXTS) {
+      const v = p[key];
+      if (v === undefined) continue;
+      if (typeof v !== 'string') throw bad(label + ': نص');
+      const t = v.trim();
+      if (t.length > max) throw bad(`${label}: حتى ${max} حرف`);
+      if (MARKUP.test(t)) throw bad(label + ': لا يُقبل HTML، اكتب نصاً عادياً');
+      if (CONTROL.test(t)) throw bad(label + ': سطر واحد بلا محارف خاصة');
+      if (key === 'phone' && t && !/^\+?[0-9][0-9 -]{4,29}$/.test(t)) throw bad('الهاتف: أرقام ومسافات وشرطة، و+ في أوله إن شئت');
+      if (t !== cur[col]) diff.push(label);
+      next[col] = t;
+    }
+    if (p.stamp !== undefined) {
+      if (typeof p.stamp !== 'string' || (p.stamp && (p.stamp.length > STAMP_MAX || !STAMP_RE.test(p.stamp)))) throw bad('ختم المحل: صورة PNG أو JPEG أو WebP صغيرة');
+      if (p.stamp !== cur.inv_stamp) diff.push(p.stamp ? 'ختم المحل' : 'حذف ختم المحل');
+      next.inv_stamp = p.stamp;
+    }
+    if (p.show !== undefined) {
+      if (!p.show || typeof p.show !== 'object' || Array.isArray(p.show) || Object.entries(p.show).some(([k, v]) => !INV_SHOW.includes(k) || typeof v !== 'boolean')) throw bad('الإظهار غير صالح');
+      const was = jparse(cur.inv_show) || {}, show: Record<string, boolean> = {};
+      for (const k of INV_SHOW) show[k] = p.show[k] === undefined ? !!was[k] : p.show[k];
+      const s = JSON.stringify(show);
+      if (s !== JSON.stringify(Object.fromEntries(INV_SHOW.map((k) => [k, !!was[k]])))) diff.push('الإظهار');
+      next.inv_show = s;
+    }
+    if (p.kurdistan !== undefined) {
+      if (typeof p.kurdistan !== 'boolean') throw bad('إقليم كوردستان: نعم أو لا');
+      if (+p.kurdistan !== cur.inv_kurdistan) diff.push('إقليم كوردستان: ' + (p.kurdistan ? 'نعم' : 'لا'));
+      next.inv_kurdistan = +p.kurdistan;
+    }
+    await c.tx.run('UPDATE stores SET inv_address=?,inv_phone=?,inv_license=?,inv_tax_no=?,inv_policy=?,inv_stamp=?,inv_show=?,inv_kurdistan=? WHERE id=?',
+      [next.inv_address, next.inv_phone, next.inv_license, next.inv_tax_no, next.inv_policy, next.inv_stamp, next.inv_show, next.inv_kurdistan, c.store]);
+    if (diff.length) await audit(c.db, c.store, c.user, 'معلومات الفاتورة', diff.join(' · '), c.t, c.tx);
     return { status: 'applied' };
   },
   // ما طُبع له ملصق: لكل قطعة آخر وقت ومن طبعه وعدد المرات، ليعرفه كل جهاز في المتجر. للمالك والبائع، والإعداد معطّلاً لا يرفضه
