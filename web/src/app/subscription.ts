@@ -2,6 +2,7 @@
 // والمبالغ بالدينار كما يعيدها الخادم بلا تقريب، وتنبيه التصدير (د5) نص الخادم حرفياً. والخادم هو الحكم: الإجراءات من capabilities()
 // في GET /subscription وحدها، والممنوع برسالته.
 import { bgdt } from './subbar.ts';
+import { IQD as DINAR } from './currency.ts';
 
 export type Cap = { ok: boolean; code?: string; message?: string };
 export type Plan = {
@@ -31,7 +32,8 @@ export const EVENT: Record<string, string> = {
 };
 export const eventLabel = (type: string): string => EVENT[type] ?? (type.startsWith('status.') ? 'الحالة: ' + (STATUS[type.slice(7)] ?? type.slice(7)) : type);
 
-export const IQD = (n: number): string => n.toLocaleString('en-US') + ' د.ع';
+// أسعار باقات المنصة بالدينار العراقي دائماً (القاعدة 7)، لا بعملة المتجر، فالرمز IQD من currency.ts لا cur().
+export const IQD = (n: number): string => n.toLocaleString('en-US') + ' ' + DINAR;
 export const limit = (have: number, max: number | null): string => have + ' من ' + (max == null ? 'بلا حد' : max);
 const WHAT: Record<string, string> = { branches: 'الفروع', users: 'المستخدمون' };
 export const violations = (p: Plan): string => p.violations.map((v) => `${WHAT[v.what] ?? v.what} ${v.have} من ${v.max}`).join('، ');
