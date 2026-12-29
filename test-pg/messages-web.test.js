@@ -123,3 +123,48 @@ test('a message keeps its text as published: lifecycle_texts changed later does 
   const again = (await M.storeMessages(db, s, 'u1', t + 60e3)).messages.find((m) => m.id === first.id);
   assert.equal(again.body, was, 'the same text as published');
 });
+
+// P4-U.3: the admin form (web/src/admin/messages.ts) checks as the server does before any request, and its body is what validate()
+// keeps; times are Baghdad time in the field and UTC in the body; the lifecycle labels are the server's eight keys.
+const AM = require('../web/src/admin/messages.ts');
+test('admin form: refused as validate() refuses, with its message; accepted as validate() keeps it; Baghdad time to UTC', () => {
+  const base = { ...AM.emptyForm(T0), title: 'صيانة', body: 'سطر **عريض**\nسطر ثانٍ', kind: 'warning', starts: '2026-06-01T15:00', ends: '2026-06-02T15:00' };
+  const ok = AM.bodyOf(base);
+  assert.ok('body' in ok);
+  assert.equal(ok.body.starts_at, Date.UTC(2026, 5, 1, 12, 0), '15:00 in Baghdad is 12:00 UTC');
+  assert.equal(ok.body.ends_at, Date.UTC(2026, 5, 2, 12, 0));
+  assert.equal(AM.toLocal(ok.body.starts_at), '2026-06-01T15:00', 'and back');
+  assert.deepEqual(M.validate(ok.body, T0), ok.body, 'the server keeps the body as sent');
+  const cases = [
+    { title: '' }, { title: 'x'.repeat(121) }, { title: 'سطر\nثانٍ' }, { title: 'a <b>' }, { body: '' }, { body: 'x'.repeat(2001) },
+    { body: '<script>x</script>' }, { body: 'a\u0007' }, { kind: 'other' }, { mode: 'plans', plans: [] }, { mode: 'states', states: ['nope'] },
+    { mode: 'stores', stores: Array.from({ length: 501 }, (_, i) => 's' + i).join(',') }, { ends: '2026-06-01T15:00' }, { ends: '2026-06-01T14:59' },
+  ];
+  for (const c of cases) {
+    const f = { ...base, ...c }, mine = AM.bodyOf(f);
+    let server = '';
+    // what the server would get from the same form: the raw texts, the target, the times
+    const raw = { title: f.title, body: f.body, kind: f.kind, target: ('target' in AM.targetOf(f)) ? AM.targetOf(f).target : { [f.mode]: f.mode === 'stores' ? f.stores.split(',') : f[f.mode] }, starts_at: AM.fromLocal(f.starts), ends_at: f.ends ? AM.fromLocal(f.ends) : null, dismissible: true };
+    try { M.validate(raw, T0); } catch (e) { server = e.message; }
+    if (c.kind) { assert.ok('body' in mine, 'the kind comes from a select of KINDS'); assert.equal(server, 'نوع الرسالة غير صالح'); continue; }
+    assert.equal(mine.error, server, JSON.stringify(c));
+  }
+  assert.equal(AM.fromLocal('2026-02-30T10:00'), null, 'no 30 February');
+  assert.equal(AM.fromLocal('x'), null);
+  const st = AM.bodyOf({ ...base, mode: 'stores', stores: 'b\na, b ،c' });
+  assert.deepEqual(st.body.target, { stores: ['a', 'b', 'c'] }, 'ids by line, comma or Arabic comma, once each, sorted as the server');
+  assert.deepEqual(AM.formOf({ ...st.body, id: 'm', status: 'draft', source: 'admin', created_by: 'a', created_at: 0, updated_at: 0 }).stores, 'a\nb\nc');
+});
+
+test('admin lifecycle texts: the server\'s eight keys, refused as setSettings refuses', async () => {
+  db = await open(':memory:');
+  const S = await B.getSettings(db);
+  assert.deepEqual(Object.keys(AM.LIFE).sort(), Object.keys(S.lifecycle_texts).sort());
+  assert.equal(AM.lifeProblem(S.lifecycle_texts), '', 'the defaults pass');
+  for (const bad of ['', 'x'.repeat(501), 'سطر\nثانٍ', 'a <b>x</b>']) {
+    const texts = { ...S.lifecycle_texts, grace: bad };
+    assert.equal(AM.lifeProblem(texts), 'نص الرسالة «بدء مهلة السماح»: من 1 إلى 500 حرف، سطر واحد بلا HTML', JSON.stringify(bad));
+    await assert.rejects(B.setSettings(db, { lifecycle_texts: texts }, T0), /من 1 إلى 500 حرف، سطر واحد بلا HTML/);
+  }
+  assert.equal(AM.lifeProblem({ ...S.lifecycle_texts, grace: 'x'.repeat(500) }), '');
+});
