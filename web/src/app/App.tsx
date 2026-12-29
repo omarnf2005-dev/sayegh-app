@@ -13,6 +13,7 @@ import { StoreSettings } from './StoreSettings.tsx';
 import { Account } from './Account.tsx';
 import { Users } from './Users.tsx';
 import { Subscription } from './Subscription.tsx';
+import { Notices } from './Notices.tsx';
 import { Inventory } from './Inventory.tsx';
 import { Sale } from './Sale.tsx';
 import { Exchange } from './Exchange.tsx';
@@ -44,7 +45,7 @@ const Reports = screen(() => import('./Reports.tsx'), 'Reports');
 const Suppliers = screen(() => import('./Suppliers.tsx'), 'Suppliers');
 const Workshop = screen(() => import('./Workshop.tsx'), 'Workshop');
 
-const ROUTES: Record<string, React.ComponentType> = { '/': Home, '/login': Login, '/register': Register, '/security': Security, '/settings': Settings, '/prices': Prices, '/wages': Wages, '/price-source': PriceSource, '/store-settings': StoreSettings, '/account': Account, '/users': Users, '/inventory': Inventory, '/sale': Sale, '/exchange': Exchange, '/invoices': Invoices, '/treasury': Treasury, '/labels/print': PrintLabels, '/amanat': Amanat, '/workshop': Workshop, '/suppliers': Suppliers, '/reports': Reports, '/analytics': Analytics, '/customers': Customers, '/messages': Messages, '/branches': Branches, '/review': Review, '/api-keys': ApiKeys, '/import': ImportData, '/subscription': Subscription };
+const ROUTES: Record<string, React.ComponentType> = { '/': Home, '/login': Login, '/register': Register, '/security': Security, '/settings': Settings, '/notices': Notices, '/prices': Prices, '/wages': Wages, '/price-source': PriceSource, '/store-settings': StoreSettings, '/account': Account, '/users': Users, '/inventory': Inventory, '/sale': Sale, '/exchange': Exchange, '/invoices': Invoices, '/treasury': Treasury, '/labels/print': PrintLabels, '/amanat': Amanat, '/workshop': Workshop, '/suppliers': Suppliers, '/reports': Reports, '/analytics': Analytics, '/customers': Customers, '/messages': Messages, '/branches': Branches, '/review': Review, '/api-keys': ApiKeys, '/import': ImportData, '/subscription': Subscription };
 
 // M3.8.0 (خطة M3.8، القرار 1): لوحة مالك المنصة جزء منفصل يُحمَّل عند فتح /app/admin أو ما تحته وحده.
 const AdminApp = lazy(() => import('../admin/AdminApp.tsx'));
