@@ -1,9 +1,10 @@
 // P3-U.3 (docs/migration-plan.md «P3-U: PR plan»): صفحة الاشتراك /app/subscription في jsdom على الخادم الحقيقي من web/dist-e2e/.
 // يثبت: للمالك وحده (البائع بلا طلب ولا بطاقة ولا رابط)، والحالة وحدثها التالي بتوقيت بغداد والاستخدام، والباقات بأسعار الخادم ومددها،
 // والإجراءات من capabilities() (الممنوع معطّل برسالة الخادم)، والترقية بمبلغ /payments/quote نفسه، والجدولة وإلغاؤها، والباقة المخالفة
-// لا تُختار وتقول لماذا، والسجل، والمستندات نصاً لا HTML (وسياسة الاسترداد بقيم الإعدادات من الخادم)، والتصدير بتنبيه د5 نص الخادم حرفياً ثم حدّ العشر دقائق برسالة الخادم.
+// لا تُختار وتقول لماذا، والسجل، ومنذ P3-U.4 الدفع بخانة إقرار لا تُعلَّم مسبقاً، والطلبات والإيصال والاسترداد، ومعالج الإلغاء
+// بالاسم حرفاً بحرف ولنهاية الفترة وحدها (د1) والتراجع، ولا إلغاء في السماح (د2)، والمستندات نصاً لا HTML (وسياسة الاسترداد بقيم الإعدادات من الخادم)، والتصدير بتنبيه د5 نص الخادم حرفياً ثم حدّ العشر دقائق برسالة الخادم.
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
-const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),B=require('../billing'),{clientOf}=require('../lib/db/client-of.ts');
+const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),B=require('../billing'),P=require('../payments'),{clientOf}=require('../lib/db/client-of.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
 const DIST=path.join(__dirname,'..','web','dist-e2e');
@@ -12,7 +13,8 @@ const bg=t=>new Date(t).toLocaleString('en-GB',{timeZone:'Asia/Baghdad',day:'2-d
 const IQD=n=>n.toLocaleString('en-US')+' د.ع';
 (async()=>{
  if(!fs.existsSync(path.join(DIST,'index.html')))throw new Error('لا نسخة اختبار في web/dist-e2e/: شغّل npm run build:web:e2e أولاً');
- const db=await open(':memory:'),srv=http.createServer(createApp(db,{webDir:DIST}));await new Promise(r=>srv.listen(0,r));
+ const UP=fs.mkdtempSync(path.join(require('os').tmpdir(),'sub-e2e-'));
+ const db=await open(':memory:'),srv=http.createServer(createApp(db,{webDir:DIST,uploadDir:UP}));await new Promise(r=>srv.listen(0,r));
  const base='http://localhost:'+srv.address().port;
  const call=async(m,p,b,t)=>{const r=await fetch(base+p,{method:m,headers:{'content-type':'application/json',...(t?{authorization:'Bearer '+t}:{})},body:b?JSON.stringify(b):undefined});return r.json()};
  const id=(await call('POST','/auth/register',{store_name:'مجوهرات الاشتراك',name:'أحمد',password:'owner-pass-1'})).store_id;
@@ -74,8 +76,11 @@ const IQD=n=>n.toLocaleString('en-US')+' د.ع';
  assert.equal(s.$('#sb_refused'),null,'nothing refused now');
  const q=await call('GET','/payments/quote?kind=upgrade&plan_id='+adv.id,null,o.token);
  s.click(s.btn('ترقية الآن',s.card('المتقدمة')));
- assert.ok(await until(()=>s.note().includes('مبلغ الترقية إلى المتقدمة للمدة الباقية: '+IQD(q.amount_iqd)+'، وتبقى نهاية الفترة '+bg(q.new_period_end)+'.')),'the upgrade quote: '+s.note());
+ assert.ok(await until(()=>s.$('#sb_amount')&&s.$('#sb_amount').textContent==='المبلغ: '+IQD(q.amount_iqd)+'، ويمتد الاشتراك حتى '+bg(q.new_period_end)+'.'),'the upgrade quote (P3-U.4: in the payment panel): '+((s.$('#sb_amount')||{}).textContent));
+ assert.ok(/الدفع: ترقية المتقدمة/.test(s.$('#sb_pay_t').textContent));
  assert.equal((await B.getSubscription(db,id)).plan_id,pro.id,'a quote changes nothing');
+ assert.equal((await call('GET','/payments/orders',null,o.token)).orders.length,0,'and creates no order');
+ s.click(s.btn('إغلاق',s.$('#sb_pay')));assert.ok(await until(()=>!s.$('#sb_pay')),'closed');
  s.click(s.btn('سنوي'));assert.ok(await until(()=>s.btn('سنوي').getAttribute('aria-pressed')==='true'));
  s.click(s.btn('جدولة للتجديد التالي',s.card('الأساسية')));
  assert.ok(await until(()=>s.$('#sb_pending')&&s.$('#sb_pending').textContent==='مجدولة للدفع التالي: الأساسية (سنوي)'),'scheduled for the period shown: '+s.note());
@@ -119,5 +124,100 @@ const IQD=n=>n.toLocaleString('en-US')+' د.ع';
  assert.equal(s.w.__dl.length,1);
  s.w.close();
 
- srv.close();console.log('app-subscription OK');process.exit(0);
+
+ // 7) P3-U.4: الاشتراك من التجربة: المبلغ، ثم الطلب، ثم طرق الاستلام و«نسخ»، ثم الإثبات بخانة إقرار لا تُعلَّم مسبقاً ولا يُرسل قبلها
+ await P.saveMethod(db,{kind:'mastercard',label:'بطاقة المالك',account_holder:'صاحب المنصة',account_ref:'5555 4444 3333 1111',instructions:'حوّل المبلغ ثم أرسل الإيصال'});
+ const X=(await call('POST','/auth/register',{store_name:'مجوهرات الدفع',name:'سارة',password:'owner-pass-1',accept_legal:true})).store_id;
+ const xo=await call('POST','/auth/login',{store_id:X,name:'سارة',password:'owner-pass-1'});
+ const xView=await call('GET','/subscription',null,xo.token),proMonth=xView.plans.find(p=>p.code==='pro').prices.month;
+ s=await screen('/app/subscription',seedFor(xo));
+ assert.ok(await until(()=>s.card('الاحترافية')&&s.btn('اشتراك',s.card('الاحترافية'))),'subscribe from the trial');
+ assert.ok(s.btn('اشتراك',s.card('المتقدمة'))&&!s.btn('اشتراك',s.card('المتقدمة')).disabled);
+ s.click(s.btn('اشتراك',s.card('الاحترافية')));
+ assert.ok(await until(()=>s.$('#sb_amount')&&s.$('#sb_amount').textContent.startsWith('المبلغ: '+IQD(proMonth)+'، ويمتد الاشتراك حتى ')),'the server\'s amount: '+((s.$('#sb_amount')||{}).textContent));
+ assert.equal((await call('GET','/payments/orders',null,xo.token)).orders.length,0,'no order before the owner asks');
+ s.click(s.btn('إنشاء طلب الدفع'));
+ assert.ok(await until(()=>s.$('#sb_order')&&s.$('#sb_methods li')),'the order and the methods');
+ const ord=(await call('GET','/payments/orders',null,xo.token)).orders[0];
+ assert.equal(ord.status,'pending');assert.equal(ord.amount_iqd,proMonth);assert.equal(ord.kind,'subscribe');
+ assert.equal(s.$('#sb_order').textContent,'طلب الدفع صالح حتى '+bg(ord.expires_at)+'. ادفع '+IQD(proMonth)+' بإحدى الطرق، ثم أكّد الدفع.');
+ assert.ok(/بطاقة المالك/.test(s.$('#sb_methods').textContent)&&/باسم: صاحب المنصة/.test(s.$('#sb_methods').textContent)&&s.$('#sb_methods code').textContent==='5555 4444 3333 1111','the method to pay to');
+ let copied='';s.w.navigator.clipboard={writeText:async t=>{copied=t}};
+ s.click(s.btn('نسخ',s.$('#sb_methods')));assert.ok(await until(()=>copied==='5555 4444 3333 1111'&&/نُسخ الرقم/.test(s.note())),'copied');
+ assert.equal(s.$('#pf_ack').checked,false,'the acknowledgement is never ticked in advance');
+ const set=(q,v)=>{const el=s.$(q),Pr=el.tagName==='SELECT'?s.w.HTMLSelectElement.prototype:el.tagName==='TEXTAREA'?s.w.HTMLTextAreaElement.prototype:s.w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(Pr,'value').set.call(el,v);el.dispatchEvent(new s.w.Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}))};
+ const methodId=(await call('GET','/payments/methods',null,xo.token)).methods[0].id;
+ assert.ok(await until(()=>[...s.$('#pf_m').options].some(x=>x.value===methodId)),'the methods in the proof form');
+ set('#pf_m',methodId);set('#pf_ref','zc-778899');
+ const png=new s.w.File([new Uint8Array([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,1,2,3,4])],'r.png',{type:'image/png'});
+ Object.defineProperty(s.$('#pf_file'),'files',{value:[png],configurable:true});s.$('#pf_file').dispatchEvent(new s.w.Event('change',{bubbles:true}));
+ const posts=()=>s.w.__req.filter(u=>u.endsWith('/payments/orders/submit')).length;
+ await wait(60);s.click(s.$('#sb_proof button[type=submit]'));
+ assert.ok(await until(()=>s.note().includes('يجب الاطلاع على سياسة الاسترداد والموافقة عليها قبل الإرسال')),'unticked: the server\'s message, before any request: '+s.note());
+ assert.equal(posts(),0,'nothing sent');
+ s.click(s.$('#pf_ack'));assert.ok(await until(()=>s.$('#pf_ack').checked),'the owner ticks it');
+ await wait(60);s.click(s.$('#sb_proof button[type=submit]'));
+ assert.ok(await until(()=>s.$('#sb_sent')),'sent: '+s.note());
+ assert.equal(s.$('#sb_sent').textContent,'أُرسل تأكيد الدفع، وحالة الطلب: بانتظار المراجعة. يصلك القرار بعد مراجعة إدارة المنصة.');
+ const sb=await clientOf(db).one('SELECT reference_no,amount_claimed,policy_version FROM payment_submissions WHERE order_id=?',[ord.id]);
+ assert.deepEqual([sb.reference_no,sb.amount_claimed],['ZC-778899',proMonth],'upper-cased reference and the amount');
+ assert.equal(sb.policy_version,1,'the policy version the owner acknowledged');
+ assert.ok(await until(()=>[...s.d.querySelectorAll('#sb_orders li')].some(l=>/بانتظار المراجعة/.test(l.textContent))),'the orders list shows it');
+ s.w.close();
+
+ // 8) المعتمد: الإيصال، وطلب الاسترداد للمعتمدة وحدها برفضه قبل الطلب، ثم طلبه في الخادم
+ await P.approveOrder(db,ord.id,{actor:'مدير'});
+ const rno=(await call('GET','/payments/orders',null,xo.token)).orders[0].receipt_no;
+ s=await screen('/app/subscription',seedFor(xo));
+ const oli=()=>[...s.d.querySelectorAll('#sb_orders li')].find(l=>/معتمد/.test(l.textContent));
+ assert.ok(await until(()=>oli()&&s.btn('الإيصال',oli())),'approved, with its receipt');
+ s.click(s.btn('الإيصال',oli()));
+ assert.ok(await until(()=>s.$('#sb_receipt')&&s.$('#sb_receipt').textContent.includes(rno)&&s.$('#sb_receipt').textContent.includes(IQD(proMonth))),'the receipt');
+ assert.ok(!/مدير/.test(s.$('#sb_receipt').textContent),'no admin name in the store\'s receipt');
+ s.click(s.btn('طلب استرداد',oli()));assert.ok(await until(()=>s.$('#sb_refund')));
+ s.click(s.$('#sb_refund button[type=submit]'));assert.ok(await until(()=>s.note().includes('اختر سبب الاسترداد')),'reason first');
+ set('#rf_r','duplicate');set('#rf_d','دفعت مرتين');await wait(60);s.click(s.$('#sb_refund button[type=submit]'));
+ assert.ok(await until(()=>/أُرسل طلب الاسترداد/.test(s.note())&&/طلب استرداد: تكرار الدفع · بانتظار المراجعة/.test(oli().textContent)),'requested: '+s.note());
+ assert.equal(s.btn('طلب استرداد',oli()),undefined,'only one open refund per payment');
+ assert.equal((await call('GET','/refunds',null,xo.token)).refunds[0].reason,'duplicate');
+ s.w.close();
+
+ // 9) معالج الإلغاء: العواقب وسياسة الاسترداد، والاسم حرفاً بحرف، ولنهاية الفترة وحدها (د1)، ثم التراجع
+ const sx=await B.getSubscription(db,X);
+ s=await screen('/app/subscription',seedFor(xo));
+ assert.ok(await until(()=>s.$('#sb_cancel')&&s.btn('إلغاء الاشتراك',s.$('#sb_cancel'))&&!s.btn('إلغاء الاشتراك',s.$('#sb_cancel')).disabled),'cancel is possible when paid and active');
+ s.click(s.btn('إلغاء الاشتراك',s.$('#sb_cancel')));
+ const rtext=(await call('GET','/legal/current?kind=refund',null,xo.token)).text;
+ assert.ok(await until(()=>s.$('#sb_policy')&&s.$('#sb_policy').textContent===rtext),'the refund policy in the wizard');
+ assert.ok(s.$('#sb_conseq').textContent.includes(bg(sx.period_end)),'until the end of the paid period');
+ assert.ok(![...s.$('#sb_wizard').querySelectorAll('button,input,label')].some(x=>/الآن|فوراً/.test(x.textContent)),'no cancel-now path (d1)');
+ const ok=()=>s.btn('تأكيد الإلغاء',s.$('#sb_wizard'));
+ assert.ok(ok().disabled,'disabled before the reason and the name');
+ set('#cn_r','السعر');set('#cn_name','مجوهرات الدفع ');await wait(60);assert.ok(ok().disabled,'a trailing space is not the name');
+ set('#cn_name','مجوهرات  الدفع');await wait(60);assert.ok(ok().disabled,'nor a double space');
+ set('#cn_name','مجوهرات الدفع');assert.ok(await until(()=>!ok().disabled),'the exact name');
+ s.click(ok());
+ assert.ok(await until(()=>s.$('#sb_cancelled')),'cancelled: '+s.note());
+ const sc=await B.getSubscription(db,X);assert.equal(sc.cancel_at_period_end,true);assert.equal(sc.period_end,sx.period_end,'at the end of the period, not now');
+ assert.ok(/إلغاء مجدول/.test(s.$('#sb_status_t').textContent),'the status follows');
+ s.click(s.btn('التراجع عن الإلغاء'));assert.ok(await until(()=>!s.$('#sb_cancelled')&&s.btn('إلغاء الاشتراك',s.$('#sb_cancel'))),'undone');
+ assert.equal((await B.getSubscription(db,X)).cancel_at_period_end,false);
+ s.w.close();
+ // في السماح لا إلغاء (د2): الزر معطّل برسالة الخادم
+ db.prepare('UPDATE subscriptions SET period_end=?,grace_ends_at=? WHERE store_id=?').run(Date.now()-3600e3,Date.now()+3*864e5,X);
+ const gv=await call('GET','/subscription',null,xo.token);
+ s=await screen('/app/subscription',seedFor(xo));
+ assert.ok(await until(()=>s.$('#sb_cancel_no')&&s.$('#sb_cancel_no').textContent===gv.capabilities.cancel.message),'grace: no cancel, the server\'s message');
+ assert.ok(s.btn('إلغاء الاشتراك',s.$('#sb_cancel')).disabled);
+ // وطلب دفع مفتوح يُلغى
+ const op2=(await call('POST','/payments/orders',{kind:'renew',plan_id:xView.plans.find(p=>p.code==='pro').id,period:'month'},xo.token)).order;
+ s.w.close();s=await screen('/app/subscription',seedFor(xo));
+ const pli=()=>[...s.d.querySelectorAll('#sb_orders li')].find(l=>/بانتظار الدفع/.test(l.textContent));
+ assert.ok(await until(()=>pli()&&s.btn('إلغاء الطلب',pli())),'the open order');
+ assert.equal(s.btn('طلب استرداد',pli()),undefined,'no refund request for an order not approved');
+ assert.equal(s.btn('الإيصال',pli()),undefined,'nor a receipt');
+ s.click(s.btn('إلغاء الطلب',pli()));assert.ok(await until(()=>/أُلغي طلب الدفع/.test(s.note())),'cancelled');
+ assert.equal((await call('GET','/payments/order?id='+op2.id,null,xo.token)).order.status,'cancelled');
+ s.w.close();
+ srv.close();fs.rmSync(UP,{recursive:true,force:true});console.log('app-subscription OK');process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1)});

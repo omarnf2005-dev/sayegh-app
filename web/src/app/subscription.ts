@@ -58,3 +58,34 @@ export function nextEvent(s: Sub): string {
 export const EXPORT_NOTICE = 'هذا الملف يحوي بيانات حسّاسة: أسماء الزبائن وأرقام هواتفهم وهوياتهم وصورها وتواقيع الأمانات وفواتير المتجر. احفظه في مكان آمن ولا تشاركه.';
 export const DOCS = [['terms', 'الشروط'], ['privacy', 'الخصوصية'], ['refund', 'سياسة الاسترداد']] as const;
 export const quotePath = (planId: string): string => '/payments/quote?kind=upgrade&plan_id=' + encodeURIComponent(planId);
+
+// P3-U.4: الدفع والطلبات والاسترداد والإلغاء.
+export type Order = {
+  id: string; kind: string; plan_id: string; plan_name: string; period: string; amount_iqd: number; status: string; created_at: number; expires_at: number;
+  submitted_at: number | null; decided_at: number | null; decision_reason: string | null; receipt_no: string | null; new_period_end: number | null;
+};
+export type Method = { id: string; kind: string; kind_label: string; label: string; instructions?: string | null; account_holder?: string | null; account_ref?: string };
+export type Refund = { id: string; order_id: string; reason: string; status: string; decision_reason: string | null; refund_amount: number | null; created_at: number };
+export const KIND: Record<string, string> = { subscribe: 'اشتراك', renew: 'تجديد', upgrade: 'ترقية' };
+export const ORDER: Record<string, string> = { pending: 'بانتظار الدفع', submitted: 'بانتظار المراجعة', approved: 'معتمد', rejected: 'مرفوض', expired: 'منتهي', cancelled: 'ملغى' };
+export const REFUND_REASON: Record<string, string> = { duplicate: 'تكرار الدفع', wrong_amount: 'خطأ في المبلغ', outage: 'عطل جسيم' };
+export const REFUND_STATUS: Record<string, string> = { new: 'بانتظار المراجعة', approved: 'معتمد', rejected: 'مرفوض' };
+/** نص الخادم حرفياً في submitProof حين لا تُعلَّم خانة الإقرار، ولا يُرسل الطلب قبلها. */
+export const ACK_MSG = 'يجب الاطلاع على سياسة الاسترداد والموافقة عليها قبل الإرسال';
+const REF_RE = /^[A-Z0-9][A-Z0-9\-_/]{3,39}$/;
+export const MAX_PROOF = 2 * 1024 * 1024;
+export const PROOF_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+/** ما يرفضه submitProof قبل الطلب، برسائله نفسها. والخادم هو الحكم في الباقي (التاريخ والإيصال المكرر). */
+export function proofProblem(f: { ack: boolean; method: string; ref: string; amount: string; file: { size: number; type: string } | null }): string | null {
+  if (!f.ack) return ACK_MSG;
+  if (!f.method) return 'اختر طريقة الدفع التي استخدمتها';
+  if (!REF_RE.test(f.ref.trim().toUpperCase())) return 'رقم العملية: 4 إلى 40 خانة (أرقام وحروف إنجليزية و - _ /)';
+  if (!/^\d+$/.test(f.amount.trim()) || !Number.isSafeInteger(+f.amount) || +f.amount > 1e10) return 'المبلغ المدفوع عدد صحيح بالدينار';
+  if (!f.file) return 'أرفق صورة الإيصال أو ملف PDF';
+  if (f.file.size > MAX_PROOF) return 'حجم الإيصال أكبر من 2 ميغابايت';
+  if (!PROOF_TYPES.includes(f.file.type)) return 'نوع الملف غير مدعوم: الصور (JPG/PNG/WEBP) أو PDF فقط';
+  return null;
+}
+/** معالج الإلغاء: الاسم مكتوباً كما هو حرفاً بحرف، بلا قصّ ولا تجاهل حالة. */
+export const nameMatches = (typed: string, name: string): boolean => !!name && typed === name;
+export const reasonOk = (r: string): boolean => r.trim().length >= 3;
