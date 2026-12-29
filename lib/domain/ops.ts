@@ -29,6 +29,7 @@ const LABEL_SIZES = ['72x10', '40x25', '50x30'], LABEL_CODES = ['auto', 'code128
 // [عمود، مفتاح الحمولة، التسمية، أقصى طول]. والختم صورة صغيرة data: بحدّ STAMP_MAX حرفاً (نحو 300 كيلوبايت).
 const INV_TEXTS: [string, string, string, number][] = [['inv_address', 'address', 'العنوان', 200], ['inv_phone', 'phone', 'الهاتف', 30],
   ['inv_license', 'license', 'رقم الإجازة', 60], ['inv_tax_no', 'tax_no', 'الرقم الضريبي', 60], ['inv_policy', 'policy', 'سياسة الإرجاع والاستبدال', 200]];
+const PRINT_MODES = ['detailed', 'combined']; // INV.3
 const INV_SHOW = ['address', 'phone', 'license', 'tax_no', 'policy', 'stamp'], STAMP_MAX = 400000;
 const STAMP_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/, MARKUP = /<\s*[a-zA-Z!/?]/, CONTROL = /[\u0000-\u001f\u007f]/; // eslint-disable-line no-control-regex
 const sha = (s?: any) => crypto.createHash('sha256').update(s).digest('hex');
@@ -327,6 +328,13 @@ const H: Rec = {
     if (rows.some((r?: any) => !r)) throw new Reject('NOT_FOUND', 'قطعة غير موجودة');
     E.checkSaleItems(rows);
     E.checkPayment({ pay: p.pay, received: p.received, card: p.card_no });
+    // INV.3 (أجوبة المالك 7 و16): طريقة العرض تُحفظ مع الفاتورة، والمصرف أو الجهاز وآخر 4 أرقام للدفع بالبطاقة وحده، بلا رقم بطاقة
+    const mode = p.print_mode === undefined ? 'detailed' : p.print_mode;
+    if (!PRINT_MODES.includes(mode)) throw bad('طريقة عرض الفاتورة غير معروفة');
+    const cardBank = p.card_bank === undefined || p.card_bank === '' ? null : p.card_bank, last4 = p.card_last4 === undefined || p.card_last4 === '' ? null : p.card_last4;
+    if ((cardBank !== null || last4 !== null) && p.pay !== 'card') throw bad('بيانات البطاقة للدفع بالبطاقة وحده');
+    if (cardBank !== null && (typeof cardBank !== 'string' || !cardBank.trim() || cardBank.trim().length > 40 || MARKUP.test(cardBank) || CONTROL.test(cardBank))) throw bad('المصرف أو الجهاز: سطر واحد حتى 40 حرفاً بلا HTML');
+    if (last4 !== null && !(typeof last4 === 'string' && /^[0-9]{4}$/.test(last4))) throw bad('اكتب آخر 4 أرقام من البطاقة فقط');
     if (new Set(rows.map((r?: any) => r.branch_id)).size > 1) throw new Reject('MIXED_BRANCH', 'لا يمكن جمع قطع من فروع مختلفة في فاتورة واحدة');
     const branch = rows[0].branch_id;
     if (c.role !== 'owner' && branch !== c.branch) throw new Reject('WRONG_BRANCH', 'هذه القطعة في فرع آخر');
@@ -370,8 +378,8 @@ const H: Rec = {
     } catch (e) { if (e !== SOLD_RACE) throw e; }
     if (lost) return { status: 'conflict', reason: 'ITEM_ALREADY_SOLD', message: `بيعت مسبقاً: ${lost.name}` };
     const no = await nextNo(c.db, c.store, 'S', c.tx);
-    await c.tx.run('INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,card_no,received,customer,ex_ref,device,cust_id,branch_id,aml_flag) VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?)',
-      ['inv-' + c.op.op_id, c.store, no, 'sale', c.t, c.user, JSON.stringify(lines), total, p.pay, p.card_no || null, p.customer ? JSON.stringify(p.customer) : null, exNo ? exNo.no : null, c.op.device || null, cid, branch, aml.reason]);
+    await c.tx.run('INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,card_no,received,customer,ex_ref,device,cust_id,branch_id,aml_flag,print_mode,card_bank,card_last4) VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?)',
+      ['inv-' + c.op.op_id, c.store, no, 'sale', c.t, c.user, JSON.stringify(lines), total, p.pay, p.card_no || null, p.customer ? JSON.stringify(p.customer) : null, exNo ? exNo.no : null, c.op.device || null, cid, branch, aml.reason, mode, cardBank && cardBank.trim(), last4]);
     await writeLines(c.tx, c.store, 'inv-' + c.op.op_id, lines);
     if (aml.flagged) await audit(c.db, c.store, c.user, 'تنبيه امتثال', `${no} · ${aml.reason} · ${total} ${st.currency} · بلا هوية الزبون (قاعدة الهوية معطّلة)`, c.t, c.tx);
     for (const r of rows) await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, r.id, c.tx)), c.tx);
