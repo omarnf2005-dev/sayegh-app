@@ -1,11 +1,13 @@
 // P3-U.2 (docs/migration-plan.md «P3-U: PR plan»): شريط حالة الاشتراك تحت الترويسة لكل الأدوار، ورسالة رفض الكتابة في القراءة فقط.
 // الشريط عرض فقط (subbar.ts): لا زر يقفل شيئاً ولا يُخفي المحتوى، ولا يمسّ المزامنة ولا الإرسال. واللون مع أيقونة ونص.
+// ومنذ P3-U.3 رابط «الاشتراك» للمالك إلى صفحته.
 // والرفض: enqueue يرمي ApiError(402) حين لا يسمح الاشتراك بعملية جديدة، فتلتقطه هذه الطبقة مرة واحدة لكل الشاشات (رمي من معالج نقر
 // أو من وعد لم يُلتقط)، وتعرض رسالة الخادم، وتطلب مزامنة فيتجدّد التصريح إن جدّد المالك الاشتراك على جهاز آخر.
 import { useEffect, useState } from 'react';
 import { storeStatus, subscriptionMessage } from '../client/index.ts';
 import { barOf, type Tone } from './subbar.ts';
 import { requestSync } from './useSync.ts';
+import { Link } from '../ui/Link.tsx';
 
 const TONE: Record<Tone, string> = { info: 'text-info border-info/40', warn: 'text-warn border-warn/50', bad: 'text-bad border-bad/50' };
 function Icon({ tone }: { tone: Tone }) {
@@ -27,6 +29,7 @@ export function SubBar({ sid, role }: { sid: string; role: string }) {
       <span className="font-bold">{bar.text}</span>
       {bar.hint ? <span className="text-ink">{bar.hint}</span> : null}
       {bar.stale ? <span className="text-muted">{bar.stale}</span> : null}
+      {role === 'owner' ? <Link to="/subscription" className="ms-auto font-bold">الاشتراك</Link> : null}
     </div>
   );
 }

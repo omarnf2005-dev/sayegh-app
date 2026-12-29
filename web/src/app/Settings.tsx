@@ -1,7 +1,7 @@
 // M3.2.0: قسم «الإدارة» في هيكل التطبيق: فهرس شاشاته. ومنذ M3.2.6 كلها داخل التطبيق: للجميع حسابي (M3.2.5) والتحقق الثنائي (M3.1.3)
 // وسعر اليوم (M3.2.1، للعرض والتعديل للمالك)، وللمالك وحده (كقسم «الإدارة» في القديمة) مصدر الأسعار (M3.2.3) وإعدادات المتجر (M3.2.4)
 // والأجور والمنشأ (M3.2.2) والمستخدمون (M3.2.6). ومنذ M3.9.7 مفاتيح API والاستيراد للمالك، والمراجعة بعددها للمالك والبائع كـ NAV
-// (والفروع من ترويسة المخزون، والرسائل من ترويسة الزبائن).
+// (والفروع من ترويسة المخزون، والرسائل من ترويسة الزبائن). ومنذ P3-U.3 «الاشتراك» للمالك (/subscription).
 // ومنذ M3.9.6 «أدوات الاختبار» للمالك كـ V.st في القديمة: محاكاة انقطاع الإنترنت في ذاكرة الصفحة وحدها (القرار 8).
 import { useEffect, useState } from 'react';
 import { onSim, setSim, simulating } from '../client/index.ts';
@@ -36,6 +36,7 @@ export function Settings() {
         {owner ? <li><Link to="/price-source" className={CARD}><b className="text-title text-ink">مصدر الأسعار</b><span className="text-muted">يدوي أو تلقائي من IQWealth، ومفتاحه وحالة الجلب</span></Link></li> : null}
         {owner ? <li><Link to="/store-settings" className={CARD}><b className="text-title text-ink">إعدادات المتجر</b><span className="text-muted">الوسم والكسر والعملة والامتثال وواتساب</span></Link></li> : null}
         {owner ? <li><Link to="/wages" className={CARD}><b className="text-title text-ink">الأجور والمنشأ</b><span className="text-muted">أجور المصنعية لكل منشأ وعيار، وتفعيل المنشأ وإضافته</span></Link></li> : null}
+        {owner ? <li><Link to="/subscription" className={CARD}><b className="text-title text-ink">الاشتراك</b><span className="text-muted">الباقة والحالة والسجل والمستندات وتصدير البيانات</span></Link></li> : null}
         {owner ? <li><Link to="/users" className={CARD}><b className="text-title text-ink">المستخدمون</b><span className="text-muted">البائعون والمحاسب وكلمات المرور</span></Link></li> : null}
         {owner ? <li><Link to="/api-keys" className={CARD}><b className="text-title text-ink">API المفتوح</b><span className="text-muted">مفاتيح لأنظمتك الأخرى ولإشعارات أجهزة POS</span></Link></li> : null}
         {owner ? <li><Link to="/import" className={CARD}><b className="text-title text-ink">استيراد Excel</b><span className="text-muted">المخزون والزبائن من ملف CSV</span></Link></li> : null}
