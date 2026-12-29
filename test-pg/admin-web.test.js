@@ -161,18 +161,23 @@ test('the labels, the sections with their roles and the settings fields are thos
   for (const k of ['SL', 'RL', 'PL', 'FL', 'AL', 'DS', 'PS', 'FLG', 'KL', 'RR']) assert.deepEqual(LB[k], asNew(oldConst(k)), k);
   // P5-U.2: the one section the old page never had, «التحليلات» after «المشتركون», for the three platform roles as its routes
   // (lib/api/admin.ts: ALL). The rest is the old NAV as it was, in its order.
-  assert.deepEqual(LB.NAV.filter((n) => n[0] !== 'analytics').map((n) => [n[0], n[1], [...n[2]]]), oldConst('NAV'));
+  // P4-U.3: and «رسائل المنصة» after «التحليلات», for the three roles as its routes (GET for ALL, writes OWN in lib/api/admin.ts).
+  assert.deepEqual(LB.NAV.filter((n) => n[0] !== 'analytics' && n[0] !== 'messages').map((n) => [n[0], n[1], [...n[2]]]), oldConst('NAV'));
+  assert.deepEqual(LB.NAV.map((n) => n[0]).indexOf('messages'), LB.NAV.map((n) => n[0]).indexOf('analytics') + 1);
+  assert.deepEqual([...LB.NAV.find((n) => n[0] === 'messages')], ['messages', 'رسائل المنصة', ['owner', 'support', 'finance']]);
   assert.deepEqual(LB.NAV.map((n) => n[0]).indexOf('analytics'), LB.NAV.map((n) => n[0]).indexOf('subs') + 1);
   assert.deepEqual([...LB.NAV.find((n) => n[0] === 'analytics')], ['analytics', 'التحليلات', ['owner', 'support', 'finance']]);
   assert.ok(!oldConst('NAV').some((n) => n[0] === 'analytics'), 'the old page has no analytics section');
   assert.deepEqual(BO.SF.map((x) => [...x]), asNew(oldConst('SF')));
+  // P4-U.3: one field the old page never had, after its fields
+  assert.deepEqual(BO.SF_ALL.map((x) => [...x]), [...asNew(oldConst('SF')), ['promo_per_day', 'حد الرسائل الترويجية لكل متجر في اليوم']]);
   assert.equal(oldConst('SL').expired, 'منتهٍ', 'the old page is unchanged');
   assert.equal(LB.SL.expired, 'منتهي'); assert.equal(LB.PS.expired, 'منتهي');
   assert.ok(!JSON.stringify([LB.SL, LB.PS, BO.SF]).includes('منتهٍ'), 'no «منتهٍ» left in the new labels');
   const owner = { id: 'a', name: 'م', role: 'owner' }, support = { ...owner, role: 'support' }, finance = { ...owner, role: 'finance' };
-  assert.deepEqual(LB.navOf(owner).map((n) => n[0]), ['home', 'subs', 'analytics', 'plans', 'settings', 'payments', 'legal', 'admins', 'audit']);
-  assert.deepEqual(LB.navOf(support).map((n) => n[0]), ['home', 'subs', 'analytics', 'plans', 'settings', 'legal']);
-  assert.deepEqual(LB.navOf(finance).map((n) => n[0]), ['home', 'subs', 'analytics', 'plans', 'settings', 'payments', 'legal', 'audit']);
+  assert.deepEqual(LB.navOf(owner).map((n) => n[0]), ['home', 'subs', 'analytics', 'messages', 'plans', 'settings', 'payments', 'legal', 'admins', 'audit']);
+  assert.deepEqual(LB.navOf(support).map((n) => n[0]), ['home', 'subs', 'analytics', 'messages', 'plans', 'settings', 'legal']);
+  assert.deepEqual(LB.navOf(finance).map((n) => n[0]), ['home', 'subs', 'analytics', 'messages', 'plans', 'settings', 'payments', 'legal', 'audit']);
   assert.deepEqual(LB.navOf(null), []);
   assert.equal(LB.can(owner, 'owner', 'support'), true);
   assert.equal(LB.can(finance, 'owner', 'support'), false);
@@ -310,14 +315,15 @@ test('the bodies: those the old page sends, and what it would round or send as t
   assert.deepEqual(BO.planBody({ ...pf, quarter: '-1' }, true), { error: 'سعر 3 أشهر: عدد صحيح بالدينار أو فارغ' });
   assert.deepEqual(BO.planBody({ ...pf, year: '1e5' }, true), { error: 'السعر السنوي: عدد صحيح بالدينار أو فارغ' });
   // settings: integers but the dollar rate; the notice days split as the old page does
-  const sv = { trial_days: '14', grace_days: '7', readonly_retention_days: '90', max_offline_days: '3', entitlement_ttl_days: '7', usd_rate: '1480.5', outage_hours: '48', review_days_min: '3', review_days_max: '5', payout_days_min: '5', payout_days_max: '10' };
-  assert.deepEqual(BO.settingsBody(sv, '7، 3 ,1  0', 'trial'), { body: { settings: { trial_days: 14, grace_days: 7, readonly_retention_days: 90, max_offline_days: 3, entitlement_ttl_days: 7, usd_rate: 1480.5, outage_hours: 48, review_days_min: 3, review_days_max: 5, payout_days_min: 5, payout_days_max: 10, expiry_notice_days: [7, 3, 1, 0], trial_plan_code: 'trial' } } });
+  const sv = { trial_days: '14', grace_days: '7', readonly_retention_days: '90', max_offline_days: '3', entitlement_ttl_days: '7', usd_rate: '1480.5', outage_hours: '48', review_days_min: '3', review_days_max: '5', payout_days_min: '5', payout_days_max: '10', promo_per_day: '1' };
+  assert.deepEqual(BO.settingsBody(sv, '7، 3 ,1  0', 'trial'), { body: { settings: { trial_days: 14, grace_days: 7, readonly_retention_days: 90, max_offline_days: 3, entitlement_ttl_days: 7, usd_rate: 1480.5, outage_hours: 48, review_days_min: 3, review_days_max: 5, payout_days_min: 5, payout_days_max: 10, promo_per_day: 1, expiry_notice_days: [7, 3, 1, 0], trial_plan_code: 'trial' } } });
   assert.deepEqual(BO.settingsBody({ ...sv, grace_days: '7.5' }, '7', 't'), { error: 'مدة السماح بعد انتهاء الاشتراك (أيام): عدد صحيح' });
   assert.deepEqual(BO.settingsBody({ ...sv, trial_days: '' }, '7', 't'), { error: 'مدة التجربة الافتراضية (أيام): عدد صحيح' });
   assert.deepEqual(BO.settingsBody({ ...sv, usd_rate: '' }, '7', 't'), { error: 'سعر الدولار (د.ع) للتحليلات: رقم' });
   assert.deepEqual(BO.settingsBody({ ...sv, usd_rate: 'abc' }, '7', 't'), { error: 'سعر الدولار (د.ع) للتحليلات: رقم' });
   assert.deepEqual(BO.settingsBody(sv, '7, 2.5', 't'), { error: 'أيام التنبيه: أعداد صحيحة مفصولة بفاصلة' });
   assert.deepEqual(BO.settingsBody(sv, '', 't').body.settings.expiry_notice_days, []);
+  assert.deepEqual(BO.settingsBody({ ...sv, promo_per_day: '1.5' }, '7', 't'), { error: 'حد الرسائل الترويجية لكل متجر في اليوم: عدد صحيح' }); // P4-U.3
   // payment decision and refund
   assert.deepEqual(BO.decideBody('approve', 'ن', ''), { body: { note: 'ن' } });
   assert.deepEqual(BO.decideBody('reject', '', 'إيصال غير واضح'), { body: { reason: 'إيصال غير واضح' } });
@@ -414,7 +420,7 @@ test('M3.8.4: the new plan defaults, the limits and features, the legal colours,
   assert.ok(OLD.includes("confirm('" + CA.PUBLISH_CONFIRM + "')"), 'the publish confirm');
   const sf = CA.settingsFormOf({ trial_days: 14, grace_days: 0, usd_rate: 1462.5, expiry_notice_days: [7, 3, 1, 0], trial_plan_code: 'trial' });
   assert.equal(sf.values.trial_days, '14'); assert.equal(sf.values.grace_days, '0'); assert.equal(sf.values.usd_rate, '1462.5'); assert.equal(sf.values.outage_hours, '', 'missing stays empty');
-  assert.deepEqual(Object.keys(sf.values), BO.SF.map((x) => x[0]));
+  assert.deepEqual(Object.keys(sf.values), BO.SF_ALL.map((x) => x[0]));
   assert.equal(sf.notice, '7, 3, 1, 0'); assert.equal(sf.trial, 'trial');
   assert.deepEqual(CA.settingsFormOf({ expiry_notice_days: [], trial_plan_code: '' }).notice, '');
 });

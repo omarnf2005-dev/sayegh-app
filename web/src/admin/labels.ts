@@ -26,6 +26,7 @@ export const NAV: ReadonlyArray<readonly [string, string, readonly Role[]]> = [
   ['home', 'الرئيسية', ['owner', 'support', 'finance']],
   ['subs', 'المشتركون', ['owner', 'support', 'finance']],
   ['analytics', 'التحليلات', ['owner', 'support', 'finance']],
+  ['messages', 'رسائل المنصة', ['owner', 'support', 'finance']], // P4-U.3
   ['plans', 'الباقات', ['owner', 'support', 'finance']],
   ['settings', 'الإعدادات', ['owner', 'support', 'finance']],
   ['payments', 'المدفوعات', ['owner', 'finance']],

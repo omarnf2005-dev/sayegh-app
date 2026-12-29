@@ -2,7 +2,7 @@
 // public/admin.html: قيم نموذج الباقة (الجديدة بافتراضيات القديمة)، والحد «∞» بلا حد، والميزات بأسمائها، ولون حالة المستند، وقيم نموذج
 // الإعدادات كما يعيدها الخادم. والحمولات نفسها في bodies.ts (planBody وsettingsBody).
 import { FL } from './labels.ts';
-import { SF, type PlanForm } from './bodies.ts';
+import { SF_ALL, type PlanForm } from './bodies.ts';
 
 export type Plan = {
   id: string; code: string; name: string; description: string; active: boolean | number; visible: boolean | number; internal?: boolean | number; sort: number;
@@ -33,6 +33,6 @@ export type Settings = Record<string, unknown> & { expiry_notice_days: number[];
 /** قيم نموذج الإعدادات كما يعيدها الخادم: الحقول العددية نصاً، وأيام التنبيه مفصولة بفاصلة كالقديمة. */
 export function settingsFormOf(s: Settings): { values: Record<string, string>; notice: string; trial: string } {
   const values: Record<string, string> = {};
-  for (const [k] of SF) values[k] = s[k] == null ? '' : String(s[k]);
+  for (const [k] of SF_ALL) values[k] = s[k] == null ? '' : String(s[k]);
   return { values, notice: (s.expiry_notice_days || []).join(', '), trial: s.trial_plan_code || '' };
 }

@@ -76,7 +76,7 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  assert.ok(await until(()=>s.$('#st_trial_days')),'read first');
  const S0=await B.getSettings(db);
  assert.equal(s.$('#st_trial_days').value,String(S0.trial_days));assert.equal(s.$('#st_usd_rate').value,String(S0.usd_rate));assert.equal(s.$('#st_notice').value,S0.expiry_notice_days.join(', '));assert.equal(s.$('#st_trial').value,S0.trial_plan_code);
- assert.equal(s.d.querySelectorAll('section[aria-label="إعدادات المنصة"] input').length,12,'eleven fields and the notice days');
+ assert.equal(s.d.querySelectorAll('section[aria-label="إعدادات المنصة"] input').length,13,'twelve fields (promo_per_day since P4-U.3) and the notice days');
  n=s.reqs.length;s.type('#st_trial_days','14.5');s.click(s.btn('حفظ الإعدادات'));assert.ok(await until(()=>s.msg()==='مدة التجربة الافتراضية (أيام): عدد صحيح'));assert.equal(s.reqs.length,n,'no request');
  s.type('#st_trial_days','10');s.type('#st_notice','7, x');s.click(s.btn('حفظ الإعدادات'));assert.ok(await until(()=>s.msg()==='أيام التنبيه: أعداد صحيحة مفصولة بفاصلة'));assert.equal(s.reqs.length,n);
  s.type('#st_notice','7، 3 1');s.type('#st_grace_days','9999');s.click(s.btn('حفظ الإعدادات'));assert.ok(await until(()=>/^قيمة grace_days يجب أن تكون بين/.test(s.msg()||'')),'the server range');

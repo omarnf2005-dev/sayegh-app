@@ -85,9 +85,13 @@ export const SF: ReadonlyArray<readonly [string, string]> = [
   ['review_days_max', 'مراجعة الاسترداد: إلى'], ['payout_days_min', 'تحويل المبلغ: من (أيام عمل)'], ['payout_days_max', 'تحويل المبلغ: إلى'],
 ];
 /** الإعدادات كـ saveSettings. سعر الدولار وحده يقبل الكسر كما يقبله الخادم، والباقي أعداد صحيحة. */
+/** P4-U.3: حقل لم يكن في القديمة، promo_per_day (من 0 إلى 10 في الخادم)، بعد حقولها. */
+export const SF_NEW: ReadonlyArray<readonly [string, string]> = [['promo_per_day', 'حد الرسائل الترويجية لكل متجر في اليوم']];
+/** كل الحقول العددية في الشاشة وحمولتها: حقول القديمة ثم الجديدة. */
+export const SF_ALL: ReadonlyArray<readonly [string, string]> = [...SF, ...SF_NEW];
 export function settingsBody(values: Record<string, string>, notice: string, trialPlan: string): Built<{ settings: Record<string, unknown> }> {
   const s: Record<string, unknown> = {};
-  for (const [k, l] of SF) {
+  for (const [k, l] of SF_ALL) {
     const v = (values[k] ?? '').trim();
     if (k === 'usd_rate') {
       const n = v === '' ? NaN : Number(v);
