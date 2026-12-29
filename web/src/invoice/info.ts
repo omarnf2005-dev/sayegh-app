@@ -1,0 +1,86 @@
+// INV.5 (docs/migration-plan.md «12. INV»، أجوبة المالك 1 إلى 4 و8 و22 و25، 2026-12-29): «معلومات الفاتورة» على الجهاز، بلا React.
+// تُحفظ في مفتاح مستقل dhahab_invinfo_v1 كإعداد الملصقات، لا في dhahab_client_v1، فلا يمسّ توافق التخزين. يكتبها pullInvoiceInfo من
+// GET /invoice-info لمتجر الجلسة، وتُضاف فوقها عمليات invoice_info.set التي لم تُرسل بعد، فيظهر ما حفظه الجهاز دون اتصال وتطبع به
+// الفاتورة. والفحص قبل الطابور برسائل الخادم (lib/domain/ops.ts) حرفياً، والخادم الحكم.
+import type { Api, Op, State, Storage } from '../client/index.ts';
+import { load } from '../client/index.ts';
+
+export const IKEY = 'dhahab_invinfo_v1';
+export type ShowKey = 'address' | 'phone' | 'license' | 'tax_no' | 'policy' | 'stamp';
+export type Info = { address: string; phone: string; license: string; tax_no: string; policy: string; stamp: string; show: Record<ShowKey, boolean>; kurdistan: boolean };
+export const SHOW_KEYS: ShowKey[] = ['address', 'phone', 'license', 'tax_no', 'policy', 'stamp'];
+/** [المفتاح، التسمية كما في الخادم، أقصى طول]. */
+export const TEXTS: [Exclude<ShowKey, 'stamp'>, string, number][] = [['address', 'العنوان', 200], ['phone', 'الهاتف', 30], ['license', 'رقم الإجازة', 60], ['tax_no', 'الرقم الضريبي', 60], ['policy', 'سياسة الإرجاع والاستبدال', 200]];
+export const STAMP_MAX = 400000, STAMP_SIDE = 400;
+const NONE: Record<ShowKey, boolean> = { address: false, phone: false, license: false, tax_no: false, policy: false, stamp: false };
+export const DEFAULT: Info = { address: '', phone: '', license: '', tax_no: '', policy: '', stamp: '', show: NONE, kurdistan: false };
+const STAMP_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/, MARKUP = /<\s*[a-zA-Z!/?]/, CONTROL = /[\u0000-\u001f\u007f]/; // eslint-disable-line no-control-regex
+const PHONE_RE = /^\+?[0-9][0-9 -]{4,29}$/;
+
+const sidOf = (s: State) => (s.auth ? s.auth.store_id : '');
+function stored(storage: Storage, sid: string): Info | null {
+  try {
+    const x = JSON.parse(storage.getItem(IKEY) || 'null') as { sid: string; info: Info } | null;
+    return x && x.sid === sid && x.info && x.info.show ? x.info : null;
+  } catch { return null; }
+}
+
+/** ما يرفضه invoice_info.set لهذه الحمولة، برسالة الخادم، وإلا null. */
+export function infoProblem(p: Partial<Info>): string | null {
+  for (const [k, label, max] of TEXTS) {
+    const v = p[k];
+    if (v === undefined) continue;
+    const t = v.trim();
+    if (t.length > max) return `${label}: حتى ${max} حرف`;
+    if (MARKUP.test(t)) return label + ': لا يُقبل HTML، اكتب نصاً عادياً';
+    if (CONTROL.test(t)) return label + ': سطر واحد بلا محارف خاصة';
+    if (k === 'phone' && t && !PHONE_RE.test(t)) return 'الهاتف: أرقام ومسافات وشرطة، و+ في أوله إن شئت';
+  }
+  if (p.stamp !== undefined && p.stamp && (p.stamp.length > STAMP_MAX || !STAMP_RE.test(p.stamp))) return 'ختم المحل: صورة PNG أو JPEG أو WebP صغيرة';
+  return null;
+}
+
+/** حمولة صالحة كما يقبلها الخادم فوق ما قُرئ (ما لا يُرسل يبقى). */
+function apply(base: Info, p: Record<string, unknown>): Info {
+  if (infoProblem(p as Partial<Info>)) return base;
+  const out: Info = { ...base, show: { ...base.show } };
+  for (const [k] of TEXTS) if (typeof p[k] === 'string') out[k] = (p[k] as string).trim();
+  if (typeof p.stamp === 'string') out.stamp = p.stamp;
+  if (p.show && typeof p.show === 'object') for (const k of SHOW_KEYS) { const v = (p.show as Record<string, unknown>)[k]; if (typeof v === 'boolean') out.show[k] = v; }
+  if (typeof p.kurdistan === 'boolean') out.kurdistan = p.kurdistan;
+  return out;
+}
+
+/** هل قرأ هذا الجهاز معلومات الفاتورة لمتجر الجلسة مرة على الأقل. */
+export const infoRead = (storage: Storage): boolean => { const s = load(storage); return !!s.auth && !!stored(storage, sidOf(s)); };
+
+/** معلومات الفاتورة لمتجر الجلسة: ما قُرئ (أو الافتراضي)، وفوقه عمليات الطابور لهذا المتجر بترتيبها. */
+export function infoOf(storage: Storage): Info {
+  const s = load(storage), sid = sidOf(s);
+  let info = stored(storage, sid) || DEFAULT;
+  for (const op of s.outbox as Op[]) {
+    if (op.sid && op.sid !== sid) continue;
+    if (op.type === 'invoice_info.set') info = apply(info, (op.payload || {}) as Record<string, unknown>);
+  }
+  return info;
+}
+
+/** ما يُطبع في رأس الفاتورة وذيلها: المكتوب والمُظهر وحده. */
+export function printed(info: Info): { lines: string[]; policy: string; stamp: string } {
+  const lines: string[] = [];
+  if (info.show.address && info.address) lines.push(info.address);
+  if (info.show.phone && info.phone) lines.push('هاتف ' + info.phone);
+  if (info.show.license && info.license) lines.push('رقم الإجازة ' + info.license);
+  if (info.show.tax_no && info.tax_no) lines.push('الرقم الضريبي ' + info.tax_no);
+  return { lines, policy: info.show.policy ? info.policy : '', stamp: info.show.stamp ? info.stamp : '' };
+}
+
+/** يقرأ GET /invoice-info لمتجر الجلسة ويحفظه، ولا يكتب شيئاً إن تغيّر المتجر أثناء القراءة. */
+export async function pullInvoiceInfo(storage: Storage, api: Api): Promise<void> {
+  const sid = sidOf(load(storage));
+  if (!sid) return;
+  const r = await api('GET', '/invoice-info');
+  const info = apply(DEFAULT, (r.body || {}) as Record<string, unknown>);
+  if (sidOf(load(storage)) !== sid) return;
+  storage.setItem(IKEY, JSON.stringify({ sid, info }));
+}

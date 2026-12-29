@@ -5,6 +5,7 @@ export const LBL: Record<string, string> = {
   'attempt.log': 'تسجيل محاولة', 'item.setstatus': 'تغيير حالة', 'amanah.add': 'استلام أمانة', 'amanah.return': 'تسليم أمانة',
   'settings.set': 'تعديل إعدادات', 'origin.set': 'تعديل منشأ', 'review.mark': 'تمت المراجعة',
   'labels.set': 'إعدادات الملصقات', 'label.printed': 'طباعة ملصق', // M3.4c.2، وفي LBL بـ core.js أيضاً
+  'invoice_info.set': 'معلومات الفاتورة', // INV.5
 };
 export const label = (t: string): string => LBL[t] || t;
 
