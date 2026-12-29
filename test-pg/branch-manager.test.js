@@ -5,7 +5,8 @@
 //  2. a manager lists the users of their branch, and manages its sellers alone (activate, deactivate, password, 2FA reset), audited by name;
 //  3. a manager works like a seller (sells in their branch only) and changes no price, wage, setting, branch or transfer;
 //  4. /state and /invoices: a manager sees their branch only, with no cost;
-//  5. the owner's and accountant's routes stay closed to a manager; the route table says which routes a manager has.
+//  5. the owner's and accountant's routes stay closed to a manager; the route table says which routes a manager has;
+//  6. BM.4b: the branch's reports, audit, «تمت المراجعة» and conflicts, with no cost; another branch's and untagged rows are not theirs.
 // Needs DATABASE_URL only because test:pg asks it of every file (this one runs on SQLite).
 if (!process.env.DATABASE_URL) {
   console.error('test:pg needs DATABASE_URL, e.g. DATABASE_URL=postgres://postgres@localhost:5432/postgres npm run test:pg');
@@ -120,7 +121,7 @@ test('a manager sells in their branch only, like a seller, and changes no price,
   assert.equal((await push(M, 'customer.set', { id: 'cu-bm-1', name: 'زبون المدير', phone: '9647701234567' })).status, 'applied');
   const forbidden = [['price.set', { prices: { 21: 1 } }], ['wage.set', { origin: 'عراقي محلي', k: 21, fee: 1 }], ['settings.set', { stamp_fee: 1 }],
     ['origin.set', { name: 'جديد' }], ['branch.set', { id: 'b4', name: 'جديد' }], ['item.transfer', { item_id: inMain, to: 'b2' }],
-    ['review.mark', { seq: 1 }], ['invoice_info.set', { address: 'س' }], ['labels.set', { enabled: true }], ['supplier.set', { supplier: { id: 'sp-1', name: 'س' } }]];
+    ['invoice_info.set', { address: 'س' }], ['labels.set', { enabled: true }], ['supplier.set', { supplier: { id: 'sp-1', name: 'س' } }]];
   for (const [type, p] of forbidden) {
     const r = await push(M, type, p);
     assert.deepEqual([r.status, r.code], ['rejected', 'FORBIDDEN'], type);
@@ -147,7 +148,7 @@ test('/state and /invoices: a manager sees their branch only, with no cost', asy
 });
 
 test('the owner\'s and accountant\'s routes stay closed to a manager, and the route table says which routes a manager has', async () => {
-  for (const p of ['/conflicts', '/audit', '/reports/daily', '/reports/large', '/analytics', '/ops/overview', '/subscription', '/export/data', '/apikeys', '/refunds']) {
+  for (const p of ['/analytics', '/ops/overview', '/goaml', '/archive/list', '/pos/tx', '/audit/verify', '/subscription', '/export/data', '/apikeys', '/refunds']) {
     const r = await call('GET', p, M);
     assert.deepEqual([r.s, r.error], [403, 'FORBIDDEN'], p);
   }
@@ -155,6 +156,55 @@ test('the owner\'s and accountant\'s routes stay closed to a manager, and the ro
   const table = require('./fixtures/routes.json').store;
   const mine = table.filter((x) => x.roles.includes('manager')).map((x) => x.method + ' ' + x.path);
   const seller = table.filter((x) => x.roles.includes('seller')).map((x) => x.method + ' ' + x.path);
-  assert.deepEqual(mine.filter((r) => !seller.includes(r)).sort(), ['GET /users', 'POST /users', 'POST /users/update'], 'the seller\'s routes, and the users routes');
+  assert.deepEqual(mine.filter((r) => !seller.includes(r)).sort(), ['GET /audit', 'GET /conflicts', 'GET /reports/attempts', 'GET /reports/daily', 'GET /reports/large', 'GET /reports/unstamped',
+    'GET /users', 'POST /conflicts/resolve', 'POST /users', 'POST /users/update'], 'the seller\'s routes, the users routes, and the branch\'s reports, audit and conflicts (BM.4b)');
   assert.deepEqual(seller.filter((r) => !mine.includes(r)), [], 'every route a seller has');
+});
+
+test('BM.4b: the branch\'s reports, audit, review and conflicts for a manager, with no cost; nothing of another branch or untagged', async () => {
+  const s2 = await login('سعد', 'saad-pass-2');
+  const inB2 = await piece('b2'), inMain = await piece('main'), unB2 = await piece('b2'), unMain = await piece('main');
+  db.prepare('UPDATE items SET stamped=0 WHERE store_id=? AND id IN (?,?)').run(SID, unB2, unMain);
+  const a = await push(s2, 'sale', { item_ids: [inB2], pay: 'cash', received: true }), b = await push(S1, 'sale', { item_ids: [inMain], pay: 'cash', received: true });
+  assert.deepEqual([a.status, b.status], ['applied', 'applied']);
+  // reports
+  const sum = (br) => db.prepare(`SELECT COALESCE(SUM(total),0) s FROM invoices WHERE store_id=? AND type='sale' AND branch_id=?`).get(SID, br).s;
+  assert.equal((await call('GET', '/reports/daily', M)).total, sum('b2'), 'the daily report of b2');
+  const un = (await call('GET', '/reports/unstamped', M)).items.map((i) => i.id);
+  assert.ok(un.includes(unB2) && !un.includes(unMain) && (await call('GET', '/reports/unstamped', M)).items.every((i) => !('cost' in i)));
+  const large = await call('GET', '/reports/large', M);
+  assert.equal(large.s, 200); assert.ok(large.rows.every((r) => r.no !== b.invoice_no));
+  for (const t of [s2, S1]) assert.equal((await push(t, 'attempt.log', { kind: 'later' })).status, 'applied');
+  const at = (await call('GET', '/reports/attempts', M)).rows.map((r) => r.user);
+  assert.ok(at.includes('سعد') && !at.includes('علي'));
+  // audit and review
+  const { audit } = require('../lib/domain/ops.ts');
+  await audit(db, SID, 'النظام', 'نظام', 'بلا فرع');
+  const rows = (await call('GET', '/audit?limit=500', M)).rows;
+  assert.ok(rows.some((r) => r.user === 'سعد') && rows.every((r) => r.user !== 'علي' && r.user !== 'النظام'), 'b2 rows only');
+  const mine = rows.find((r) => r.user === 'سعد'), main = db.prepare("SELECT seq FROM audit WHERE store_id=? AND user='علي' ORDER BY seq DESC LIMIT 1").get(SID).seq;
+  const untagged = db.prepare("SELECT seq FROM audit WHERE store_id=? AND user='النظام'").get(SID).seq;
+  assert.equal((await push(M, 'review.mark', { seq: mine.seq })).status, 'applied');
+  assert.ok((await call('GET', '/audit?limit=500', M)).rows.find((r) => r.seq === mine.seq).reviewed);
+  for (const seq of [main, untagged]) {
+    const r = await push(M, 'review.mark', { seq });
+    assert.deepEqual([r.status, r.code, r.message], ['rejected', 'NOT_FOUND', 'السجل غير موجود'], 'another branch\'s row, or an untagged one');
+  }
+  assert.equal((await push(O, 'review.mark', { seq: untagged })).status, 'applied', 'the owner reviews any row');
+  // conflicts: a b2 sale sold twice, and a main one
+  const c1 = await push(O, 'sale', { item_ids: [inB2], pay: 'cash', received: true }), c2 = await push(O, 'sale', { item_ids: [inMain], pay: 'cash', received: true });
+  assert.deepEqual([c1.status, c2.status], ['conflict', 'conflict']);
+  const list = (await call('GET', '/conflicts', M)).rows;
+  assert.deepEqual(list.map((r) => r.op_id), [c1.op_id], 'b2\'s conflict alone');
+  const all = (await call('GET', '/conflicts', O)).rows.map((r) => r.op_id);
+  assert.ok(all.includes(c1.op_id) && all.includes(c2.op_id));
+  const id2 = db.prepare('SELECT id FROM conflicts WHERE store_id=? AND op_id=?').get(SID, c2.op_id).id;
+  assert.equal((await call('POST', '/conflicts/resolve', M, { id: id2, note: 'x' })).message, 'تعارض غير موجود', 'another branch\'s conflict');
+  assert.equal((await call('POST', '/conflicts/resolve', M, { id: list[0].id, note: 'تمت' })).s, 200);
+  assert.deepEqual({ ...db.prepare('SELECT status,resolved_by FROM conflicts WHERE id=?').get(list[0].id) }, { status: 'resolved', resolved_by: 'منير' });
+  // no cost in a conflict's op, for a manager
+  db.prepare("INSERT INTO conflicts(store_id,op_id,reason,op,t,branch_id) VALUES(?,?,?,?,?,'b2')").run(SID, 'op-cost-1', 'x', JSON.stringify({ type: 'item.add', payload: { item: { id: 'z', cost: { gp: 1 } }, cost: 5 } }), 1);
+  const op = (await call('GET', '/conflicts', M)).rows.find((r) => r.op_id === 'op-cost-1').op;
+  assert.deepEqual(op.payload, { item: { id: 'z' } });
+  assert.deepEqual((await call('GET', '/conflicts', O)).rows.find((r) => r.op_id === 'op-cost-1').op.payload, { item: { id: 'z', cost: { gp: 1 } }, cost: 5 }, 'the owner sees it whole');
 });

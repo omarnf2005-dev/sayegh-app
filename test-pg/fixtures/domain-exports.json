@@ -771,6 +771,7 @@
             "item.setstatus",
             "item.stamp",
             "label.printed",
+            "review.mark",
             "sale",
             "scrap.buy",
             "wa.queue"

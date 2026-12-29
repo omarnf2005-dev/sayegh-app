@@ -46,7 +46,8 @@
       "anon": "401 AUTH غير مصرّح",
       "roles": [
         "owner",
-        "accountant"
+        "accountant",
+        "manager"
       ]
     },
     {
@@ -77,7 +78,8 @@
       "open": false,
       "anon": "401 AUTH غير مصرّح",
       "roles": [
-        "owner"
+        "owner",
+        "manager"
       ]
     },
     {
@@ -331,7 +333,8 @@
       "anon": "401 AUTH غير مصرّح",
       "roles": [
         "owner",
-        "accountant"
+        "accountant",
+        "manager"
       ]
     },
     {
@@ -341,7 +344,8 @@
       "anon": "401 AUTH غير مصرّح",
       "roles": [
         "owner",
-        "accountant"
+        "accountant",
+        "manager"
       ]
     },
     {
@@ -351,7 +355,8 @@
       "anon": "401 AUTH غير مصرّح",
       "roles": [
         "owner",
-        "accountant"
+        "accountant",
+        "manager"
       ]
     },
     {
@@ -361,7 +366,8 @@
       "anon": "401 AUTH غير مصرّح",
       "roles": [
         "owner",
-        "accountant"
+        "accountant",
+        "manager"
       ]
     },
     {
@@ -592,7 +598,8 @@
       "open": false,
       "anon": "401 AUTH غير مصرّح",
       "roles": [
-        "owner"
+        "owner",
+        "manager"
       ],
       "bodyLimit": 2000000
     },
