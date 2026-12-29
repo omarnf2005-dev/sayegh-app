@@ -3,13 +3,15 @@
 // والدخول شرط: بلا جلسة يُفتح /login. والأقسام التي لم تُبنَ بعد روابط إلى الواجهة القديمة على /، فلا رابط ميت. والمزامنة في useSync.
 // ومنذ M3.4b.1 «الرئيسية» إلى /، وكل قسم قديم إلى قسمه في القديمة (/#cu، وكان /#am حتى M3.5.1 و/#rp حتى M3.7.4، يفتحه boot.js لمن يراه دوره)، وشارة بعدد
 // الأمانات المستحقة اليوم أو قبله على «الأمانات» (القرار 8 في خطة M3.4b، كما badge في mods1.js). ومنذ M3.5.1 «الأمانات» إلى /amanat.
-// ومنذ P3-U.2 شريط حالة الاشتراك تحت الترويسة لكل الأدوار، ورسالة رفض الكتابة في القراءة فقط (SubBar.tsx).
+// ومنذ P3-U.2 شريط حالة الاشتراك تحت الترويسة لكل الأدوار، ورسالة رفض الكتابة في القراءة فقط (SubBar.tsx). ومنذ P3-U.5 أزرار الكتابة
+// معطّلة في القراءة فقط (WriteCtx)، والقسم والشاشة اللذان ليست ميزتهما في الباقة بشارة وملاحظة.
 import { useEffect, useState, type ReactNode } from 'react';
-import { mine, ROLE, setSim, update } from '../client/index.ts';
+import { hasFeature, mine, OP_FEATURE_MSG, ROLE, setSim, storeStatus, update, writeVerdict } from '../client/index.ts';
 import { Button } from '../ui/Button.tsx';
 import { Link } from '../ui/Link.tsx';
 import { NetStatus } from '../ui/NetStatus.tsx';
-import { navigate } from './route.ts';
+import { navigate, useRoute } from './route.ts';
+import { WriteCtx } from '../ui/write.ts';
 import { changed, useStored } from './store-hook.ts';
 import { useSync } from './useSync.ts';
 import { dueAmanat } from './home.ts';
@@ -46,33 +48,48 @@ function Lock({ pinh }: { pinh: string }) {
   );
 }
 
-type Section = { key: string; label: string; to?: string; old?: string; roles?: string[] };
+type Section = { key: string; label: string; to?: string; old?: string; roles?: string[]; feature?: string };
 /** الأقسام كما في التصميم. ما له to شاشة جديدة، والباقي في الواجهة القديمة حتى تُبنى شاشته. */
 export const SECTIONS: Section[] = [
   { key: 'home', label: 'الرئيسية', to: '/' },
   { key: 'sale', label: 'البيع والاستبدال', to: '/sale' },
   { key: 'inv', label: 'المخزون', to: '/inventory' },
-  { key: 'am', label: 'الأمانات', to: '/amanat' },
-  { key: 'cu', label: 'الزبائن', to: '/customers', roles: ['owner', 'seller'] }, // M3.9.0: كمجموعة «الزبائن» في NAV، والمحاسب بلا قسم
+  { key: 'am', label: 'الأمانات', to: '/amanat', feature: 'amanat' },
+  { key: 'cu', label: 'الزبائن', to: '/customers', roles: ['owner', 'seller'], feature: 'customers' }, // M3.9.0: كمجموعة «الزبائن» في NAV، والمحاسب بلا قسم
   { key: 'rp', label: 'التقارير', to: '/reports', roles: ['owner', 'accountant'] }, // M3.7.4: والبائع بلا قسم كما القديمة (V.rp ليس في أقسامه)
-  { key: 'an', label: 'التحليلات', to: '/analytics', roles: ['owner', 'accountant'] }, // M3.7b.4: كمجموعة «التحليلات» في NAV، والبائع بلا قسم
+  { key: 'an', label: 'التحليلات', to: '/analytics', roles: ['owner', 'accountant'], feature: 'analytics' }, // M3.7b.4: كمجموعة «التحليلات» في NAV، والبائع بلا قسم
   { key: 'admin', label: 'الإدارة', to: '/settings' },
 ];
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 const NAV = 'flex min-h-[44px] items-center gap-3 rounded-ctl px-3.5 font-bold no-underline';
 
 const Badge = ({ n }: { n: number }) => (n ? <span aria-label={n + ' مستحقة'} className="ms-auto rounded-full bg-warn px-2 text-[12px] text-bg">{n}</span> : null);
-function Item({ s, active, badge = 0, className = '' }: { s: Section; active: boolean; badge?: number; className?: string }) {
+/** P3-U.5: شارة القسم الذي ليست ميزته في الباقة. */
+export const NOT_IN_PLAN = 'ليست في باقتك';
+const Locked = ({ on }: { on: boolean }) => (on ? <span data-locked-feature="true" className="ms-auto rounded-full border border-line px-2 text-[11px] text-muted">{NOT_IN_PLAN}</span> : null);
+function Item({ s, active, badge = 0, locked = false, className = '' }: { s: Section; active: boolean; badge?: number; locked?: boolean; className?: string }) {
   const cls = NAV + ' ' + (active ? 'bg-gold text-[#1c1912] ' : 'text-ink ') + className;
   return s.to
-    ? <Link to={s.to} className={cls} current={active}>{s.label}<Badge n={badge} /></Link>
-    : <a href={s.old || '/'} className={cls}>{s.label}<Badge n={badge} /></a>;
+    ? <Link to={s.to} className={cls} current={active}>{s.label}<Badge n={badge} /><Locked on={locked} /></Link>
+    : <a href={s.old || '/'} className={cls}>{s.label}<Badge n={badge} /><Locked on={locked} /></a>;
+}
+/** P3-U.5: ميزة الشاشة بمسارها، كما ROUTE_FEATURES وOP_FEATURES في billing.ts. */
+export const SCREEN_FEATURE: Record<string, string> = { '/amanat': 'amanat', '/customers': 'customers', '/analytics': 'analytics', '/workshop': 'workshop', '/suppliers': 'suppliers', '/api-keys': 'api' };
+export const FEATURE_NOTE = 'هذه الميزة ليست في باقتك الحالية، فلا تُضاف فيها عمليات جديدة. ما سُجّل قبلُ محفوظ.';
+function FeatureNote({ owner }: { owner: boolean }) {
+  return (
+    <div id="feat_note" role="note" className="flex flex-wrap items-center gap-2 rounded-ctl border border-warn/50 bg-card p-3 text-[14px] text-warn">
+      <span className="font-bold">{FEATURE_NOTE}</span>
+      {owner ? <Link to="/subscription" className="font-bold">الاشتراك</Link> : <span className="text-ink">تواصل مع مالك المتجر.</span>}
+    </div>
+  );
 }
 
 export function AppShell({ section, children }: { section: string; children: ReactNode }) {
   const CUR = useCur();
   const s = useStored();
   const { online, syncing, sim, now } = useSync();
+  const path = useRoute();
   const [more, setMore] = useState(false);
   useEffect(() => { if (!s.auth) navigate('/login', true); }, [s.auth]);
   if (!s.auth) return null;
@@ -80,6 +97,11 @@ export function AppShell({ section, children }: { section: string; children: Rea
   const prices = (s.prices || {}) as Record<string, number>, p21 = prices['21'];
   const br = (Array.isArray(s.br) ? s.br : []) as { id: string; name: string }[], myBr = br.find((b) => b.id === s.myBr);
   const due = dueAmanat(s).length, badge = (x: Section) => (x.key === 'am' ? due : 0);
+  // P3-U.5: القراءة فقط تعطّل أزرار الكتابة في كل الشاشات (WriteCtx)، والميزة التي ليست في الباقة تعطّلها في شاشتها مع ملاحظة، والخادم الحكم
+  const sub = storeStatus(localStorage, auth.store_id), ent = sub ? sub.ent : null, v = sub ? writeVerdict(ent, sub.now) : { ok: true as const };
+  const feat = SCREEN_FEATURE[path], featOff = !!feat && !hasFeature(ent, feat);
+  const why = !v.ok ? v.message : featOff ? OP_FEATURE_MSG : '';
+  const locked = (x: Section) => !!x.feature && !hasFeature(ent, x.feature);
   const shown = SECTIONS.filter((x) => !x.roles || x.roles.includes(auth.user.role));
   const logout = () => {
     const n = mine(s).length;
@@ -96,7 +118,7 @@ export function AppShell({ section, children }: { section: string; children: Rea
       <Lock pinh={String(s.pinh || '')} />
       <nav aria-label="الأقسام" className="hidden w-[220px] shrink-0 flex-col gap-1 border-e border-line bg-card px-3 py-[18px] md:flex">
         <p className="px-3.5 pb-3 font-brand text-[36px] leading-none text-gold-ink">ذَهَب</p>
-        {shown.map((x) => <Item key={x.key} s={x} active={x.key === section} badge={badge(x)} />)}
+        {shown.map((x) => <Item key={x.key} s={x} active={x.key === section} badge={badge(x)} locked={locked(x)} />)}
         <div className="flex-1" />
         <div className="flex items-center gap-2.5 border-t border-line p-2.5">
           <div aria-hidden="true" className="flex size-9 items-center justify-center rounded-full bg-gold/20 font-extrabold text-gold-ink">{auth.user.name.slice(0, 1)}</div>
@@ -118,7 +140,7 @@ export function AppShell({ section, children }: { section: string; children: Rea
         </header>
         <SubBar sid={auth.store_id} role={auth.user.role} />
         <Refusal />
-        <main className="flex flex-col gap-4 p-4 md:px-6 md:py-[22px]">{children}</main>
+        <main className="flex flex-col gap-4 p-4 md:px-6 md:py-[22px]">{featOff ? <FeatureNote owner={auth.user.role === 'owner'} /> : null}<WriteCtx.Provider value={why}>{children}</WriteCtx.Provider></main>
       </div>
       <nav aria-label="الأقسام" className="fixed inset-x-0 bottom-0 grid h-[76px] grid-cols-5 items-center border-t border-line bg-card text-center text-[12px] font-bold md:hidden">
         <Link to="/" current={section === 'home'} className={'no-underline ' + (section === 'home' ? 'text-gold-ink' : 'text-muted')}>الرئيسية</Link>
@@ -129,7 +151,7 @@ export function AppShell({ section, children }: { section: string; children: Rea
       </nav>
       {more ? (
         <div id="more" className="fixed inset-x-0 bottom-[76px] flex flex-col gap-1 border-t border-line bg-card p-3 md:hidden">
-          {shown.map((x) => <Item key={x.key} s={x} active={x.key === section} badge={badge(x)} />)}
+          {shown.map((x) => <Item key={x.key} s={x} active={x.key === section} badge={badge(x)} locked={locked(x)} />)}
           <button type="button" onClick={logout} className={NAV + ' text-bad'}>خروج ({auth.user.name})</button>
         </div>
       ) : null}

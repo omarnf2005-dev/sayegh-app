@@ -74,7 +74,7 @@ export function AddItem({ onDone }: { onDone: (text: string, id: string) => void
         </div>
       ) : null}
       {err ? <Alert tone="bad">{err}</Alert> : null}
-      <Button type="submit" tone="primary" className="self-start">حفظ القطعة</Button>
+      <Button write type="submit" tone="primary" className="self-start">حفظ القطعة</Button>
     </form>
   );
 }

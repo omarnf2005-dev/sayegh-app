@@ -95,8 +95,8 @@ function Row({ a, write, onNote }: { a: Amanah; write: boolean; onNote: (n: { to
       {tag ? <span className={TAG + ' ' + tone + ' hidden md:inline-flex'}>{tag}</span> : null}
       {write ? (
         <div className="grid grid-cols-2 gap-1.5 md:flex">
-          <Button className="min-h-[44px]" onClick={wa}>تذكير واتساب</Button>
-          <Button tone={urgent ? 'primary' : 'plain'} className="min-h-[44px]" onClick={give}>تسليم</Button>
+          <Button write className="min-h-[44px]" onClick={wa}>تذكير واتساب</Button>
+          <Button write tone={urgent ? 'primary' : 'plain'} className="min-h-[44px]" onClick={give}>تسليم</Button>
         </div>
       ) : null}
     </li>
@@ -138,7 +138,7 @@ export function Amanat() {
               <h1 className="text-screen font-extrabold">الأمانات</h1>
               <p className="text-[13px] text-muted num">{sub} · لا تدخل في قيمة الخزينة ولا تُباع</p>
             </div>
-            {write ? <Button tone="primary" aria-expanded={open} aria-controls="am_f" onClick={() => setOpen(!open)} className="min-h-[44px] md:hidden">+ أمانة</Button> : null}
+            {write ? <Button write tone="primary" aria-expanded={open} aria-controls="am_f" onClick={() => setOpen(!open)} className="min-h-[44px] md:hidden">+ أمانة</Button> : null}
           </div>
           {!hasRead(s) ? <Alert tone="warn">لم تُقرأ بيانات المتجر على هذا الجهاز بعد: اتصل بالخادم مرة لتظهر الأمانات.</Alert> : null}
           {note ? <Alert tone={note.tone}>{note.text}</Alert> : null}
@@ -171,7 +171,7 @@ export function Amanat() {
                 </div>
                 <Signature onSign={(png) => set({ signature: png })} />
                 {err ? <p id="am_err" role="alert" className="text-[13px] text-bad">{err}</p> : null}
-                <Button tone="primary" onClick={save} aria-describedby={err ? 'am_err' : undefined} className="min-h-[50px]">حفظ الأمانة وطباعة الوصل</Button>
+                <Button write tone="primary" onClick={save} aria-describedby={err ? 'am_err' : undefined} className="min-h-[50px]">حفظ الأمانة وطباعة الوصل</Button>
               </section>
             ) : null}
           </div>

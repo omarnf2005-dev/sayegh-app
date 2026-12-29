@@ -101,7 +101,7 @@ function CuEditor({ c, onDone, onCancel }: { c?: CustRow; onDone: (row: CustRow)
       </div>
       {err ? <p id="cu_err" role="alert" className="text-[13px] text-bad">{err}</p> : null}
       <div className="grid grid-cols-2 gap-2">
-        <Button tone="primary" disabled={busy} onClick={save} aria-describedby={err ? 'cu_err' : undefined}>حفظ</Button>
+        <Button write tone="primary" disabled={busy} onClick={save} aria-describedby={err ? 'cu_err' : undefined}>حفظ</Button>
         <Button onClick={onCancel}>إلغاء</Button>
       </div>
     </section>
@@ -181,7 +181,7 @@ function CuProfile({ c, write, onEdit, onBack, onNote }: { c: CustRow; write: bo
         {write ? (
           <div className="grid w-full grid-cols-2 gap-2 md:flex md:w-auto">
             <Button onClick={onEdit} className="min-h-[44px]">تعديل</Button>
-            <Button onClick={() => setWa(true)} className="min-h-[44px] border-ok text-ok">مراسلة واتساب</Button>
+            <Button write onClick={() => setWa(true)} className="min-h-[44px] border-ok text-ok">مراسلة واتساب</Button>
             <Button tone="primary" onClick={sell} className="col-span-2 min-h-[44px] md:col-auto">بيع للزبون</Button>
             {owner && c.token ? <Button onClick={() => void portal()} className="col-span-2 min-h-[44px] md:col-auto">رابط البوابة</Button> : null}
           </div>
@@ -261,7 +261,7 @@ export function Customers() {
           <div className="flex gap-2">
             <label htmlFor="cu_q" className="sr-only">بحث</label>
             <input id="cu_q" type="search" placeholder="اسم أو رقم" value={q} onChange={(e) => setQ(e.target.value)} className={IN} />
-            {write ? <Button tone="primary" onClick={() => { setMode('add'); setSel(''); setNote(null); }} className="shrink-0 px-4">+ زبون</Button> : null}
+            {write ? <Button write tone="primary" onClick={() => { setMode('add'); setSel(''); setNote(null); }} className="shrink-0 px-4">+ زبون</Button> : null}
           </div>
           <p className="num px-1 pt-1 text-[13px] text-muted">{countText(all.length)}{noPhone ? ' · ' + noPhone + ' بلا رقم واتساب' : ''}{q.trim() ? ' · يطابق البحث: ' + rows.length : ''}</p>
           <ul className="flex flex-col gap-0.5">{rows.map((c) => (

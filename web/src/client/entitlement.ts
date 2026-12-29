@@ -85,14 +85,24 @@ export const RO_MSG = 'الاشتراك في وضع القراءة فقط — ج
 export const FEATURE_MSG = 'هذه الميزة غير متاحة في باقتك الحالية — رقِّ اشتراكك لاستخدامها';
 export const REACCEPT_MSG = 'نُشرت شروط جديدة تنتظر موافقتك — راجعها ووافق عليها لمتابعة التعديل. البيع والمزامنة مستمرّان';
 
-export type Verdict = { ok: true } | { ok: false; code: 'SUBSCRIPTION_READONLY'; message: string };
+export type Verdict = { ok: true } | { ok: false; code: 'SUBSCRIPTION_READONLY' | 'FEATURE_LOCKED'; message: string };
+/** P3-U.5: ميزات العمليات كما OP_FEATURES في billing.ts حرفياً، ورسالة guardOp للعملية (بلا «رقِّ اشتراكك» التي في رسالة المسار). */
+export const OP_FEATURES: [RegExp, string][] = [[/^workshop\.|^workorder\./, 'workshop'], [/^supplier\.|^po\./, 'suppliers'], [/^amanah\./, 'amanat'], [/^customer\./, 'customers']];
+export const OP_FEATURE_MSG = 'هذه الميزة غير متاحة في باقتك الحالية';
+/** ميزة العملية أو null. */
+export const opFeature = (type: string): string | null => { const f = OP_FEATURES.find(([re]) => re.test(type)); return f ? f[1] : null; };
+/** هل الميزة في باقة المتجر بحسب التصريح؟ وبلا تصريح نعم: الخادم يحكم. */
+export const hasFeature = (e: Ent | null, f: string): boolean => !e || !e.features || !!e.features[f];
 /** هل تُكتب عملية جديدة الآن؟ كما guardOp لعملية وقتها now: يسمح الاشتراك بالكتابة، أو لم تمضِ خمس دقائق على بدء القراءة فقط.
  *  وبلا تصريح محفوظ لا يمنع شيئاً، والخادم يحكم عند المزامنة. */
-export function writeVerdict(e: Ent | null, now: number): Verdict {
+export function writeVerdict(e: Ent | null, now: number, type?: string): Verdict {
   if (!e) return { ok: true };
   const st = offlineStatus(e, now);
-  if (st.can_write || (st.readonly_since != null && now <= st.readonly_since + 5 * MIN)) return { ok: true };
-  return { ok: false, code: 'SUBSCRIPTION_READONLY', message: RO_MSG };
+  if (!(st.can_write || (st.readonly_since != null && now <= st.readonly_since + 5 * MIN))) return { ok: false, code: 'SUBSCRIPTION_READONLY', message: RO_MSG };
+  // P3-U.5: بعد القراءة فقط كما guardOp: ميزة العملية في الباقة
+  const f = type ? opFeature(type) : null;
+  if (f && !hasFeature(e, f)) return { ok: false, code: 'FEATURE_LOCKED', message: OP_FEATURE_MSG };
+  return { ok: true };
 }
 
 /** حالة متجر الجهاز الآن بالوقت الفعّال، ومعها هل مضى valid_until (stale). وبلا تصريح null. */

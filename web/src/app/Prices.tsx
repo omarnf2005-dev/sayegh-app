@@ -108,7 +108,7 @@ export function Prices() {
           </div>
           {err ? <Alert tone="bad">{err}</Alert> : null}
           {ok ? <Alert tone="ok">{ok}</Alert> : null}
-          <Button type="submit" tone="primary" className="self-start">تحديث الأسعار</Button>
+          <Button write type="submit" tone="primary" className="self-start">تحديث الأسعار</Button>
           <p className="text-[13px] text-muted">يعيد حساب أسعار البيع فوراً ويُسجَّل بتاريخه ومن عدّله. اترك العيارات الاختيارية (22 و14 و9) فارغة إن كنت لا تتعامل بها.</p>
         </form>
       ) : <p className="text-muted">المالك وحده يعدّل الأسعار.</p>}

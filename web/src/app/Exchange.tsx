@@ -80,7 +80,7 @@ export function Exchange() {
             <span>تأكيد دفع الثمن نقداً للزبون في المجلس</span>
           </label>
           {err ? <Alert tone="bad">{err}</Alert> : problem && (w || price) ? <p id="ex_why" className="text-[13px] text-muted">{problem}</p> : null}
-          <Button tone="primary" disabled={!ok || !!problem} aria-describedby={problem ? 'ex_why' : undefined} onClick={buy} className="min-h-[52px] self-start text-[17px]">إتمام شراء الكسر</Button>
+          <Button write tone="primary" disabled={!ok || !!problem} aria-describedby={problem ? 'ex_why' : undefined} onClick={buy} className="min-h-[52px] self-start text-[17px]">إتمام شراء الكسر</Button>
         </section>
       )}
     </AppShell>

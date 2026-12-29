@@ -45,7 +45,7 @@ export function Branches() {
     <AppShell section="inv">
       <div className="flex items-center gap-2.5">
         <h1 className="flex-1 text-screen font-extrabold">الفروع</h1>
-        {write ? <Button tone="primary" aria-expanded={adding} aria-controls="br_f" onClick={() => { setAdding(!adding); setErr(''); }} className="min-h-[44px]">+ فرع</Button> : null}
+        {write ? <Button write tone="primary" aria-expanded={adding} aria-controls="br_f" onClick={() => { setAdding(!adding); setErr(''); }} className="min-h-[44px]">+ فرع</Button> : null}
       </div>
       {!write ? <Alert tone="warn">لم تُقرأ بيانات المتجر على هذا الجهاز بعد: اتصل بالخادم مرة لتظهر الفروع.</Alert> : null}
       {note ? <Alert tone={note.tone}>{note.text}</Alert> : null}
@@ -58,7 +58,7 @@ export function Branches() {
           </div>
           {exists ? <p className="text-[13px] text-warn">هذا الرمز موجود: الحفظ يغيّر اسمه ويفعّله.</p> : null}
           {err ? <p id="br_err" role="alert" className="text-[13px] text-bad">{err}</p> : null}
-          <Button tone="primary" onClick={add} aria-describedby={err ? 'br_err' : undefined} className="self-start">حفظ</Button>
+          <Button write tone="primary" onClick={add} aria-describedby={err ? 'br_err' : undefined} className="self-start">حفظ</Button>
         </section>
       ) : null}
       <section aria-label="الفروع" className={CARD + ' min-w-0'}>
@@ -71,7 +71,7 @@ export function Branches() {
                 <tr key={b.id} data-br={b.id}>
                   <td className={TD}><b>{b.name}</b> <span className="num text-[12px] text-muted" dir="ltr">{b.id}</span>{b.active ? null : <span className="ms-1 inline-flex rounded-full border border-bad px-2 text-[12px] font-bold text-bad">معطَّل</span>}</td>
                   <td className={TD + ' num'}>{w.n}</td><td className={TD + ' num'}>{g(w.w)} غ</td><td className={TD + ' num font-bold'}>{f(w.v)} {cur}</td>
-                  <td className={TD}>{write && b.id !== 'main' ? <Button className="min-h-[40px] px-3" onClick={() => tog(b.id, !b.active)}>{b.active ? 'تعطيل' : 'تفعيل'}</Button> : null}</td>
+                  <td className={TD}>{write && b.id !== 'main' ? <Button write className="min-h-[40px] px-3" onClick={() => tog(b.id, !b.active)}>{b.active ? 'تعطيل' : 'تفعيل'}</Button> : null}</td>
                 </tr>
               );
             })}</tbody>
@@ -93,7 +93,7 @@ export function Branches() {
             {list.length > MOVE_SHOWN ? <p className="text-[13px] text-muted num">تُعرض أول {MOVE_SHOWN} قطعة من {list.length}: ابحث لتجد غيرها.</p> : null}
             {!list.length ? <p className="text-[13px] text-muted">لا قطعة جديدة أو كسر{q.trim() ? ' تطابق البحث' : ''}.</p> : null}
             {mErr ? <p id="mv_err" role="alert" className="text-[13px] text-bad">{mErr}</p> : null}
-            <Button tone="primary" disabled={!pick || !dest} onClick={move} aria-describedby={mErr ? 'mv_err' : undefined} className="self-start">نقل</Button>
+            <Button write tone="primary" disabled={!pick || !dest} onClick={move} aria-describedby={mErr ? 'mv_err' : undefined} className="self-start">نقل</Button>
           </>
         ) : null}
         <p className="text-[13px] text-muted">أسعار الغرام موحّدة لكل الفروع. بائع كل فرع يرى ويبيع قطع فرعه فقط (يُحدَّد فرع البائع عند إنشاء حسابه).</p>

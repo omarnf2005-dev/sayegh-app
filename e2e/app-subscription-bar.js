@@ -3,7 +3,8 @@
 // والموقوف، والفعّال بلا شريط) للمالك وللبائع («تواصل مع مالك المتجر» لغير المالك)، والتواريخ بتوقيت بغداد؛ وأن الشريط لا يمنع
 // المزامنة ولا الإرسال (د6، شرط المنسّق على #340): عملية في الطابور تُرسل والمتجر للقراءة فقط، وبعدها تُقرأ الحالة؛ وأن عملية جديدة
 // تُرفض برسالة الخادم ولا تُكتب، وتُقبل في الدقائق الخمس بعد بدء القراءة؛ وأن إرجاع ساعة الجهاز دون اتصال لا يفتح الكتابة؛ وأن
-// التصريح بعد valid_until يقول متى آخر تحقق؛ وأن الجهاز يتبع الخادم متى قرأ منه (تجديد على جهاز آخر يفتح الكتابة).
+// التصريح بعد valid_until يقول متى آخر تحقق؛ وأن الجهاز يتبع الخادم متى قرأ منه (تجديد على جهاز آخر يفتح الكتابة). ومنذ P3-U.5
+// أزرار الكتابة معطّلة في القراءة فقط بسببها، والميزة التي ليست في الباقة بشارة في الأقسام وملاحظة في شاشتها وأزرارها معطّلة.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),B=require('../billing');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -70,7 +71,10 @@ const bg=t=>new Date(t).toLocaleString('en-GB',{timeZone:'Asia/Baghdad',day:'2-d
  assert.equal(s.stored().rej[0].msg,C.RO_MSG,'the op made after the cutoff is refused by the server, and kept for review (not dropped): '+JSON.stringify(s.stored().rej));
  const before=s.stored().outbox.length;
  assert.ok(await until(()=>s.$('#p21')&&s.$('#p21').value),'the price form');
- const form=s.$('#p21').closest('form');s.click(form.querySelector('button[type=submit]'));
+ const form=s.$('#p21').closest('form'),sb=form.querySelector('button[type=submit]');
+ assert.ok(await until(()=>sb.disabled&&sb.title===C.RO_MSG),'P3-U.5: the write button is off with the reason');
+ // وإن وصل الإرسال رغم الزر (Enter أو حالة قديمة) فالطابور يرفض والرسالة تظهر
+ form.dispatchEvent(new s.w.Event('submit',{bubbles:true,cancelable:true}));
  assert.ok(await until(()=>s.$('#subref')&&s.$('#subref').textContent.startsWith(C.RO_MSG)),'the server\'s message: '+((s.$('#subref')||{}).textContent));
  assert.equal(s.$('#subref').getAttribute('role'),'alert');
  assert.equal(s.stored().outbox.length,before,'nothing queued');
@@ -131,5 +135,49 @@ const bg=t=>new Date(t).toLocaleString('en-GB',{timeZone:'Asia/Baghdad',day:'2-d
  assert.ok(await until(()=>s.bar()==='الاشتراك فعّال.آخر تحقق من الاشتراك '+bg(old)+'، ويُحدَّث عند الاتصال.'),'stale: '+s.bar());
  assert.ok(C.enqueue(s.ws,'attempt.log',{kind:'x',detail:'y'}).op_id,'a stale pass does not block writing');s.w.close();
 
+
+ // 5) P3-U.5: أزرار الكتابة معطّلة في القراءة فقط بسببها، ومفعّلة في الاشتراك الفعّال، والمزامنة مستمرة
+ const RW=await mkStore('مجوهرات الأزرار');
+ s=await screen('/app/prices',seedFor(RW.o));await read(s);
+ const upd=()=>[...s.d.querySelectorAll('main button')].find(b=>b.textContent==='تحديث الأسعار');
+ assert.ok(await until(()=>upd()&&!upd().disabled&&!upd().title),'writable in the trial');s.w.close();
+ subSet(RW.id,{trial_ends_at:Date.now()-DAY});
+ s=await screen('/app/prices',seedFor(RW.o));await read(s);
+ assert.ok(await until(()=>upd()&&upd().disabled&&upd().title===C.RO_MSG&&upd().dataset.locked==='true'),'read-only: disabled, with the server\'s reason');
+ assert.ok(/^المتجر للقراءة فقط/.test(s.bar()),'and the bar says why');
+ const navLinks=[...s.d.querySelectorAll('nav a')];assert.ok(navLinks.length>0&&!navLinks.some(a=>a.hasAttribute('disabled')),'navigation stays open');
+ s.w.close();
+ s=await screen('/app/store-settings',seedFor(RW.o));await read(s);
+ const sv=()=>[...s.d.querySelectorAll('main button')].find(b=>b.textContent==='حفظ الإعدادات');
+ assert.ok(await until(()=>sv()&&sv().disabled&&sv().title===C.RO_MSG),'store settings too');s.w.close();
+
+ // 6) P3-U.5: ميزة ليست في الباقة: الشارة في الأقسام، والملاحظة في الشاشة، وأزرار الكتابة فيها معطّلة، والعملية تُرفض كما guardOp
+ const BS=await mkStore('مجوهرات الأساسية'),basic=(await B.getPlanByCode(db,'basic')).id;
+ await B.activate(db,BS.id,{planId:basic,period:'month',now:Date.now()});
+ s=await screen('/app/workshop',seedFor(BS.o));await read(s);
+ assert.ok(await until(()=>s.$('#feat_note')),'the note in a locked screen');
+ assert.equal(s.$('#feat_note').firstChild.textContent,'هذه الميزة ليست في باقتك الحالية، فلا تُضاف فيها عمليات جديدة. ما سُجّل قبلُ محفوظ.');
+ assert.equal(s.$('#feat_note a').getAttribute('href'),'/app/subscription','the owner\'s link');
+ assert.ok(await until(()=>/تعذّر التحميل: هذه الميزة غير متاحة في باقتك الحالية — رقِّ اشتراكك لاستخدامها/.test(s.d.querySelector('main').textContent)),'the read is refused by the server, as before');
+ s.w.close();
+ // الأمانات تُقرأ من الحالة، فأزرارها ظاهرة ومعطّلة بسبب الميزة
+ s=await screen('/app/amanat',seedFor(BS.o));await read(s);
+ assert.ok(await until(()=>s.$('#feat_note')),'the note in amanat');
+ const addAm=()=>[...s.d.querySelectorAll('main button')].find(b=>b.textContent==='+ أمانة');
+ assert.ok(await until(()=>addAm()&&addAm().disabled&&addAm().title==='هذه الميزة غير متاحة في باقتك الحالية'),'its write buttons are off');
+ const side=[...s.d.querySelectorAll('nav[aria-label=الأقسام]')][0];
+ const tag=n=>[...side.querySelectorAll('a')].find(a=>a.textContent.startsWith(n));
+ assert.ok(/ليست في باقتك/.test(tag('الأمانات').textContent),'amanat marked');assert.ok(/ليست في باقتك/.test(tag('التحليلات').textContent),'analytics marked');
+ assert.ok(!/ليست في باقتك/.test(tag('الزبائن').textContent),'customers is in the basic plan');
+ assert.throws(()=>C.enqueue(s.ws,'amanah.add',{}),e=>e instanceof C.ApiError&&e.status===403&&e.code==='FEATURE_LOCKED'&&e.message==='هذه الميزة غير متاحة في باقتك الحالية','the op is refused as guardOp does');
+ assert.ok(C.enqueue(s.ws,'attempt.log',{kind:'x',detail:'y'}).op_id,'an op with no feature is not');
+ const n0=s.stored().outbox.length;
+ assert.throws(()=>C.enqueueMany(s.ws,[{type:'attempt.log',payload:{kind:'x',detail:'y'}},{type:'customer.set',payload:{}},{type:'po.create',payload:{}}]),e=>e.code==='FEATURE_LOCKED','a batch with one locked op is refused whole');
+ assert.equal(s.stored().outbox.length,n0,'nothing of it queued');
+ s.w.close();
+ s=await screen('/app/workshop',seedFor(BS.sl));await read(s);
+ assert.ok(await until(()=>s.$('#feat_note')&&/تواصل مع مالك المتجر/.test(s.$('#feat_note').textContent)&&!s.$('#feat_note a')),'the seller: contact the owner');s.w.close();
+ s=await screen('/app/prices',seedFor(BS.o));await read(s);
+ assert.ok(await until(()=>upd()&&!upd().disabled),'other screens stay writable');assert.equal(s.$('#feat_note'),null);s.w.close();
  srv.close();console.log('app-subscription-bar OK');process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1)});
