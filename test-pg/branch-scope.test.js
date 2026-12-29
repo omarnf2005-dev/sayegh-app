@@ -117,7 +117,7 @@ test('the accountant reads their own branch only, with cost; the owner every bra
   assert.ok(at.includes('سعد') && !at.includes('علي') && atO.includes('علي'));
   // /analytics and /assistant: as the owner asking for b2, whatever branch is asked
   const an = await call('GET', '/analytics?branch=main', AC), anO = await call('GET', '/analytics?branch=b2', O);
-  const strip = ({ generated, ...x }) => x;
+  const strip = (x) => JSON.parse(JSON.stringify(x, (k, v) => (k === 'generated' || k === 't' ? undefined : v))); // the two read times apart
   assert.deepEqual(strip(an), strip(anO), 'the accountant\'s analytics are b2\'s');
   const ask = async (t) => (await call('POST', '/assistant', t, { q: 'كم فاتورة اليوم؟' })).text;
   const cnt = (br) => db.prepare(`SELECT COUNT(*) c FROM invoices WHERE store_id=? AND type='sale'${br ? ' AND branch_id=?' : ''}`).get(...[SID, ...(br ? [br] : [])]).c;
