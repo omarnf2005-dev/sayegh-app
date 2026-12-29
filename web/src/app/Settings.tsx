@@ -36,6 +36,7 @@ export function Settings() {
         {owner ? <li><Link to="/price-source" className={CARD}><b className="text-title text-ink">مصدر الأسعار</b><span className="text-muted">يدوي أو تلقائي من IQWealth، ومفتاحه وحالة الجلب</span></Link></li> : null}
         {owner ? <li><Link to="/store-settings" className={CARD}><b className="text-title text-ink">إعدادات المتجر</b><span className="text-muted">الوسم والكسر والعملة والامتثال وواتساب</span></Link></li> : null}
         {owner ? <li><Link to="/wages" className={CARD}><b className="text-title text-ink">الأجور والمنشأ</b><span className="text-muted">أجور المصنعية لكل منشأ وعيار، وتفعيل المنشأ وإضافته</span></Link></li> : null}
+        <li><Link to="/notices" className={CARD}><b className="text-title text-ink">إشعارات المنصة</b><span className="text-muted">رسائل إدارة المنصة إلى متجرك</span></Link></li>
         {owner ? <li><Link to="/subscription" className={CARD}><b className="text-title text-ink">الاشتراك</b><span className="text-muted">الباقة والحالة والسجل والمستندات وتصدير البيانات</span></Link></li> : null}
         {owner ? <li><Link to="/users" className={CARD}><b className="text-title text-ink">المستخدمون</b><span className="text-muted">البائعون والمحاسب وكلمات المرور</span></Link></li> : null}
         {owner ? <li><Link to="/api-keys" className={CARD}><b className="text-title text-ink">API المفتوح</b><span className="text-muted">مفاتيح لأنظمتك الأخرى ولإشعارات أجهزة POS</span></Link></li> : null}

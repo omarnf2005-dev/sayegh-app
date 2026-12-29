@@ -35,6 +35,7 @@ export function useSync(): { online: boolean; syncing: boolean; sim: boolean; no
     // M3.4c.2: وبعد المزامنة إعداد الملصقات وما طُبع (GET /labels)، ليعرف الجهاز ما فعّله المالك على جهاز آخر. وفشله لا يُفشل المزامنة
     // ولا يُظهر خطأ، ويبقى آخر إعداد محفوظ (مراجعة المنسّق على #242).
     try { await pullLabels(localStorage, api); } catch { /* يبقى آخر ما قُرئ */ }
+    dispatchEvent(new Event('dhahab:synced')); // P4-U.2: رسائل المنصة تُقرأ بعد المزامنة الناجحة (useNotices.ts)، ولا تؤخّرها
     busy.current = false; setSyncing(false); changed();
   }
   async function check() {
