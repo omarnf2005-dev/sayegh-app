@@ -20,6 +20,8 @@ const ROLE_OPS: Rec = {
   owner: new Set(['item.add', 'item.stamp', 'price.set', 'wage.set', 'sale', 'scrap.buy', 'attempt.log', 'item.setstatus', 'amanah.add', 'amanah.return', 'settings.set', 'origin.set', 'review.mark', 'labels.set', 'label.printed', 'invoice_info.set']),
   seller: new Set(['item.add', 'item.stamp', 'sale', 'scrap.buy', 'attempt.log', 'item.setstatus', 'amanah.add', 'amanah.return', 'label.printed']),
   accountant: new Set(),
+  // BM.3 (قرار المالك 2026-12-29 «الخيار 1»): مدير الفرع يبيع ويعمل في فرعه كالبائع، ولا يغيّر سعراً ولا أجرة ولا إعداداً
+  manager: new Set(['item.add', 'item.stamp', 'sale', 'scrap.buy', 'attempt.log', 'item.setstatus', 'amanah.add', 'amanah.return', 'label.printed']),
 };
 const COMPLIANCE = new Set(['RIBA_DEFERRED', 'NOT_RECEIVED', 'CARD_REF', 'ITEM_UNAVAILABLE', 'SCRAP_IN_SALE', 'NETTING', 'AML_ID_REQUIRED', 'EXCHANGE_REF']);
 const ID_RE = /^[\w-]{6,80}$/;

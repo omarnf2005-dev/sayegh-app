@@ -155,18 +155,23 @@ async function listUsers(db?: any, storeId?: any) {
 }
 // M3.2.6 (ملاحظة المنسّق على M1.6.12): صفحة GET /users، نُقلت من المسار بلا تغيير منطق: 500 في الصفحة بترتيب listUsers نفسه (rowid، وهو
 // seq على PostgreSQL)، بعد المؤشّر after (مفكوك ومفحوص في المسار) إن وُجد. وk مفتاح الترتيب وحده، لا يُعاد.
-async function listUsersPage(db?: any, storeId?: any, after?: any) {
-  const got = await clientOf(db).all(`SELECT id,name,role,active,branch_id,totp_on,rowid AS k FROM users WHERE store_id=?${after ? ' AND rowid>?' : ''} ORDER BY rowid LIMIT 501`, after ? [storeId, after[0]] : [storeId]);
+// BM.3: branch (لمدير الفرع) يقصر الصفحة على مستخدمي ذلك الفرع
+async function listUsersPage(db?: any, storeId?: any, after?: any, branch?: any) {
+  const got = await clientOf(db).all(`SELECT id,name,role,active,branch_id,totp_on,rowid AS k FROM users WHERE store_id=?${branch ? ' AND branch_id=?' : ''}${after ? ' AND rowid>?' : ''} ORDER BY rowid LIMIT 501`, [storeId, ...(branch ? [branch] : []), ...(after ? [after[0]] : [])]);
   const pg = pageOf(got, 500, (r?: any) => [Number(r.k)]);
   return { users: pg.rows.map(({ k, ...u }: any) => u), next: pg.next };
 }
 // التحقق من بيانات مستخدم جديد؛ تُرجع الفرع. (الالتقاط برمز UNIQUE يبقى في server.js)
 // tx (3b PR 7، R3): من معاملة insertUser المقفلة. server.js يستدعيها قبل insertUser كما كان (للرفض المبكر)، وinsertUser يعيدها تحت القفل
 // الدفعة 4 PR 4.4 ((س1)): قراءاتها في سياق المتجر storeId (المستدعي بلا tx، كالاختبارات أو قبل insertUser)
-async function validateNewUser(db?: any, storeId?: any, body?: any, tx?: any) {
-  need(body.name && ['seller', 'accountant', 'owner'].includes(body.role) && String(body.password || '').length >= 8, 'بيانات المستخدم غير صالحة');
+// BM.3: actor من يُنشئ (المستدعي بلا actor كالاختبارات يُعامَل كالمالك، كما كان). المالك وحده يُنشئ مديراً، والمدير يُنشئ بائعاً في فرعه وحده
+async function validateNewUser(db?: any, storeId?: any, body?: any, tx?: any, actor?: any) {
+  need(body.name && ['seller', 'accountant', 'owner', 'manager'].includes(body.role) && String(body.password || '').length >= 8, 'بيانات المستخدم غير صالحة');
+  const mgr = actor && actor.role === 'manager', own = mgr ? actor.branch_id || 'main' : null;
+  if (mgr && body.role !== 'seller') throw new Reject('FORBIDDEN', 'مدير الفرع يضيف بائعاً فقط');
+  if (mgr && body.branch_id && body.branch_id !== own) throw new Reject('FORBIDDEN', 'هذا المستخدم في فرع آخر');
   return withStore(storeId, async () => {
-    const br = body.branch_id || 'main'; need(await (tx || clientOf(db)).one('SELECT 1 FROM branches WHERE store_id=? AND id=? AND active=1', [storeId, br]), 'فرع غير صالح');
+    const br = mgr ? own : body.branch_id || 'main'; need(await (tx || clientOf(db)).one('SELECT 1 FROM branches WHERE store_id=? AND id=? AND active=1', [storeId, br]), 'فرع غير صالح');
     await billing.assertCanAddUser(db, storeId, Date.now(), tx);
     return br;
   });
@@ -174,13 +179,17 @@ async function validateNewUser(db?: any, storeId?: any, body?: any, tx?: any) {
 // 3b PR 7: التحقق وحد المستخدمين والإدراج والتدقيق معاملة مقفلة واحدة، فإضافتان متوازيتان عند الحد تعطيان واحدة وLIMIT_USERS
 async function insertUser(db?: any, a?: any, body?: any, br?: any) {
   return withStoreTx(db, a.store_id, null, async (t?: any) => {
-    await validateNewUser(db, a.store_id, body, t);
+    await validateNewUser(db, a.store_id, body, t, a);
     const r = await mkUser(db, a.store_id, body.name, body.role, body.password, {}, t); await t.run('UPDATE users SET branch_id=? WHERE id=?', [br, r.id]);
     await audit(db, a.store_id, a.name, 'مستخدم', `إنشاء ${body.name} (${body.role})`, undefined, t); return r;
   });
 }
 async function updateUser(db?: any, a?: any, body?: any) {
   const u: any = await clientOf(db).one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE id=? AND store_id=?', [String(body.id || ''), a.store_id]); need(u, 'مستخدم غير موجود');
+  if (a.role === 'manager') { // BM.3: بائعو فرعه وحدهم، ولا يمسّ مديراً آخر ولا محاسباً ولا المالك ولا نفسه
+    if ((u.branch_id || 'main') !== (a.branch_id || 'main')) throw new Reject('FORBIDDEN', 'هذا المستخدم في فرع آخر');
+    if (u.role !== 'seller') throw new Reject('FORBIDDEN', 'مدير الفرع يدير بائعي فرعه وحده');
+  }
   // 3b PR 7: كل تغيير من الثلاثة معاملة مقفلة مستقلة فيها الكتابة وتدقيقها، كما كان كل منها يُثبَّت وحده قبله (فلا يتغيّر ما يبقى عند
   // فشل تغيير لاحق). التفعيل يعيد قراءة الحالة ويفحص حد المستخدمين داخل معاملته
   const locked = (fn?: any) => withStoreTx(db, a.store_id, null, fn);

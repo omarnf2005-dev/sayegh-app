@@ -11,7 +11,7 @@ import { clientOf } from '../../db/client-of.ts';
 function register(R?: any, { db, need }: any = {}) {
   // @ts-expect-error TS6133: q وb غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('GET', '/state', async (q?: any, b?: any, a?: any) => {
-    const s = a.store_id, priv = a.role !== 'seller';
+    const s = a.store_id, priv = a.role === 'owner' || a.role === 'accountant'; // BM.3: المدير كالبائع (فرعه وحده، بلا تكلفة)
     // قراءات اللقطة كلها في معاملة واحدة: كانت متزامنة بلا await بينها، فلا تتخلّلها كتابة (القطع والمؤشّر cursor من الحالة نفسها)
     const { items, wages, prices, prices_t, pt, cursor, st, origins, amanat, customers, branches, wa } = await clientOf(db).tx(async (tx?: any) => {
       const rowsI = await tx.all(`SELECT * FROM items WHERE store_id=? AND status NOT IN('مباع','مُسلَّمة')${priv ? '' : ' AND branch_id=?'} ORDER BY added_at NULLS FIRST, id`, priv ? [s] : [s, a.branch_id]);
