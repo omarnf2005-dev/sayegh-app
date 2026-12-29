@@ -41,7 +41,7 @@ const TABLES = [...STORE_TABLES].sort();
 const PLAIN = TABLES.filter((t) => t !== 'stores' && t !== 'payment_submissions');
 // P5-S1.1 (0006): platform data with a store_id under RLS, with no policy and no privilege for the application; its functions alone
 const PLATFORM_RLS = ['store_daily_snapshots'];
-const NO_UPDATE = new Set(['platform_audit', 'audit', 'invoices', 'invoice_lines', 'receipts', 'subscription_events', 'message_deliveries', 'message_reads']); // P4-S.1: the message tables
+const NO_UPDATE = new Set(['platform_audit', 'audit', 'invoices', 'invoice_lines', 'receipts', 'subscription_events', 'message_deliveries', 'message_reads', 'user_names']); // P4-S.1: the message tables; BM.2: user_names
 const NO_DELETE = new Set(['plans', 'plan_prices', 'platform_settings', 'platform_admins', 'legal_documents', 'payment_methods', 'receipt_counters', 'platform_messages']);
 const asApp = (name) => postgres(URL_, { database: name, max: 1, connection: { role: APP }, onnotice: () => {} });
 // One transaction as dhahab_app in the context of `store` (or none), always rolled back.
@@ -126,7 +126,7 @@ test('as dhahab_app, statements without a store_id condition see and change only
         assert.equal((await inStore(app, null, (tx) => tx.unsafe(`SELECT COUNT(*)::int n FROM ${ident(t)}`)))[0].n, 0, `${t}: no context, no row`);
         assert.equal((await inStore(app, '', (tx) => tx.unsafe(`SELECT COUNT(*)::int n FROM ${ident(t)}`)))[0].n, 0, `${t}: an empty context, no row`);
       }
-      assert.equal(PLAIN.length, 36); // M3.4c.0: item_labels (0005_labels.sql); P4-S.1: message_deliveries and message_reads (0007)
+      assert.equal(PLAIN.length, 37); // M3.4c.0: item_labels (0005_labels.sql); P4-S.1: message_deliveries and message_reads (0007); BM.2: user_names (0014)
       // with data in both stores (withDb): items, branches, workshops, suppliers, origins, price_history, subscriptions
       for (const t of ['items', 'branches', 'workshops', 'suppliers', 'origins', 'price_history', 'subscriptions']) {
         assert.equal((await sql.unsafe(`SELECT COUNT(DISTINCT store_id)::int n FROM ${ident(t)}`))[0].n, 2, `${t} has rows of both stores`);

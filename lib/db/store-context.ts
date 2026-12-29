@@ -12,7 +12,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 const als = new AsyncLocalStorage<string>();
 
 /**
- * جداول بيانات المتجر (38): كل جدول فيه `store_id` في الترحيلات (0001_baseline.sql، و`item_labels` في 0005_labels.sql منذ M3.4c.0، و`message_deliveries` و`message_reads` في 0007_messages.sql منذ P4-S.1) عدا `platform_audit` و`store_daily_snapshots` (للمنصة؛ `store_id` فيهما هدف
+ * جداول بيانات المتجر (39، و`user_names` في 0014_branch_manager.sql منذ BM.2): كل جدول فيه `store_id` في الترحيلات (0001_baseline.sql، و`item_labels` في 0005_labels.sql منذ M3.4c.0، و`message_deliveries` و`message_reads` في 0007_messages.sql منذ P4-S.1) عدا `platform_audit` و`store_daily_snapshots` (للمنصة؛ `store_id` فيهما هدف
  * الإجراء لا مالكه)، و`stores` نفسه، و`payment_submissions` (يتبع `payment_orders` بـ `order_id`). يطابقها اختبار
  * store-context.test.js مع خط الأساس.
  */
@@ -20,7 +20,7 @@ export const STORE_TABLES: ReadonlySet<string> = new Set([
   'amanat', 'api_keys', 'audit', 'branches', 'changes', 'conflicts', 'customers', 'goaml', 'invoice_lines', 'invoices', 'item_labels', 'items',
   'legal_acceptances', 'message_deliveries', 'message_reads', 'ops', 'origins', 'payment_orders', 'payment_submissions', 'po_receipts', 'pos_tx', 'price_history',
   'purchase_orders', 'rec_feedback', 'receipts', 'refund_requests', 'reviews', 'store_meta', 'stores', 'subscription_events',
-  'subscriptions', 'supplier_payments', 'suppliers', 'users', 'wa_queue', 'wages', 'work_orders', 'workshops',
+  'subscriptions', 'supplier_payments', 'suppliers', 'user_names', 'users', 'wa_queue', 'wages', 'work_orders', 'workshops',
 ]);
 
 /** متجر السياق الحالي، أو undefined. */
