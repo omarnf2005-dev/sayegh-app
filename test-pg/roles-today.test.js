@@ -3,7 +3,7 @@
 // so that any unintended change after them shows. Tests only, no production change. What it pins, on SQLite through the real HTTP paths:
 //  1. the users routes are the owner's alone (and the branch manager's since BM.3); a user's role is one of three (four since BM.3);
 //     a new user is tied to an active branch, the main one by default;
-//  2. a login name never changes today: /users/update ignores a name, the old name still signs in, and the name is unique in a store;
+//  2. a login name is unique in a store (and changes only by the owner since BM.5);
 //  3. the conflicts routes are the owner's alone, and a conflict carries no branch (its branch since BM.4);
 //  4. /invoices: the seller sees only the invoices recorded under their name as text, the owner every branch (the accountant theirs since BM.4);
 //  5. a sale: the seller only in their own branch (WRONG_BRANCH), the owner in any, the accountant never (FORBIDDEN);
@@ -71,12 +71,7 @@ test('the users routes are the owner\'s alone; three roles only; a new user in a
   assert.throws(() => db.prepare("INSERT INTO users(id,store_id,name,role,salt,hash) VALUES('u-x',?,'س','boss','s','h')").run(SID), /CHECK/, 'the CHECK refuses an unknown role');
 });
 
-test('a login name never changes today, and it is unique in the store', async () => {
-  const sa = (await call('GET', '/users', O)).users.find((u) => u.name === 'علي');
-  assert.equal((await call('POST', '/users/update', O, { id: sa.id, name: 'علي الجديد' })).s, 200, 'accepted, and the name ignored');
-  assert.ok((await call('GET', '/users', O)).users.some((u) => u.id === sa.id && u.name === 'علي'));
-  assert.ok(await login('علي', 'seller-pass-1'), 'the old name still signs in');
-  assert.equal(await login('علي الجديد', 'seller-pass-1'), undefined);
+test('a login name is unique in the store; it changes only by the owner since BM.5 (test-pg/user-rename.test.js)', async () => {
   const dup = await call('POST', '/users', O, { name: 'سعد', role: 'seller', password: 'password-9' });
   assert.deepEqual([dup.s, dup.error, dup.message], [409, 'EXISTS', 'الاسم مستخدم']);
 });

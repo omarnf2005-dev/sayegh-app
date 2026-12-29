@@ -249,19 +249,27 @@ R('POST', '/admins', OWN, async (c?: any) => { const a = await createAdmin(c.db,
 R('POST', '/admins/:id', OWN, async (c?: any) => {
   // R5: القراءة وفحص «مالك فعّال واحد على الأقل» والتحديثات معاملة واحدة (كانت متزامنة بلا await بينها)؛
   // WEAK_PASSWORD يُرمى بعد التثبيت فيبقى إعادة تعيين TOTP المكتوبة قبله كما كانت
-  const { a, role, active, out, weak } = await clientOf(c.db).tx(async (tx?: any) => {
+  const { a, role, active, out, weak, nm } = await clientOf(c.db).tx(async (tx?: any) => {
     const a = await tx.one('SELECT * FROM platform_admins WHERE id=?', [c.params.id]); if (!a) throw new AdminError(404, 'NOT_FOUND', 'المدير غير موجود');
     const role = 'role' in c.body ? c.body.role : a.role, active = 'active' in c.body ? !!c.body.active : !!a.active; need(['owner', 'support', 'finance'].includes(role), 'دور غير صالح', 'BAD_ROLE');
     const others = (await tx.one("SELECT COUNT(*) c FROM platform_admins WHERE role='owner' AND active=1 AND id!=?", [a.id])).c;
     need(others > 0 || (role === 'owner' && active), 'يجب أن يبقى مالك واحد فعّال على الأقل', 'LAST_OWNER');
+    // BM.5 (موافقة المالك الصريحة 2026-12-29): مالك المنصة وحده (OWN) يغيّر اسم مدير، بقواعد الاسم عند الإنشاء، فريداً بين المديرين
+    let nm = a.name;
+    if ('name' in c.body) {
+      const n = String(c.body.name || '').trim(); need(n.length >= 3 && n.length <= 40, 'اسم المدير من 3 إلى 40 حرفاً', 'BAD_NAME');
+      need(n !== a.name, 'الاسم الجديد مثل الحالي', 'SAME_NAME');
+      if (await tx.one('SELECT 1 FROM platform_admins WHERE name=? AND id!=?', [n, a.id])) throw new AdminError(409, 'EXISTS', 'الاسم مستخدم لمدير آخر');
+      await tx.run('UPDATE platform_admins SET name=? WHERE id=?', [n, a.id]); nm = n;
+    }
     let out: Rec = {};
-    if (c.body.reset_totp === true) { const s = newTotpSecret(); await tx.run('UPDATE platform_admins SET totp_secret=? WHERE id=?', [s, a.id]); out = { totp_secret: s, otpauth: otpauth(a.name, s) }; }
+    if (c.body.reset_totp === true) { const s = newTotpSecret(); await tx.run('UPDATE platform_admins SET totp_secret=? WHERE id=?', [s, a.id]); out = { totp_secret: s, otpauth: otpauth(nm, s) }; }
     if (c.body.new_password) { if (!(String(c.body.new_password).length >= 10)) return { weak: true }; const salt = crypto.randomBytes(16).toString('hex'); await tx.run('UPDATE platform_admins SET salt=?,hash=? WHERE id=?', [salt, hashPw(c.body.new_password, salt), a.id]); }
     await tx.run('UPDATE platform_admins SET role=?,active=? WHERE id=?', [role, active ? 1 : 0, a.id]);
-    return { a, role, active, out, weak: false };
+    return { a, role, active, out, weak: false, nm };
   });
   if (weak) throw bad('كلمة المرور 10 أحرف على الأقل', 'WEAK_PASSWORD');
-  await c.audit('admin.update', { target: a.name, before: { role: a.role, active: !!a.active }, after: { role, active, reset_totp: c.body.reset_totp === true, password_changed: !!c.body.new_password } }); return { ok: true, ...out };
+  await c.audit('admin.update', { target: a.name, before: { role: a.role, active: !!a.active }, after: { role, active, reset_totp: c.body.reset_totp === true, password_changed: !!c.body.new_password, ...(nm !== a.name ? { name: nm } : {}) } }); return { ok: true, ...out };
 });
 R('GET', '/audit', ['owner', 'finance'], async (c?: any) => {
   const q = c.query, where = [], args = [];
