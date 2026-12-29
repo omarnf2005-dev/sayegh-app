@@ -53,7 +53,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  // 2) يضيفها إلى السلة ويفتح البيع، مرة واحدة
  await s.openItem('lnk-new1');await s.press(s.pbtn('بيع هذه القطعة'));
  assert.ok(await until(()=>s.w.location.pathname==='/app/sale'&&s.$('h1').textContent==='بيع جديد'),'the sale screen');assert.deepEqual(s.lines(),['lnk-new1'],'in the invoice');
- const box=()=>s.$('main input[type=checkbox]');s.click(box());assert.ok(await until(()=>box().checked),'received');
+ const box=()=>s.$('#sl_ok');s.click(box());assert.ok(await until(()=>box().checked),'received');
  await s.toInventory();await s.openItem('lnk-new1');await s.press(s.pbtn('بيع هذه القطعة'));assert.ok(await until(()=>s.w.location.pathname==='/app/sale'));
  assert.deepEqual(s.lines(),['lnk-new1'],'once, not twice');assert.equal(box().checked,true,'the same amount: the confirmation stays');
  await s.toInventory();await s.openItem('lnk-new2');await s.press(s.pbtn('بيع هذه القطعة'));assert.ok(await until(()=>s.w.location.pathname==='/app/sale'&&s.lines().length===2));

@@ -2,21 +2,30 @@
 // ورقمها أو «الرقم يُعطى عند المزامنة»، والوقت والبائع، وسطر لكل قطعة بسعر الغرام وتاريخه (وفي البيع المعدن والمصنعية والوسم)، والدفع
 // والقبض، والزبون، والإجمالي، وأن السعر النهائي يعتمده الخادم. والرقم يُقرأ من التخزين، فيظهر حين تُزامَن الفاتورة.
 // و«طباعة» تطبع الإيصال وحده (print-area في index.css، القرار 9).
+// ومنذ INV.6 (docs/migration-plan.md «12. INV»، «الفاتورة المطبوعة») الفاتورة بالتخطيط المعتمد: الرأس من «معلومات الفاتورة»
+// (web/src/invoice/info.ts) بما أُظهر وحده، و«فرع …» حين للمتجر أكثر من فرع، و«فاتورة بيع» أو «ورقة شراء كسر» برقمها أو «رقم مؤقت»
+// قبل المزامنة، والتاريخ والساعة بتوقيت بغداد، والزبون بما كُتب منه، والبنود «مفصّلة» أو «مدموجة» كما اختيرت عند البيع (print_mode)،
+// والبطاقة بالمصرف أو الجهاز وآخر 4 أرقام، وسطر سياسة الإرجاع إن أُظهر، وتوقيع البائع اختيارياً في ورقة الكسر.
 import { useState } from 'react';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { waThanks } from './customers.ts';
-import { dt, f, tm } from './format.ts';
+import { f } from './format.ts';
+import { infoOf, printed } from '../invoice/info.ts';
+import { bdDate, bdTime, payLine, tempNo } from '../invoice/print.ts';
+import { branches, brName } from './branches.ts';
 import { g } from './items.ts';
 import { changed, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
 import { useCur } from './currency.ts';
 
-type Line = { item: { name: string; w: number; k: number; origin: string }; gp: number; gp_t?: number; metal: number; wage: number; stamp: number; total: number };
+type Line = { item: { name: string; w: number; k: number; origin: string; note?: string }; gp: number; gp_t?: number; metal: number; wage: number; stamp: number; total: number };
 export type Invoice = {
   op_id: string; no: string | null; type: 'sale' | 'scrap'; t: number; by: string; lines: Line[]; total: number;
   pay: string; card_no?: string; customer?: { name: string; id_no: string } | null; cust_id?: string | null;
+  print_mode?: string; card_bank?: string | null; card_last4?: string | null; branch_id?: string | null;
 };
+
 
 export function Receipt({ inv, onClose, closeLabel = 'إغلاق' }: { inv: Invoice; onClose: () => void; closeLabel?: string }) {
   const CUR = useCur();
@@ -33,30 +42,46 @@ export function Receipt({ inv, onClose, closeLabel = 'إغلاق' }: { inv: Invo
     const r = waThanks(localStorage, s, inv, no); setSent(r);
     if (r.ok) { changed(); requestSync(); if (r.link) open(r.link, '_blank', 'noopener'); }
   };
+  const info = printed(infoOf(localStorage)), combined = !sc && inv.print_mode === 'combined';
+  const saved = inv.cust_id ? ((Array.isArray(s.cu) ? s.cu : []) as { id: string; name?: string; phone?: string }[]).find((x) => x.id === inv.cust_id) : undefined;
+  const cuName = inv.customer?.name || saved?.name || '', cuPhone = saved?.phone || '', cuId = inv.customer?.id_no || '';
+  const branch = inv.branch_id && branches(s).length > 1 ? brName(s, inv.branch_id) : '';
   const row = 'flex justify-between gap-3 text-[14px]';
   return (
     <section aria-labelledby="rc_t" className="print-area flex flex-col gap-1.5 rounded-[14px] border border-line bg-card p-4">
+      {info.stamp ? <img id="rc_stamp" src={info.stamp} alt="ختم المحل" className="mx-auto h-16 w-16 object-contain" /> : null}
       <p className="text-center font-brand text-[30px] leading-none text-gold-ink">{st.name || 'ذَهَب'}</p>
-      <h2 id="rc_t" className="text-center font-extrabold">فاتورة {sc ? 'شراء كسر' : 'بيع'}{no ? ' ' + no : ''}</h2>
-      {no ? null : <p className="rounded-ctl border border-dashed border-gold px-2 py-1 text-center text-[14px] text-gold-ink">{queued ? 'الرقم يُعطى عند المزامنة' : 'يظهر الرقم في الفواتير'}</p>}
-      <p className="text-center text-[13px] text-muted num">{dt(inv.t)} · {tm(inv.t)} · البائع: {inv.by}</p>
+      {branch ? <p id="rc_br" className="text-center text-[13px] text-muted">فرع {branch}</p> : null}
+      {info.lines.map((l, i) => <p key={i} data-head className="text-center text-[13px] text-muted">{l}</p>)}
+      <h2 id="rc_t" className="mt-1 text-center font-extrabold">{sc ? 'ورقة شراء كسر' : 'فاتورة بيع'}</h2>
+      <p id="rc_no" className="text-center font-bold num">{no ? 'رقم ' + no : 'رقم مؤقت: ' + tempNo(inv.op_id)}</p>
+      {no ? null : <p className="rounded-ctl border border-dashed border-gold px-2 py-1 text-center text-[14px] text-gold-ink">{queued ? 'يُعطى الرقم النهائي عند المزامنة' : 'يظهر الرقم في الفواتير'}</p>}
+      <p className="text-center text-[13px] text-muted num">التاريخ {bdDate(inv.t)} · {bdTime(inv.t)} · البائع: {inv.by}</p>
+      {cuName || cuPhone || cuId ? (
+        <div id="rc_cu" className="flex flex-col border-t border-dashed border-line pt-2 text-[14px]">
+          {cuName ? <span>الزبون: {cuName}</span> : null}{cuPhone ? <span className="num">الهاتف: {cuPhone}</span> : null}{cuId ? <span className="num">الهوية: {cuId}</span> : null}
+        </div>
+      ) : null}
       {inv.lines.map((l, i) => (
-        <div key={i} className="flex flex-col gap-0.5 border-t border-dashed border-line pt-2">
-          <div className={row + ' font-bold'}><span>{l.item.name} {g(l.item.w)} غ · عيار {l.item.k} · {l.item.origin}</span><span className="num">{f(l.total)}</span></div>
-          <div className={row + ' text-muted'}><span>سعر الغرام (بتاريخ {dt(l.gp_t || inv.t)})</span><span className="num">{f(l.gp)}</span></div>
-          {sc ? null : (
+        <div key={i} data-line className="flex flex-col gap-0.5 border-t border-dashed border-line pt-2">
+          <div className={row + ' font-bold'}><span>{sc ? `${g(l.item.w)} غ · عيار ${l.item.k}` : `${l.item.name} · ${g(l.item.w)} غ · عيار ${l.item.k} · ${l.item.origin}`}</span><span className="num">{sc ? null : f(l.total)}</span></div>
+          {!sc && l.item.note ? <p className="text-[13px] text-muted">{l.item.note}</p> : null}
+          {combined ? null : <div className={row + ' text-muted'}><span>سعر الغرام (بتاريخ {bdDate(l.gp_t || inv.t)})</span><span className="num">{f(l.gp)}</span></div>}
+          {sc ? <div className={row + ' text-muted'}><span>المبلغ</span><span className="num">{f(l.total)}</span></div> : combined ? null : (
             <>
-              <div className={row + ' text-muted'}><span>معدن</span><span className="num">{f(l.metal)}</span></div>
-              <div className={row + ' text-muted'}><span>مصنعية</span><span className="num">{f(l.wage)}</span></div>
-              <div className={row + ' text-muted'}><span>وسم</span><span className="num">{f(l.stamp)}</span></div>
+              <div className={row + ' text-muted'}><span>الذهب</span><span className="num">{f(l.metal)}</span></div>
+              <div className={row + ' text-muted'}><span>المصنعية</span><span className="num">{f(l.wage)}</span></div>
+              <div className={row + ' text-muted'}><span>الوسم</span><span className="num">{f(l.stamp)}</span></div>
             </>
           )}
         </div>
       ))}
-      <div className={row + ' border-t border-dashed border-line pt-2'}><span>الدفع</span><span>{inv.pay === 'card' ? 'POS #' + (inv.card_no || '') : 'نقدي'} · القبض مؤكد ✓</span></div>
-      {inv.customer ? <div className={row}><span>الزبون</span><span>{inv.customer.name} · {inv.customer.id_no}</span></div> : null}
+      <div className={row + ' border-t border-dashed border-line pt-2'}><span>الدفع</span><span id="rc_pay" className="num">{payLine(inv)}</span></div>
       <div className="flex justify-between border-t border-dashed border-line pt-2 text-[22px] font-extrabold text-gold-ink"><span>{sc ? 'المدفوع للزبون' : 'الإجمالي'}</span><span className="num">{f(inv.total)} {CUR}</span></div>
-      <p className="text-[13px] text-muted">السعر النهائي يعتمده الخادم عند المزامنة. نسخة رقمية غير قابلة للتعديل.</p>
+      {sc ? <p id="rc_sign" className="pt-3 text-[14px]">توقيع البائع (اختياري): ________</p> : null}
+      {info.policy ? <p id="rc_policy" className="text-[13px]">{info.policy}</p> : null}
+      {no ? null : <p className="text-[13px] text-muted">السعر النهائي يعتمده الخادم عند المزامنة.</p>}
+      <p className="text-[13px] text-muted">نسخة رقمية غير قابلة للتعديل.</p>
       {st.price_source === 'iqwealth' ? <p className="text-[13px] text-muted">أسعار الذهب: IQWealth — iraqsm.com</p> : null}
       {sent ? <div className="no-print"><Alert tone={sent.ok ? 'ok' : 'bad'}>{sent.message}</Alert></div> : null}
       <div className="no-print mt-2 grid grid-cols-2 gap-2">

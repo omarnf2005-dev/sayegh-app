@@ -19,11 +19,11 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const sl=await call('POST','/auth/login',{store_id:A,name:'علي',password:'seller-pass-1'});
  const seedFor=x=>{const s=mem();C.applyLogin(s,x);return s.getItem(C.KEY)};
  const ns=mem();C.applyLogin(ns,r);const napi=C.createApi((u,o)=>fetch(u,o),()=>C.load(ns).auth.token,base);
- const T=(await call('GET','/state',null,r.token)).origins[0].name,id={big:C.uid(),big2:C.uid(),big3:C.uid(),small:C.uid(),small2:C.uid()},cu=C.uid();
+ const T=(await call('GET','/state',null,r.token)).origins[0].name,id={big:C.uid(),big2:C.uid(),big3:C.uid(),small:C.uid(),small2:C.uid(),tiny:C.uid()},cu=C.uid();
  C.enqueue(ns,'price.set',{prices:{18:98000,21:121000,24:141000}});C.enqueue(ns,'settings.set',{aml_usd:4000,usd_rate:1310,aml_enforce:true});
  C.enqueue(ns,'customer.set',{id:cu,name:'سارة محمود',phone:'07701112233',id_no:'ID-778'});const gone=C.uid();C.enqueue(ns,'customer.set',{id:gone,name:'زبون معطّل',phone:''});C.enqueue(ns,'customer.set',{id:gone,name:'زبون معطّل',phone:'',active:false});
- for(const [k,name,w] of [['big','طقم ثقيل',50],['big2','طقم ثانٍ',50],['big3','طقم ثالث',50],['small','خاتم',4],['small2','حلق',5]])C.enqueue(ns,'item.add',{item:{id:id[k],name,w,k:21,origin:T,stamped:true,status:'جديد',note:''}});
- assert.equal((await C.pushAll(ns,napi)).applied,10);
+ for(const [k,name,w] of [['big','طقم ثقيل',50],['big2','طقم ثانٍ',50],['big3','طقم ثالث',50],['small','خاتم',4],['small2','حلق',5],['tiny','دبلة',2]])C.enqueue(ns,'item.add',{item:{id:id[k],name,w,k:21,origin:T,stamped:true,status:'جديد',note:''}});
+ assert.equal((await C.pushAll(ns,napi)).applied,11);
  class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
  const screen=async(seed)=>{
   const html=(await (await fetch(base+'/app/sale')).text()).replace(/<script type="module" crossorigin/g,'<script defer');
@@ -36,7 +36,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
   const btn=t=>[...d.querySelectorAll('main button')].find(b=>b.textContent.trim()===t||b.textContent.replace(/\s+/g,'')===t.replace(/\s+/g,''));
   const add=async x=>{assert.ok(await until(()=>$(`li[data-id="${x}"] button`)),'offered');await press($(`li[data-id="${x}"] button`));assert.ok(await until(()=>$(`[data-line="${x}"]`)))};
   const stored=()=>JSON.parse(w.localStorage.getItem(C.KEY));
-  return {w,d,$,set,click,press,btn,add,stored,box:()=>$('input[type=checkbox]'),done:()=>btn('إتمام البيع'),text:()=>$('main').textContent}};
+  return {w,d,$,set,click,press,btn,add,stored,box:()=>$('#sl_ok'),done:()=>btn('إتمام البيع'),text:()=>$('main').textContent}};
 
  // 1) «ربط بزبون»: زبون محفوظ يملأ اسمه وهويته، وفوق الحد مع القاعدة: الحقلان إلزاميان
  let s=await screen(seedFor(r));assert.ok(await until(()=>s.stored().readSid&&s.stored().cu.length===2));await s.add(id.big);
@@ -48,7 +48,8 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const want=S.salePayload(s.stored(),{...S.emptyCart(),ids:[id.big],ok:true,cu,cn:'سارة محمود',ci:'ID-778'});
  assert.deepEqual([want.customer,want.cust_id],[{name:'سارة محمود',id_no:'ID-778'},cu]);
  s.w.__off=true;await s.press(s.done());assert.ok(await until(()=>/فاتورة بيع/.test(s.text())));const op=s.stored().outbox.at(-1);
- assert.deepEqual([op.type,op.payload],['sale',want]);assert.ok(/الزبون\s*سارة محمود · ID-778/.test(s.text()),'the customer on the receipt');
+ assert.equal(s.$('#rc_br'),null,'one branch: no branch line');
+ assert.deepEqual([op.type,op.payload],['sale',want]);assert.ok(/الزبون: سارة محمود/.test(s.text())&&/الهوية: ID-778/.test(s.text()),'the customer on the receipt');
  // 2) الشكر للمالك: wa.queue ثم wa.mark ورابط wa.me
  const q0=s.stored().outbox.length;await s.press(s.btn('شكر عبر واتساب'));assert.ok(await until(()=>s.stored().outbox.length===q0+2));
  const [wq,wm]=s.stored().outbox.slice(-2);assert.deepEqual([wq.type,wq.payload.cust_id,wq.payload.phone,wq.payload.kind,wm.type,wm.payload],['wa.queue',cu,'9647701112233','thanks','wa.mark',{id:wq.payload.id,status:'opened'}]);
@@ -57,7 +58,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.stored().outbox.length===0),'all sent');
  const inv=(await call('GET','/invoices',null,r.token)).rows.find(v=>v.cust_id===cu);assert.deepEqual([inv.customer,inv.cust_id],[{name:'سارة محمود',id_no:'ID-778'},cu],'on the server');
  // بعد الترقيم: الشكر بالرقم
- assert.ok(await until(()=>/فاتورة بيع S/.test(s.text())));const no=s.stored().invS.find(v=>v.cust_id===cu).no;assert.ok(s.text().includes('فاتورة بيع '+no));s.w.__off=true;await s.press(s.btn('شكر عبر واتساب'));assert.ok(await until(()=>s.stored().outbox.some(o=>o.type==='wa.queue'&&o.payload.text.includes('فاتورتكم '+no)&&o.payload.ref==='inv:'+no)),'the number once known: '+JSON.stringify(s.stored().outbox.map(o=>o.payload)));s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.stored().outbox.length===0));
+ assert.ok(await until(()=>/رقم S/.test(s.text())));const no=s.stored().invS.find(v=>v.cust_id===cu).no;assert.ok(s.text().includes('رقم '+no));s.w.__off=true;await s.press(s.btn('شكر عبر واتساب'));assert.ok(await until(()=>s.stored().outbox.some(o=>o.type==='wa.queue'&&o.payload.text.includes('فاتورتكم '+no)&&o.payload.ref==='inv:'+no)),'the number once known: '+JSON.stringify(s.stored().outbox.map(o=>o.payload)));s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.stored().outbox.length===0));
  // 3) زبون جديد: التحقّق قبل الطابور ثم الاختيار
  await s.press(s.btn('بيع جديد'));await s.add(id.big2);await s.press(s.btn('ربط بزبون (اختياري)+'));assert.ok(await until(()=>s.$('#sl_cu')));
  await s.press(s.btn('+ جديد'));assert.ok(await until(()=>s.$('#sl_qn')));const q1=s.stored().outbox.length;
@@ -75,7 +76,13 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  C.enqueue(ns,'settings.set',{aml_enforce:false});await C.pushAll(ns,napi);s.w.close();
  s=await screen(seedFor(r));assert.ok(await until(()=>s.stored().readSid&&!s.stored().st.aml_enforce));await s.add(id.big3);
  assert.ok(/اسم الزبون ورقم هويته اختياريان، وتُوسم الفاتورة للمراجعة إن بقيا فارغين/.test(s.text()),'optional');assert.ok(!/الزبون \*|اسم الزبون \*/.test(s.text()));
- s.click(s.box());assert.ok(await until(()=>!s.done().disabled),'sells without them');s.w.__off=true;await s.press(s.done());assert.ok(await until(()=>/فاتورة بيع/.test(s.text())));
+ // INV.6 (قرار المالك 2026-12-29: تنبيه وتأكيد ولا منع): بلا هوية يظهر التنبيه وخانة التأكيد، ولا إتمام قبلها
+ assert.ok(s.$('#sl_aml')&&/المبلغ يبلغ حد الإبلاغ \([\d,]+ د\.ع\) ولم تُكتب هوية الزبون\. يمكنك إتمام العملية، وتُسجَّل في سجل التدقيق تحت مسؤولية المحل\./.test(s.$('#sl_aml').textContent),'the warning');
+ assert.ok(/أفهم ذلك وأريد الإتمام/.test(s.$('#sl_aml').textContent));
+ s.click(s.box());await wait(80);assert.ok(s.done().disabled&&s.$('#sl_why').textContent==='أكّد إتمام العملية فوق حد الإبلاغ بلا هوية أولاً','not before the confirmation');
+ s.set('#sl_cn','سعد');await wait(60);assert.ok(s.$('#sl_aml'),'a name alone is not an ID: still warned');s.set('#sl_cn','');
+ s.click(s.$('#sl_aw'));assert.ok(await until(()=>!s.done().disabled),'sells without them, once confirmed');
+ await s.add(id.tiny);assert.ok(await until(()=>s.$('#sl_aw')&&!s.$('#sl_aw').checked),'other pieces: asked again');s.click(s.$('#sl_aw'));s.click(s.box());assert.ok(await until(()=>!s.done().disabled));s.w.__off=true;await s.press(s.done());assert.ok(await until(()=>/فاتورة بيع/.test(s.text())));
  const op3=s.stored().outbox.at(-1)||{payload:{}};assert.equal(op3.payload.customer,undefined);assert.equal(s.btn('شكر عبر واتساب'),undefined,'no thanks without a customer');
  s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.stored().outbox.length===0));
  assert.ok(await until(async()=>(await call('GET','/audit?type='+encodeURIComponent('تنبيه امتثال'),null,r.token)).rows.length>0),'flagged by the server');

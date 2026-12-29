@@ -2,7 +2,7 @@
 // الممنوعة والكسر مقفلة بسببها بلا زر، ومسح باركود ممنوع يسجّل المحاولة كما pick، والإضافة بالزر وبالباركود، وتفصيل كل قطعة من المحرك،
 // وتنبيه السعر غير المحدَّث وعيار بلا سعر، والتكلفة والهامش للمالك وحده، والأجرة المعدّلة بلا كسور، و«إتمام البيع» معطّلاً حتى التأكيد
 // ورقم عملية البطاقة، وأن تغيير السلة يرفع التأكيد، والبيع دون اتصال (العملية مطابقة لـ salePayload، والقطعة تخرج من النتائج، والإيصال
-// «الرقم يُعطى عند المزامنة») ثم رقمه بعد الإرسال وفاتورته في الخادم، و«إلغاء» يسجّل السلة غير المقبوضة، وبقاء السلة عند التنقّل،
+// «يُعطى الرقم النهائي عند المزامنة») ثم رقمه بعد الإرسال وفاتورته في الخادم، و«إلغاء» يسجّل السلة غير المقبوضة، وبقاء السلة عند التنقّل،
 // والطباعة، والمحاسب بلا بيع، وروابط القسم.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),I=require('../web/src/app/items.ts'),S=require('../web/src/app/sale.ts');
@@ -45,7 +45,7 @@ const fm=n=>Math.round(n).toLocaleString('en-US');
   const notes=()=>[...d.querySelectorAll('main [role=alert],main [role=status]')].map(x=>x.textContent);
   const stored=()=>JSON.parse(w.localStorage.getItem(C.KEY));
   const enter=()=>$('input[type=search]').dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
-  const box=()=>$('input[type=checkbox]'),done=()=>btn('إتمام البيع');
+  const box=()=>$('#sl_ok'),done=()=>btn('إتمام البيع');
   return {w,d,$,set,click,press,btn,leaves,row,line,notes,stored,enter,box,done,text:()=>$('main').textContent}};
  const say=async(s,t,why)=>assert.ok(await until(()=>s.notes().some(n=>n.includes(t))),why+': '+t+' in '+JSON.stringify(s.notes()));
 
@@ -87,25 +87,25 @@ const fm=n=>Math.round(n).toLocaleString('en-US');
  assert.equal(s.box().checked,true);
  // 6) البيع دون اتصال: العملية والإيصال، ثم الرقم بعد الإرسال
  s.w.__off=true;const cart={...S.emptyCart(),ids:[id.neck,id.ear],pay:'card',card:'  77-POS ',wg:{[id.neck]:9000},ok:true},want=S.salePayload(s.stored(),cart);
- await s.press(s.done());assert.ok(await until(()=>/الرقم يُعطى عند المزامنة/.test(s.text())),'the receipt, numbered at sync');
+ await s.press(s.done());assert.ok(await until(()=>/يُعطى الرقم النهائي عند المزامنة/.test(s.text())),'the receipt, numbered at sync');
  const op=s.stored().outbox.at(-1);assert.deepEqual([op.type,op.payload],['sale',want]);
  assert.equal(s.stored().auL[0].det,`قلادة فينيسي، حلق دائري · ${fm(pN9.total+pEar.total)} د.ع · قبض مؤكد`);
- assert.ok(/POS #77-POS|POS #  77-POS/.test(s.text())&&/فاتورة بيع/.test(s.text())&&s.text().includes(fm(pN9.total+pEar.total)),'the receipt');
+ assert.ok(/عملية الجهاز 77-POS/.test(s.text())&&/فاتورة بيع/.test(s.text())&&s.text().includes(fm(pN9.total+pEar.total)),'the receipt');
  assert.equal(s.stored().invL[0].op_id,op.op_id,'the local invoice');
  await s.press(s.btn('طباعة'));assert.equal(s.w.__printed,1,'print');
  assert.ok(!s.stored().items.some(i=>i.id===id.neck||i.id===id.ear),'the sold items are gone locally');
  const put=fn=>{const x=s.stored();fn(x);s.w.localStorage.setItem(C.KEY,JSON.stringify(x));s.w.dispatchEvent(new s.w.Event('dhahab:store'))};
- put(x=>x.invS.unshift({op_id:op.op_id,no:'S-TAB',type:'sale',t:op.t+5,by:'أحمد',total:1,lines:[]}));assert.ok(await until(()=>s.text().includes('فاتورة بيع S-TAB')),'numbered in another tab: found by its operation');
- put(x=>{x.invS=x.invS.filter(v=>v.no!=='S-TAB')});assert.ok(await until(()=>/الرقم يُعطى عند المزامنة/.test(s.text())));
+ put(x=>x.invS.unshift({op_id:op.op_id,no:'S-TAB',type:'sale',t:op.t+5,by:'أحمد',total:1,lines:[]}));assert.ok(await until(()=>s.text().includes('رقم S-TAB')),'numbered in another tab: found by its operation');
+ put(x=>{x.invS=x.invS.filter(v=>v.no!=='S-TAB')});assert.ok(await until(()=>/يُعطى الرقم النهائي عند المزامنة/.test(s.text())));
  s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.stored().outbox.length===0),'sent');
  assert.ok(await until(()=>s.stored().invS.some(v=>v.op_id===op.op_id)),'read back with its operation id');const inv=s.stored().invS.find(v=>v.op_id===op.op_id);assert.ok(/^S/.test(String(inv.no)),'numbered: '+inv.no);
- assert.deepEqual([inv.type,inv.t],['sale',op.t]);assert.ok(await until(()=>s.text().includes('فاتورة بيع '+inv.no)&&!/الرقم يُعطى عند المزامنة/.test(s.text())),'the open receipt shows its number');
+ assert.deepEqual([inv.type,inv.t],['sale',op.t]);assert.ok(await until(()=>s.text().includes('رقم '+inv.no)&&!/يُعطى الرقم النهائي عند المزامنة/.test(s.text())),'the open receipt shows its number');
  const put2=fn=>{const x=s.stored();fn(x);s.w.localStorage.setItem(C.KEY,JSON.stringify(x));s.w.dispatchEvent(new s.w.Event('dhahab:store'))};
  put2(x=>{x.invS.unshift({no:'S-OLD',type:'sale',t:op.t,by:inv.by,total:inv.total,lines:[]});x.invS.unshift({op_id:C.uid(),no:'S-TWIN',type:'sale',t:op.t,by:inv.by,total:inv.total,lines:[]})});await wait(150);
- assert.ok(s.text().includes('فاتورة بيع '+inv.no)&&!s.text().includes('S-TWIN')&&!s.text().includes('S-OLD'),'another invoice of the same contents is never taken for it');
+ assert.ok(s.text().includes('رقم '+inv.no)&&!s.text().includes('S-TWIN')&&!s.text().includes('S-OLD'),'another invoice of the same contents is never taken for it');
  put2(x=>{x.invS=x.invS.filter(v=>v.no!==inv.no)});assert.ok(await until(()=>/يظهر الرقم في الفواتير/.test(s.text())),'sent, its invoice not read: no number, even with look-alikes');
  assert.ok(!s.text().includes('S-TWIN')&&!s.text().includes('S-OLD'));
- put2(x=>x.invS.unshift(inv));assert.ok(await until(()=>s.text().includes('فاتورة بيع '+inv.no)));
+ put2(x=>x.invS.unshift(inv));assert.ok(await until(()=>s.text().includes('رقم '+inv.no)));
  await s.press(s.btn('بيع جديد'));assert.ok(await until(()=>s.$('input[type=search]')));assert.ok(/الفاتورة · فارغة/.test(s.text()),'a new, empty invoice');
  assert.equal(s.row(id.neck),null,'the sold item is no longer offered');
  const srvInv=(await call('GET','/invoices',null,r.token)).rows.find(v=>v.no===inv.no);assert.equal(srvInv.total,pN9.total+pEar.total,'the server priced it the same');assert.equal(srvInv.card_no,'77-POS');
