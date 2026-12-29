@@ -58,17 +58,37 @@ export default (A?: any) => {
     await audit(c.db, c.store, c.user, 'زبون', `${ex ? 'تعديل' : 'إضافة'} ${name}${phone ? ' · واتساب ' + phone : ''}`, c.t, c.tx);
     return { status: 'applied' };
   };
-  const KINDS = ['amanat_before', 'amanat_due', 'amanat_late', 'thanks', 'offer', 'custom', 'report'];
+  // P4-S.4 (د3، موافقة المالك الصريحة 2026-12-25): أمر الشراء إلى المورد وأمر الشغل إلى الورشة، وتذكير بتأخّر الاستلام لكلٍّ منهما.
+  // للمالك وحده (المشتريات والورشة شاشتاه)، والمرجع أمر المتجر نفسه، والطرف والرقم منه لا من العميل، فلا تذهب الرسالة إلى رقم آخر.
+  const PO = { supplier: true, label: 'أمر الشراء', noPhone: 'لا رقم واتساب صالح للمورد' }, WO = { supplier: false, label: 'أمر الشغل', noPhone: 'لا رقم واتساب صالح للورشة' };
+  const PARTNER: Record<string, typeof PO> = { po_order: PO, po_late: PO, wo_order: WO, wo_late: WO };
+  const KINDS = ['amanat_before', 'amanat_due', 'amanat_late', 'thanks', 'offer', 'custom', 'report', ...Object.keys(PARTNER)];
   H['wa.queue'] = async (c?: any, p?: any) => {
     if (!ID_RE.test(p.id || '')) throw bad('معرّف الرسالة غير صالح');
-    const phone = digits(p.phone); if (phone.length < 8 || phone.length > 15) throw bad('رقم واتساب غير صالح');
+    const pk = PARTNER[p.kind];
+    let phone = digits(p.phone);
+    if (!pk && (phone.length < 8 || phone.length > 15)) throw bad('رقم واتساب غير صالح');
     const text = String(p.text || '').trim(); if (!text || text.length > 1500) throw bad('نص الرسالة مطلوب (حتى 1500 حرف)');
     if (!KINDS.includes(p.kind)) throw bad('نوع الرسالة غير صالح');
     const ref = String(p.ref || '').slice(0, 120);
     if (await c.tx.one('SELECT 1 FROM wa_queue WHERE id=? AND store_id=?', [p.id, c.store])) return { status: 'applied', note: 'exists' };
-    if (ref && p.kind.startsWith('amanat_') && (await c.tx.one("SELECT 1 FROM wa_queue WHERE store_id=? AND ref=? AND kind=? AND status!='dismissed'", [c.store, ref, p.kind]))) return { status: 'applied', note: 'exists' };
-    const cid = p.cust_id && (await c.tx.one('SELECT 1 FROM customers WHERE id=? AND store_id=?', [p.cust_id, c.store])) ? p.cust_id : null;
-    await insertScoped(c.tx, "INSERT INTO wa_queue(id,store_id,t,cust_id,phone,text,kind,ref,status,by,updated_t) VALUES(?,?,?,?,?,?,?,?,'pending',?,?)", [p.id, c.store, c.t, cid, phone, text, p.kind, ref, c.user, c.t]);
+    let sid = null, wid = null;
+    if (pk) {
+      if (c.role !== 'owner') throw new Reject('FORBIDDEN', 'رسائل الموردين والورش للمالك وحده');
+      // عبارات ثابتة لكل طرف (لا اسم جدول من متغيّر، فتفحصها حراس التكافؤ والترتيب على القاعدتين)
+      const o = !ref ? null : pk.supplier ? await c.tx.one('SELECT supplier_id party, status FROM purchase_orders WHERE id=? AND store_id=?', [ref, c.store])
+        : await c.tx.one('SELECT workshop_id party, status FROM work_orders WHERE id=? AND store_id=?', [ref, c.store]);
+      if (!o) throw new Reject('NOT_FOUND', pk.label + ' غير موجود');
+      if (p.kind.endsWith('_late') && o.status === 'received') throw bad(pk.label + ' مستلَم، فلا تذكير بتأخّره');
+      const party = pk.supplier ? await c.tx.one('SELECT phone FROM suppliers WHERE id=? AND store_id=?', [o.party, c.store])
+        : await c.tx.one('SELECT phone FROM workshops WHERE id=? AND store_id=?', [o.party, c.store]);
+      phone = digits(party && party.phone);
+      if (phone.length < 8 || phone.length > 15) throw bad(pk.noPhone);
+      if (pk.supplier) sid = o.party; else wid = o.party;
+    }
+    if (ref && (p.kind.startsWith('amanat_') || pk) && (await c.tx.one("SELECT 1 FROM wa_queue WHERE store_id=? AND ref=? AND kind=? AND status!='dismissed'", [c.store, ref, p.kind]))) return { status: 'applied', note: 'exists' };
+    const cid = !pk && p.cust_id && (await c.tx.one('SELECT 1 FROM customers WHERE id=? AND store_id=?', [p.cust_id, c.store])) ? p.cust_id : null;
+    await insertScoped(c.tx, "INSERT INTO wa_queue(id,store_id,t,cust_id,supplier_id,workshop_id,phone,text,kind,ref,status,by,updated_t) VALUES(?,?,?,?,?,?,?,?,?,?,'pending',?,?)", [p.id, c.store, c.t, cid, sid, wid, phone, text, p.kind, ref, c.user, c.t]);
     await audit(c.db, c.store, c.user, 'رسالة واتساب', `جُهِّزت (${p.kind}) إلى ${phone}`, c.t, c.tx);
     return { status: 'applied' };
   };
