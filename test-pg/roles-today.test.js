@@ -4,8 +4,8 @@
 //  1. the users routes are the owner's alone (and the branch manager's since BM.3); a user's role is one of three (four since BM.3);
 //     a new user is tied to an active branch, the main one by default;
 //  2. a login name never changes today: /users/update ignores a name, the old name still signs in, and the name is unique in a store;
-//  3. the conflicts routes are the owner's alone, and a conflict carries no branch;
-//  4. /invoices: the seller sees only the invoices recorded under their name as text, the accountant and the owner every branch;
+//  3. the conflicts routes are the owner's alone, and a conflict carries no branch (its branch since BM.4);
+//  4. /invoices: the seller sees only the invoices recorded under their name as text, the owner every branch (the accountant theirs since BM.4);
 //  5. a sale: the seller only in their own branch (WRONG_BRANCH), the owner in any, the accountant never (FORBIDDEN);
 //  6. records keep the name as text (invoices.by, audit.user);
 //  7. the roles of the routes BM will touch, as fixtures/routes.json (the live route table) has them.
@@ -81,14 +81,14 @@ test('a login name never changes today, and it is unique in the store', async ()
   assert.deepEqual([dup.s, dup.error, dup.message], [409, 'EXISTS', 'الاسم مستخدم']);
 });
 
-test('the conflicts routes are the owner\'s alone, and a conflict carries no branch', async () => {
+test('the conflicts routes are the owner\'s alone, and a conflict carries its branch since BM.4', async () => {
   for (const t of [S1, AC]) {
     assert.equal((await call('GET', '/conflicts', t)).s, 403);
     assert.equal((await call('POST', '/conflicts/resolve', t, { id: 1 })).s, 403);
   }
   assert.equal((await call('GET', '/conflicts', O)).s, 200);
   const cols = db.prepare('PRAGMA table_info(conflicts)').all().map((c) => c.name);
-  assert.ok(!cols.includes('branch_id'), 'no branch on a conflict: ' + cols.join(','));
+  assert.ok(cols.includes('branch_id'), 'a conflict carries its branch since BM.4 (0015): ' + cols.join(','));
 });
 
 test('sales by branch, and /invoices by role: the seller by name, the accountant and the owner every branch', async () => {
@@ -104,7 +104,7 @@ test('sales by branch, and /invoices by role: the seller by name, the accountant
   const ops = (t) => call('GET', '/invoices?op=1', t).then((r) => r.rows.map((x) => x.op_id).sort());
   assert.deepEqual(await ops(S1), [a.op_id], 'the seller: their own');
   assert.deepEqual(await ops(S2), [b.op_id]);
-  assert.deepEqual(await ops(AC), [a.op_id, b.op_id, c.op_id].sort(), 'the accountant (in b2): every branch');
+  assert.deepEqual(await ops(AC), [b.op_id, c.op_id].sort(), 'the accountant (in b2): their branch alone since BM.4 (the owner\'s answer ب1)');
   assert.deepEqual(await ops(O), [a.op_id, b.op_id, c.op_id].sort());
   const by = db.prepare('SELECT by,branch_id FROM invoices WHERE store_id=? ORDER BY t').all(SID).map((r) => [r.by, r.branch_id]);
   assert.deepEqual(by, [['علي', 'main'], ['سعد', 'b2'], ['مالك', 'b2']], 'the name kept as text, with the item\'s branch');

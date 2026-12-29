@@ -44,4 +44,7 @@ const esc = (s?: any) => String(s ?? '').replace(/[&<>"']/g, (c?: any) => ({ '&'
 // يُنتظر حين يمتلئ المخزن (الضغط الخلفي)، ويرمي إن أُغلق الاتصال. وخطأ بعد الترويسات يقطع الاتصال، فلا يصل ملف ناقص كأنه كامل.
 const STREAM = Symbol('stream');
 const streamed = (headers?: any, fn?: (write: (s: string) => Promise<void>) => Promise<any>) => ({ [STREAM]: { headers, fn } });
-export { HttpErr, need, REJECT_STATUS, dayRange, clientIp, proxyHops, proxyProblem, sha, jp, esc, STREAM, streamed };
+// BM.4: فرع القراءة لمستخدم المتجر: المالك كل الفروع (null)، وغيره فرعه (جواب المالك ب1: «1 فرعه» للمحاسب، وBM.3 للمدير)
+const branchScope = (a?: any): string | null => (a.role === 'owner' ? null : a.branch_id || 'main');
+
+export { HttpErr, need, REJECT_STATUS, dayRange, clientIp, branchScope, proxyHops, proxyProblem, sha, jp, esc, STREAM, streamed };

@@ -7,14 +7,15 @@ import { CARATS } from '../../domain/engine.ts';
 import { latestPrices } from '../../domain/latest-price.ts';
 import { optInt } from '../../../validate.js';
 import { clientOf } from '../../db/client-of.ts';
+import { branchScope } from '../http.ts';
 
 function register(R?: any, { db, need }: any = {}) {
   // @ts-expect-error TS6133: q وb غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('GET', '/state', async (q?: any, b?: any, a?: any) => {
-    const s = a.store_id, priv = a.role === 'owner' || a.role === 'accountant'; // BM.3: المدير كالبائع (فرعه وحده، بلا تكلفة)
+    const s = a.store_id, priv = a.role === 'owner' || a.role === 'accountant', br = branchScope(a); // BM.3: المدير كالبائع (بلا تكلفة)؛ BM.4: غير المالك فرعه وحده، والمحاسب بتكلفته
     // قراءات اللقطة كلها في معاملة واحدة: كانت متزامنة بلا await بينها، فلا تتخلّلها كتابة (القطع والمؤشّر cursor من الحالة نفسها)
     const { items, wages, prices, prices_t, pt, cursor, st, origins, amanat, customers, branches, wa } = await clientOf(db).tx(async (tx?: any) => {
-      const rowsI = await tx.all(`SELECT * FROM items WHERE store_id=? AND status NOT IN('مباع','مُسلَّمة')${priv ? '' : ' AND branch_id=?'} ORDER BY added_at NULLS FIRST, id`, priv ? [s] : [s, a.branch_id]);
+      const rowsI = await tx.all(`SELECT * FROM items WHERE store_id=? AND status NOT IN('مباع','مُسلَّمة')${br ? ' AND branch_id=?' : ''} ORDER BY added_at NULLS FIRST, id`, br ? [s, br] : [s]);
       const items = rowsI.map(priv ? itemFull : itemOut);
       const wages: any = {}; (await tx.all('SELECT origin,k,fee FROM wages WHERE store_id=? ORDER BY origin, k', [s])).forEach((r?: any) => ((wages[r.origin] ||= {})[r.k] = r.fee));
       const prices: any = {}, prices_t: any = {}; let pt = 0;

@@ -257,7 +257,7 @@ test('order-by guard: the new list orders agree on SQLite and PostgreSQL with NU
       if (!/>\?/.test(group)) { out = out.slice(0, j + 1) + '\u0002' + out.slice(j + 1); continue; } // not a cursor clause: keep it
       out = out.slice(0, i) + out.slice(j + 1);
     }
-    return out.replace(/\u0002/g, '');
+    return out.replace(/\u0002/g, '').replace(/ AND branch_id=\?/g, ''); // BM.4: the branch clause (a non-owner) is optional too: the owner's statement
   };
   const find = (file, re) => firstPage(allSelects().find((s) => s.file === file && re.test(flat(s.sql))).sql.replace(/\u0001\d+\u0001/g, ''));
   const sqlItems = find('lib/api/routes/reports.ts', /^SELECT \* FROM items WHERE store_id=\? AND stamped=0/), sqlUsers = find('lib/domain/users.ts', /^SELECT id,name,role,active,branch_id,totp_on FROM users/); // M1.5.2: from users.js

@@ -14,7 +14,7 @@ const statements = productionStatements();
 
 // The SQL sites that touch the audit table's `user` column or `rowid`, as grep found them for this PR. The scan must find each.
 const KNOWN = [
-  ['lib/domain/ops.ts', 'INSERT INTO audit(store_id,t,type,user,det,prev,hash)'],
+  ['lib/domain/ops.ts', 'INSERT INTO audit(store_id,t,type,user,det,prev,hash,branch_id)'], // BM.4: the branch
   ['lib/domain/ops.ts', 'SELECT * FROM audit WHERE store_id=? ORDER BY seq'],
   ['lib/domain/archive.ts', 'SELECT * FROM audit WHERE store_id=? AND t>=? AND t<?'],
   ['lib/api/routes/reports.ts', 'SELECT a.seq,a.t,a.type,a.user,a.det'],

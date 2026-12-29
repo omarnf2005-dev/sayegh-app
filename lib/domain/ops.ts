@@ -56,8 +56,11 @@ async function audit(db?: any, store?: any, user?: any, type?: any, det?: any, t
   if (!tx) return withStoreTx(db, store, null, (x?: any) => audit(db, store, user, type, det, t, x));
   const last = await tx.one('SELECT hash FROM audit WHERE store_id=? ORDER BY seq DESC LIMIT 1', [store]);
   const prev = last ? last.hash : 'GENESIS';
-  await tx.run('INSERT INTO audit(store_id,t,type,user,det,prev,hash) VALUES(?,?,?,?,?,?,?)',
-    [store, t, type, user, det, prev, sha([prev, t, type, user, det].join('|'))]);
+  // BM.4: فرع من فعل (مستخدم المتجر بهذا الاسم، وإلا NULL فلا يقرأ السطر إلا المالك). خارج سلسلة البصمة، فالسجلات القديمة تتحقّق كما هي،
+  // والحد المعروف أن وسم الفرع وحده لا يكشف التلاعب، والسطر نفسه يكشفه
+  const who = await tx.one('SELECT branch_id FROM users WHERE store_id=? AND name=?', [store, user]);
+  await tx.run('INSERT INTO audit(store_id,t,type,user,det,prev,hash,branch_id) VALUES(?,?,?,?,?,?,?,?)',
+    [store, t, type, user, det, prev, sha([prev, t, type, user, det].join('|')), who ? who.branch_id || 'main' : null]);
 }
 async function verifyAudit(db?: any, store?: any) {
   let prev = 'GENESIS', n = 0;
@@ -454,7 +457,10 @@ async function applyOp(db?: any, ctx?: any, op?: any, parent?: any) {
       await audit(db, ctx.store, c.user, COMPLIANCE.has(e.code) ? 'محاولة منع' : 'عملية مرفوضة', `${op.type} · ${e.code}: ${e.message}`, t, tx);
     }
     if (res.status === 'conflict') {
-      await tx.run('INSERT INTO conflicts(store_id,op_id,reason,op,t) VALUES(?,?,?,?,?)', [ctx.store, op.op_id, res.reason, JSON.stringify(op), now]);
+      // BM.4: فرع قطعة العملية إن وُجدت، وإلا فرع من أرسلها
+      const p = op.payload || {}, iid = Array.isArray(p.item_ids) ? p.item_ids[0] : p.item_id;
+      const it = typeof iid === 'string' ? await tx.one('SELECT branch_id FROM items WHERE store_id=? AND id=?', [ctx.store, iid]) : null;
+      await tx.run('INSERT INTO conflicts(store_id,op_id,reason,op,t,branch_id) VALUES(?,?,?,?,?,?)', [ctx.store, op.op_id, res.reason, JSON.stringify(op), now, it ? it.branch_id || 'main' : c.branch]);
       await audit(db, ctx.store, c.user, 'تعارض مزامنة', `${op.type} · ${res.message}`, t, tx);
     }
     res = { op_id: op.op_id, ...res };
