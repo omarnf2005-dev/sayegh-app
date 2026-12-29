@@ -69,7 +69,10 @@ export function clockNow(storage: Storage, store: string, localNow: number = Dat
 export function offlineStatus(e: Ent, now: number): Status {
   const left = (end: number) => Math.max(0, Math.ceil((end - now) / DAY));
   const lapsed = (since: number): Status => ({ status: e.status === 'expired' ? 'expired' : 'readonly', can_write: false, readonly_since: since, access_ends_at: since, days_left: 0 });
-  if (e.suspended) return { status: 'suspended', can_write: false, readonly_since: e.status === 'suspended' && e.readonly_since != null ? e.readonly_since : now, access_ends_at: null, days_left: 0 };
+  // الموقوف: computeStatus يضع readonly_since = suspended_at || now، وsetSuspended يكتب suspended_at دائماً، فالتصريح الحقيقي للموقوف
+  // حالته 'suspended' ومعه وقت الإيقاف. وتصريح موقوف بلا وقت (لا يصدر من الخادم) يُحسب من وقت إصداره لا من الآن، فلا تبقى مهلة
+  // الدقائق الخمس مفتوحة كلما تقدّم الوقت (مراجعة المنسّق على #342: فشل مغلق).
+  if (e.suspended) return { status: 'suspended', can_write: false, readonly_since: e.readonly_since != null ? e.readonly_since : e.server_time, access_ends_at: null, days_left: 0 };
   if (e.kind === 'partner') return { status: 'active', can_write: true, readonly_since: null, access_ends_at: null, days_left: null };
   if (e.kind === 'trial') return now < Number(e.trial_ends_at) ? { status: 'trial', can_write: true, readonly_since: null, access_ends_at: Number(e.trial_ends_at), days_left: left(Number(e.trial_ends_at)) } : lapsed(Number(e.trial_ends_at));
   const pe = Number(e.period_end), ge = Number(e.grace_ends_at);

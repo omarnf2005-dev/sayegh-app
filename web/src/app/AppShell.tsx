@@ -3,6 +3,7 @@
 // والدخول شرط: بلا جلسة يُفتح /login. والأقسام التي لم تُبنَ بعد روابط إلى الواجهة القديمة على /، فلا رابط ميت. والمزامنة في useSync.
 // ومنذ M3.4b.1 «الرئيسية» إلى /، وكل قسم قديم إلى قسمه في القديمة (/#cu، وكان /#am حتى M3.5.1 و/#rp حتى M3.7.4، يفتحه boot.js لمن يراه دوره)، وشارة بعدد
 // الأمانات المستحقة اليوم أو قبله على «الأمانات» (القرار 8 في خطة M3.4b، كما badge في mods1.js). ومنذ M3.5.1 «الأمانات» إلى /amanat.
+// ومنذ P3-U.2 شريط حالة الاشتراك تحت الترويسة لكل الأدوار، ورسالة رفض الكتابة في القراءة فقط (SubBar.tsx).
 import { useEffect, useState, type ReactNode } from 'react';
 import { mine, ROLE, setSim, update } from '../client/index.ts';
 import { Button } from '../ui/Button.tsx';
@@ -14,6 +15,7 @@ import { useSync } from './useSync.ts';
 import { dueAmanat } from './home.ts';
 import { idleMs, pinHash } from './lock.ts';
 import { useCur } from './currency.ts';
+import { Refusal, SubBar } from './SubBar.tsx';
 
 /** M3.2.5: قفل التطبيق كما lockScreen وunlockApp وbump في mods1.js: بعد خمس دقائق بلا نقر ولا كتابة ولا لمس، إن كان للجهاز رمز (pinh)
  * والجلسة قائمة، تغطّي الشاشةَ نافذةٌ تطلب الرمز. والقفل لا يُحفظ (كما القديمة: إعادة التحميل تفتحه)، فهو لراحة صاحب الجهاز لا للحماية. */
@@ -114,6 +116,8 @@ export function AppShell({ section, children }: { section: string; children: Rea
           ) : null}
           {net}
         </header>
+        <SubBar sid={auth.store_id} role={auth.user.role} />
+        <Refusal />
         <main className="flex flex-col gap-4 p-4 md:px-6 md:py-[22px]">{children}</main>
       </div>
       <nav aria-label="الأقسام" className="fixed inset-x-0 bottom-0 grid h-[76px] grid-cols-5 items-center border-t border-line bg-card text-center text-[12px] font-bold md:hidden">
