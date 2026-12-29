@@ -168,6 +168,8 @@ async function listUsersPage(db?: any, storeId?: any, after?: any, branch?: any)
 async function validateNewUser(db?: any, storeId?: any, body?: any, tx?: any, actor?: any) {
   need(body.name && ['seller', 'accountant', 'owner', 'manager'].includes(body.role) && String(body.password || '').length >= 8, 'بيانات المستخدم غير صالحة');
   const mgr = actor && actor.role === 'manager', own = mgr ? actor.branch_id || 'main' : null;
+  // BM.5: اسم سابق لمستخدم في المتجر محجوز له، فلا يأخذه مستخدم جديد
+  if (await withStore(storeId, () => (tx || clientOf(db)).one('SELECT 1 FROM user_names WHERE store_id=? AND name=?', [storeId, body.name]))) throw new Reject('EXISTS', 'هذا الاسم كان لمستخدم آخر في المتجر، فلا يُعاد استعماله');
   if (mgr && body.role !== 'seller') throw new Reject('FORBIDDEN', 'مدير الفرع يضيف بائعاً فقط');
   if (mgr && body.branch_id && body.branch_id !== own) throw new Reject('FORBIDDEN', 'هذا المستخدم في فرع آخر');
   return withStore(storeId, async () => {
@@ -193,6 +195,22 @@ async function updateUser(db?: any, a?: any, body?: any) {
   // 3b PR 7: كل تغيير من الثلاثة معاملة مقفلة مستقلة فيها الكتابة وتدقيقها، كما كان كل منها يُثبَّت وحده قبله (فلا يتغيّر ما يبقى عند
   // فشل تغيير لاحق). التفعيل يعيد قراءة الحالة ويفحص حد المستخدمين داخل معاملته
   const locked = (fn?: any) => withStoreTx(db, a.store_id, null, fn);
+  // BM.5 (موافقة المالك الصريحة 2026-12-29): المالك وحده يغيّر اسم دخول مستخدم في متجره (ونفسه). الاسم السابق محجوز لصاحبه في user_names،
+  // والسجلات القديمة تبقى باسمها الأول، والتدقيق قبل التغيير فيقرأ فرع الفاعل باسمه الحالي
+  if (body.name !== undefined) {
+    if (a.role !== 'owner') throw new Reject('FORBIDDEN', 'تغيير الاسم للمالك وحده');
+    const name = typeof body.name === 'string' ? body.name.trim() : ''; need(name, 'بيانات المستخدم غير صالحة');
+    if (name === u.name) throw new Reject('INVALID', 'الاسم الجديد مثل الحالي');
+    await locked(async (t?: any) => {
+      const cur = await t.one('SELECT name FROM users WHERE id=? AND store_id=?', [u.id, a.store_id]);
+      if (await t.one('SELECT 1 FROM users WHERE store_id=? AND name=? AND id<>?', [a.store_id, name, u.id])) throw new Reject('EXISTS', 'الاسم مستخدم في هذا المتجر');
+      const was = await t.one('SELECT user_id FROM user_names WHERE store_id=? AND name=?', [a.store_id, name]);
+      if (was && was.user_id !== u.id) throw new Reject('EXISTS', 'هذا الاسم كان لمستخدم آخر في المتجر، فلا يُعاد استعماله');
+      await audit(db, a.store_id, a.name, 'مستخدم', `تغيير اسم ${cur.name} إلى ${name}`, undefined, t);
+      await t.run('INSERT INTO user_names(store_id,name,user_id,t) VALUES(?,?,?,?) ON CONFLICT DO NOTHING', [a.store_id, cur.name, u.id, Date.now()]);
+      await t.run('UPDATE users SET name=? WHERE id=? AND store_id=?', [name, u.id, a.store_id]);
+    });
+  }
   if (body.active !== undefined) {
     need(typeof body.active === 'boolean', 'قيمة غير صالحة'); need(body.active || u.id !== a.id, 'لا يمكنك تعطيل حسابك');
     await locked(async (t?: any) => {
