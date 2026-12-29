@@ -42,9 +42,9 @@ const SPEC: Record<string, Spec> = {
   workshops: { key: ['id'], cols: ['id', 'name', 'phone', 'active'], hide: { token: PORTAL } },
   work_orders: { key: ['id'], cols: ['id', 'no', 'workshop_id', 't_sent', 'due', 'w_in', 'k', 'descr', 'w_expected', 'item_ids', 'status', 'gp_in', 'received_t', 'w_out', 'loss_g', 'loss_pct', 'fee', 'total_cost', 'late_days', 'note', 'by', 'branch_id'] },
   api_keys: { key: ['id'], cols: ['id', 'name', 'prefix', 'sandbox', 'scopes', 'created_at', 'last_used', 'active'], hide: { key_hash: 'تجزئة مفتاح API (SEC-1)' } },
-  audit: { key: ['seq'], cols: ['seq', 't', 'type', 'user', 'det', 'prev', 'hash'] }, // hash هنا سلسلة التدقيق، لا سر: بها يُتحقّق من السجل
+  audit: { key: ['seq'], cols: ['seq', 't', 'type', 'user', 'det', 'prev', 'hash', 'branch_id'] }, // BM.4: branch_id // hash هنا سلسلة التدقيق، لا سر: بها يُتحقّق من السجل
   reviews: { key: ['seq'], cols: ['seq', 'by', 't'] },
-  conflicts: { key: ['id'], cols: ['id', 'op_id', 'reason', 'op', 'status', 't', 'resolved_by', 'note'] },
+  conflicts: { key: ['id'], cols: ['id', 'op_id', 'reason', 'op', 'status', 't', 'resolved_by', 'note', 'branch_id'] }, // BM.4: branch_id
   legal_acceptances: { key: ['id'], cols: ['id', 'user_id', 'kind', 'version', 'accepted_at', 'ip'] },
   subscriptions: { key: [], order: 'started_at', cols: ['plan_id', 'kind', 'period', 'price_snapshot', 'started_at', 'trial_ends_at', 'period_start', 'period_end', 'grace_ends_at', 'suspended', 'suspended_at', 'cancel_at_period_end', 'cancel_reason', 'cancel_note', 'cancel_requested_at', 'pending_plan_id', 'pending_period', 'last_status', 'updated_at'],
     hide: { suspended_reason: 'ملاحظة مدير المنصة عن الإيقاف', notes: 'ملاحظات مدير المنصة' } },

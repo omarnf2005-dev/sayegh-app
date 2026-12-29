@@ -141,9 +141,9 @@ test('applyOp: the store lock is the first statement; under a parent that did no
     assert.ok(seen[1].startsWith('SELECT result FROM ops'), seen[1]);
     seen.length = 0;
     await O.audit(h, 'S1', 'م', 'اختبار', 'بلا tx');
-    assert.equal(seen.length, 3, seen.join(' | '));
+    assert.equal(seen.length, 4, seen.join(' | ')); // BM.4: and the actor's branch, read before the row is written
     assert.equal(seen[0], LOCK_SQL.postgres);
-    assert.ok(seen[1].startsWith('SELECT hash FROM audit') && seen[2].startsWith('INSERT INTO audit('), seen.join(' | '));
+    assert.ok(seen[1].startsWith('SELECT hash FROM audit') && seen[2].startsWith('SELECT branch_id FROM users') && seen[3].startsWith('INSERT INTO audit('), seen.join(' | '));
     seen.length = 0;
     const e = await caught(a.tx((t) => O.applyOp(h, ctx(), setStatus('op-first-2', 'i2', 'محجوزة'), t)));
     assert.match(e.message, /قفل المتجر مفقود/);

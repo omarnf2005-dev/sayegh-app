@@ -4,7 +4,7 @@
 // ولا حذف سطر؛ ويستدعيها createApp في موضع هذه المسارات نفسه، فترتيب التسجيل كما كان.
 import * as A from '../../domain/analytics.ts';
 import { audit, verifyAudit, itemOut } from '../../domain/ops.ts';
-import { dayRange } from '../http.ts';
+import { dayRange, branchScope } from '../http.ts';
 import { withStoreTx } from '../../db/store-lock.ts';
 import { optInt } from '../../../validate.js';
 import { clientOf } from '../../db/client-of.ts';
@@ -13,9 +13,9 @@ import { decodeCursor, tuple, pageOf, withNext } from '../page.ts'; // M1.6.12 (
 function register(R?: any, { db, need, jp, PRIV }: any = {}) {
   // ----- التحليلات والتنبؤ والمساعد -----
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في routes.js (لا تغيير في النقل)
-  R('GET', '/analytics', async (q?: any, b?: any, a?: any) => A.compute(db, a.store_id, { branch: q.branch || null }), PRIV);
+  R('GET', '/analytics', async (q?: any, b?: any, a?: any) => A.compute(db, a.store_id, { branch: branchScope(a) || q.branch || null }), PRIV); // BM.4: المحاسب فرعه وحده
   // @ts-expect-error TS6133: q غير مستعمل في المعالج، كما كان في routes.js (لا تغيير في النقل)
-  R('POST', '/assistant', async (q?: any, body?: any, a?: any) => { need(typeof body.q === 'string' && body.q.trim() && body.q.length < 300, 'اكتب سؤالاً قصيراً'); return A.answer(db, a.store_id, body.q); }, PRIV);
+  R('POST', '/assistant', async (q?: any, body?: any, a?: any) => { need(typeof body.q === 'string' && body.q.trim() && body.q.length < 300, 'اكتب سؤالاً قصيراً'); return A.answer(db, a.store_id, body.q, undefined, branchScope(a)); }, PRIV); // BM.4
 
   // ----- الامتثال: سجل العمليات الكبيرة وGoAML والأرشيف -----
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في routes.js (لا تغيير في النقل)
@@ -24,24 +24,27 @@ function register(R?: any, { db, need, jp, PRIV }: any = {}) {
     const to = toIn || Date.now() + 1, from = Math.max(fromIn || to - 90 * 864e5, to - 366 * 864e5);
     const st: any = await clientOf(db).one('SELECT aml_usd,usd_rate,currency FROM stores WHERE id=?', [a.store_id]), lim = st.aml_usd * st.usd_rate;
     const gm = Object.fromEntries((await clientOf(db).all('SELECT invoice_no,status,ref FROM goaml WHERE store_id=?', [a.store_id])).map((g?: any) => [g.invoice_no, g]));
-    const rows = (await clientOf(db).all('SELECT no,type,t,by,total,pay,customer,cust_id,aml_flag FROM invoices WHERE store_id=? AND t>=? AND t<? AND (total>=? OR customer IS NOT NULL OR aml_flag IS NOT NULL) ORDER BY t DESC LIMIT 1000', [a.store_id, from, to, lim]))
+    const br = branchScope(a); // BM.4: المحاسب فرعه وحده
+    const rows = (await clientOf(db).all(`SELECT no,type,t,by,total,pay,customer,cust_id,aml_flag FROM invoices WHERE store_id=? AND t>=? AND t<? AND (total>=? OR customer IS NOT NULL OR aml_flag IS NOT NULL)${br ? ' AND branch_id=?' : ''} ORDER BY t DESC LIMIT 1000`, [a.store_id, from, to, lim, ...(br ? [br] : [])]))
       .map((r?: any) => ({ ...r, customer: jp(r.customer, null), over: r.total >= lim, goaml: gm[r.no] || null }));
     return { limit: lim, currency: st.currency, rows };
   }, PRIV);
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في routes.js (لا تغيير في النقل)
   R('GET', '/goaml/export', async (q?: any, b?: any, a?: any) => {
-    const r: any = await clientOf(db).one('SELECT * FROM invoices WHERE store_id=? AND no=?', [a.store_id, String(q.no || '')]); need(r, 'فاتورة غير موجودة');
+    const br = branchScope(a); // BM.4: فاتورة فرع المحاسب وحده
+    const r: any = await clientOf(db).one(`SELECT * FROM invoices WHERE store_id=? AND no=?${br ? ' AND branch_id=?' : ''}`, [a.store_id, String(q.no || ''), ...(br ? [br] : [])]); need(r, 'فاتورة غير موجودة');
     const st: any = await clientOf(db).one('SELECT name,currency,usd_rate FROM stores WHERE id=?', [a.store_id]), c = jp(r.customer, null) || {}, cust = r.cust_id ? await clientOf(db).one('SELECT name,phone,id_no FROM customers WHERE id=? AND store_id=?', [r.cust_id, a.store_id]) : null;
     return { format: 'dhahab-goaml-entry-v1', note: 'قالب مساعد لإدخال البيانات في منصة GoAML يدوياً؛ ليس ملف XML رسمياً.', reporting_entity: st.name, transaction: { reference: r.no, date: new Date(r.t).toISOString(), type: r.type === 'sale' ? 'بيع معادن ثمينة' : 'شراء ذهب/كسر', amount: r.total, currency: st.currency, amount_usd_est: Math.round(r.total / st.usd_rate), payment: r.pay === 'cash' ? 'نقد' : 'بطاقة/POS', staff: r.by }, party: { name: c.name || (cust && cust.name) || '', id_number: c.id_no || (cust && cust.id_no) || '', phone: cust ? cust.phone : '' }, items: jp(r.lines, []).map((l?: any) => ({ description: l.item.name, weight_g: l.item.w, karat: l.item.k, value: l.total })) };
   }, PRIV);
   // @ts-expect-error TS6133: q وb غير مستعمل في المعالج، كما كان في routes.js (لا تغيير في النقل)
-  R('GET', '/goaml', async (q?: any, b?: any, a?: any) => ({ rows: await clientOf(db).all('SELECT * FROM goaml WHERE store_id=? ORDER BY t DESC LIMIT 500', [a.store_id]) }), PRIV);
+  R('GET', '/goaml', async (q?: any, b?: any, a?: any) => { const br = branchScope(a); return { rows: await clientOf(db).all(`SELECT * FROM goaml WHERE store_id=?${br ? ' AND invoice_no IN (SELECT no FROM invoices WHERE store_id=? AND branch_id=?)' : ''} ORDER BY t DESC LIMIT 500`, br ? [a.store_id, a.store_id, br] : [a.store_id]) }; }, PRIV); // BM.4
 }
 
 function registerCore(R?: any, { db, need }: any = {}) {
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('GET', '/audit', async (q?: any, b?: any, a?: any) => {
-    const w = ['a.store_id=?'], p = [a.store_id];
+    const w = ['a.store_id=?'], p = [a.store_id], br = branchScope(a);
+    if (br) { w.push('a.branch_id=?'); p.push(br); } // BM.4: غير المالك سجلات فرعه وحدها، وما لا فرع له للمالك وحده
     if (q.type) { w.push('a.type=?'); p.push(q.type); }
     if (q.user) { w.push('a.user=?'); p.push(q.user); }
     const from = optInt(q.from), to = optInt(q.to); need(!Number.isNaN(from) && !Number.isNaN(to), 'from/to عدد صحيح'); // القاعدة R (H1)
@@ -57,7 +60,8 @@ function registerCore(R?: any, { db, need }: any = {}) {
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('GET', '/reports/daily', async (q?: any, b?: any, a?: any) => {
     const [from, to]: any = dayRange(q.date); need(Number.isFinite(from), 'تاريخ غير صالح');
-    const inv: any[] = await clientOf(db).all('SELECT * FROM invoices WHERE store_id=? AND t>=? AND t<? ORDER BY t', [a.store_id, from, to]);
+    const br = branchScope(a); // BM.4
+    const inv: any[] = await clientOf(db).all(`SELECT * FROM invoices WHERE store_id=? AND t>=? AND t<?${br ? ' AND branch_id=?' : ''} ORDER BY t`, [a.store_id, from, to, ...(br ? [br] : [])]);
     const sales = inv.filter((i?: any) => i.type === 'sale'), by: any = { k: {}, origin: {}, pay: { cash: 0, card: 0 } };
     for (const i of sales) { by.pay[i.pay] += i.total; for (const l of JSON.parse(i.lines)) for (const [key, v] of [['k', l.item.k], ['origin', l.item.origin]]) { const x = (by[key][v] ||= { grams: 0, total: 0 }); x.grams += l.item.w; x.total += l.total; } }
     const sc = inv.filter((i?: any) => i.type === 'scrap');
@@ -66,13 +70,14 @@ function registerCore(R?: any, { db, need }: any = {}) {
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js
   R('GET', '/reports/unstamped', async (q?: any, b?: any, a?: any) => { // M1.6.12 (PERF-6): 2000 في الصفحة بالترتيب نفسه (added_at وNULL أولاً، ثم المعرّف). العرض وحده: القطع وختمها كما هي
     const c = decodeCursor(q.after, tuple('number|null', 'string'));
-    const args = !c ? [a.store_id] : c[0] === null ? [a.store_id, c[1]] : [a.store_id, c[0], c[0], c[1]];
-    const got = await clientOf(db).all(`SELECT * FROM items WHERE store_id=? AND stamped=0 AND status NOT IN('مباع','مُسلَّمة')${!c ? '' : c[0] === null ? ' AND ((added_at IS NULL AND id>?) OR added_at IS NOT NULL)' : ' AND (added_at>? OR (added_at=? AND id>?))'} ORDER BY added_at NULLS FIRST, id LIMIT 2001`, args);
+    const br = branchScope(a), bp = br ? [br] : []; // BM.4
+    const args = !c ? [a.store_id, ...bp] : c[0] === null ? [a.store_id, ...bp, c[1]] : [a.store_id, ...bp, c[0], c[0], c[1]];
+    const got = await clientOf(db).all(`SELECT * FROM items WHERE store_id=? AND stamped=0 AND status NOT IN('مباع','مُسلَّمة')${br ? ' AND branch_id=?' : ''}${!c ? '' : c[0] === null ? ' AND ((added_at IS NULL AND id>?) OR added_at IS NOT NULL)' : ' AND (added_at>? OR (added_at=? AND id>?))'} ORDER BY added_at NULLS FIRST, id LIMIT 2001`, args);
     const pg = pageOf(got, 2000, (r?: any) => [r.added_at ?? null, r.id]);
     return withNext({ items: pg.rows.map(itemOut) }, pg.next);
   }, ['owner', 'accountant']);
   // @ts-expect-error TS6133: q وb غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
-  R('GET', '/reports/attempts', async (q?: any, b?: any, a?: any) => { const rows = await clientOf(db).all("SELECT t,user,det FROM audit WHERE store_id=? AND type='محاولة منع' ORDER BY seq DESC LIMIT 200", [a.store_id]); return { rows }; }, ['owner', 'accountant']);
+  R('GET', '/reports/attempts', async (q?: any, b?: any, a?: any) => { const br = branchScope(a); const rows = await clientOf(db).all(`SELECT t,user,det FROM audit WHERE store_id=? AND type='محاولة منع'${br ? ' AND branch_id=?' : ''} ORDER BY seq DESC LIMIT 200`, [a.store_id, ...(br ? [br] : [])]); return { rows }; }, ['owner', 'accountant']);
 
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('GET', '/invoices', async (q?: any, b?: any, a?: any) => {
@@ -81,8 +86,8 @@ function registerCore(R?: any, { db, need }: any = {}) {
     // بمحتواها. وبلا op تبقى الحقول كما هي (عقد test8.js)، وأي قيمة غير 1 تُرفض. ومنذ INV.3 يضيف ?op=1 أيضاً طريقة العرض والمصرف أو الجهاز
     // وآخر 4 أرقام من البطاقة، فلا يتغيّر العقد بلاه.
     need(q.op === undefined || q.op === '' || q.op === '1', 'op يجب أن يكون 1'); const withOp = q.op === '1';
-    // BM.3: مدير الفرع يرى فواتير فرعه وحده بلا تكلفة، ولمدة السنة كالمالك
-    const own = a.role === 'seller', mgr = a.role === 'manager', noCost = own || mgr, to = toIn || Date.now() + 1, from = Math.max(fromIn || to - 7 * 864e5, to - (own ? 62 : 366) * 864e5);
+    // BM.3: مدير الفرع يرى فواتير فرعه وحده بلا تكلفة، ولمدة السنة كالمالك؛ BM.4: والمحاسب فواتير فرعه وحده بتكلفتها (جواب المالك ب1)
+    const own = a.role === 'seller', mgr = a.role === 'manager' || a.role === 'accountant', noCost = own || a.role === 'manager', to = toIn || Date.now() + 1, from = Math.max(fromIn || to - 7 * 864e5, to - (own ? 62 : 366) * 864e5);
     const rows = await clientOf(db).all(`SELECT id,no,type,t,by,lines,total,pay,card_no,customer,cust_id,branch_id,ex_ref,print_mode,card_bank,card_last4 FROM invoices WHERE store_id=? AND t>=? AND t<? ${own ? 'AND by=?' : ''}${mgr ? 'AND branch_id=?' : ''} ORDER BY t DESC LIMIT 1000`, [a.store_id, from, to, ...(own ? [a.name] : []), ...(mgr ? [a.branch_id || 'main'] : [])]);
     return { rows: rows.map(({ id, print_mode, card_bank, card_last4, ...r }: any) => ({ ...r, lines: JSON.parse(r.lines).map((l?: any) => (noCost ? (({ cost, ...x }) => x)(l) : l)), customer: r.customer ? JSON.parse(r.customer) : null, ...(withOp ? { op_id: String(id).slice(4), print_mode, card_bank, card_last4 } : {}) })) };
   });

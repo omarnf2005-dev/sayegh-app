@@ -22,6 +22,7 @@ const EXTRA = {
   users: ["branch_id TEXT NOT NULL DEFAULT 'main'", 'totp_secret TEXT', 'totp_on INTEGER NOT NULL DEFAULT 0', 'email TEXT', 'google_sub TEXT', 'has_pw INTEGER NOT NULL DEFAULT 1', 'last_login_at INTEGER'], // last_login_at: P5-S2.3 (0010_health.sql)
   amanat: ['cust_id TEXT'],
   wa_queue: ['supplier_id TEXT', 'workshop_id TEXT'], // P4-S.4 (0011_wa_partners.sql): رسائل واتساب للموردين والورش
+  audit: ['branch_id TEXT'], conflicts: ['branch_id TEXT'], // BM.4 (0015_branch_scope.sql): فرع السجل والتعارض
 };
 const cols = (t) => EXTRA[t].map((c) => ', ' + c).join('');
 
@@ -69,7 +70,7 @@ CREATE TRIGGER IF NOT EXISTS il_no_update BEFORE UPDATE ON invoice_lines BEGIN S
 CREATE TRIGGER IF NOT EXISTS il_no_delete BEFORE DELETE ON invoice_lines BEGIN SELECT RAISE(ABORT,'invoice lines are immutable'); END;
 CREATE TABLE IF NOT EXISTS audit(
   seq INTEGER PRIMARY KEY AUTOINCREMENT, store_id TEXT NOT NULL, t INTEGER NOT NULL,
-  type TEXT NOT NULL, user TEXT NOT NULL, det TEXT NOT NULL, prev TEXT NOT NULL, hash TEXT NOT NULL);
+  type TEXT NOT NULL, user TEXT NOT NULL, det TEXT NOT NULL, prev TEXT NOT NULL, hash TEXT NOT NULL${cols('audit')});
 CREATE INDEX IF NOT EXISTS ix_audit ON audit(store_id,seq);
 CREATE TABLE IF NOT EXISTS origins(
   store_id TEXT NOT NULL, name TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(store_id,name));
@@ -83,7 +84,7 @@ CREATE TABLE IF NOT EXISTS ops(
   store_id TEXT NOT NULL, op_id TEXT NOT NULL, result TEXT NOT NULL, PRIMARY KEY(store_id,op_id));
 CREATE TABLE IF NOT EXISTS conflicts(
   id INTEGER PRIMARY KEY AUTOINCREMENT, store_id TEXT NOT NULL, op_id TEXT NOT NULL, reason TEXT NOT NULL,
-  op TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', t INTEGER NOT NULL, resolved_by TEXT, note TEXT);
+  op TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', t INTEGER NOT NULL, resolved_by TEXT, note TEXT${cols('conflicts')});
 CREATE TABLE IF NOT EXISTS changes(
   cursor INTEGER PRIMARY KEY AUTOINCREMENT, store_id TEXT NOT NULL, entity TEXT NOT NULL, data TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_changes ON changes(store_id,cursor);
@@ -307,7 +308,9 @@ async function open(file = ':memory:') {
   await addCols(raw);
   await widenRoles(raw);
   // ix_wa_supplier وix_wa_workshop: P4-S.4 (0011_wa_partners.sql)، بعد addCols لأن العمودين يُضافان فيها
-  raw.exec('CREATE INDEX IF NOT EXISTS ix_users_gsub ON users(google_sub); CREATE INDEX IF NOT EXISTS ix_wa_supplier ON wa_queue(store_id,supplier_id); CREATE INDEX IF NOT EXISTS ix_wa_workshop ON wa_queue(store_id,workshop_id)');
+  raw.exec('CREATE INDEX IF NOT EXISTS ix_users_gsub ON users(google_sub); CREATE INDEX IF NOT EXISTS ix_wa_supplier ON wa_queue(store_id,supplier_id); CREATE INDEX IF NOT EXISTS ix_wa_workshop ON wa_queue(store_id,workshop_id)' +
+    // BM.4 (0015_branch_scope.sql): قراءات الفرع للتدقيق والتعارضات، بعد addCols لأن العمودين يُضافان فيها
+    '; CREATE INDEX IF NOT EXISTS ix_audit_branch ON audit(store_id,branch_id,seq); CREATE INDEX IF NOT EXISTS ix_conflicts_branch ON conflicts(store_id,branch_id,status,id)');
   raw.exec('UPDATE items SET added_at=updated_at WHERE added_at IS NULL');
   raw.exec('INSERT INTO origins(store_id,name,active) SELECT DISTINCT store_id, origin, 1 FROM wages WHERE true ON CONFLICT DO NOTHING');
   raw.exec("INSERT INTO branches(id,store_id,name,active) SELECT 'main', id, 'الفرع الرئيسي', 1 FROM stores WHERE true ON CONFLICT DO NOTHING");
