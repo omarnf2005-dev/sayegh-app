@@ -17,6 +17,7 @@ const EXTRA = {
   invoices: ['cust_id TEXT', "branch_id TEXT NOT NULL DEFAULT 'main'", 'aml_flag TEXT'],
   users: ["branch_id TEXT NOT NULL DEFAULT 'main'", 'totp_secret TEXT', 'totp_on INTEGER NOT NULL DEFAULT 0', 'email TEXT', 'google_sub TEXT', 'has_pw INTEGER NOT NULL DEFAULT 1', 'last_login_at INTEGER'], // last_login_at: P5-S2.3 (0010_health.sql)
   amanat: ['cust_id TEXT'],
+  wa_queue: ['supplier_id TEXT', 'workshop_id TEXT'], // P4-S.4 (0011_wa_partners.sql): رسائل واتساب للموردين والورش
 };
 const cols = (t) => EXTRA[t].map((c) => ', ' + c).join('');
 
@@ -277,7 +278,8 @@ async function open(file = ':memory:') {
   await migrate(raw);
   raw.exec(SCHEMA);
   await addCols(raw);
-  raw.exec('CREATE INDEX IF NOT EXISTS ix_users_gsub ON users(google_sub)');
+  // ix_wa_supplier وix_wa_workshop: P4-S.4 (0011_wa_partners.sql)، بعد addCols لأن العمودين يُضافان فيها
+  raw.exec('CREATE INDEX IF NOT EXISTS ix_users_gsub ON users(google_sub); CREATE INDEX IF NOT EXISTS ix_wa_supplier ON wa_queue(store_id,supplier_id); CREATE INDEX IF NOT EXISTS ix_wa_workshop ON wa_queue(store_id,workshop_id)');
   raw.exec('UPDATE items SET added_at=updated_at WHERE added_at IS NULL');
   raw.exec('INSERT INTO origins(store_id,name,active) SELECT DISTINCT store_id, origin, 1 FROM wages WHERE true ON CONFLICT DO NOTHING');
   raw.exec("INSERT INTO branches(id,store_id,name,active) SELECT 'main', id, 'الفرع الرئيسي', 1 FROM stores WHERE true ON CONFLICT DO NOTHING");
