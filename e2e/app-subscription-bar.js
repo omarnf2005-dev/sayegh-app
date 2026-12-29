@@ -38,7 +38,7 @@ const bg=t=>new Date(t).toLocaleString('en-GB',{timeZone:'Asia/Baghdad',day:'2-d
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);
   const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));
   const stored=()=>JSON.parse(w.localStorage.getItem(C.KEY)||'null');
-  const bar=()=>($('#subbar')||{}).textContent||'';
+  const bar=()=>{const b=$('#subbar');if(!b)return '';const a=b.querySelector('a');return b.textContent.slice(0,a?b.textContent.length-a.textContent.length:undefined)}; // P3-U.3: بلا رابط «الاشتراك» للمالك
   const ws={getItem:k=>w.localStorage.getItem(k),setItem:(k,v)=>w.localStorage.setItem(k,v)};
   return {w,d,$,click,stored,bar,ws}};
  const read=s=>until(()=>s.stored().readSid===s.stored().auth.store_id&&C.readSaved(s.ws).stores[s.stored().auth.store_id]);
