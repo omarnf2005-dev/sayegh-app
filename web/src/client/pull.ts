@@ -9,6 +9,7 @@ import { type Storage, load, update } from './store.ts';
 import { pushAll, type PushSummary } from './sync.ts';
 import { label } from './labels.ts';
 import { withQueued, withQueuedAm } from './items.ts';
+import { saveEntitlement } from './entitlement.ts';
 
 
 type Obj = Record<string, unknown>;
@@ -35,6 +36,8 @@ export async function pullState(storage: Storage, api: Api): Promise<void> {
     if (cf) { st.cf = rows(cf.body); st._n_cf = cf.next || null; }
     st.readSid = auth.store_id; // M3.2.3: علامة القراءة الأولى لهذا المتجر على هذا الجهاز (hasRead)، كما refresh() في core.js
   });
+  // P3-U.1: تصريح الاشتراك في مفتاحه الخاص (entitlement.ts)، للمتجر نفسه وحده، كما الحالة أعلاه.
+  if (load(storage).auth?.store_id === auth.store_id) saveEntitlement(storage, s.entitlement);
 }
 
 /** sync() في core.js: الطابور ثم القراءة ثم مسح سجل الجهاز. بلا دخول لا شيء. */
