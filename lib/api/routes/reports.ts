@@ -28,7 +28,7 @@ function register(R?: any, { db, need, jp, PRIV }: any = {}) {
     const rows = (await clientOf(db).all(`SELECT no,type,t,by,total,pay,customer,cust_id,aml_flag FROM invoices WHERE store_id=? AND t>=? AND t<? AND (total>=? OR customer IS NOT NULL OR aml_flag IS NOT NULL)${br ? ' AND branch_id=?' : ''} ORDER BY t DESC LIMIT 1000`, [a.store_id, from, to, lim, ...(br ? [br] : [])]))
       .map((r?: any) => ({ ...r, customer: jp(r.customer, null), over: r.total >= lim, goaml: gm[r.no] || null }));
     return { limit: lim, currency: st.currency, rows };
-  }, PRIV);
+  }, [...PRIV, 'manager']); // BM.4b: المدير عمليات فرعه الكبيرة
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في routes.js (لا تغيير في النقل)
   R('GET', '/goaml/export', async (q?: any, b?: any, a?: any) => {
     const br = branchScope(a); // BM.4: فاتورة فرع المحاسب وحده
@@ -40,6 +40,13 @@ function register(R?: any, { db, need, jp, PRIV }: any = {}) {
   R('GET', '/goaml', async (q?: any, b?: any, a?: any) => { const br = branchScope(a); return { rows: await clientOf(db).all(`SELECT * FROM goaml WHERE store_id=?${br ? ' AND invoice_no IN (SELECT no FROM invoices WHERE store_id=? AND branch_id=?)' : ''} ORDER BY t DESC LIMIT 500`, br ? [a.store_id, a.store_id, br] : [a.store_id]) }; }, PRIV); // BM.4
 }
 
+// BM.4b: عملية التعارض كما يراها المدير: بلا تكلفة القطعة (التكلفة للمالك والمحاسب وحدهما)
+const noCost = (op?: any) => {
+  const p = op && op.payload; if (!p || typeof p !== 'object') return op;
+  const { cost, ...rest } = p, out: any = { ...rest };
+  if (rest.item && typeof rest.item === 'object') { const { cost: c2, ...it } = rest.item; out.item = it; }
+  return { ...op, payload: out };
+};
 function registerCore(R?: any, { db, need }: any = {}) {
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('GET', '/audit', async (q?: any, b?: any, a?: any) => {
@@ -53,7 +60,7 @@ function registerCore(R?: any, { db, need }: any = {}) {
     const lim = optInt(q.limit); need(lim === undefined || lim >= 1, 'limit عدد صحيح من 1 إلى 500'); // NaN >= 1 خطأ فيُرفض؛ وLIMIT السالب كان يتجاوز السقف في SQLite
     const rows = await clientOf(db).all(`SELECT a.seq,a.t,a.type,a.user,a.det,(r.seq IS NOT NULL) AS reviewed FROM audit a LEFT JOIN reviews r ON r.store_id=a.store_id AND r.seq=a.seq WHERE ${w.join(' AND ')} ORDER BY a.seq DESC LIMIT ?`, [...p, Math.min(lim ?? 100, 500)]);
     return { rows: rows.map((r?: any) => ({ ...r, reviewed: !!r.reviewed })) };
-  }, ['owner', 'accountant']);
+  }, ['owner', 'accountant', 'manager']); // BM.4b: المدير سجلات فرعه
   // @ts-expect-error TS6133: q وb غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('GET', '/audit/verify', async (q?: any, b?: any, a?: any) => verifyAudit(db, a.store_id), ['owner', 'accountant']);
 
@@ -66,7 +73,7 @@ function registerCore(R?: any, { db, need }: any = {}) {
     for (const i of sales) { by.pay[i.pay] += i.total; for (const l of JSON.parse(i.lines)) for (const [key, v] of [['k', l.item.k], ['origin', l.item.origin]]) { const x = (by[key][v] ||= { grams: 0, total: 0 }); x.grams += l.item.w; x.total += l.total; } }
     const sc = inv.filter((i?: any) => i.type === 'scrap');
     return { date: new Date(from).toISOString().slice(0, 10), invoices: sales.length, total: sales.reduce((s?: any, i?: any) => s + i.total, 0), grams: Object.values(by.k).reduce((s?: any, x?: any) => s + x.grams, 0), by_carat: by.k, by_origin: by.origin, by_payment: by.pay, scrap: { count: sc.length, paid: sc.reduce((s?: any, i?: any) => s + i.total, 0) } };
-  }, ['owner', 'accountant']);
+  }, ['owner', 'accountant', 'manager']); // BM.4b: المدير تقرير فرعه
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js
   R('GET', '/reports/unstamped', async (q?: any, b?: any, a?: any) => { // M1.6.12 (PERF-6): 2000 في الصفحة بالترتيب نفسه (added_at وNULL أولاً، ثم المعرّف). العرض وحده: القطع وختمها كما هي
     const c = decodeCursor(q.after, tuple('number|null', 'string'));
@@ -75,9 +82,9 @@ function registerCore(R?: any, { db, need }: any = {}) {
     const got = await clientOf(db).all(`SELECT * FROM items WHERE store_id=? AND stamped=0 AND status NOT IN('مباع','مُسلَّمة')${br ? ' AND branch_id=?' : ''}${!c ? '' : c[0] === null ? ' AND ((added_at IS NULL AND id>?) OR added_at IS NOT NULL)' : ' AND (added_at>? OR (added_at=? AND id>?))'} ORDER BY added_at NULLS FIRST, id LIMIT 2001`, args);
     const pg = pageOf(got, 2000, (r?: any) => [r.added_at ?? null, r.id]);
     return withNext({ items: pg.rows.map(itemOut) }, pg.next);
-  }, ['owner', 'accountant']);
+  }, ['owner', 'accountant', 'manager']); // BM.4b
   // @ts-expect-error TS6133: q وb غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
-  R('GET', '/reports/attempts', async (q?: any, b?: any, a?: any) => { const br = branchScope(a); const rows = await clientOf(db).all(`SELECT t,user,det FROM audit WHERE store_id=? AND type='محاولة منع'${br ? ' AND branch_id=?' : ''} ORDER BY seq DESC LIMIT 200`, [a.store_id, ...(br ? [br] : [])]); return { rows }; }, ['owner', 'accountant']);
+  R('GET', '/reports/attempts', async (q?: any, b?: any, a?: any) => { const br = branchScope(a); const rows = await clientOf(db).all(`SELECT t,user,det FROM audit WHERE store_id=? AND type='محاولة منع'${br ? ' AND branch_id=?' : ''} ORDER BY seq DESC LIMIT 200`, [a.store_id, ...(br ? [br] : [])]); return { rows }; }, ['owner', 'accountant', 'manager']); // BM.4b
 
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('GET', '/invoices', async (q?: any, b?: any, a?: any) => {
@@ -102,20 +109,21 @@ function registerCore(R?: any, { db, need }: any = {}) {
   });
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js
   R('GET', '/conflicts', async (q?: any, b?: any, a?: any) => { // M1.6.12 (PERF-6): 500 في الصفحة، الأقدم أولاً بالمعرّف
-    const c = decodeCursor(q.after, tuple('number'));
-    const got = await clientOf(db).all(`SELECT id,op_id,reason,op,t,status FROM conflicts WHERE store_id=? AND status='open'${c ? ' AND id>?' : ''} ORDER BY id LIMIT 501`, c ? [a.store_id, c[0]] : [a.store_id]);
+    const c = decodeCursor(q.after, tuple('number')), br = branchScope(a); // BM.4b: المدير تعارضات فرعه، وما لا فرع له للمالك وحده
+    const got = await clientOf(db).all(`SELECT id,op_id,reason,op,t,status FROM conflicts WHERE store_id=? AND status='open'${br ? ' AND branch_id=?' : ''}${c ? ' AND id>?' : ''} ORDER BY id LIMIT 501`, [a.store_id, ...(br ? [br] : []), ...(c ? [c[0]] : [])]);
     const pg = pageOf(got, 500, (r?: any) => [r.id]);
-    return withNext({ rows: pg.rows.map((r?: any) => ({ ...r, op: JSON.parse(r.op) })) }, pg.next);
-  }, ['owner']);
+    return withNext({ rows: pg.rows.map((r?: any) => ({ ...r, op: br ? noCost(JSON.parse(r.op)) : JSON.parse(r.op) })) }, pg.next);
+  }, ['owner', 'manager']);
   // @ts-expect-error TS6133: q غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('POST', '/conflicts/resolve', async (q?: any, body?: any, a?: any) => {
     need(typeof body.id === 'number' && Number.isSafeInteger(body.id), 'معرّف التعارض غير صالح'); // H1: الكسر يصل إلى عمود BIGINT فيعطي 22P02
     await withStoreTx(db, a.store_id, null, async (t?: any) => { // 3b PR 10: التحديث المحروس وتدقيقه معاملة مقفلة واحدة
-      const r = await t.run("UPDATE conflicts SET status='resolved',resolved_by=?,note=? WHERE id=? AND store_id=? AND status='open'", [a.name, String(body.note || ''), body.id, a.store_id]);
+      const br = branchScope(a); // BM.4b: المدير يعالج تعارضات فرعه وحدها
+      const r = await t.run(`UPDATE conflicts SET status='resolved',resolved_by=?,note=? WHERE id=? AND store_id=? AND status='open'${br ? ' AND branch_id=?' : ''}`, [a.name, String(body.note || ''), body.id, a.store_id, ...(br ? [br] : [])]);
       need(r.changes, 'تعارض غير موجود'); await audit(db, a.store_id, a.name, 'حل تعارض', `#${body.id} ${body.note || ''}`, Date.now(), t);
     });
     return { ok: true };
-  }, ['owner']);
+  }, ['owner', 'manager']);
 }
 
 export { register, registerCore };

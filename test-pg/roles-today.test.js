@@ -114,9 +114,9 @@ test('sales by branch, and /invoices by role: the seller by name, the accountant
 
 test('the roles of the routes the branch manager will touch, as the live route table has them today', () => {
   const want = {
-    'GET /users': ['owner', 'manager'], 'POST /users': ['owner', 'manager'], 'POST /users/update': ['owner', 'manager'], // BM.3 'GET /conflicts': ['owner'], 'POST /conflicts/resolve': ['owner'],
-    'GET /invoices': ['owner', 'seller', 'accountant', 'manager'], 'GET /audit': ['owner', 'accountant'], 'GET /reports/daily': ['owner', 'accountant'],
-    'GET /reports/large': ['owner', 'accountant'], 'GET /reports/attempts': ['owner', 'accountant'], 'GET /reports/unstamped': ['owner', 'accountant'],
+    'GET /users': ['owner', 'manager'], 'POST /users': ['owner', 'manager'], 'POST /users/update': ['owner', 'manager'], // BM.3 'GET /conflicts': ['owner', 'manager'], 'POST /conflicts/resolve': ['owner', 'manager'], // BM.4b
+    'GET /invoices': ['owner', 'seller', 'accountant', 'manager'], 'GET /audit': ['owner', 'accountant', 'manager'], 'GET /reports/daily': ['owner', 'accountant', 'manager'],
+    'GET /reports/large': ['owner', 'accountant', 'manager'], 'GET /reports/attempts': ['owner', 'accountant', 'manager'], 'GET /reports/unstamped': ['owner', 'accountant', 'manager'],
     'GET /state': ['owner', 'seller', 'accountant', 'manager'],
   };
   const got = Object.fromEntries(require('./fixtures/routes.json').store.map((x) => [x.method + ' ' + x.path, x.roles]));

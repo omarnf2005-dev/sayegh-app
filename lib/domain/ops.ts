@@ -21,7 +21,7 @@ const ROLE_OPS: Rec = {
   seller: new Set(['item.add', 'item.stamp', 'sale', 'scrap.buy', 'attempt.log', 'item.setstatus', 'amanah.add', 'amanah.return', 'label.printed']),
   accountant: new Set(),
   // BM.3 (قرار المالك 2026-12-29 «الخيار 1»): مدير الفرع يبيع ويعمل في فرعه كالبائع، ولا يغيّر سعراً ولا أجرة ولا إعداداً
-  manager: new Set(['item.add', 'item.stamp', 'sale', 'scrap.buy', 'attempt.log', 'item.setstatus', 'amanah.add', 'amanah.return', 'label.printed']),
+  manager: new Set(['item.add', 'item.stamp', 'sale', 'scrap.buy', 'attempt.log', 'item.setstatus', 'amanah.add', 'amanah.return', 'label.printed', 'review.mark']), // BM.4b: ومراجعة سجلات فرعه
 };
 const COMPLIANCE = new Set(['RIBA_DEFERRED', 'NOT_RECEIVED', 'CARD_REF', 'ITEM_UNAVAILABLE', 'SCRAP_IN_SALE', 'NETTING', 'AML_ID_REQUIRED', 'EXCHANGE_REF']);
 const ID_RE = /^[\w-]{6,80}$/;
@@ -319,7 +319,9 @@ const H: Rec = {
     return { status: 'applied' };
   },
   async 'review.mark'(c?: any, p?: any) {
-    if (!Number.isSafeInteger(p.seq) || !(await c.tx.one('SELECT 1 FROM audit WHERE store_id=? AND seq=?', [c.store, p.seq]))) throw new Reject('NOT_FOUND', 'السجل غير موجود'); // H1: كسر seq يصل إلى BIGINT فيعطي 22P02
+    // BM.4b: غير المالك (مدير الفرع) يراجع سجلات فرعه وحدها، وغيرها «غير موجود» كما يراه في القائمة
+    const own = c.role !== 'owner';
+    if (!Number.isSafeInteger(p.seq) || !(await c.tx.one(`SELECT 1 FROM audit WHERE store_id=? AND seq=?${own ? ' AND branch_id=?' : ''}`, [c.store, p.seq, ...(own ? [c.branch] : [])]))) throw new Reject('NOT_FOUND', 'السجل غير موجود'); // H1: كسر seq يصل إلى BIGINT فيعطي 22P02
     await c.tx.run('INSERT INTO reviews(store_id,seq,by,t) VALUES(?,?,?,?) ON CONFLICT DO NOTHING', [c.store, p.seq, c.user, c.t]);
     await audit(c.db, c.store, c.user, 'مراجعة', `تمت مراجعة السجل #${p.seq}`, c.t, c.tx);
     return { status: 'applied' };
