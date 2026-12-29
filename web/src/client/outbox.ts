@@ -1,10 +1,22 @@
 // M3.0: طابور العمليات (outbox) بشكل core.js نفسه: { op_id, type, payload, t, sid }، وsid متجر من كتبها، فلا تُرسل إلى متجر آخر.
-import { type Op, type State, type Storage, uid, update } from './store.ts';
+import { type Op, type State, type Storage, load, uid, update } from './store.ts';
 import { auLabel } from './labels.ts';
+import { ApiError } from './api.ts';
+import { clockNow, entOf, readSaved, writeVerdict } from './entitlement.ts';
 
 /** يضيف عملية إلى الطابور كما يفعل enq في core.js (ومعها سطر في سجل الجهاز auL)، ويعيدها. ومنذ M3.1.1 لا تُكتب عملية بلا متجر
  *  (مراجعة #199): بلا دخول ولا متجر على الجهاز يرمي ولا يكتب شيئاً، ولا يعطي متجراً لاحقاً كما يفعل finishLogin لعمليات القديمة. */
+/** P3-U.2: لا تُكتب عملية جديدة حين لا يسمح الاشتراك بالكتابة بالوقت الفعّال (بعد خمس دقائق من بدء القراءة فقط، كما guardOp)، فيرمي
+ *  ApiError(402, SUBSCRIPTION_READONLY) برسالة الخادم ولا يكتب شيئاً. وبلا تصريح محفوظ لا يمنع. والطابور القائم يُرسل كما هو: هذا
+ *  الفحص على العملية الجديدة وحدها، ولا يمسّ المزامنة ولا الإرسال. */
+export function assertCanWrite(storage: Storage): void {
+  const s = load(storage), sid = (s.auth && s.auth.store_id) || s.sid || '';
+  if (!sid) return; // push يرمي «لا متجر» كما كان
+  const v = writeVerdict(entOf(readSaved(storage), sid), clockNow(storage, sid));
+  if (!v.ok) throw new ApiError(v.message, 402, v.code);
+}
 export function enqueue(storage: Storage, type: string, payload: unknown, label: string = auLabel(type, payload), detail = ''): Op {
+  assertCanWrite(storage);
   return update(storage, (s) => push(s, type, payload, label, detail));
 }
 function push(s: State, type: string, payload: unknown, label: string, detail: string): Op {
@@ -17,6 +29,7 @@ function push(s: State, type: string, payload: unknown, label: string, detail: s
 }
 /** M3.9.5: عمليات كثيرة في كتابة واحدة للتخزين (الاستيراد)، كلٌّ كما enqueue، ثم fn على الحالة نفسها قبل الحفظ. */
 export function enqueueMany(storage: Storage, list: readonly { type: string; payload: unknown; detail?: string }[], fn?: (s: State, ops: Op[]) => void): Op[] {
+  assertCanWrite(storage);
   return update(storage, (s) => { const ops = list.map((x) => push(s, x.type, x.payload, auLabel(x.type, x.payload), x.detail || '')); if (fn) fn(s, ops); return ops; });
 }
 
