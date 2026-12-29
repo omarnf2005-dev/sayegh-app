@@ -31,7 +31,7 @@ const SPEC: Record<string, Spec> = {
   goaml: { key: ['invoice_no'], cols: ['invoice_no', 'status', 'ref', 't', 'by'] },
   customers: { key: ['id'], batch: 25, cols: ['id', 'name', 'phone', 'id_no', 'notes', 'id_image', 'created_at', 'active'], hide: { token: PORTAL } }, // د5: صور الهوية
   amanat: { key: ['item_id'], batch: 50, cols: ['item_id', 'customer', 'phone', 'reason', 'due', 'signature', 't', 'returned_at', 'returned_by', 'cust_id'] },
-  wa_queue: { key: ['id'], cols: ['id', 't', 'cust_id', 'phone', 'text', 'kind', 'ref', 'status', 'by', 'updated_t'] },
+  wa_queue: { key: ['id'], cols: ['id', 't', 'cust_id', 'supplier_id', 'workshop_id', 'phone', 'text', 'kind', 'ref', 'status', 'by', 'updated_t'] },
   suppliers: { key: ['id'], cols: ['id', 'name', 'phone', 'notes', 'active'] },
   purchase_orders: { key: ['id'], cols: ['id', 'no', 'supplier_id', 'currency', 'fx_rate', 'lines', 'shipping', 'fees', 'due', 'status', 'created_t', 'received_t', 'by'] },
   po_receipts: { key: ['id'], cols: ['id', 'po_id', 't', 'by', 'w_total', 'value_iqd', 'extra_iqd', 'unstamped', 'pieces', 'closing', 'detail', 'note'] },
