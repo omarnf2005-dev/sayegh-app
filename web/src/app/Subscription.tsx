@@ -1,7 +1,8 @@
 // P3-U.3 (docs/migration-plan.md «P3-U: PR plan»): صفحة الاشتراك /subscription لمالك المتجر وحده (د4)، وغيره بلا طلب. الحالة وحدثها
 // التالي بتوقيت بغداد، والاستخدام، والباقات بمددها الثلاث وأسعار الخادم ومخالفاتها (المخالفة لا تُختار)، والترقية بمبلغها من
 // /payments/quote، والجدولة للدفع التالي (د3) وإلغاؤها، والسجل بالصفحات، والمستندات نصاً لا HTML، والتصدير بتنبيه د5 قبل التنزيل.
-// والإجراءات من capabilities() في الجواب وحدها، والممنوع معطّل برسالة الخادم، فلا تختلف الشاشة عن الخادم. والدفع والإلغاء في P3-U.4.
+// والإجراءات من capabilities() في الجواب وحدها، والممنوع معطّل برسالة الخادم، فلا تختلف الشاشة عن الخادم. ومنذ P3-U.4 الاشتراك والتجديد
+// والترقية تفتح الدفع (SubPay.tsx)، والطلبات والإيصالات والاسترداد، ومعالج الإلغاء والتراجع (SubCancel.tsx).
 import { useEffect, useState } from 'react';
 import { load } from '../client/index.ts';
 import { Alert } from '../ui/Alert.tsx';
@@ -11,8 +12,10 @@ import { AppShell } from './AppShell.tsx';
 import { api, msg } from './session.ts';
 import { useStored } from './store-hook.ts';
 import { bgdt } from './subbar.ts';
+import { Orders, Pay, type PayReq } from './SubPay.tsx';
+import { Cancel } from './SubCancel.tsx';
 import {
-  BY, DOCS, EXPORT_NOTICE, FEATURE, IQD, PERIOD, PERIODS, STATUS, eventLabel, limit, nextEvent, quotePath, violations,
+  BY, DOCS, EXPORT_NOTICE, FEATURE, IQD, PERIOD, PERIODS, STATUS, eventLabel, limit, nextEvent, violations,
   type Ev, type Plan, type View,
 } from './subscription.ts';
 
@@ -91,7 +94,7 @@ function Export() {
   );
 }
 
-function PlanCard({ p, per, v, busy, onUpgrade, onSchedule }: { p: Plan; per: string; v: View; busy: boolean; onUpgrade: (p: Plan) => void; onSchedule: (p: Plan) => void }) {
+function PlanCard({ p, per, v, busy, onUpgrade, onSchedule, onPay }: { p: Plan; per: string; v: View; busy: boolean; onUpgrade: (p: Plan) => void; onSchedule: (p: Plan) => void; onPay: (p: Plan) => void }) {
   const price = p.prices[per], caps = v.capabilities, feats = Object.keys(FEATURE).filter((f) => p.features[f]);
   const can = (k: string) => !!caps[k]?.ok && p.selectable && !p.current;
   return (
@@ -102,8 +105,13 @@ function PlanCard({ p, per, v, busy, onUpgrade, onSchedule }: { p: Plan; per: st
       <p className="text-[13px]">الفروع: {p.max_branches == null ? 'بلا حد' : p.max_branches} · المستخدمون: {p.max_users == null ? 'بلا حد' : p.max_users}</p>
       <p className="text-[13px] text-muted">{feats.length ? 'الميزات: ' + feats.map((f) => FEATURE[f]).join('، ') : 'بلا ميزات إضافية'}</p>
       {p.selectable ? null : <p className="text-[13px] text-bad">لا تتسع لاستخدامك الحالي: {violations(p)}</p>}
-      {p.current ? null : (
+      {p.current ? (
         <div className="flex flex-wrap gap-2">
+          <Button type="button" disabled={busy || !caps.pay?.ok || price == null || v.subscription.kind !== 'paid'} onClick={() => onPay(p)}>تجديد</Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {v.subscription.kind === 'paid' ? null : <Button type="button" tone="primary" disabled={busy || !caps.pay?.ok || !p.selectable || price == null} onClick={() => onPay(p)}>اشتراك</Button>}
           <Button type="button" disabled={busy || !can('upgrade')} onClick={() => onUpgrade(p)}>ترقية الآن</Button>
           <Button type="button" disabled={busy || !can('schedule') || price == null} onClick={() => onSchedule(p)}>جدولة للتجديد التالي</Button>
         </div>
@@ -115,7 +123,7 @@ function PlanCard({ p, per, v, busy, onUpgrade, onSchedule }: { p: Plan; per: st
 export function Subscription() {
   const s = useStored(), owner = s.auth?.user.role === 'owner';
   const [v, setV] = useState<View | null>(null), [err, setErr] = useState(''), [per, setPer] = useState('month');
-  const [busy, setBusy] = useState(false), [note, setNote] = useState<Note>(null), [rev, setRev] = useState(0);
+  const [busy, setBusy] = useState(false), [note, setNote] = useState<Note>(null), [rev, setRev] = useState(0), [pay, setPay] = useState<PayReq | null>(null);
   async function read() { try { setV((await api('GET', '/subscription')).body as unknown as View); setErr(''); } catch (e) { setErr(msg(e)); } }
   useEffect(() => { if (owner) void read(); }, [owner]);
   useEffect(() => { if (v?.subscription.period && PERIODS.includes(v.subscription.period as typeof PERIODS[number])) setPer(v.subscription.period); }, [v?.subscription.period]);
@@ -124,10 +132,9 @@ export function Subscription() {
     setBusy(true); setNote(null);
     try { setNote({ bad: false, text: await fn() }); setRev((n) => n + 1); } catch (e) { setNote({ bad: true, text: msg(e) }); } finally { setBusy(false); }
   }
-  const upgrade = (p: Plan) => void run(async () => {
-    const q = (await api('GET', quotePath(p.id))).body as { amount_iqd: number; new_period_end: number | null };
-    return 'مبلغ الترقية إلى ' + p.name + ' للمدة الباقية: ' + IQD(q.amount_iqd) + '، وتبقى نهاية الفترة ' + bgdt(Number(q.new_period_end)) + '.';
-  });
+  // P3-U.4: الترقية والاشتراك والتجديد تفتح الدفع بمبلغ الخادم (/payments/quote)، ولا يتغيّر شيء قبل اعتماد الدفع
+  const upgrade = (p: Plan) => { setNote(null); setPay({ kind: 'upgrade', plan_id: p.id, plan: p.name, period: v?.subscription.period || per }); };
+  const payFor = (p: Plan) => { setNote(null); setPay({ kind: v?.subscription.kind === 'paid' ? 'renew' : 'subscribe', plan_id: p.id, plan: p.name, period: per }); };
   const schedule = (p: Plan) => void run(async () => {
     setV((await api('POST', '/subscription/schedule', { plan_id: p.id, period: per })).body as unknown as View);
     return 'جُدولت ' + p.name + ' (' + PERIOD[per] + ') لتُطبَّق عند الدفع التالي.';
@@ -138,7 +145,8 @@ export function Subscription() {
   if (!owner) return <AppShell section="admin">{head}<p className="text-muted">المالك وحده يدير اشتراك المتجر.</p></AppShell>;
   if (!v) return <AppShell section="admin">{head}<p className="text-muted">{err || 'جارٍ التحميل…'}</p></AppShell>;
   const sub = v.subscription, caps = v.capabilities, pend = sub.pending ? v.plans.find((p) => p.id === sub.pending!.plan_id) : null;
-  const refused = (['upgrade', 'schedule'] as const).filter((k) => caps[k] && !caps[k]!.ok).map((k) => (k === 'upgrade' ? 'الترقية: ' : 'الجدولة: ') + caps[k]!.message);
+  const LBL = { pay: 'الدفع: ', upgrade: 'الترقية: ', schedule: 'الجدولة: ' } as const;
+  const refused = (['pay', 'upgrade', 'schedule'] as const).filter((k) => caps[k] && !caps[k]!.ok).map((k) => LBL[k] + caps[k]!.message);
   return (
     <AppShell section="admin">
       {head}
@@ -157,9 +165,12 @@ export function Subscription() {
       <section id="sb_plans" aria-labelledby="sb_plans_t" className={BOX}>
         <h2 id="sb_plans_t" className="text-title font-bold">الباقات</h2>
         <div role="group" aria-label="المدة" className="flex flex-wrap gap-2">{PERIODS.map((k) => <Button key={k} type="button" aria-pressed={per === k} tone={per === k ? 'primary' : 'plain'} onClick={() => setPer(k)}>{PERIOD[k]}</Button>)}</div>
-        <ul className="grid gap-3 md:grid-cols-2">{v.plans.map((p) => <PlanCard key={p.id} p={p} per={per} v={v} busy={busy} onUpgrade={upgrade} onSchedule={schedule} />)}</ul>
+        <ul className="grid gap-3 md:grid-cols-2">{v.plans.map((p) => <PlanCard key={p.id} p={p} per={per} v={v} busy={busy} onUpgrade={upgrade} onSchedule={schedule} onPay={payFor} />)}</ul>
         {refused.length ? <ul id="sb_refused" className="text-[13px] text-muted">{refused.map((t) => <li key={t}>{t}</li>)}</ul> : null}
       </section>
+      {pay ? <Pay key={pay.kind + pay.plan_id + pay.period} req={pay} onClose={() => setPay(null)} onChanged={() => { setRev((n) => n + 1); void read(); }} /> : null}
+      <Orders rev={rev} onChanged={() => { setRev((n) => n + 1); void read(); }} />
+      <Cancel v={v} storeName={String((s.st as { name?: string } | undefined)?.name || '')} onView={(x) => { setV(x); setRev((n) => n + 1); }} />
       <History key={rev} />
       <Docs />
       <Export />
