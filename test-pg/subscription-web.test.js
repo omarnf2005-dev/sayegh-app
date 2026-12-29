@@ -79,6 +79,18 @@ for (const st of Object.keys(STATES)) {
   });
 }
 
+test('a suspended pass blocks after five minutes from the suspension, and one without a time from its issue, never from now', async () => {
+  const s = mk(); await STATES.active(s); const at = T0 + 3 * DAY;
+  await B.setSuspended(db, s, true, { now: at, reason: 'اختبار' });
+  const ent = await B.entitlement(db, s, at + DAY);
+  assert.equal(ent.status, 'suspended'); assert.equal(ent.readonly_since, at);
+  assert.equal(E.writeVerdict(ent, at + 5 * MIN).ok, true); assert.equal(E.writeVerdict(ent, at + 5 * MIN + 1).ok, false);
+  // Not one the server issues (setSuspended always writes suspended_at): fail closed, counted from the pass's issue time.
+  const odd = { ...ent, status: 'active', readonly_since: null, server_time: at + DAY };
+  assert.equal(E.offlineStatus(odd, at + 9 * DAY).readonly_since, at + DAY);
+  assert.equal(E.writeVerdict(odd, at + DAY + 5 * MIN).ok, true); assert.equal(E.writeVerdict(odd, at + 9 * DAY).ok, false, 'never open as time goes on');
+});
+
 test('an expired entitlement stays expired offline, and no entitlement blocks nothing (the server judges at sync)', async () => {
   const s = mk(); await B.startTrial(db, s, { now: T0 });
   const late = (await sub(s)).trial_ends_at + 200 * DAY, ent = await B.entitlement(db, s, late);
