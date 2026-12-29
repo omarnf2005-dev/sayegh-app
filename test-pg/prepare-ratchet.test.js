@@ -16,7 +16,7 @@ const { scanProduction, scanSource } = require('./lib/raw-call-scan.js');
 // lib/db/adapters/sqlite.ts is the SQLite adapter itself (it calls the handle by definition); not counted in the 203 of the plan.
 // It stays until SQLite is removed.
 const EXPECTED = {
-  'db.js': { prepare: 4, exec: 14, transaction: 0 },
+  'db.js': { prepare: 6, exec: 19, transaction: 0 }, // BM.2: widenRoles (2 prepare, 5 exec), the one-time rebuild of users on SQLite
   'lib/db/adapters/sqlite.ts': { prepare: 5, exec: 5, transaction: 0 },
 };
 const ZERO = { prepare: 0, exec: 0, transaction: 0 };

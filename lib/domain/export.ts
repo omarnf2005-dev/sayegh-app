@@ -19,6 +19,7 @@ const SPEC: Record<string, Spec> = {
   branches: { key: ['id'], cols: ['id', 'name', 'active'] },
   users: { key: ['id'], cols: ['id', 'name', 'role', 'active', 'branch_id', 'totp_on', 'email', 'has_pw', 'last_login_at'],
     hide: { salt: 'ملح كلمة المرور', hash: 'تجزئة كلمة المرور', totp_secret: 'بذرة التحقق الثنائي (SEC-6)', google_sub: 'معرّف حساب Google للدخول' } },
+  user_names: { key: ['name'], cols: ['name', 'user_id', 't'] }, // BM.2
   origins: { key: ['name'], cols: ['name', 'active'] },
   wages: { key: ['origin', 'k'], cols: ['origin', 'k', 'fee'] },
   price_history: { key: ['id'], cols: ['id', 't', 'k', 'price', 'by', 'source'] },

@@ -1,7 +1,7 @@
 'use strict';
 // BM.1 (docs/migration-plan.md «13. BM»): what each store role may do today, before the branch manager role and the login-name rename,
 // so that any unintended change after them shows. Tests only, no production change. What it pins, on SQLite through the real HTTP paths:
-//  1. the users routes are the owner's alone; a user's role is one of three ('manager' is refused, by the route and by the CHECK);
+//  1. the users routes are the owner's alone; a user's role is one of three ('manager' is refused by the route; the CHECK takes it since BM.2);
 //     a new user is tied to an active branch, the main one by default;
 //  2. a login name never changes today: /users/update ignores a name, the old name still signs in, and the name is unique in a store;
 //  3. the conflicts routes are the owner's alone, and a conflict carries no branch;
@@ -67,7 +67,8 @@ test('the users routes are the owner\'s alone; three roles only; a new user in a
   for (const br of ['nowhere', 'b3']) assert.equal((await call('POST', '/users', O, { name: 'جديد', role: 'seller', password: 'password-9', branch_id: br })).message, 'فرع غير صالح');
   assert.equal((await push(O, 'branch.set', { id: 'b3', name: 'معطّل', active: false })).status, 'applied');
   assert.equal((await call('POST', '/users', O, { name: 'جديد', role: 'seller', password: 'password-9', branch_id: 'b3' })).message, 'فرع غير صالح', 'an inactive branch');
-  assert.throws(() => db.prepare("INSERT INTO users(id,store_id,name,role,salt,hash) VALUES('u-x',?,'س','manager','s','h')").run(SID), /CHECK/, 'the CHECK refuses it too');
+  // BM.2: the CHECK takes 'manager' since 0014 (db.js the same); the route still refuses it until BM.3
+  assert.throws(() => db.prepare("INSERT INTO users(id,store_id,name,role,salt,hash) VALUES('u-x',?,'س','boss','s','h')").run(SID), /CHECK/, 'the CHECK refuses an unknown role');
 });
 
 test('a login name never changes today, and it is unique in the store', async () => {

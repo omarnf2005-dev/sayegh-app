@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS stores(
   usd_rate INTEGER NOT NULL DEFAULT 1310, created_at INTEGER NOT NULL${cols('stores')});
 CREATE TABLE IF NOT EXISTS users(
   id TEXT PRIMARY KEY, store_id TEXT NOT NULL REFERENCES stores(id),
-  name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN('owner','seller','accountant')),
+  name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN('owner','seller','accountant','manager')),
   salt TEXT NOT NULL, hash TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1${cols('users')},
   UNIQUE(store_id,name));
 CREATE TABLE IF NOT EXISTS items(
@@ -200,6 +200,12 @@ CREATE TRIGGER IF NOT EXISTS mdel_no_update BEFORE UPDATE ON message_deliveries 
 CREATE TRIGGER IF NOT EXISTS mdel_no_delete BEFORE DELETE ON message_deliveries BEGIN SELECT RAISE(ABORT,'message deliveries are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS mread_no_update BEFORE UPDATE ON message_reads BEGIN SELECT RAISE(ABORT,'message reads are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS mread_no_delete BEFORE DELETE ON message_reads BEGIN SELECT RAISE(ABORT,'message reads are append-only'); END;
+-- BM.2 (0014_branch_manager.sql): كل اسم دخول كان لمستخدم قبل تغييره، محجوزاً له في المتجر، للإضافة فقط
+CREATE TABLE IF NOT EXISTS user_names(
+  store_id TEXT NOT NULL REFERENCES stores(id), name TEXT NOT NULL, user_id TEXT NOT NULL, t INTEGER NOT NULL, PRIMARY KEY(store_id, name));
+CREATE INDEX IF NOT EXISTS ix_user_names_user ON user_names(store_id, user_id);
+CREATE TRIGGER IF NOT EXISTS uname_no_update BEFORE UPDATE ON user_names BEGIN SELECT RAISE(ABORT,'user names are append-only'); END;
+CREATE TRIGGER IF NOT EXISTS uname_no_delete BEFORE DELETE ON user_names BEGIN SELECT RAISE(ABORT,'user names are append-only'); END;
 -- M3.4c.0: ما طُبع له ملصق من القطع (آخر وقت ومن طبعه وكم مرة)، ليعرفه كل جهاز في المتجر. و0005_labels.sql في PostgreSQL
 CREATE TABLE IF NOT EXISTS item_labels(store_id TEXT NOT NULL, item_id TEXT NOT NULL, t INTEGER NOT NULL, by TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(store_id,item_id));
 CREATE TABLE IF NOT EXISTS store_meta(store_id TEXT PRIMARY KEY, tags TEXT NOT NULL DEFAULT '[]', notes TEXT NOT NULL DEFAULT '', governorate TEXT NOT NULL DEFAULT '');
@@ -269,6 +275,23 @@ async function migrate(raw) {
   } catch (e) { raw.exec('ROLLBACK'); throw e; }
 }
 
+// BM.2: قاعدة أُنشئت قبل دور «مدير فرع» فيها قيد users.role القديم، وSQLite لا يغيّر القيد إلا بإعادة بناء الجدول: نصّ الجدول نفسه
+// بالقيد الجديد، ونسخ كل الصفوف بأعمدتها كلها، في معاملة واحدة، مرة واحدة. ولا جدول يشير إلى users، وفهرس Google يُحذف مع الجدول القديم ويُعاد في open().
+async function widenRoles(raw) {
+  const r = raw.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'").get();
+  const OLD = "CHECK(role IN('owner','seller','accountant'))";
+  if (!r || !r.sql.includes(OLD)) return;
+  const sql = r.sql.replace(OLD, "CHECK(role IN('owner','seller','accountant','manager'))").replace(/^CREATE TABLE (IF NOT EXISTS )?users\s*\(/, 'CREATE TABLE users_new(');
+  if (!sql.startsWith('CREATE TABLE users_new(')) throw new Error('users: unexpected table definition');
+  raw.exec('BEGIN');
+  try {
+    raw.exec(sql);
+    const cols = raw.prepare('PRAGMA table_info(users)').all().map((c) => c.name).join(',');
+    raw.exec(`INSERT INTO users_new(${cols}) SELECT ${cols} FROM users; DROP TABLE users; ALTER TABLE users_new RENAME TO users;`);
+    raw.exec('COMMIT');
+  } catch (e) { raw.exec('ROLLBACK'); throw e; }
+}
+
 async function addCols(raw) {
   for (const [t, list] of Object.entries(EXTRA)) {
     const have = new Set(raw.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name));
@@ -282,6 +305,7 @@ async function open(file = ':memory:') {
   await migrate(raw);
   raw.exec(SCHEMA);
   await addCols(raw);
+  await widenRoles(raw);
   // ix_wa_supplier وix_wa_workshop: P4-S.4 (0011_wa_partners.sql)، بعد addCols لأن العمودين يُضافان فيها
   raw.exec('CREATE INDEX IF NOT EXISTS ix_users_gsub ON users(google_sub); CREATE INDEX IF NOT EXISTS ix_wa_supplier ON wa_queue(store_id,supplier_id); CREATE INDEX IF NOT EXISTS ix_wa_workshop ON wa_queue(store_id,workshop_id)');
   raw.exec('UPDATE items SET added_at=updated_at WHERE added_at IS NULL');
