@@ -2,7 +2,7 @@
 // يثبت: للمالك وحده (البائع بلا طلب ولا بطاقة ولا رابط)، والحالة وحدثها التالي بتوقيت بغداد والاستخدام، والباقات بأسعار الخادم ومددها،
 // والإجراءات من capabilities() (الممنوع معطّل برسالة الخادم)، والترقية بمبلغ /payments/quote نفسه، والجدولة وإلغاؤها، والباقة المخالفة
 // لا تُختار وتقول لماذا، والسجل، ومنذ P3-U.4 الدفع بخانة إقرار لا تُعلَّم مسبقاً، والطلبات والإيصال والاسترداد، ومعالج الإلغاء
-// بالاسم حرفاً بحرف ولنهاية الفترة وحدها (د1) والتراجع، ولا إلغاء في السماح (د2)، والمستندات نصاً لا HTML (وسياسة الاسترداد بقيم الإعدادات من الخادم)، والتصدير بتنبيه د5 نص الخادم حرفياً ثم حدّ العشر دقائق برسالة الخادم.
+// بالاسم حرفاً بحرف ولنهاية الفترة وحدها (د1) والتراجع، ولا إلغاء في السماح (د2)، ومنذ P3-U.6 حوار إعادة قبول الشروط، والمستندات نصاً لا HTML (وسياسة الاسترداد بقيم الإعدادات من الخادم)، والتصدير بتنبيه د5 نص الخادم حرفياً ثم حدّ العشر دقائق برسالة الخادم.
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),B=require('../billing'),P=require('../payments'),{clientOf}=require('../lib/db/client-of.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -219,5 +219,64 @@ const IQD=n=>n.toLocaleString('en-US')+' د.ع';
  s.click(s.btn('إلغاء الطلب',pli()));assert.ok(await until(()=>/أُلغي طلب الدفع/.test(s.note())),'cancelled');
  assert.equal((await call('GET','/payments/order?id='+op2.id,null,xo.token)).order.status,'cancelled');
  s.w.close();
+
+ // 10) P3-U.6: حوار إعادة قبول الشروط. مستند نُشر بطلب إعادة الموافقة يفتح الحوار للمالك، والخانة غير معلَّمة، و«لاحقاً» يبقي سطراً،
+ // والبائع سطر وحده، والموافقة تُسجَّل في الخادم فتعود كتابات المالك، والإصدار القديم يرفضه الخادم برسالته ثم يُعرض الجديد
+ const ins=(kind,v,title,body,re)=>clientOf(db).run("INSERT INTO legal_documents(id,kind,version,title,body,status,requires_reacceptance,published_at,created_at) VALUES(?,?,?,?,?,'published',?,?,?)",[crypto.randomUUID(),kind,v,title,body,re?1:0,Date.now(),Date.now()]);
+ const mx=(await clientOf(db).one("SELECT MAX(version) v FROM legal_documents WHERE kind='terms'")).v;
+ await ins('terms',mx+1,'شروط الخدمة المحدّثة','<i>بند</i> جديد\nبند آخر',true);
+ await call('POST','/users',{name:'منى',password:'seller-pass-1',role:'seller'},xo.token).then(r=>assert.equal(r.error,'LEGAL_REACCEPT_REQUIRED','the server refuses the owner\'s direct writes: '+JSON.stringify(r)));
+ s=await screen('/app/',seedFor(xo));
+ assert.ok(await until(()=>s.$('#ra_dlg')),'the dialog opens for the owner');
+ assert.equal(s.$('#ra_t').textContent,'نُشرت شروط جديدة تنتظر موافقتك');
+ assert.ok(s.$('#ra_dlg').textContent.includes('البيع والمزامنة مستمرّان. وتعديل الإعدادات وغيرها من كتابات المالك ينتظر موافقتك.'));
+ const art=s.$('#ra_dlg article[data-doc=terms]');assert.ok(art,'the document');
+ assert.ok(art.textContent.includes('<i>بند</i> جديد\nبند آخر')&&!art.querySelector('i'),'its text as text');
+ assert.ok(art.textContent.includes('الإصدار '+(mx+1)+' · نُشر '),'its version and date');
+ assert.equal(s.$('#ra_ack').checked,false,'the box is not ticked for the owner');
+ assert.equal(s.$('label[for=ra_ack]').textContent,'قرأتُ المستندات أعلاه وأوافق عليها.');
+ assert.ok(s.btn('موافقة',s.$('#ra_dlg')).disabled,'nothing to accept before the box');
+ // التنقّل داخل التطبيق والحوار مفتوح: يبقى مفتوحاً في الشاشة التالية والخانة غير معلَّمة
+ s.$('#ra_ack').click();assert.equal(s.$('#ra_ack').checked,true);
+ s.click([...s.d.querySelectorAll('nav a')].find(x=>x.textContent.startsWith('المخزون')));
+ assert.ok(await until(()=>s.w.location.pathname==='/app/inventory'&&s.$('#ra_dlg')&&s.$('#ra_ack').checked===false),'still open on the next screen, the box not ticked');
+ s.click(s.btn('لاحقاً',s.$('#ra_dlg')));
+ assert.ok(await until(()=>!s.$('#ra_dlg')&&s.$('#ra_line')),'later: closed, with a line');
+ assert.ok(s.$('#ra_line').textContent.startsWith('نُشرت شروط جديدة تنتظر موافقتك'));
+ s.click(s.btn('مراجعة والموافقة',s.$('#ra_line')));assert.ok(await until(()=>s.$('#ra_dlg')),'opened again');
+ // جهاز البائع
+  // الإصدار القديم: نُشر أحدث والحوار مفتوح
+ await ins('terms',mx+2,'شروط الخدمة الأحدث','بند أحدث',true);
+ const tick=()=>{s.$('#ra_ack').click()};
+ tick();assert.ok(await until(()=>!s.btn('موافقة',s.$('#ra_dlg')).disabled),'the box ticked by the owner');
+ s.click(s.btn('موافقة',s.$('#ra_dlg')));
+ assert.ok(await until(()=>/إصدار المستند غير حالي — حدّث الصفحة/.test(s.$('#ra_dlg').textContent)),'the server\'s message for an old version');
+ assert.ok(await until(()=>s.$('#ra_dlg article[data-doc=terms]').textContent.includes('بند أحدث')),'then the current one');
+ assert.equal((await call('GET','/legal/status',null,xo.token)).pending.length,1,'nothing recorded');
+ if(!s.$('#ra_ack').checked)tick();
+ s.click(s.btn('موافقة',s.$('#ra_dlg')));
+ assert.ok(await until(()=>!s.$('#ra_dlg')&&s.$('#ra_done')&&s.$('#ra_done').textContent==='سُجّلت موافقتك، شكراً.'),'accepted');
+ assert.equal((await call('GET','/legal/status',null,xo.token)).pending.length,0,'recorded in the server');
+ const acc=await clientOf(db).one("SELECT version FROM legal_acceptances WHERE store_id=? AND kind='terms' ORDER BY version DESC LIMIT 1",[X]);
+ assert.equal(acc.version,mx+2,'for the version shown');
+ const made=await call('POST','/users',{name:'منى',password:'seller-pass-1',role:'seller'},xo.token);assert.ok(!made.error,'the owner\'s writes are back: '+JSON.stringify(made));
+ s.w.close();
+ // البائع: سطر وحده بلا حوار ولا زر، ومستند لم يوافَق عليه بلا طلب إعادة: للمالك سطر بلا حوار، وللبائع لا شيء
+ await ins('terms',mx+3,'شروط الخدمة م3','بند',true);
+ const xs=await call('POST','/auth/login',{store_id:X,name:'منى',password:'seller-pass-1'});
+ s=await screen('/app/',seedFor(xs));
+ assert.ok(await until(()=>s.$('#ra_line')),'the seller\'s line');
+ assert.equal(s.$('#ra_line').textContent,'نُشرت شروط جديدة تنتظر موافقة مالك المتجر. البيع والمزامنة مستمرّان.');
+ assert.equal(s.$('#ra_dlg'),null);assert.equal(s.btn('مراجعة والموافقة'),undefined,'no accept for the seller');
+ s.w.close();
+ await call('POST','/legal/accept',{docs:[{kind:'terms',version:mx+3}]},xo.token);
+ await ins('privacy',1,'سياسة الخصوصية','نص الخصوصية',false);
+ s=await screen('/app/',seedFor(xo));
+ assert.ok(await until(()=>s.$('#ra_line')),'the owner\'s line for a document never accepted');
+ assert.ok(s.$('#ra_line').textContent.startsWith('مستندات منشورة لم توافق عليها بعد'));await wait(300);assert.equal(s.$('#ra_dlg'),null,'no dialog: nothing waits on it');
+ s.click(s.btn('مراجعة والموافقة',s.$('#ra_line')));assert.ok(await until(()=>s.$('#ra_dlg')&&s.$('#ra_t').textContent==='مستندات منشورة لم توافق عليها بعد'));
+ assert.ok(s.$('#ra_dlg').textContent.includes('لا يتوقف شيء في المتجر، ويمكنك مراجعتها والموافقة عليها الآن.'));
+ s.w.close();
+ s=await screen('/app/',seedFor(xs));await wait(600);assert.equal(s.$('#ra_line'),null,'nothing for the seller');s.w.close();
  srv.close();fs.rmSync(UP,{recursive:true,force:true});console.log('app-subscription OK');process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1)});
