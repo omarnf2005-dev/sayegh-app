@@ -35,6 +35,7 @@ export function Settings() {
         <li><Link to="/security" className={CARD}><b className="text-title text-ink">التحقق الثنائي</b><span className="text-muted">رمز من تطبيق المصادقة عند الدخول</span></Link></li>
         {owner ? <li><Link to="/price-source" className={CARD}><b className="text-title text-ink">مصدر الأسعار</b><span className="text-muted">يدوي أو تلقائي من IQWealth، ومفتاحه وحالة الجلب</span></Link></li> : null}
         {owner ? <li><Link to="/store-settings" className={CARD}><b className="text-title text-ink">إعدادات المتجر</b><span className="text-muted">الوسم والكسر والعملة والامتثال وواتساب</span></Link></li> : null}
+        {owner ? <li><Link to="/invoice-info" className={CARD}><b className="text-title text-ink">معلومات الفاتورة</b><span className="text-muted">العنوان والهاتف والإجازة والختم وسياسة الإرجاع</span></Link></li> : null}
         {owner ? <li><Link to="/wages" className={CARD}><b className="text-title text-ink">الأجور والمنشأ</b><span className="text-muted">أجور المصنعية لكل منشأ وعيار، وتفعيل المنشأ وإضافته</span></Link></li> : null}
         <li><Link to="/notices" className={CARD}><b className="text-title text-ink">إشعارات المنصة</b><span className="text-muted">رسائل إدارة المنصة إلى متجرك</span></Link></li>
         {owner ? <li><Link to="/subscription" className={CARD}><b className="text-title text-ink">الاشتراك</b><span className="text-muted">الباقة والحالة والسجل والمستندات وتصدير البيانات</span></Link></li> : null}
