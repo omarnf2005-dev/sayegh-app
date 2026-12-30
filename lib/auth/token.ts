@@ -16,8 +16,8 @@ function loadSecret(file?: any) {
   const s = crypto.randomBytes(48).toString('hex'); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, s, { mode: 0o600 }); return s;
 }
 const b64 = (o?: any) => Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString('base64url');
-// M1.5.7 (SEC-1): يوقَّع الرمز بمفتاح الجلسات المشتق، وkid حقل في الحمولة الموقَّعة. والرمز بلا kid (صدر قبل M1.5.7 بالجذر نفسه) يُقبل
-// حتى انتهاء صلاحيته المكتوبة فيه، وبشرط ألا تتجاوز 12 ساعة من الآن (أطول صلاحية صدرت)؛ ويُحذف هذا المسار في P8a.
+// M1.5.7 (SEC-1): يوقَّع الرمز بمفتاح الجلسات المشتق، وkid حقل في الحمولة الموقَّعة. ومنذ P8a.4 يُرفض الرمز بلا kid (كان يُقبل
+// حتى صلاحيته منذ M1.5.7)، فجلسة صدرت قبل M1.5.7 تعود إلى الدخول.
 // FX.6 (SEC-4): sv إصدار جلسة الحساب حين صدر الرمز (users.sess_ver)، وsid معرّف هذه الجلسة وحدها؛ resolveSession يرفض رمزاً sv فيه
 // أقدم من إصدار الحساب إلا جلسة الجهاز الذي غيّر الحساب بنفسه (users.sess_keep)
 const newSid = () => crypto.randomBytes(12).toString('base64url');
@@ -30,8 +30,7 @@ function readToken(t?: any) {
   if (!s) return null;
   const d = keys.jsonOf(p), now = Date.now();
   if (!d) return null;
-  if (d.kid !== undefined) { const key = keys.forVerify('session', d.kid); if (!key || !keys.macOk(key, h + '.' + p, s)) return null; }
-  else if (!keys.macOk(secretKey(), h + '.' + p, s) || !(d.exp <= now + SESSION_MS)) return null;
+  const key = keys.forVerify('session', d.kid); if (!key || !keys.macOk(key, h + '.' + p, s)) return null; // P8a.4: لا رمز بلا kid
   return d.exp > now ? d : null;
 }
 
