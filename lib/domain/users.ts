@@ -14,6 +14,7 @@ const need = (c?: any, m?: any) => { if (!c) throw new Reject('INVALID', m); };
 // M1.5.3: hashPw وpasswordMatches نُقلتا إلى lib/auth/password.ts، وB32 وb32enc وb32dec وtotp وverifyTotp إلى lib/auth/totp.ts
 // (نقلاً لا حذفاً)، ويستوردها هذا الملف ويعيد تصديرها بالأسماء نفسها
 import { hashPw, passwordMatches } from '../auth/password.ts';
+import { guardKeys, isLocked, recordFail, clearPair } from '../auth/guard.ts'; // FX.5b: لكل IP ولكل زوج في القاعدة
 import { b32enc, b32dec, totp, verifyTotp } from '../auth/totp.ts';
 
 // ===== قفل الدخول =====
@@ -84,9 +85,11 @@ async function register(db?: any, body?: any, ip: any = null) {
 
 // صفوف users تُقرأ بأعمدة مسمّاة لا بـ *: جدول PostgreSQL فيه عمود seq (بديل rowid) لا يوجد في SQLite (M1.2b، PR F)
 // دخول بالاسم وكلمة المرور (وبالتحقق الثنائي إن كان مفعّلاً). تُرجع { choose } أو { user, storeName }
-async function login(db?: any, fails?: any, body?: any) {
+async function login(db?: any, fails?: any, body?: any, ip?: any) { // ip: عنوان الطلب (FX.5b)، وبلا عنوان لا عدّاد للعنوان ولا للزوج
   const ref = normName(body.store_id), name = String(body.name || '').trim(), key = ref.toLowerCase() + '|' + name;
   assertNotLocked(fails.get(key) || { n: 0, until: 0 }); // رفض مبكر رخيص؛ القرار الحاسم أدناه بعد القراءات
+  const gk = guardKeys(ip, key);
+  if (await isLocked(db, gk, Date.now())) throw new Reject('LOCKED', 'محاولات كثيرة، انتظر قليلاً'); // FX.5b: قبل كلفة scrypt
   // اسم المتجر قد يتكرر في بيانات قديمة: نطابق كلمة المرور في كل المتاجر المحتملة بدل رفض الدخول
   // كل قراءات القاعدة أولاً (await)، ثم مقطع متزامن واحد بلا await: قراءة f والتحقق من القفل والمطابقة وfailLock،
   // فلا تضيع تحديثات العدّاد ولا يمرّ تدفّق متوازٍ من القفل (قبل التحويل كان المقطع كله متزامناً)
@@ -98,7 +101,7 @@ async function login(db?: any, fails?: any, body?: any) {
   for (const { st, u } of rows) if (u && await passwordMatches(u, body.password)) cands.push({ u, st });
   const f = fails.get(key) || { n: 0, until: 0 };
   assertNotLocked(f);
-  if (!cands.length) { failLock(fails, key, f); throw new Reject('AUTH', 'بيانات الدخول غير صحيحة — تأكد من اسم المتجر (أو رمزه) واسم المستخدم وكلمة المرور'); }
+  if (!cands.length) { failLock(fails, key, f); await recordFail(db, gk, Date.now()); throw new Reject('AUTH', 'بيانات الدخول غير صحيحة — تأكد من اسم المتجر (أو رمزه) واسم المستخدم وكلمة المرور'); }
   let pick: any = cands[0];
   if (cands.length > 1) {
     pick = cands.find((c?: any) => c.st.id === String(body.pick || ''));
@@ -107,9 +110,10 @@ async function login(db?: any, fails?: any, body?: any) {
   const { u, st } = pick;
   if (u.totp_on) {
     if (!body.code) throw new Reject('TOTP_REQUIRED', 'أدخل رمز التحقق الثنائي من تطبيق المصادقة');
-    if (!verifyTotp(u.totp_secret, body.code)) { failLock(fails, key, f); throw new Reject('AUTH', 'رمز التحقق غير صحيح'); }
+    if (!verifyTotp(u.totp_secret, body.code)) { failLock(fails, key, f); await recordFail(db, gk, Date.now()); throw new Reject('AUTH', 'رمز التحقق غير صحيح'); }
   }
   fails.delete(key);
+  await clearPair(db, gk);
   await stampLogin(db, u);
   return { user: u, storeName: st.name };
 }

@@ -15,6 +15,8 @@ import { actionLists, LISTS } from '../domain/actions.ts';
 import { verifyTotp } from '../auth/totp.ts';
 import { makeToken, readToken, SESSION_MS } from '../auth/admin-token.ts';
 import { clientOf } from '../db/client-of.ts';
+import { clientIp } from './http.ts';
+import { guardKeys, isLocked, recordFail, clearPair } from '../auth/guard.ts'; // FX.5b: لكل IP ولكل زوج في القاعدة
 import { backupsView, backupPath, checkBackup, restoreFrom, saveUpload, BackupError, UPLOAD_MAX, UPLOAD_MSG } from '../domain/backups.ts';
 import { quiesce } from './maintenance.ts';
 import { pipeline } from 'node:stream/promises';
@@ -396,6 +398,8 @@ function handler(db?: any, opts: any = {}) {
       if (sub === '/login' && req.method === 'POST') {
         const name = String(body.name || '').trim(), key = name.toLowerCase();
         if ((fails.get(key) || { n: 0, until: 0 }).until > now) throw new AdminError(429, 'LOCKED', 'محاولات كثيرة، انتظر دقيقة'); // رفض مبكر رخيص؛ القرار الحاسم أدناه بعد القراءة
+        const gk = guardKeys(clientIp(req), 'admin:' + key); // FX.5b: العنوان من clientIp (خلف الوسيط)، لا عنوان المقبس وحده
+        if (await isLocked(db, gk, now)) throw new AdminError(429, 'LOCKED', 'محاولات كثيرة، انتظر قليلاً');
         const a: any = await clientOf(db).one('SELECT * FROM platform_admins WHERE name=? AND active=1', [name]);
         const pwGood = await pwOk(a || DUMMY_ADMIN, body.password); // FX.5a: scrypt غير المتزامن مع القراءات، قبل المقطع المتزامن
         // بعد القراءة (await) مقطع متزامن واحد بلا await: قراءة f والتحقق من القفل والمطابقة وتحديث العدّاد، كما في users.login،
@@ -406,9 +410,10 @@ function handler(db?: any, opts: any = {}) {
         const good = !!a && pwGood && codeGood;
         if (!good) {
           f.n++; if (f.n >= 5) { f.until = now + 60e3; f.n = 0; } fails.set(key, f);
+          await recordFail(db, gk, now);
           await clientOf(db).run("INSERT INTO platform_audit(t,admin_id,admin_name,role,action,reason) VALUES(?,NULL,?,'','admin.login_failed','')", [now, name.slice(0, 80)]); // الاسم المُدخَل فقط، بلا كلمة مرور أو رمز
           throw new AdminError(401, 'AUTH', 'بيانات الدخول أو رمز التحقق غير صحيحة'); }
-        fails.delete(key); await clientOf(db).run('UPDATE platform_admins SET last_login=? WHERE id=?', [now, a.id]);
+        fails.delete(key); await clearPair(db, gk); await clientOf(db).run('UPDATE platform_admins SET last_login=? WHERE id=?', [now, a.id]);
         await clientOf(db).run("INSERT INTO platform_audit(t,admin_id,admin_name,role,action,reason,ip) VALUES(?,?,?,?,'admin.login','',?)", [now, a.id, a.name, a.role, ip]);
         return send(200, { token: makeToken(a, now), admin: { id: a.id, name: a.name, role: a.role }, expires_at: now + SESSION_MS }), true;
       }

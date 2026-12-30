@@ -227,6 +227,9 @@ CREATE TRIGGER IF NOT EXISTS ret_no_update BEFORE UPDATE ON sale_returns BEGIN S
 CREATE TRIGGER IF NOT EXISTS ret_no_delete BEFORE DELETE ON sale_returns BEGIN SELECT RAISE(ABORT,'sale returns are immutable'); END;
 CREATE TRIGGER IF NOT EXISTS retl_no_update BEFORE UPDATE ON sale_return_lines BEGIN SELECT RAISE(ABORT,'sale return lines are immutable'); END;
 CREATE TRIGGER IF NOT EXISTS retl_no_delete BEFORE DELETE ON sale_return_lines BEGIN SELECT RAISE(ABORT,'sale return lines are immutable'); END;
+-- FX.5b (0019_login_guard.sql): عدّادات محاولات الدخول الفاشلة لكل IP ولكل زوج (IP وحساب)، بقفل يتضاعف عند كل تكرار. بلا بيانات متجر
+CREATE TABLE IF NOT EXISTS login_guard(k TEXT NOT NULL PRIMARY KEY, fails INTEGER NOT NULL DEFAULT 0, locks INTEGER NOT NULL DEFAULT 0, lock_until INTEGER NOT NULL DEFAULT 0, t INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_login_guard_t ON login_guard(t);
 -- M3.4c.0: ما طُبع له ملصق من القطع (آخر وقت ومن طبعه وكم مرة)، ليعرفه كل جهاز في المتجر. و0005_labels.sql في PostgreSQL
 CREATE TABLE IF NOT EXISTS item_labels(store_id TEXT NOT NULL, item_id TEXT NOT NULL, t INTEGER NOT NULL, by TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(store_id,item_id));
 CREATE TABLE IF NOT EXISTS store_meta(store_id TEXT PRIMARY KEY, tags TEXT NOT NULL DEFAULT '[]', notes TEXT NOT NULL DEFAULT '', governorate TEXT NOT NULL DEFAULT '');

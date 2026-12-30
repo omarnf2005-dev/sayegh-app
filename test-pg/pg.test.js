@@ -372,7 +372,8 @@ const BIGINT_TIME = new Set(['t', 'gp_t', 't_sent', 'received_t', 'created_t', '
   'last_activity', 'taken_at', // store_daily_snapshots (P5-S1.1)
   'starts_at', 'ends_at', 'delivered_at', // platform_messages and message_deliveries (P4-S.1)
   'last_login_at', // users (P5-S2.3)
-  'recorded_at']); // invoices and sale_returns (INV.8)
+  'recorded_at', // invoices and sale_returns (INV.8)
+  'lock_until']); // login_guard (FX.5b)
 const BIGINT_MONEY = new Set(['total', 'price', 'fee', 'amount', 'amount_iqd', 'price_iqd', 'value_iqd', 'extra_iqd', 'shipping', 'fees', 'gp_in', 'total_cost',
   'stamp_fee', 'aml_usd', 'amount_claimed', 'refund_amount', 'gp', 'cost', 'metal', 'wage', 'stamp', 'mrr_iqd']); // invoice_lines (D19) joins db.js in batch 4 PR 4.1
 const BIGINT_COUNTER = new Set(['seq', 'last', 'cursor']); // stores.seq, reviews.seq, receipt_counters.last, audit.seq, changes.cursor, users/origins/branches.seq
@@ -482,8 +483,8 @@ test('tenant tables: every table with a store-like key is known; those without a
         AND NOT EXISTS (SELECT 1 FROM information_schema.columns c WHERE c.table_schema='public' AND c.table_name=t.table_name AND c.column_name='store_id')
       `;
     assert.deepEqual(rows.map((r) => r.table_name).sort(), [
-      'legal_documents', 'payment_methods', 'payment_submissions', 'plan_prices', 'plans', 'platform_admins',
-      'platform_messages', 'platform_settings', 'receipt_counters', 'schema_migrations', 'stores', // platform_messages: P4-S.1
+      'legal_documents', 'login_guard', 'payment_methods', 'payment_submissions', 'plan_prices', 'plans', 'platform_admins',
+      'platform_messages', 'platform_settings', 'receipt_counters', 'schema_migrations', 'stores', // platform_messages: P4-S.1; login_guard: FX.5b
     ]);
   });
 });
