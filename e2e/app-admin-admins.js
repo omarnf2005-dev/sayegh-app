@@ -1,7 +1,8 @@
 // M3.8.5 (خطة M3.8): المديرون وسجل التدقيق في لوحة مالك المنصة الجديدة، في jsdom على الخادم الحقيقي بمديرين ورموز حقيقية.
 // يثبت: المديرون للمالك وحده (الجدول، والإضافة ورسالة الخادم، والسر ورابط otpauth ورمز QR مرة واحدة، ولا شيء منها في أي تخزين ولا يبقى بعد
 // «تم»، والسر يعمل في الدخول، والتعطيل والتفعيل، ولا تعطيل لآخر مالك، وتصفير التحقق الثنائي بتأكيد وسرّه الجديد)؛ وسجل التدقيق للمالك والمالية
-// (الأعمدة والتسميات، والتصفية ببداية الإجراء، والصفحات، ولا سجلات)؛ والأدوار. ومراقب CSP لا يلتقط شيئاً في أي حالة.
+// (الأعمدة والتسميات، والتصفية ببداية الإجراء، والصفحات، ولا سجلات)؛ والأدوار. ومراقب CSP لا يلتقط شيئاً في أي حالة. ومنذ BM.6: «تغيير
+// الاسم» بتأكيده ورسائل الخادم، والاسم الجديد يدخل، واسم المالك نفسه في الجلسة والترويسة بعد تغييره.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader,VirtualConsole}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),{totp}=require('../lib/auth/totp.ts'),A=require('../admin'),{qrPath}=require('../web/src/admin/admins.ts');
 const {cspWatch}=require('./csp-watch.js');
@@ -75,6 +76,22 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  assert.ok(!s.stores().includes(ns),'in no storage');
  s.d.dispatchEvent(new s.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.ok(await until(()=>!s.dlg()),'Escape closes');assert.ok(!s.text().includes(ns));
  s.csp('reset');
+ // BM.6: تغيير الاسم
+ const field=nm=>s.rowOf(nm).querySelector('form input'),saveName=nm=>s.click(s.btn('حفظ الاسم',s.rowOf(nm)));
+ s.click(s.btn('تغيير الاسم',s.rowOf('new1')));assert.ok(await until(()=>field('new1')),'the field in the row');assert.equal(field('new1').value,'new1','starts with the current name');
+ s.type('#'+field('new1').id,'ab');saveName('new1');assert.ok(await until(()=>s.msg()==='اسم المدير من 3 إلى 40 حرفاً'),'too short, from the server');
+ s.type('#'+field('new1').id,'fin1');saveName('new1');assert.ok(await until(()=>s.msg()==='الاسم مستخدم لمدير آخر'),'a taken name');
+ n=s.confirms.length;s.type('#'+field('new1').id,'new1');saveName('new1');assert.ok(await until(()=>s.msg()==='الاسم الجديد مثل الحالي'),'the same name');assert.equal(s.confirms.length,n,'no confirm for the same name');
+ s.w.__confirm=false;n=s.reqs.length;s.type('#'+field('new1').id,'new2');saveName('new1');await wait(150);
+ assert.equal(s.confirms.at(-1),'سيدخل new1 من الآن باسم new2، وتبقى العمليات القديمة باسمه الأول.');assert.equal(s.reqs.length,n,'declined: nothing sent');
+ s.w.__confirm=true;saveName('new1');assert.ok(await until(()=>s.msg()==='تغيّر الاسم. يدخل من الآن باسم new2.'),'renamed');
+ assert.ok(await until(()=>s.rowOf('new2')&&!s.rowOf('new1')&&!field('new2')),'the new name in the table, the field closed');
+ assert.ok((await call('POST','/admin/api/login',{name:'new2',password:'new-pass-1234',code:totp(codes[0])})).token,'signs in with the new name');
+ s.click(s.btn('تغيير الاسم',s.rowOf('owner1')));assert.ok(await until(()=>field('owner1')));s.type('#'+field('owner1').id,'owner-main');saveName('owner1');
+ assert.ok(await until(()=>s.msg()==='تغيّر الاسم. يدخل من الآن باسم owner-main.'),'the owner renamed');
+ assert.equal(JSON.parse(s.w.sessionStorage.getItem('adm_admin')).name,'owner-main','the session');assert.ok(await until(()=>s.text().includes('owner-main · مالك')),'the header');
+ assert.ok(await until(()=>s.rowOf('owner-main')&&s.rowOf('owner-main').cells[0].textContent==='owner-main (أنت)'),'still himself');
+ s.csp('rename');
  // المالية والدعم: ليس لدورهما، بلا طلب
  for(const seed of [sf,ss]){s=await screen('/app/admin/admins',seed);assert.ok(await until(()=>s.text().includes('هذا القسم ليس لدورك.')));await wait(100);assert.ok(!s.reqs.some(r=>r.includes('/admin/api/admins')),'no request')}
 

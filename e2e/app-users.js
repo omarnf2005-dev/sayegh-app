@@ -1,7 +1,8 @@
 // M3.2.6 (خطة M3.2): شاشة المستخدمين (/app/users) في jsdom على الخادم الحقيقي، من نسخة الاختبار web/dist-e2e/ (تفشل إن غابت). يثبت:
 // القائمة (الدور، والمالك بلا زر تعطيل لنفسه)، وإضافة بائع ومحاسب ورسائل الخادم (القصيرة والمكرر)، والتعطيل وأنه يقطع الدخول ثم
 // التفعيل، وإعادة تعيين كلمة المرور (القصيرة لا تُرسل)، وإعادة ضبط التحقق الثنائي بتأكيد، وصفحات من 500 و«عرض المزيد»، ودون اتصال،
-// وأن غير المالك لا يرى القائمة، والروابط.
+// وأن غير المالك لا يرى القائمة، والروابط. ومنذ BM.6: «مدير فرع» بفرعه والفرع بجانب الدور، و«تغيير الاسم» بتأكيده ورسائل الخادم، واسم
+// المالك نفسه في جلسة الجهاز بعد تغييره.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),{totp}=require('../lib/auth/totp.ts'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -42,7 +43,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  s.set('#un','علي');s.set('#up','short');await s.press(s.btn('إضافة'));await say(s,'كلمة المرور 8 أحرف على الأقل','a short password');
  assert.equal(s.w.__posts,0,'checked before any request');
  s.set('#up','seller-pass-1');await s.press(s.btn('إضافة'));await say(s,'تمت الإضافة','added');
- assert.ok(await until(()=>s.row('علي')&&/بائع/.test(s.row('علي').textContent)),'shown, as a seller');assert.deepEqual([s.$('#un').value,s.$('#up').value],['',''],'cleared');
+ assert.ok(await until(()=>s.row('علي')&&/بائع/.test(s.row('علي').textContent)),'shown, as a seller');assert.ok(!/·/.test(s.row('علي').textContent),'one branch: no branch beside the role');assert.deepEqual([s.$('#un').value,s.$('#up').value],['',''],'cleared');
  s.set('#un','علي');s.set('#up','seller-pass-2');await s.press(s.btn('إضافة'));await say(s,'الاسم مستخدم','a taken name');
  s.set('#un','سارة');s.set('#ur','accountant');s.set('#up','acct-pass-1');await s.press(s.btn('إضافة'));assert.ok(await until(()=>s.row('سارة')&&/محاسب/.test(s.row('سارة').textContent)),'an accountant');
  assert.ok((await login('سارة','acct-pass-1')).token,'the accountant can sign in');
@@ -63,12 +64,38 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.equal(s.w.__upd.length,0,'declined: nothing sent');
  s.w.__yes=true;await s.press(s.inRow('علي','إعادة ضبط 2FA'));await say(s,'أُعيد الضبط','reset');assert.ok(await until(()=>!s.inRow('علي','إعادة ضبط 2FA')),'no more 2FA');
  assert.ok((await login('علي','new-seller-1')).token,'signs in without a code');s.w.close();
+ // 4b) BM.6: مدير الفرع وتغيير الاسم
+ s=await screen(seedFor(r));assert.ok(await until(()=>s.row('علي')),'the list');s.set('#ur','manager');s.set('#un','ليلى');s.set('#up','manager-pass-0');await s.press(s.btn('إضافة'));
+ assert.ok(await until(()=>s.row('ليلى')&&/مدير فرع · الفرع الرئيسي/.test(s.row('ليلى').textContent)),'a manager shows his branch, even with one branch');s.w.close();
+ db.prepare("INSERT INTO branches(id,store_id,name,active) VALUES('b2',?,'فرع الكرادة',1)").run(A);
+ s=await screen(seedFor(r));assert.ok(await until(()=>s.row('علي')&&[...s.$('#ub').options].some(o=>o.value==='b2')),'the store branches in the form');
+ assert.ok(/بائع · الفرع الرئيسي/.test(s.row('علي').textContent),'the branch beside the role');assert.ok(!/·/.test(s.row('أحمد').textContent),'no branch for the owner');
+ assert.equal(s.d.querySelector('label[for=ub]').textContent,'الفرع');s.set('#ur','manager');assert.ok(await until(()=>s.d.querySelector('label[for=ub]').textContent==='فرع المدير'),'the manager branch label');
+ s.set('#un','كريم');s.set('#ub','b2');s.set('#up','manager-pass-1');await s.press(s.btn('إضافة'));await say(s,'تمت الإضافة','a manager');
+ assert.ok(await until(()=>s.row('كريم')&&/مدير فرع · فرع الكرادة/.test(s.row('كريم').textContent)),'shown as the manager of his branch');
+ const km=await login('كريم','manager-pass-1');assert.equal(km.user.role,'manager');assert.equal(db.prepare("SELECT branch_id FROM users WHERE store_id=? AND name='كريم'").get(A).branch_id,'b2');
+ await s.press(s.inRow('علي','تغيير الاسم'));const nid='#'+s.row('علي').querySelector('form input').id;assert.equal(s.$(nid).value,'علي','starts with the current name');
+ const save=()=>s.press([...s.row('علي').querySelectorAll('form button')].find(b=>b.textContent==='حفظ الاسم'));
+ s.set(nid,'  ');await save();await say(s,'اكتب اسم المستخدم','an empty name');assert.equal(s.w.__upd.filter(b=>'name' in b).length,0,'not sent');
+ s.set(nid,'علي');await save();await say(s,'الاسم الجديد مثل الحالي','the same name, from the server');assert.equal(s.w.__confirm.length,0,'no confirm for the same name');
+ s.set(nid,'كريم');s.w.__yes=true;await save();await say(s,'الاسم مستخدم في هذا المتجر','a current name');
+ s.w.__yes=false;s.w.__confirm=[];s.set(nid,'علي حسن');await save();await wait(150);
+ assert.deepEqual(s.w.__confirm,['سيدخل علي من الآن باسم علي حسن، وتبقى العمليات القديمة باسمه الأول.']);assert.equal(s.w.__upd.filter(b=>b.name==='علي حسن').length,0,'declined: not sent');
+ s.w.__yes=true;await save();await say(s,'تغيّر الاسم. يدخل من الآن باسم علي حسن.','renamed');
+ assert.ok(await until(()=>s.row('علي حسن')&&!s.row('علي')),'the new name in the list');assert.ok((await login('علي حسن','new-seller-1')).token,'signs in with the new name');
+ assert.equal((await login('علي','new-seller-1')).token,undefined,'not with the old one');
+ await s.press(s.inRow('سارة','تغيير الاسم'));const sid2='#'+s.row('سارة').querySelector('form input').id;s.set(sid2,'علي');
+ await s.press([...s.row('سارة').querySelectorAll('form button')].find(b=>b.textContent==='حفظ الاسم'));await say(s,'هذا الاسم كان لمستخدم آخر في المتجر، فلا يُعاد استعماله','a former name');
+ await s.press(s.inRow('أحمد','تغيير الاسم'));const oid='#'+s.row('أحمد').querySelector('form input').id;s.set(oid,'أحمد الكبير');
+ await s.press([...s.row('أحمد').querySelectorAll('form button')].find(b=>b.textContent==='حفظ الاسم'));await say(s,'تغيّر الاسم. يدخل من الآن باسم أحمد الكبير.','the owner renamed');
+ const mine=JSON.parse(s.w.localStorage.getItem(C.KEY));assert.equal(mine.auth.user.name,'أحمد الكبير');assert.equal(mine.lastUser,'أحمد الكبير');
+ assert.ok(await until(()=>s.row('أحمد الكبير')&&s.inRow('أحمد الكبير','تغيير الاسم')&&!s.inRow('أحمد الكبير','تعطيل')),'still himself: no disable button');s.w.close();
  // 5) صفحات من 500
  const ins=db.prepare?db:null;assert.ok(ins,'the test database');
  for(let i=0;i<505;i++)db.prepare('INSERT INTO users(id,store_id,name,role,salt,hash,has_pw) VALUES(?,?,?,?,?,?,0)').run(C.uid(),A,'م'+String(i).padStart(3,'0'),'seller','x','x');
  s=await screen(seedFor(r));assert.ok(await until(()=>s.rows().length===500),'500 on the first page');assert.ok(s.btn('عرض المزيد'),'show more');
- await s.press(s.btn('عرض المزيد'));assert.ok(await until(()=>s.rows().length===508),'the rest');assert.equal(s.btn('عرض المزيد'),undefined,'no more');
- assert.equal(new Set(s.rows().map(li=>li.querySelector('b').textContent)).size,508,'no row twice');s.w.close();
+ await s.press(s.btn('عرض المزيد'));assert.ok(await until(()=>s.rows().length===510),'the rest');assert.equal(s.btn('عرض المزيد'),undefined,'no more');
+ assert.equal(new Set(s.rows().map(li=>li.querySelector('b').textContent)).size,510,'no row twice');s.w.close();
  // 6) دون اتصال، وغير المالك، والروابط
  s=await screen(seedFor(r),'/app/users',true);assert.ok(await until(()=>/تعذّر التحميل \(أوفلاين\)/.test(s.text())),'offline');s.w.close();
  s=await screen(seedFor(st));await wait(300);assert.equal(s.rows().length,0);assert.ok(/المالك وحده يدير المستخدمين/.test(s.text()));s.w.close();
