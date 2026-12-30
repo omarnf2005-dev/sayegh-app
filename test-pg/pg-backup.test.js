@@ -142,13 +142,17 @@ test('deploy/pg-backup.sh --once: one dump named by the UTC day, checked, the ne
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('deploy/docker-compose.yml: pgbackup is a separate postgres:17-alpine service behind the pg profile, sharing the data volume; the app image is unchanged', () => {
+test('deploy/docker-compose.yml: pgbackup is a separate postgres:17-alpine service behind the pg profile, sharing the data volume, given only PGBACKUP_URL and BACKUP_REMOTE from .env; the app image is unchanged', () => {
   const c = fs.readFileSync(path.join(__dirname, '..', 'deploy', 'docker-compose.yml'), 'utf8');
   const svc = c.slice(c.indexOf('  pgbackup:'), c.indexOf('  caddy:'));
   assert.match(svc, /image: postgres:17-alpine/);
   assert.match(svc, /profiles: \[ "pg" \]/);
   assert.match(svc, /"dhahab-data:\/data"/);
   assert.match(svc, /BACKUP_DIR: \/data\/backups/);
+  // لا env_file: الحاوية لا تأخذ من .env إلا سلسلة الاتصال وBACKUP_REMOTE، فلا تصلها أسرار التطبيق (مراجعة المنسّق على #401)
+  assert.doesNotMatch(svc, /env_file/);
+  assert.deepEqual([...svc.matchAll(/\$\{([A-Z_]+)/g)].map((m) => m[1]).sort(), ['BACKUP_REMOTE', 'PGBACKUP_URL']);
+  assert.doesNotMatch(svc, /JWT_SECRET|DATA_KEY|KEY_GEN_/);
   assert.match(c, /environment: \{ DB_FILE: \/data\/dhahab\.db, BACKUP_DIR: \/data\/backups/); // المجلد نفسه الذي تعرضه اللوحة
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'deploy', 'Dockerfile'), 'utf8'), /postgresql-client|pg_dump/);
 });

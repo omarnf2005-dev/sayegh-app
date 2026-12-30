@@ -11,13 +11,13 @@ services:
     environment: { DB_FILE: /data/dhahab.db, BACKUP_DIR: /data/backups, ARCHIVE_DIR: /data/archives, TRUST_PROXY: "1" }
     volumes: [ "dhahab-data:/data" ]
   # P8a.5: نسخة PostgreSQL اليومية (deploy/pg-backup.sh، وdocs/user-guide.md ٦-ز) في مجلد النسخ المشترك، فتعرضها لوحة المنصة.
-  # تعمل حين تكون القاعدة PostgreSQL وحدها: شغّلها بـ --profile pg، واضبط PGBACKUP_URL في ../.env (اتصال مباشر أو بوضع الجلسة).
+  # تعمل حين تكون القاعدة PostgreSQL وحدها: شغّلها بـ --profile pg و--env-file ../.env وفيه PGBACKUP_URL (اتصال مباشر أو بوضع الجلسة).
+  # بلا env_file: لا تأخذ الخدمة من .env إلا PGBACKUP_URL وBACKUP_REMOTE، فلا تصلها أسرار التطبيق (JWT_SECRET وDATA_KEY وKEY_GEN_*).
   pgbackup:
     image: postgres:17-alpine
     profiles: [ "pg" ]
     restart: always
-    env_file: ../.env
-    environment: { BACKUP_DIR: /data/backups, BACKUP_KEEP: "14", BACKUP_EVERY: "86400" }
+    environment: { PGBACKUP_URL: "${PGBACKUP_URL:-}", BACKUP_REMOTE: "${BACKUP_REMOTE:-}", BACKUP_DIR: /data/backups, BACKUP_KEEP: "14", BACKUP_EVERY: "86400" }
     entrypoint: [ "/bin/sh", "/pg-backup.sh" ]
     volumes: [ "dhahab-data:/data", "./pg-backup.sh:/pg-backup.sh:ro" ]
   caddy:
