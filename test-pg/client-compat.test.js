@@ -1892,7 +1892,10 @@ test('reports.ts sums what V.rp shows for a day, and its groups row for row', as
   assert.deepEqual(its.slice().sort(), want.slice().sort(), 'by carat then by origin, the same rows');
   assert.deepEqual(x.byK.map((a) => [a.key, a.n]), [['24', 1], ['21', 3], ['18', 1]], 'largest value first, with the count of lines');
   assert.deepEqual(x.byO.map((a) => a.key), ['تركي', 'إماراتي', 'عراقي']);
-  assert.deepEqual(RP.cashUp(x), { cash: 63812345, card: 990500, scrap: 270480, net: 63812345 - 270480 }, 'the scrap is paid in cash');
+  assert.deepEqual(RP.cashUp(x), { cash: 63812345, card: 990500, scrap: 270480, back: 0, net: 63812345 - 270480 }, 'the scrap is paid in cash');
+  assert.deepEqual(RP.cashUp(x, 1250000), { cash: 63812345, card: 990500, scrap: 270480, back: 1250000, net: 63812345 - 270480 - 1250000 }, 'INV.4b: and the cash paid back for sale returns');
+  assert.deepEqual(RP.refunded([{ total: 1000000 }, { total: 250000 }]), { n: 2, total: 1250000 });
+  { const q = RP.periodOf('custom', Date.now(), '2026-12-01', '2026-12-30'), r = RP.rangeMs(q); assert.equal(RP.returnsUrl(q), '/returns?from=' + r.from + '&to=' + r.to, 'the period by return time, bounded like /invoices'); }
   assert.deepEqual([RP.pct(x.wage, x.total), RP.pct(1, 0), RP.pct(1, 3)], ['2.2', null, '33.3']);
 });
 

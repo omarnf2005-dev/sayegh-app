@@ -91,7 +91,16 @@ export function sales(inv: readonly Invoice[]): Sales {
 export const pct = (part: number, whole: number): string | null => (whole > 0 ? (Math.round((part / whole) * 1000) / 10).toFixed(1) : null);
 
 /** مطابقة الصندوق: النقد المتوقع صافياً بعد ما دُفع للكسر (نقداً دائماً). */
-export const cashUp = (x: Sales) => ({ cash: x.cash, card: x.card, scrap: x.scrap.paid, net: x.cash - x.scrap.paid });
+/** INV.4b: النقد المتوقع يطرح المردود نقداً لمرتجعات البيع في الفترة (بوقت المرتجع، من GET /returns)، ومبيعات الفترة كما هي لأن الفاتورة لا تُمسّ. */
+export const cashUp = (x: Sales, back = 0) => ({ cash: x.cash, card: x.card, scrap: x.scrap.paid, back, net: x.cash - x.scrap.paid - back });
+
+// ----- مرتجعات البيع (INV.4b) -----
+export type Ret = { no: string; t: number; by: string; total: number; branch_id: string; invoice_no: string; items: string[] };
+/** مرتجعات الفترة من الخادم بوقت المرتجع، وحدود الفترة كـ invoicesUrl. */
+export const returnsUrl = (p: Period): string => { const r = rangeMs(p); return '/returns?from=' + r.from + '&to=' + r.to; };
+export const pickReturns = (b: Record<string, unknown>): Ret[] => (Array.isArray(b.rows) ? b.rows : []) as Ret[];
+export const NO_RET = 'لم تُقرأ مرتجعات البيع من الخادم، فلم يُطرح المردود منها من النقد المتوقع.';
+export const refunded = (r: readonly Ret[]): { n: number; total: number } => ({ n: r.length, total: r.reduce((a, x) => a + x.total, 0) });
 
 // ----- «يحتاج انتباهك» -----
 export type Audit = { seq?: number; t: number; type: string; user: string; det: string; reviewed?: boolean; pend?: boolean };

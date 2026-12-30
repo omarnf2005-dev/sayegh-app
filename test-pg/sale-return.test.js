@@ -8,6 +8,7 @@
 //     a piece already returned;
 //  3. who: the owner anywhere, the branch manager in the invoice's branch only, the seller and the accountant not at all;
 //  4. both tables are append-only and exported;
+//  4b. the cash paid back, by return time and branch, in /returns (INV.4b);
 //  5. on PostgreSQL the same under RLS, the index read, and two parallel returns of one piece from two servers: one return.
 // Needs DATABASE_URL for the PostgreSQL half (npm run test:pg). Separate from `npm test` (the 412 stay untouched).
 if (!process.env.DATABASE_URL) {
@@ -129,6 +130,24 @@ test('who: the owner anywhere, the branch manager in the invoice branch only, no
   assert.deepEqual([r.status, r.return_no], ['applied', no('R', 2, 1)], 'his branch, its own counter');
   assert.equal(db.prepare('SELECT by,branch_id FROM sale_returns WHERE store_id=? AND id=?').get(store, 'ret-' + r.op_id).branch_id, 'b2');
   assert.equal((await ret(O, s2.id, [m2])).return_no, no('R', 2, 2), 'the owner in another branch, that branch\'s counter');
+});
+
+test('INV.4b: the cash paid back, by return time and branch, in /returns', async () => {
+  const a = await piece(), m = await piece('b2'), s = await sale([a]), s2 = await sale([m]);
+  const la = JSON.parse(db.prepare('SELECT lines FROM invoices WHERE store_id=? AND id=?').get(store, s.id).lines)[0].total;
+  const lm = JSON.parse(db.prepare('SELECT lines FROM invoices WHERE store_id=? AND id=?').get(store, s2.id).lines)[0].total;
+  const r = await ret(O, s.id, [a]), r2 = await ret(Mg, s2.id, [m]);
+  assert.deepEqual(Object.keys(await call('GET', '/reports/daily', O)).filter((k) => k !== 's').sort(), ['by_carat', 'by_origin', 'by_payment', 'date', 'grams', 'invoices', 'scrap', 'total'], '/reports/daily keeps its contract (test8.js)');
+  const rows = (await call('GET', '/returns', O)).rows;
+  assert.deepEqual(Object.keys(rows[0]).sort(), ['branch_id', 'by', 'invoice_no', 'items', 'no', 't', 'total'].sort());
+  assert.deepEqual(rows.slice(0, 2).map((x) => [x.no, x.invoice_no, x.total, x.items, x.branch_id]), [[r2.return_no, s2.invoice_no, lm, [m], 'b2'], [r.return_no, s.invoice_no, la, [a], 'main']], 'newest first');
+  assert.ok((await call('GET', '/returns', Mg)).rows.every((x) => x.branch_id === 'b2'), 'the manager sees their branch only');
+  assert.ok((await call('GET', '/returns', Ac)).rows.every((x) => x.branch_id === 'main'), 'the accountant sees their branch only');
+  assert.equal((await call('GET', '/returns', Sl)).s, 403, 'not the seller');
+  assert.equal((await call('GET', '/returns?from=' + (Date.now() + 864e5), O)).rows.length, 0, 'by return time');
+  assert.equal((await call('GET', '/returns?to=' + (Date.now() + 8 * 864e5), O)).rows.length, 0, 'seven days before to by default');
+  assert.equal((await call('GET', '/returns?from=1&to=' + (Date.now() + 400 * 864e5), O)).rows.length, 0, 'a year at most');
+  assert.deepEqual((await call('GET', '/returns?from=x', O)).s, 400);
 });
 
 test('both tables are append-only and exported', () => {

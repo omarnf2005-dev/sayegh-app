@@ -20,7 +20,7 @@ import { unstamped } from './home.ts';
 import { g, mq } from './items.ts';
 import type { Invoice } from './Receipt.tsx';
 import {
-  attLabel, attempts, attention, CAP_NOTE, cashUp, capped, complianceBadge, withCapNote, csvLines, csvName, csvText, CSV_HEAD, invoicesUrl, largeUrl, localInvoices, onDevice, pct, periodOf,
+  attLabel, attempts, attention, CAP_NOTE, cashUp, capped, NO_RET, pickReturns, refunded, returnsUrl, type Ret, complianceBadge, withCapNote, csvLines, csvName, csvText, CSV_HEAD, invoicesUrl, largeUrl, localInvoices, onDevice, pct, periodOf,
   periodProblem, reviewPayload, sales, unconfirmed, type Attention, type Kind, type Period,
 } from './reports.ts';
 import { api, msg } from './session.ts';
@@ -77,13 +77,15 @@ function Attn({ a, go }: { a: Attention; go: (to: string) => void }) {
   );
 }
 
-function Sales({ p, rows, toCompliance, toAudit }: { p: Period; rows: Invoice[]; toCompliance: (() => void) | null; toAudit: () => void }) {
+type Rets = { data: Ret[] | null; err: string; busy: boolean };
+
+function Sales({ p, rows, ret, toCompliance, toAudit }: { p: Period; rows: Invoice[]; ret: Rets; toCompliance: (() => void) | null; toAudit: () => void }) {
   const CUR = useCur();
   const s = useStored(), mark = s.auth?.user.role === 'owner' || s.auth?.user.role === 'manager'; // BM.7: ومدير الفرع «تمت المراجعة» لمحاولات فرعه
   const x = sales(rows), max = Math.max(1, ...x.byK.map((a) => a.total)), unc = unconfirmed(s), [af, setAf] = useState(''), at = attempts(s, p, af);
   const go = (id: string) => (id === 'compliance' ? toCompliance?.() : id === 'audit' ? toAudit() : document.getElementById('rp_unc')?.scrollIntoView({ block: 'start' }));
   const review = (seq: number) => { enqueue(localStorage, 'review.mark', reviewPayload(seq), undefined, '#' + seq); changed(); };
-  const share = pct(x.wage, x.total), c = cashUp(x);
+  const share = pct(x.wage, x.total), back = ret.data ? refunded(ret.data) : null, c = cashUp(x, back ? back.total : 0);
   return (
     <>
       <section aria-label="المجاميع" className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -132,7 +134,8 @@ function Sales({ p, rows, toCompliance, toAudit }: { p: Period; rows: Invoice[];
       </div>
       <section aria-label="مطابقة الصندوق" className="flex flex-wrap items-center gap-4 rounded-[14px] border border-[#2d2719] bg-[#17140d] p-4 text-[#f4edda]">
         <div className="flex-1"><div className="font-extrabold">مطابقة الصندوق للفترة</div>
-          <div className="num text-[13px] text-[#cfc6ad]">النقد المتوقع {f(c.net)} · البطاقة {f(c.card)} · المدفوع للكسر {f(c.scrap)}</div></div>
+          <div className="num text-[13px] text-[#cfc6ad]">النقد المتوقع {f(c.net)} · البطاقة {f(c.card)} · المدفوع للكسر {f(c.scrap)}{back && back.n ? <> · المردود لمرتجعات البيع {f(c.back)}</> : null}</div>
+          {ret.err ? <div className="text-[13px] text-[#cfc6ad]">{NO_RET}</div> : null}</div>
       </section>
       <section id="rp_unc" aria-labelledby="rp_unct" className={CARD}>
         <h2 id="rp_unct" className="mb-1 text-[16px] font-extrabold">عمليات لم يؤكد فيها القبض ({unc.filter((a) => !a.done).length} بانتظار المراجعة)</h2>
@@ -169,18 +172,20 @@ function Sales({ p, rows, toCompliance, toAudit }: { p: Period; rows: Invoice[];
   );
 }
 
-function Cash({ rows }: { rows: Invoice[] }) {
+function Cash({ rows, ret }: { rows: Invoice[]; ret: Rets }) {
   const CUR = useCur();
-  const c = cashUp(sales(rows));
+  const back = ret.data ? refunded(ret.data) : null, c = cashUp(sales(rows), back ? back.total : 0);
   const line = (k: string, v: number, bold = false) => <div className={'flex justify-between gap-3 ' + (bold ? 'border-t border-line pt-2 font-extrabold' : '')}><span>{k}</span><span className="num">{f(v)} {CUR}</span></div>;
   return (
     <section aria-labelledby="rp_c" className={CARD + ' flex max-w-[520px] flex-col gap-2'}>
       <h2 id="rp_c" className="text-[16px] font-extrabold">مطابقة الصندوق</h2>
       {line('مبيعات نقدية', c.cash)}
       {line('المدفوع نقداً لشراء الكسر', c.scrap)}
+      {back ? <div className="flex justify-between gap-3"><span>المردود نقداً لمرتجعات البيع{back.n ? <span className="num text-[13px] text-muted"> ({back.n} مرتجع)</span> : null}</span><span className="num">{f(c.back)} {CUR}</span></div> : null}
+      {ret.err ? <Alert tone="warn">{NO_RET}</Alert> : ret.busy ? <p className="text-[13px] text-muted">جارٍ قراءة مرتجعات البيع…</p> : null}
       {line('النقد المتوقع في الصندوق', c.net, true)}
       {line('مبيعات البطاقة (POS)', c.card)}
-      <p className="text-[13px] text-muted">من فواتير الفترة وحدها. قارن النقد المتوقع بما في الصندوق، والبطاقة بكشف جهاز POS.</p>
+      <p className="text-[13px] text-muted">من فواتير الفترة ومرتجعاتها. قارن النقد المتوقع بما في الصندوق، والبطاقة بكشف جهاز POS.</p>
     </section>
   );
 }
@@ -192,6 +197,7 @@ export function Reports() {
   const open = (k: Tab, t = '') => { setAuType(t); setTab(k); };
   const p = kind === 'custom' && cp ? cp : periodOf(kind === 'custom' ? 'today' : kind);
   const d = useInvoices(p), staff = role === 'owner' || role === 'accountant', mgr = role === 'manager', [tick, setTick] = useState(0);
+  const ret = useGet((staff || mgr) && !(kind === 'custom' && !cp) ? returnsUrl(p) : null, pickReturns, tick); // INV.4b
   const large = useGet(staff && !(kind === 'custom' && !cp) ? largeUrl(p) : null, pickLarge, tick), badge = large.data ? complianceBadge(large.data.rows) : 0;
   if (!staff && !mgr) return <AppShell section="rp"><h1 className="text-screen font-extrabold">التقارير</h1><Alert>التقارير للمالك والمحاسب ومدير الفرع.</Alert></AppShell>;
   const pick = (k: Kind) => { setKind(k); setPerr(''); if (k !== 'custom') setCp(null); };
@@ -238,7 +244,7 @@ export function Reports() {
               : (
                 <>
                   {cut ? <Alert tone="warn">{CAP_NOTE}</Alert> : null}
-                  {tab === 'sales' ? <Sales p={p} rows={d.rows} toCompliance={staff ? () => open('compliance') : null} toAudit={() => open('audit', 'محاولة منع')} /> : <Cash rows={d.rows} />}
+                  {tab === 'sales' ? <Sales p={p} rows={d.rows} ret={ret} toCompliance={staff ? () => open('compliance') : null} toAudit={() => open('audit', 'محاولة منع')} /> : <Cash rows={d.rows} ret={ret} />}
                 </>
               )}
       </div>
