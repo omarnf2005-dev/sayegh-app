@@ -8,7 +8,7 @@ import * as billing from './billing.ts';
 import './legal.ts'; // M1.6.8: المسارات التي تستعمل legal في lib/api/admin.ts؛ يبقى الاستيراد لترتيب التحميل نفسه
 import './payments.ts'; // M1.6.8: كذلك payments
 // M1.5.3: b32enc وverifyTotp من lib/auth/totp.ts استيراداً ثابتاً، بدل الاستيراد الكسول من server.js (وهي الدالتان نفسهما)
-import { b32enc } from '../auth/totp.ts'; // M1.6.8: verifyTotp يستعمله المعالج في lib/api/admin.ts
+import { b32enc, sealSeed } from '../auth/totp.ts'; // M1.6.8: verifyTotp يستعمله المعالج في lib/api/admin.ts
 import '../auth/keys.ts'; // M1.6.8: keys يستعمله رمز المدير في lib/auth/admin-token.ts؛ يبقى الاستيراد لترتيب التحميل نفسه
 import { clientOf, withTx } from '../db/client-of.ts';
 import { lockRows } from '../db/store-lock.ts'; // M1.6.8: withStoreTx تستعمله المسارات في lib/api/admin.ts
@@ -44,7 +44,7 @@ async function createAdmin(db: any, { name, password, role = 'owner' }: any, now
   return withTx(db, tx, async (t?: any) => { // R5: فحص الاسم ثم الإدراج معاملة واحدة (كانا متزامنين بلا await بينهما)
     if (await t.one('SELECT 1 FROM platform_admins WHERE name=?', [name])) throw new AdminError(409, 'EXISTS', 'اسم المدير مستخدم');
     const id = crypto.randomUUID(), salt = crypto.randomBytes(16).toString('hex'), secret = newTotpSecret();
-    await t.run('INSERT INTO platform_admins(id,name,salt,hash,role,totp_secret,active,created_at) VALUES(?,?,?,?,?,?,1,?)', [id, name, salt, await hashPw(password, salt), role, secret, now]);
+    await t.run('INSERT INTO platform_admins(id,name,salt,hash,role,totp_secret,active,created_at) VALUES(?,?,?,?,?,?,1,?)', [id, name, salt, await hashPw(password, salt), role, sealSeed(secret), now]); // FX.7b (SEC-6): مشفّرة في الراحة، والصريحة تُعاد مرة واحدة
     return { id, name, role, totp_secret: secret, otpauth: otpauth(name, secret) };
   });
 }

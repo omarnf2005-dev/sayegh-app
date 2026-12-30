@@ -15,7 +15,7 @@ const need = (c?: any, m?: any) => { if (!c) throw new Reject('INVALID', m); };
 // (نقلاً لا حذفاً)، ويستوردها هذا الملف ويعيد تصديرها بالأسماء نفسها
 import { hashPw, passwordMatches } from '../auth/password.ts';
 import { guardKeys, isLocked, recordFail, clearPair } from '../auth/guard.ts'; // FX.5b: لكل IP ولكل زوج في القاعدة
-import { b32enc, b32dec, totp, verifyTotp } from '../auth/totp.ts';
+import { b32enc, b32dec, totp, verifyTotp, isSealed, sealSeed, seedOk } from '../auth/totp.ts'; // FX.7: seedOk وsealSeed للبذرة المشفَّرة
 import { sessionLive } from '../auth/token.ts'; // FX.6: إصدار الجلسة
 
 // ===== قفل الدخول =====
@@ -111,7 +111,7 @@ async function login(db?: any, fails?: any, body?: any, ip?: any) { // ip: عن�
   const { u, st } = pick;
   if (u.totp_on) {
     if (!body.code) throw new Reject('TOTP_REQUIRED', 'أدخل رمز التحقق الثنائي من تطبيق المصادقة');
-    if (!verifyTotp(u.totp_secret, body.code)) { failLock(fails, key, f); await recordFail(db, gk, Date.now()); throw new Reject('AUTH', 'رمز التحقق غير صحيح'); }
+    if (!seedOk(u.totp_secret, body.code)) { failLock(fails, key, f); await recordFail(db, gk, Date.now()); throw new Reject('AUTH', 'رمز التحقق غير صحيح'); }
   }
   fails.delete(key);
   await clearPair(db, gk);
@@ -119,8 +119,13 @@ async function login(db?: any, fails?: any, body?: any, ip?: any) { // ip: عن�
   return { user: u, storeName: st.name };
 }
 // P5-S2.3: وقت آخر دخول ناجح، تحت قفل المتجر، لدرجة الصحة («آخر دخول» بجانب «آخر نشاط»، قرار المنسّق التقني بتفويض المالك العام)
+// FX.7 (SEC-6): وفي المعاملة نفسها تُعاد كتابة البذرة الصريحة القديمة مشفّرة، بشرط أنها لم تتغيّر منذ قُرئت
 async function stampLogin(db?: any, u?: any, now: number = Date.now()) {
-  await withStoreTx(db, u.store_id, null, (t?: any) => t.run('UPDATE users SET last_login_at=? WHERE store_id=? AND id=?', [now, u.store_id, u.id]));
+  await withStoreTx(db, u.store_id, null, async (t?: any) => {
+    await t.run('UPDATE users SET last_login_at=? WHERE store_id=? AND id=?', [now, u.store_id, u.id]);
+    if (typeof u.totp_secret === 'string' && u.totp_secret && !isSealed(u.totp_secret))
+      await t.run('UPDATE users SET totp_secret=? WHERE store_id=? AND id=? AND totp_secret=?', [sealSeed(u.totp_secret), u.store_id, u.id, u.totp_secret]);
+  });
 }
 
 // Google: تسجيل متجر جديد بعد التحقق من الرمز (التحقق نفسه يبقى في server.js لأنه غير متزامن)
@@ -245,17 +250,17 @@ async function totpSetup(db?: any, fails?: any, a?: any, body?: any) {
       if (!body.code) throw new Reject('TOTP_REQUIRED', 'أدخل رمز التحقق الثنائي الحالي لإعادة الإعداد');
       const key = 'totp|' + a.id, f = fails.get(key) || { n: 0, until: 0 };
       assertNotLocked(f);
-      if (!verifyTotp(cur.totp_secret, body.code)) { failLock(fails, key, f); throw new Reject('AUTH', 'رمز التحقق غير صحيح'); }
+      if (!seedOk(cur.totp_secret, body.code)) { failLock(fails, key, f); throw new Reject('AUTH', 'رمز التحقق غير صحيح'); }
       fails.delete(key);
     }
-    await t.run('UPDATE users SET totp_secret=?,totp_on=0 WHERE id=?', [secret, a.id]);
+    await t.run('UPDATE users SET totp_secret=?,totp_on=0 WHERE id=?', [sealSeed(secret), a.id]); // FX.7: مشفّرة في الراحة، والصريحة للمستخدم مرة واحدة
   });
   return { secret, uri: `otpauth://totp/Dhahab:${encodeURIComponent(a.name)}?secret=${secret}&issuer=Dhahab` };
 }
 async function totpEnable(db?: any, a?: any, body?: any) {
   return withStoreTx(db, a.store_id, null, async (t?: any) => { // 3b PR 7: معاملة مقفلة واحدة
     const u = await t.one('SELECT totp_secret FROM users WHERE id=?', [a.id]); need(u.totp_secret, 'ابدأ الإعداد أولاً');
-    if (!verifyTotp(u.totp_secret, body.code)) throw new Reject('INVALID', 'الرمز غير صحيح — تأكد من وقت جهازك');
+    if (!seedOk(u.totp_secret, body.code)) throw new Reject('INVALID', 'الرمز غير صحيح — تأكد من وقت جهازك');
     await t.run('UPDATE users SET totp_on=1 WHERE id=?', [a.id]); await bumpSess(t, a.store_id, a.id, a.sid); await audit(db, a.store_id, a.name, 'مستخدم', 'تفعيل التحقق الثنائي', undefined, t); return { ok: true };
   });
 }
@@ -270,7 +275,7 @@ async function totpDisable(db?: any, fails?: any, a?: any, body?: any) {
     if (!(await passwordMatches(u, body.password))) { failLock(fails, key, f); throw new Reject('AUTH', 'كلمة المرور غير صحيحة'); }
     if (u.totp_on) {
       if (!body.code) throw new Reject('TOTP_REQUIRED', 'أدخل رمز التحقق الثنائي الحالي لإيقافه');
-      if (!verifyTotp(u.totp_secret, body.code)) { failLock(fails, key, f); throw new Reject('AUTH', 'رمز التحقق غير صحيح'); }
+      if (!seedOk(u.totp_secret, body.code)) { failLock(fails, key, f); throw new Reject('AUTH', 'رمز التحقق غير صحيح'); }
     }
     fails.delete(key);
     await t.run('UPDATE users SET totp_on=0,totp_secret=NULL WHERE id=?', [a.id]); await bumpSess(t, a.store_id, a.id, a.sid); await audit(db, a.store_id, a.name, 'مستخدم', 'إيقاف التحقق الثنائي', undefined, t); return { ok: true };

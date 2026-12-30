@@ -2,10 +2,10 @@
 // - الجذر: JWT_SECRET ثم DATA_KEY (بترتيب الجلسات منذ البداية)، ثم سر عشوائي للعملية إن لم يُضبط أيهما. يُثبَّت عند أول استعمال كي لا
 //   تتغيّر توقيعات الجلسات أثناء التشغيل (نُقل من lib/auth/token.ts، وكان فيه منذ M1.5.4). ومفتاح IQWealth وحده يقرأ المتغيّرين عند كل
 //   استدعاء ولا يقبل السر العشوائي، كما كان prices.ts يفعل، لكن بالترتيب نفسه (إصلاح الملاحظة (أ) من M1.5.6).
-// - المفتاح: HKDF-SHA256 من الجذر بوسم الغرض ورقم جيله. ووسم dhahab/totp-secret محجوز لـ SEC-6 ولا يُستعمل هنا.
+// - المفتاح: HKDF-SHA256 من الجذر بوسم الغرض ورقم جيله. ووسم dhahab/totp-secret كان محجوزاً لـ SEC-6، وصار غرضاً منذ FX.7a.
 // - kid: من الجذر والغرض والجيل بـ HKDF بوسم مستقل، 12 حرفاً base64url، فلا يكشف السر ولا المفتاح.
 // - التدوير: جيل لكل غرض (KEY_GEN_SESSION، KEY_GEN_ENTITLEMENT، KEY_GEN_ADMIN_SESSION، KEY_GEN_PAYMENT_METHOD، KEY_GEN_IQWEALTH_KEY؛
-//   الافتراضي 1)، وجذور سابقة في JWT_SECRET_PREVIOUS (مفصولة بفواصل) للتحقق وفكّ التشفير فقط، لا للتوقيع ولا للتشفير.
+//   KEY_GEN_TOTP_SECRET منذ FX.7a؛ الافتراضي 1)، وجذور سابقة في JWT_SECRET_PREVIOUS (مفصولة بفواصل) للتحقق وفكّ التشفير فقط، لا للتوقيع ولا للتشفير.
 //   الرمز يُقبل بجيل غرضه الحالي وحده (فرفع الجيل يبطل رموزه)، والنص المشفَّر يُفكّ بأي جيل من 1 إلى الحالي (فلا تُفقد بيانات).
 // ورقة لا تستورد إلا node:crypto، فلا حلقة تحميل.
 import crypto from 'node:crypto';
@@ -13,8 +13,9 @@ import crypto from 'node:crypto';
 const LABELS: Record<string, string> = {
   session: 'dhahab/session', entitlement: 'dhahab/entitlement', 'admin-session': 'dhahab/admin-session',
   'payment-method': 'dhahab/payment-method', 'iqwealth-key': 'dhahab/iqwealth-key',
+  'totp-secret': 'dhahab/totp-secret', // FX.7a (SEC-6): بذور التحقق الثنائي في الراحة، بالوسم الذي حُجز لها في M1.5.7
 };
-const RESERVED = ['dhahab/totp-secret']; // SEC-6
+const RESERVED: string[] = []; // كان ['dhahab/totp-secret'] حتى FX.7a
 
 const RANDOM_SECRET = crypto.randomBytes(32).toString('hex');
 let cachedSecret: string | null = null;
@@ -33,8 +34,9 @@ function label(purpose: string) {
   if (!l) throw new Error('غرض مفتاح غير معروف: ' + purpose);
   return l;
 }
+const genName = (purpose: string) => 'KEY_GEN_' + purpose.toUpperCase().replace(/-/g, '_');
 function genOf(purpose: string) {
-  const name = 'KEY_GEN_' + purpose.toUpperCase().replace(/-/g, '_'), v = process.env[name];
+  const name = genName(purpose), v = process.env[name];
   if (v === undefined || v === '') return 1;
   const n = Number(v);
   if (!/^\d+$/.test(v) || !Number.isSafeInteger(n) || n < 1) throw new Error(`${name} يجب أن يكون عدداً صحيحاً موجباً`);
@@ -108,6 +110,17 @@ function bootProblem(env: any = process.env) {
     return `لا يُقلع الخادم في الإنتاج: JWT_SECRET ${why(env.JWT_SECRET)}. ولّد سراً بطول 96 حرفاً بالأمر: ${GEN_CMD}`;
   if (env.DATA_KEY !== undefined && env.DATA_KEY.length < MIN_ROOT)
     return `لا يُقلع الخادم في الإنتاج: DATA_KEY مضبوط لكنه ${env.DATA_KEY === '' ? 'فارغ' : 'أقصر من 32 حرفاً'}. احذفه أو ولّد له سراً بالأمر: ${GEN_CMD}`;
+  // FX.7a (SEC-1، مراجعة المنسّق لـ M1.5.9): جيل كل غرض وجذوره السابقة تُفحص عند الإقلاع، لا عند أول استعمال. واسم KEY_GEN_ لا يعرفه
+  // الخادم خطأ كتابة على الأرجح، فرفع الجيل الذي قصده لم يحدث؛ فيُرفض هو أيضاً. والرسائل تسمّي المتغير ولا تطبع قيمته
+  const known = Object.keys(LABELS).map(genName);
+  for (const k of Object.keys(env).filter((k) => k.startsWith('KEY_GEN_')).sort()) {
+    if (!known.includes(k)) return `لا يُقلع الخادم في الإنتاج: ${k} ليس اسماً يعرفه الخادم. الأسماء المعروفة: ${known.join('، ')}`;
+    const v = env[k]; if (v === undefined || v === '') continue;
+    if (!/^\d+$/.test(v) || !Number.isSafeInteger(Number(v)) || Number(v) < 1) return `لا يُقلع الخادم في الإنتاج: ${k} يجب أن يكون عدداً صحيحاً موجباً`;
+  }
+  const prev = String(env.JWT_SECRET_PREVIOUS || '').split(',').map((x: string) => x.trim());
+  if (env.JWT_SECRET_PREVIOUS !== undefined && env.JWT_SECRET_PREVIOUS !== '')
+    for (let i = 0; i < prev.length; i++) if (prev[i]!.length < MIN_ROOT) return `لا يُقلع الخادم في الإنتاج: الجذر رقم ${i + 1} في JWT_SECRET_PREVIOUS ${prev[i] === '' ? 'فارغ' : 'أقصر من 32 حرفاً'}`;
   return null;
 }
 

@@ -4,7 +4,7 @@
 // (الأعمدة والتسميات، والتصفية ببداية الإجراء، والصفحات، ولا سجلات)؛ والأدوار. ومراقب CSP لا يلتقط شيئاً في أي حالة. ومنذ BM.6: «تغيير
 // الاسم» بتأكيده ورسائل الخادم، والاسم الجديد يدخل، واسم المالك نفسه في الجلسة والترويسة بعد تغييره.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader,VirtualConsole}=require('jsdom'),assert=require('assert');
-const {open}=require('../db'),{createApp}=require('../server'),{totp}=require('../lib/auth/totp.ts'),A=require('../admin'),{qrPath}=require('../web/src/admin/admins.ts');
+const {open}=require('../db'),{createApp}=require('../server'),{totp,openSeed}=require('../lib/auth/totp.ts'),A=require('../admin'),{qrPath}=require('../web/src/admin/admins.ts');
 const {cspWatch}=require('./csp-watch.js');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -52,7 +52,8 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  s.type('#an','new1');s.type('#ap','short');s.click(s.btn('إضافة'));assert.ok(await until(()=>s.msg()==='كلمة المرور 10 أحرف على الأقل'),'the server message');
  s.type('#ap','new-pass-1234');s.type('#ar','finance');s.click(s.btn('إضافة'));
  assert.ok(await until(()=>s.dlg()&&s.$('#ad_t').textContent==='تم إنشاء المدير'),'the secret dialog');
- const na=db.prepare("SELECT * FROM platform_admins WHERE name='new1'").get();assert.equal(na.role,'finance');
+ // FX.7 (SEC-6): البذرة مشفّرة في القاعدة، فيُقارَن ما يعرضه الحوار بها بعد فكّها
+ const na0=db.prepare("SELECT * FROM platform_admins WHERE name='new1'").get(),na={...na0,totp_secret:openSeed(na0.totp_secret)};assert.equal(na.role,'finance');assert.ok(na0.totp_secret.startsWith('v2:')&&!na0.totp_secret.includes(na.totp_secret),'sealed in the database');
  const codes=[...s.dlg().querySelectorAll('code')].map(c=>c.textContent);assert.equal(codes[0],na.totp_secret,'the secret');assert.ok(codes[1].startsWith('otpauth://totp/')&&codes[1].includes('secret='+na.totp_secret),'the otpauth link');
  assert.ok(s.dlg().textContent.includes('احتفظ بسر التحقق الثنائي الآن — لن يُعرض مرة أخرى.'));
  const svg=s.dlg().querySelector('svg[role=img]');assert.equal(svg.getAttribute('aria-label'),'رمز QR لإعداد التحقق الثنائي');assert.equal(svg.querySelector('path').getAttribute('d'),qrPath(codes[1]).d,'the QR of the link');
@@ -71,7 +72,7 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  s.w.__confirm=false;let n=s.reqs.length;s.click(s.btn('تصفير التحقق الثنائي',s.rowOf('sup1')));await wait(150);assert.equal(s.confirms.at(-1),'تصفير التحقق الثنائي لهذا المدير؟');assert.equal(s.reqs.length,n,'cancelled: no request');
  s.w.__confirm=true;s.click(s.btn('تصفير التحقق الثنائي',s.rowOf('sup1')));
  assert.ok(await until(()=>s.dlg()&&s.$('#ad_t').textContent==='سر جديد'),'the new secret');
- const ns=db.prepare("SELECT totp_secret FROM platform_admins WHERE name='sup1'").get().totp_secret;assert.notEqual(ns,sup.totp_secret);
+ const ns=openSeed(db.prepare("SELECT totp_secret FROM platform_admins WHERE name='sup1'").get().totp_secret);assert.notEqual(ns,sup.totp_secret);
  assert.equal(s.dlg().querySelector('code').textContent,ns);assert.ok(s.dlg().textContent.includes('sup1'));assert.ok(s.dlg().querySelector('svg[role=img] path'));
  assert.ok(!s.stores().includes(ns),'in no storage');
  s.d.dispatchEvent(new s.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));assert.ok(await until(()=>!s.dlg()),'Escape closes');assert.ok(!s.text().includes(ns));

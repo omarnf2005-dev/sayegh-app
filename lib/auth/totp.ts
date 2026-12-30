@@ -1,6 +1,7 @@
 // M1.5.3 (docs/migration-plan.md, M1.5): نُقل من lib/domain/users.ts (وقبله users.js) بلا تغيير منطق ولا حذف سطر. يستورده
 // lib/domain/users.ts ويعيد تصديره، ولوحة المنصة (lib/domain/admin.ts) استيراداً ثابتاً بدل الكسول من server.js. الأنواع تصف ولا تغيّر.
 import crypto from 'node:crypto';
+import * as keys from './keys.ts';
 
 // ===== التحقق الثنائي (TOTP — RFC 6238) متوافق مع Google/Microsoft Authenticator =====
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -13,4 +14,11 @@ function totp(secret?: any, t: any = Date.now()) {
 }
 const verifyTotp = (secret?: any, code?: any, t: any = Date.now()) => /^\d{6}$/.test(String(code).trim()) && [-1, 0, 1].some((d?: any) => totp(secret, t + d * 30000) === String(code).trim());
 
-export { b32enc, b32dec, totp, verifyTotp };
+// FX.7a (SEC-6): البذرة في الراحة نص مشفَّر v2:<kid>: بمفتاح الغرض totp-secret، ولا تُخزَّن صريحة بعد اليوم. والبذرة الصريحة التي كُتبت
+// قبل FX.7a تُقرأ كما هي، وتُعاد كتابتها مشفّرة عند أول دخول ناجح أو إعداد جديد. وفشل الفكّ (مفتاح لا يُعرف أو نص تالف) بذرة فارغة،
+// وseedOk يرفض البذرة الفارغة: b32dec يتجاهل كل حرف خارج الأبجدية، فلا يُمرَّر إلى verifyTotp إلا بذرة مفكوكة غير فارغة (فشل مغلق)
+const isSealed = (s?: any) => typeof s === 'string' && s.startsWith('v2:');
+const sealSeed = (secret: string) => keys.seal('totp-secret', secret);
+const openSeed = (stored?: any) => (typeof stored !== 'string' || !stored ? '' : isSealed(stored) ? keys.open('totp-secret', stored) : stored);
+const seedOk = (stored?: any, code?: any, t: any = Date.now()) => { const s = openSeed(stored); return !!s && verifyTotp(s, code, t); };
+export { b32enc, b32dec, totp, verifyTotp, isSealed, sealSeed, openSeed, seedOk };
