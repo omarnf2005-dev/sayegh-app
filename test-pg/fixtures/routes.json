@@ -8,7 +8,12 @@
       "roles": [
         "owner",
         "accountant"
-      ]
+      ],
+      "sub": {
+        "feature": "block",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -17,7 +22,12 @@
       "anon": "401 AUTH غير مصرّح",
       "roles": [
         "owner"
-      ]
+      ],
+      "sub": {
+        "feature": "block",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -27,7 +37,12 @@
       "roles": [
         "owner",
         "accountant"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -37,7 +52,12 @@
       "roles": [
         "owner",
         "accountant"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -48,7 +68,12 @@
         "owner",
         "accountant",
         "manager"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -58,7 +83,12 @@
       "roles": [
         "owner",
         "accountant"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -70,7 +100,8 @@
         "seller",
         "accountant",
         "manager"
-      ]
+      ],
+      "sub": "open"
     },
     {
       "method": "GET",
@@ -80,7 +111,12 @@
       "roles": [
         "owner",
         "manager"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -89,7 +125,12 @@
       "anon": "401 AUTH غير مصرّح",
       "roles": [
         "owner"
-      ]
+      ],
+      "sub": {
+        "feature": "block",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -101,7 +142,12 @@
         "seller",
         "accountant",
         "manager"
-      ]
+      ],
+      "sub": {
+        "feature": "block",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -113,7 +159,12 @@
         "seller",
         "accountant",
         "manager"
-      ]
+      ],
+      "sub": {
+        "feature": "block",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -125,7 +176,12 @@
         "seller",
         "accountant",
         "manager"
-      ]
+      ],
+      "sub": {
+        "feature": "block",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -134,7 +190,12 @@
       "anon": "401 AUTH غير مصرّح",
       "roles": [
         "owner"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -144,7 +205,12 @@
       "roles": [
         "owner",
         "accountant"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -154,7 +220,12 @@
       "roles": [
         "owner",
         "accountant"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -166,7 +237,8 @@
         "seller",
         "accountant",
         "manager"
-      ]
+      ],
+      "sub": "open"
     },
     {
       "method": "GET",
@@ -178,7 +250,12 @@
         "seller",
         "accountant",
         "manager"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -190,7 +267,12 @@
         "seller",
         "accountant",
         "manager"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -202,7 +284,12 @@
         "seller",
         "accountant",
         "manager"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -214,7 +301,8 @@
         "seller",
         "accountant",
         "manager"
-      ]
+      ],
+      "sub": "open"
     },
     {
       "method": "GET",
@@ -226,7 +314,12 @@
         "seller",
         "accountant",
         "manager"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -238,7 +331,12 @@
         "seller",
         "accountant",
         "manager"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -248,7 +346,12 @@
       "roles": [
         "owner",
         "accountant"
-      ]
+      ],
+      "sub": {
+        "feature": "block",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -257,7 +360,12 @@
       "anon": "401 AUTH غير مصرّح",
       "roles": [
         "owner"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -266,7 +374,12 @@
       "anon": "401 AUTH غير مصرّح",
       "roles": [
         "owner"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -275,7 +388,12 @@
       "anon": "401 AUTH غير مصرّح",
       "roles": [
         "owner"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -284,7 +402,12 @@
       "anon": "401 AUTH غير مصرّح",
       "roles": [
         "owner"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -293,7 +416,12 @@
       "anon": "401 AUTH غير مصرّح",
       "roles": [
         "owner"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -303,7 +431,12 @@
       "roles": [
         "owner",
         "accountant"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -315,7 +448,12 @@
         "seller",
         "accountant",
         "manager"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -324,7 +462,12 @@
       "anon": "401 AUTH غير مصرّح",
       "roles": [
         "owner"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -335,7 +478,12 @@
         "owner",
         "accountant",
         "manager"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -346,7 +494,12 @@
         "owner",
         "accountant",
         "manager"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -357,7 +510,12 @@
         "owner",
         "accountant",
         "manager"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -368,7 +526,12 @@
         "owner",
         "accountant",
         "manager"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -379,7 +542,12 @@
         "owner",
         "accountant",
         "manager"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -390,7 +558,12 @@
         "owner",
         "accountant",
         "manager"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -402,7 +575,12 @@
         "seller",
         "accountant",
         "manager"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -411,7 +589,12 @@
       "anon": "401 AUTH غير مصرّح",
       "roles": [
         "owner"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -423,7 +606,12 @@
         "seller",
         "accountant",
         "manager"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -432,7 +620,12 @@
       "anon": "401 AUTH غير مصرّح",
       "roles": [
         "owner"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -444,7 +637,12 @@
         "seller",
         "accountant",
         "manager"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "GET",
@@ -454,7 +652,12 @@
       "roles": [
         "owner",
         "manager"
-      ]
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "POST",
@@ -464,7 +667,12 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "block",
+        "readonly": "block",
+        "reaccept": "block"
+      }
     },
     {
       "method": "POST",
@@ -474,7 +682,12 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "block",
+        "readonly": "block",
+        "reaccept": "block"
+      }
     },
     {
       "method": "POST",
@@ -484,7 +697,12 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "block",
+        "reaccept": "block"
+      }
     },
     {
       "method": "POST",
@@ -495,7 +713,12 @@
         "owner",
         "accountant"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "block",
+        "readonly": "pass",
+        "reaccept": "block"
+      }
     },
     {
       "method": "POST",
@@ -508,7 +731,12 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "POST",
@@ -521,7 +749,8 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": "open"
     },
     {
       "method": "POST",
@@ -534,7 +763,8 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": "open"
     },
     {
       "method": "POST",
@@ -547,7 +777,8 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": "open"
     },
     {
       "method": "POST",
@@ -560,7 +791,12 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "POST",
@@ -573,7 +809,8 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": "open"
     },
     {
       "method": "POST",
@@ -586,7 +823,12 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "POST",
@@ -599,7 +841,12 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "POST",
@@ -612,7 +859,12 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "POST",
@@ -623,7 +875,12 @@
         "owner",
         "manager"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "block",
+        "reaccept": "block"
+      }
     },
     {
       "method": "POST",
@@ -633,7 +890,12 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "POST",
@@ -646,7 +908,12 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "POST",
@@ -659,7 +926,12 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "POST",
@@ -669,7 +941,12 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "POST",
@@ -679,7 +956,12 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "POST",
@@ -689,7 +971,12 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 3200000
+      "bodyLimit": 3200000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "POST",
@@ -699,7 +986,12 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "block",
+        "reaccept": "block"
+      }
     },
     {
       "method": "POST",
@@ -709,7 +1001,12 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "block",
+        "reaccept": "block"
+      }
     },
     {
       "method": "POST",
@@ -719,7 +1016,12 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "block",
+        "reaccept": "block"
+      }
     },
     {
       "method": "POST",
@@ -729,7 +1031,12 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "block",
+        "reaccept": "block"
+      }
     },
     {
       "method": "POST",
@@ -739,7 +1046,12 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "POST",
@@ -749,7 +1061,12 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "POST",
@@ -759,7 +1076,12 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "POST",
@@ -769,7 +1091,12 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "POST",
@@ -779,7 +1106,12 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "POST",
@@ -792,7 +1124,12 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
     },
     {
       "method": "POST",
@@ -803,7 +1140,12 @@
         "owner",
         "manager"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "block",
+        "reaccept": "block"
+      }
     },
     {
       "method": "POST",
@@ -814,7 +1156,12 @@
         "owner",
         "manager"
       ],
-      "bodyLimit": 2000000
+      "bodyLimit": 2000000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "block",
+        "reaccept": "block"
+      }
     }
   ],
   "admin": [
