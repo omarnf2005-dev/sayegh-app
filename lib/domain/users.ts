@@ -39,7 +39,7 @@ const nameTaken = async (db?: any, n?: any) => !!(await cross(clientOf(db), 'one
 async function mkUser(db?: any, store?: any, name?: any, role?: any, pw?: any, extra: any = {}, tx?: any) { // pw=null لحساب Google بلا كلمة مرور (يمكن تعيينها لاحقاً)
   const salt = crypto.randomBytes(16).toString('hex'), id = crypto.randomUUID();
   await (tx || clientOf(db)).run('INSERT INTO users(id,store_id,name,role,salt,hash,email,google_sub,has_pw) VALUES(?,?,?,?,?,?,?,?,?)',
-    [id, store, name, role, salt, hashPw(pw === null ? crypto.randomBytes(24).toString('hex') : pw, salt), extra.email || null, extra.google_sub || null, pw === null ? 0 : 1]);
+    [id, store, name, role, salt, await hashPw(pw === null ? crypto.randomBytes(24).toString('hex') : pw, salt), extra.email || null, extra.google_sub || null, pw === null ? 0 : 1]);
   return { id, name, role };
 }
 async function createStore(db?: any, storeName?: any, ownerName?: any, pw?: any, extra: any = {}) {
@@ -94,10 +94,10 @@ async function login(db?: any, fails?: any, body?: any) {
   for (const st of await cross(clientOf(db), 'all', 'dhahab_login_stores', [ref], 'SELECT id,name,created_at FROM stores WHERE id=? OR lower(name)=lower(?) ORDER BY created_at, id', [ref, ref]) as any[]) {
     rows.push({ st, u: await withStore(st.id, () => clientOf(db).one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE store_id=? AND name=? AND active=1 AND has_pw=1', [st.id, name])) }); // 4.4: قراءة مستخدم المتجر المرشّح في سياقه
   }
+  const cands = []; // FX.5a: المطابقة (scrypt غير المتزامن) مع القراءات قبل المقطع المتزامن، فيبقى المقطع بلا await
+  for (const { st, u } of rows) if (u && await passwordMatches(u, body.password)) cands.push({ u, st });
   const f = fails.get(key) || { n: 0, until: 0 };
   assertNotLocked(f);
-  const cands = [];
-  for (const { st, u } of rows) if (u && passwordMatches(u, body.password)) cands.push({ u, st });
   if (!cands.length) { failLock(fails, key, f); throw new Reject('AUTH', 'بيانات الدخول غير صحيحة — تأكد من اسم المتجر (أو رمزه) واسم المستخدم وكلمة المرور'); }
   let pick: any = cands[0];
   if (cands.length > 1) {
@@ -222,7 +222,7 @@ async function updateUser(db?: any, a?: any, body?: any) {
   if (body.totp_reset === true) await locked(async (t?: any) => { await t.run('UPDATE users SET totp_on=0,totp_secret=NULL WHERE id=?', [u.id]); await audit(db, a.store_id, a.name, 'مستخدم', `إعادة ضبط التحقق الثنائي لـ ${u.name}`, undefined, t); });
   if (body.password !== undefined) {
     need(String(body.password).length >= 8, 'كلمة المرور 8 أحرف على الأقل');
-    const salt = crypto.randomBytes(16).toString('hex'), hash = hashPw(String(body.password), salt); // scrypt قبل فتح المعاملة
+    const salt = crypto.randomBytes(16).toString('hex'), hash = await hashPw(String(body.password), salt); // scrypt قبل فتح المعاملة
     await locked(async (t?: any) => { await t.run('UPDATE users SET salt=?,hash=? WHERE id=?', [salt, hash, u.id]); await audit(db, a.store_id, a.name, 'مستخدم', `إعادة تعيين كلمة مرور ${u.name}`, undefined, t); });
   }
   return { ok: true };
@@ -261,7 +261,7 @@ async function totpDisable(db?: any, fails?: any, a?: any, body?: any) {
     const u = await t.one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE id=?', [a.id]);
     const key = 'totp|' + a.id, f = fails.get(key) || { n: 0, until: 0 };
     assertNotLocked(f);
-    if (!passwordMatches(u, body.password)) { failLock(fails, key, f); throw new Reject('AUTH', 'كلمة المرور غير صحيحة'); }
+    if (!(await passwordMatches(u, body.password))) { failLock(fails, key, f); throw new Reject('AUTH', 'كلمة المرور غير صحيحة'); }
     if (u.totp_on) {
       if (!body.code) throw new Reject('TOTP_REQUIRED', 'أدخل رمز التحقق الثنائي الحالي لإيقافه');
       if (!verifyTotp(u.totp_secret, body.code)) { failLock(fails, key, f); throw new Reject('AUTH', 'رمز التحقق غير صحيح'); }
@@ -276,9 +276,9 @@ async function changePassword(db?: any, fails?: any, a?: any, body?: any) {
   return withStoreTx(db, a.store_id, null, async (t?: any) => { // 3b PR 7: القراءة والتحقق والكتابة والتدقيق معاملة مقفلة واحدة
     const u = await t.one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE id=?', [a.id]), k = 'pw|' + a.id, f = fails.get(k) || { n: 0, until: 0 };
     assertNotLocked(f);
-    if (u.has_pw && !passwordMatches(u, body.old)) { failLock(fails, k, f); throw new Reject('AUTH', 'كلمة المرور الحالية غير صحيحة'); }
+    if (u.has_pw && !(await passwordMatches(u, body.old))) { failLock(fails, k, f); throw new Reject('AUTH', 'كلمة المرور الحالية غير صحيحة'); }
     need(String(body.new || '').length >= 8, 'كلمة المرور الجديدة 8 أحرف على الأقل');
-    const salt = crypto.randomBytes(16).toString('hex'); await t.run('UPDATE users SET salt=?,hash=?,has_pw=1 WHERE id=?', [salt, hashPw(String(body.new), salt), a.id]);
+    const salt = crypto.randomBytes(16).toString('hex'); await t.run('UPDATE users SET salt=?,hash=?,has_pw=1 WHERE id=?', [salt, await hashPw(String(body.new), salt), a.id]);
     await audit(db, a.store_id, a.name, 'مستخدم', 'تغيير كلمة المرور', undefined, t); return { ok: true };
   });
 }

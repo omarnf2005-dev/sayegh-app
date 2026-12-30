@@ -267,7 +267,7 @@ R('POST', '/admins/:id', OWN, async (c?: any) => {
     }
     let out: Rec = {};
     if (c.body.reset_totp === true) { const s = newTotpSecret(); await tx.run('UPDATE platform_admins SET totp_secret=? WHERE id=?', [s, a.id]); out = { totp_secret: s, otpauth: otpauth(nm, s) }; }
-    if (c.body.new_password) { if (!(String(c.body.new_password).length >= 10)) return { weak: true }; const salt = crypto.randomBytes(16).toString('hex'); await tx.run('UPDATE platform_admins SET salt=?,hash=? WHERE id=?', [salt, hashPw(c.body.new_password, salt), a.id]); }
+    if (c.body.new_password) { if (!(String(c.body.new_password).length >= 10)) return { weak: true }; const salt = crypto.randomBytes(16).toString('hex'); await tx.run('UPDATE platform_admins SET salt=?,hash=? WHERE id=?', [salt, await hashPw(c.body.new_password, salt), a.id]); }
     await tx.run('UPDATE platform_admins SET role=?,active=? WHERE id=?', [role, active ? 1 : 0, a.id]);
     return { a, role, active, out, weak: false, nm };
   });
@@ -397,11 +397,12 @@ function handler(db?: any, opts: any = {}) {
         const name = String(body.name || '').trim(), key = name.toLowerCase();
         if ((fails.get(key) || { n: 0, until: 0 }).until > now) throw new AdminError(429, 'LOCKED', 'محاولات كثيرة، انتظر دقيقة'); // رفض مبكر رخيص؛ القرار الحاسم أدناه بعد القراءة
         const a: any = await clientOf(db).one('SELECT * FROM platform_admins WHERE name=? AND active=1', [name]);
+        const pwGood = await pwOk(a || DUMMY_ADMIN, body.password); // FX.5a: scrypt غير المتزامن مع القراءات، قبل المقطع المتزامن
         // بعد القراءة (await) مقطع متزامن واحد بلا await: قراءة f والتحقق من القفل والمطابقة وتحديث العدّاد، كما في users.login،
         // فلا تضيع زيادات العدّاد ولا يمرّ تدفّق متوازٍ من القفل (قبل التحويل كان المقطع كله متزامناً)
         const f = fails.get(key) || { n: 0, until: 0 };
         if (f.until > now) throw new AdminError(429, 'LOCKED', 'محاولات كثيرة، انتظر دقيقة');
-        const pwGood = pwOk(a || DUMMY_ADMIN, body.password), codeGood = verifyTotp(a ? a.totp_secret : 'JBSWY3DPEHPK3PXP', String(body.code || '')); // بلا short-circuit: نفس العمل لكل محاولة
+        const codeGood = verifyTotp(a ? a.totp_secret : 'JBSWY3DPEHPK3PXP', String(body.code || '')); // بلا short-circuit: نفس العمل لكل محاولة
         const good = !!a && pwGood && codeGood;
         if (!good) {
           f.n++; if (f.n >= 5) { f.until = now + 60e3; f.n = 0; } fails.set(key, f);
