@@ -36,12 +36,12 @@ after(async () => { await new Promise((r) => srv.close(r)); fs.rmSync(dir, { rec
 test('BK.2 listBackups and backupPath: the three kinds, newest first, nothing else', () => {
   const T = Date.parse('2026-12-29T10:00:00Z');
   put('dhahab-2026-12-28.db', 'a', T - 86400e3); put('dhahab-2026-12-29.db', 'bb', T);
-  put('dhahab-pre-restore-20261229T120000Z.db', 'ccc', T + 3600e3); put('dhahab-upload-20261229T130000Z.db', 'dddd', T + 2 * 3600e3);
+  put('dhahab-pre-restore-20261229T120000000Z.db', 'ccc', T + 3600e3); put('dhahab-upload-20261229T130000000Z.db', 'dddd', T + 2 * 3600e3);
   put('notes.txt', 'x'); put('dhahab-2026-12-29.db-wal', 'x'); put('dhahab-pre-restore-2026.db', 'x'); fs.mkdirSync(path.join(bdir, 'dhahab-2026-12-27.db'));
   fs.symlinkSync(path.join(bdir, 'dhahab-2026-12-29.db'), path.join(bdir, 'dhahab-2026-12-26.db'));
   assert.deepEqual(Bk.listBackups(bdir), [
-    { name: 'dhahab-upload-20261229T130000Z.db', kind: 'upload', t: T + 2 * 3600e3, size: 4 },
-    { name: 'dhahab-pre-restore-20261229T120000Z.db', kind: 'pre_restore', t: T + 3600e3, size: 3 },
+    { name: 'dhahab-upload-20261229T130000000Z.db', kind: 'upload', t: T + 2 * 3600e3, size: 4 },
+    { name: 'dhahab-pre-restore-20261229T120000000Z.db', kind: 'pre_restore', t: T + 3600e3, size: 3 },
     { name: 'dhahab-2026-12-29.db', kind: 'daily', t: T, size: 2 },
     { name: 'dhahab-2026-12-28.db', kind: 'daily', t: T - 86400e3, size: 1 },
   ]);

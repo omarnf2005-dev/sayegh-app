@@ -10,8 +10,8 @@ export type Backup = { name: string; kind: BackupKind; t: number; size: number }
 // اليومية كما يكتبها backup في lib/api/boot.ts (ويحذف ما زاد على 14 منها وحدها)، ونسخة ما قبل الاستعادة والمرفوعة لا يطابقها الحذف
 const NAMES: [RegExp, BackupKind][] = [
   [/^dhahab-\d{4}-\d{2}-\d{2}\.db$/, 'daily'],
-  [/^dhahab-pre-restore-\d{8}T\d{6}Z\.db$/, 'pre_restore'],
-  [/^dhahab-upload-\d{8}T\d{6}Z\.db$/, 'upload'],
+  [/^dhahab-pre-restore-\d{8}T\d{9}Z\.db$/, 'pre_restore'],
+  [/^dhahab-upload-\d{8}T\d{9}Z\.db$/, 'upload'],
 ];
 
 /** نوع النسخة من اسمها، أو null لاسم ليس اسم نسخة. */
