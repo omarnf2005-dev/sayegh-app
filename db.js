@@ -1,5 +1,5 @@
 'use strict';
-const { DatabaseSync } = require('node:sqlite'); // مدمجة في Node 22.13+ — بلا تثبيت ولا ترجمة
+const { DatabaseSync, backup: sqliteBackup } = require('node:sqlite'); // مدمجة في Node 22.13+ — بلا تثبيت ولا ترجمة
 
 // أعمدة أُضيفت بعد الإصدارات الأولى: تُضاف تلقائياً (ALTER TABLE) لأي قاعدة بيانات قديمة عند أول تشغيل
 const EXTRA = {
@@ -346,4 +346,9 @@ async function open(file = ':memory:') {
   return db;
 }
 
-module.exports = { open, SCHEMA, EXTRA };
+// BK.3 (docs/migration-plan.md «15. BK»): ملف نسخة يُفتح للقراءة وحدها (للفحص قبل الاستعادة)، ونسخه إلى ملف القاعدة الحي بواجهة النسخ
+// في SQLite. هنا لأن node:sqlite يُستورد في db.js وحده (حارس الجسر في test-pg/bridge-scan.test.js)، والمقبض المفتوح يُغلق بعد الاستعمال.
+const openReadOnly = (file) => new DatabaseSync(file, { readOnly: true });
+async function copyInto(from, toPath) { const src = openReadOnly(from); try { return await sqliteBackup(src, toPath); } finally { src.close(); } }
+
+module.exports = { open, SCHEMA, EXTRA, openReadOnly, copyInto };

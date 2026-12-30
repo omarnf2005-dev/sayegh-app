@@ -3,6 +3,12 @@
 // مباشرة في المجلد، فلا يخرج مسار من المجلد ولا يُقرأ غير النسخ.
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+import { clientOf } from '../db/client-of.ts';
+import { unseal } from './payments.ts';
+import { dec } from './prices.ts';
+
+const dbjs = createRequire(import.meta.url)('../../db.js'); // openReadOnly وcopyInto (node:sqlite في db.js وحده)
 
 export type BackupKind = 'daily' | 'pre_restore' | 'upload';
 export type Backup = { name: string; kind: BackupKind; t: number; size: number };
@@ -46,4 +52,66 @@ export function listBackups(dir: string): Backup[] {
 /** جواب القائمة: النسخ، وهل الاستعادة من التطبيق ممكنة (SQLite وحدها؛ على PostgreSQL قائمة وتنزيل بلا استعادة، «15. BK»). */
 export function backupsView(dir: string, dialect: unknown): { backups: Backup[]; restore: boolean } {
   return { backups: listBackups(dir), restore: dialect === 'sqlite' };
+}
+
+// ---------- الاستعادة (BK.3، «15. BK»): على SQLite وحدها، والمستدعي يضع الخادم في وضع الصيانة قبلها ----------
+export class BackupError extends Error {
+  code: string; status: number;
+  constructor(status: number, code: string, message: string) { super(message); this.status = status; this.code = code; }
+}
+export const BK_MSG = {
+  BAD_FILE: 'الملف ليس نسخة قاعدة بيانات صالحة.',
+  CORRUPT: 'النسخة تالفة: فشل فحص السلامة.',
+  SCHEMA: 'النسخة من إصدار آخر للتطبيق، فلا تُستعاد من اللوحة. أوقف الخادم واستعدها يدوياً كما في دليل التشغيل.',
+  SECRET: 'النسخة بسرّ مختلف عن سرّ هذا الخادم، فلا تُقرأ بياناتها المشفّرة.',
+  NOT_FILE: 'قاعدة البيانات ليست ملفاً على القرص، فلا تُستعاد إليها نسخة.',
+  FAILED: 'فشلت الاستعادة، وأُعيدت القاعدة إلى حالتها قبلها.',
+};
+const MAGIC = Buffer.from('SQLite format 3\0', 'latin1');
+
+// المخطط: كل جدول وفهرس ومشغّل ومنظر بنصه، بلا جداول SQLite الداخلية (SQLite وحدها)
+const SCHEMA_SQL = "SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name";
+const schemaOf = async (c: any) => JSON.stringify((await c.all(SCHEMA_SQL)).map((r: any) => [r.type, r.name, r.tbl_name, r.sql]));
+
+/** يفحص ملف نسخة قبل استعادته: ترويسة SQLite، وسلامته، ومخطط مطابق تماماً لمخطط القاعدة الحية، وأن نصوصه المشفّرة تُفكّ بسر هذا الخادم. يرمي BackupError. */
+export async function checkBackup(file: string, db: any): Promise<void> {
+  const head = Buffer.alloc(16); let fd: number | null = null;
+  try { fd = fs.openSync(file, 'r'); fs.readSync(fd, head, 0, 16, 0); } catch { throw new BackupError(400, 'BAD_FILE', BK_MSG.BAD_FILE); } finally { if (fd !== null) fs.closeSync(fd); }
+  if (!head.equals(MAGIC)) throw new BackupError(400, 'BAD_FILE', BK_MSG.BAD_FILE);
+  let src: any;
+  try { src = dbjs.openReadOnly(file); } catch { throw new BackupError(400, 'BAD_FILE', BK_MSG.BAD_FILE); }
+  try {
+    const s = clientOf(src);
+    let ok: any[];
+    try { ok = await s.all('PRAGMA integrity_check'); } catch { throw new BackupError(400, 'CORRUPT', BK_MSG.CORRUPT); }
+    if (ok.length !== 1 || (ok[0] as any).integrity_check !== 'ok') throw new BackupError(400, 'CORRUPT', BK_MSG.CORRUPT);
+    if (await schemaOf(s) !== await schemaOf(clientOf(db))) throw new BackupError(400, 'SCHEMA', BK_MSG.SCHEMA);
+    const ref = await s.one("SELECT account_ref v FROM payment_methods WHERE account_ref IS NOT NULL AND account_ref!='' ORDER BY id LIMIT 1");
+    const key = await s.one("SELECT iqw_key v FROM stores WHERE iqw_key IS NOT NULL AND iqw_key!='' ORDER BY id LIMIT 1");
+    if ((ref && !unseal(ref.v)) || (key && !dec(key.v))) throw new BackupError(400, 'SECRET', BK_MSG.SECRET);
+  } finally { src.close(); }
+}
+
+const stamp = (now: number) => new Date(now).toISOString().replace(/[-:.]/g, ''); // 20261230T053000123Z
+
+/** يستعيد الملف إلى القاعدة الحية في مكانها: نسخة من الحالة الحالية أولاً (dhahab-pre-restore-…، لا يحذفها حدّ الأربع عشرة)، ثم النسخ
+ *  بواجهة النسخ في SQLite، ثم فحص السلامة؛ وإن فشل شيء بعد النسخة الأولى تُعاد القاعدة منها. يعيد اسم نسخة ما قبل الاستعادة. */
+export async function restoreFrom(db: any, file: string, dir: string, now: number, hooks: { afterCopy?: () => void } = {}): Promise<{ safety: string }> { // hooks للاختبارات وحدها
+  const c = clientOf(db), main = (await c.all('PRAGMA database_list')).find((r: any) => r.name === 'main');
+  const livePath = String((main && (main as any).file) || '');
+  if (!livePath) throw new BackupError(409, 'NOT_FILE', BK_MSG.NOT_FILE);
+  fs.mkdirSync(dir, { recursive: true });
+  const safety = 'dhahab-pre-restore-' + stamp(now) + '.db', safetyPath = path.join(path.resolve(dir), safety);
+  await c.run('VACUUM INTO ?', [safetyPath]);
+  const copy = (from: string) => dbjs.copyInto(from, livePath);
+  try {
+    await copy(file);
+    if (hooks.afterCopy) hooks.afterCopy();
+    const ok = await c.all('PRAGMA integrity_check');
+    if (ok.length !== 1 || (ok[0] as any).integrity_check !== 'ok') throw new Error('integrity');
+  } catch {
+    await copy(safetyPath);
+    throw new BackupError(500, 'FAILED', BK_MSG.FAILED);
+  }
+  return { safety };
 }

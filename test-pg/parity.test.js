@@ -67,6 +67,7 @@ const NOT_DESCRIBED = [
   ['db.js', "SELECT sql FROM sqlite_master WHERE type='table' AND name='items'"], // SQLite-only legacy migration
   ['db.js', 'INSERT INTO items('], // legacy migration, column list built at run time
   ['db.js', "SELECT sql FROM sqlite_master WHERE type='table' AND name='users'"], // BM.2: SQLite-only rebuild of users (widenRoles)
+  ['lib/domain/backups.ts', "SELECT type,name,tbl_name,sql FROM sqlite_master"], // BK.3: SQLite-only schema of a backup before a restore (the restore is SQLite-only)
   ['db.js', 'INSERT INTO users_new('], // BM.2: the same rebuild, column list built at run time
   ['lib/api/routes/customers.ts', 'SELECT id,name,phone FROM customers WHERE store_id=? AND active=1 AND id IN('], // IN list built at run time
   ['lib/api/routes/customers.ts', 'SELECT COUNT(*) n FROM customers WHERE store_id=? AND active=1 AND id IN('], // M1.6.12: the same IN list; one column n

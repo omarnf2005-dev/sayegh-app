@@ -15,7 +15,8 @@ import { actionLists, LISTS } from '../domain/actions.ts';
 import { verifyTotp } from '../auth/totp.ts';
 import { makeToken, readToken, SESSION_MS } from '../auth/admin-token.ts';
 import { clientOf } from '../db/client-of.ts';
-import { backupsView, backupPath } from '../domain/backups.ts';
+import { backupsView, backupPath, checkBackup, restoreFrom, BackupError } from '../domain/backups.ts';
+import { quiesce } from './maintenance.ts';
 import { pipeline } from 'node:stream/promises';
 import { withStoreTx, lockRows } from '../db/store-lock.ts';
 import { withStore, withoutStore } from '../db/store-context.ts';
@@ -340,6 +341,26 @@ R('GET', '/backups/:name', OWN, async (c?: any) => {
   if (!f) throw new AdminError(404, 'NOT_FOUND', 'النسخة غير موجودة');
   await c.audit('backup.download', { target: c.params.name });
   return { __download: { path: f, name: c.params.name } };
+});
+// BK.3: الاستعادة للمالك وحده، على SQLite وحدها، بكتابة «استعادة» ورمز التحقق الثنائي الحالي، ثم الفحص، ثم وضع الصيانة (ينتظر حتى لا يبقى
+// إلا هذا الطلب)، ثم النسخة من الحالة الحالية والاستعادة، ثم التدقيق في القاعدة المستعادة. والمدير وجلسته قد لا يكونان في النسخة.
+R('POST', '/backups/:name/restore', OWN, async (c?: any) => {
+  if (clientOf(c.db).dialect !== 'sqlite') throw new AdminError(409, 'NOT_SQLITE', 'الاستعادة من اللوحة على SQLite وحدها. على PostgreSQL تُستعاد النسخة من خارج التطبيق.');
+  const f = backupPath(bdirOf(c), c.params.name);
+  if (!f) throw new AdminError(404, 'NOT_FOUND', 'النسخة غير موجودة');
+  need(c.body.confirm === 'استعادة', 'اكتب «استعادة» للتأكيد.', 'CONFIRM');
+  const me = await clientOf(c.db).one('SELECT totp_secret FROM platform_admins WHERE id=?', [c.admin.id]);
+  if (!me || !verifyTotp(me.totp_secret, c.body.code)) throw new AdminError(400, 'BAD_TOTP', 'رمز التحقق غير صحيح');
+  try { await checkBackup(f, c.db); } catch (e) { if (e instanceof BackupError) throw new AdminError(e.status, e.code, e.message); throw e; }
+  let release: (() => void) | null = null;
+  try { release = await quiesce({ keep: 1, timeout: c.opts.quiesceMs || 30e3 }); } catch (e: any) {
+    if (e.code === 'MAINTENANCE_BUSY') throw new AdminError(409, 'BUSY', 'استعادة أخرى جارية.');
+    throw new AdminError(503, 'BUSY', 'الخادم مشغول الآن، أعد المحاولة بعد قليل.');
+  }
+  let out: { safety: string };
+  try { out = await restoreFrom(c.db, f, bdirOf(c), c.now); } catch (e) { if (e instanceof BackupError) throw new AdminError(e.status, e.code, e.message); throw e; } finally { release(); }
+  await c.audit('backup.restore', { target: c.params.name, after: { safety: out.safety } });
+  return { ok: true, restored: c.params.name, safety: out.safety };
 });
 
 // ---------- المعالج ----------
