@@ -146,7 +146,9 @@ export function attention(s: State, p: Period, inv: readonly Invoice[], unstampe
 }
 
 // ----- التصدير -----
-const cell = (v: unknown) => '"' + String(v).replace(/"/g, '""') + '"';
+/** خلية CSV بين علامتي اقتباس. والخلية التي تبدأ بـ = أو + أو - أو @ أو جدولة أو رجوع تُسبق بفاصلة عليا، فلا يفسّرها Excel صيغة
+ *  (حقن الصيغ، قائمة ما قبل الإطلاق؛ القاعدة نفسها في csvCell بـ lib/domain/admin.ts لتصديرات لوحة المنصة). */
+export const cell = (v: unknown): string => { let s = String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
 /** أسطر csv() في core.js حرفياً: كل البنود، بيعاً وكسراً. */
 export const CSV_HEAD = 'رقم,النوع,الوقت,البائع,القطعة,الوزن,العيار,المنشأ,سعر الغرام,معدن,مصنعية,وسم,الإجمالي,الدفع';
 export const csvLines = (inv: readonly Invoice[]): string[] =>
