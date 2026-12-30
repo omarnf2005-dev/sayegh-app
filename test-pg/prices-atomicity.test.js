@@ -149,3 +149,20 @@ test('3: فشل دمج fin بعد الجلب لا يترك نصف حالة: تب
   assert.equal(r.ok, false); assert.match(r.e.message, /forced failure/);
   assert.equal(db.prepare('SELECT iqw_status s FROM stores WHERE id=?').get(STORE).s, reserved, 'no half-written merge: status is exactly the reservation');
 });
+
+// FX.2 (docs/migration-plan.md «14. FX ثم P8a», item ب): a source that also gives 9k and 14k used to add a full row of prices on EVERY
+// sync, because the comparison read the last price of 18, 21, 22 and 24 only, so 9 and 14 always looked new. Now every karat the
+// source gives is compared, and the same prices a minute later add nothing.
+test('FX.2: a source with 9k and 14k: the same prices again add no row; a changed 14k adds one', async () => {
+  const P9 = { ...PA, 14: 70000, 9: 45000 };
+  const body = (p) => ({ data: { gramByCarat: Object.entries(p).map(([k, iqd]) => ({ karat: Number(k), iqd })) } });
+  let cur = P9; const f = async () => ({ status: 200, ok: true, json: async () => body(cur) });
+  const db = await mkStore(), rows = () => db.prepare('SELECT COUNT(*) c FROM price_history WHERE store_id=?').get(STORE).c;
+  const r1 = await P.syncStore(db, STORE, { force: true, now: NOW, fetchImpl: f });
+  assert.equal(r1.ok, true, JSON.stringify(r1)); const n1 = rows(); assert.equal(n1, 6, 'one row per karat');
+  const r2 = await P.syncStore(db, STORE, { force: true, now: NOW + 60e3, fetchImpl: f });
+  assert.equal(r2.ok, true); assert.equal(rows(), n1, 'the same prices a minute later add nothing');
+  cur = { ...P9, 14: 71000 };
+  await P.syncStore(db, STORE, { force: true, now: NOW + 120e3, fetchImpl: f });
+  assert.equal(rows(), n1 + 6, 'a changed karat writes the set again, as before');
+});

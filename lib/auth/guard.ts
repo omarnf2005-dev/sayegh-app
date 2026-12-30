@@ -3,14 +3,16 @@
 //  - IP: 100 محاولة فاشلة تقفل 5 دقائق ثم 10 ثم 20… حتى 24 ساعة. الحد عالٍ لأن شبكات الهاتف في العراق تشارك عنواناً واحداً بين محلات
 //    كثيرة (CGNAT، ملاحظة المنسّق).
 //  - الزوج: 5 محاولات تقفل دقيقة ثم دقيقتين… حتى ساعة. والدخول الناجح يمحو عدّاد الزوج وحده (لا IP).
-// وعدّاد كل حساب يبقى في الذاكرة كما كان (FX.5c ينتظر المالك). وبلا عنوان (استدعاء مباشر بلا طلب) لا عدّاد هنا. والصفوف التي لم تُلمس
+// ومنذ FX.5c عدّاد كل حساب هنا أيضاً (كان في ذاكرة العملية، فيُمحى عند إعادة التشغيل ولا يُشارك بين نسختين؛ موافقة المالك الصريحة
+// 2026-12-30): 5 محاولات فاشلة تقفل الحساب دقيقة، بلا تضاعف كما كان، وبلا عنوان أيضاً. وبلا عنوان لا عدّاد للعنوان ولا للزوج. والصفوف التي لم تُلمس
 // 24 ساعة ولا قفل فيها تُحذف في المهمة الخلفية، لأن العنوان بيانات شخصية. قراري التقني بتفويض المالك العام، وللمالك أن يغيّره.
 import { clientOf } from '../db/client-of.ts';
 
 type Rule = { max: number; base: number; cap: number };
-export const RULES: Record<'ip' | 'pair', Rule> = {
+export const RULES: Record<'ip' | 'pair' | 'acct', Rule> = {
   ip: { max: 100, base: 5 * 60e3, cap: 24 * 3600e3 },
   pair: { max: 5, base: 60e3, cap: 3600e3 },
+  acct: { max: 5, base: 60e3, cap: 60e3 }, // FX.5c: كما كان في الذاكرة: الخامسة تقفل 60 ثانية، ثم يبدأ العدّ من صفر
 };
 export const KEEP_MS = 24 * 3600e3;
 
@@ -20,7 +22,9 @@ export function guardKeys(ip: unknown, account: string): string[] {
   if (!a) return [];
   return ['ip:' + a, 'pair:' + a + '|' + account];
 }
-const ruleOf = (k: string): Rule => (k.startsWith('ip:') ? RULES.ip : RULES.pair);
+/** FX.5c: مفتاح الحساب (للمتجر «<المتجر>|<الاسم>»، وللمنصة «admin:<الاسم>»)، بعنوان أو بلا عنوان. */
+export const acctKey = (account: string): string => 'acct:' + account;
+const ruleOf = (k: string): Rule => (k.startsWith('ip:') ? RULES.ip : k.startsWith('acct:') ? RULES.acct : RULES.pair);
 /** مدة القفل رقم n (من 1): الأساس مضاعفاً n-1 مرة، بسقف القاعدة. */
 export const lockMs = (r: Rule, n: number): number => Math.min(r.base * 2 ** Math.max(0, n - 1), r.cap);
 
@@ -40,9 +44,9 @@ export async function recordFail(db: any, keys: string[], now: number): Promise<
   }
 }
 
-/** دخول ناجح: يمحو عدّاد الزوج (والعنوان يبقى بعدّه). */
+/** دخول ناجح: يمحو عدّاد الزوج وعدّاد الحساب (والعنوان يبقى بعدّه). */
 export async function clearPair(db: any, keys: string[]): Promise<void> {
-  const pair = keys.filter((k) => k.startsWith('pair:'));
+  const pair = keys.filter((k) => k.startsWith('pair:') || k.startsWith('acct:'));
   for (const k of pair) await clientOf(db).run('DELETE FROM login_guard WHERE k=?', [k]);
 }
 
