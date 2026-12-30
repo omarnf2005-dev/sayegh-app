@@ -2,16 +2,15 @@
 // M1.5.7 (SEC-1, docs/migration-plan.md «M1.5: PR plan»): the acceptance tests of SEC-1, and the backward compatibility of the old
 // tokens and ciphertexts (rule 7). What it proves:
 //  1. every new token (store session, entitlement, admin session) carries the kid of its purpose in its signed payload;
-//  2. a token without kid (issued before M1.5.7, the old derivation) is accepted until the expiry written in it, refused after it, and
-//     refused when that expiry lies beyond the longest validity ever issued (12 h, 30 days, 8 h);
+//  2. a token without kid (issued before M1.5.7, the old derivation) is refused since P8a.4 (it was accepted until its own expiry);
 //  3. rotating one purpose (KEY_GEN_<PURPOSE>) does not invalidate another; a token of the generation before is refused after it;
 //     a ciphertext of the generation before is still read (no data is lost);
 //  4. a payment-method secret does not open with the session key;
 //  5. a root in JWT_SECRET_PREVIOUS verifies and decrypts, but never signs; without it, nothing of the old root is accepted;
-//  6. a stored v1: ciphertext is read, then becomes v2:<kid>: at its first write, with the same value: the payment-method ref
-//     (saveMethod, SQLite and PostgreSQL) and the IQWealth key (POST /prices/source, through the server);
+//  6. since P8a.4 a stored v1: ciphertext is no longer read (it was read and rewritten at its first write); the boot task rekeyV1
+//     makes it v2:<kid>: with the same value: the payment-method ref (SQLite and PostgreSQL) and the IQWealth key;
 //  7. KEY_GEN_<PURPOSE> must be a positive integer.
-//  8. AES-GCM requires the full 16-byte tag on the three decryption paths (keys.open for v2, and v1 in payments.ts and prices.ts):
+//  8. AES-GCM requires the full 16-byte tag on the three decryption paths (keys.open for v2, and openV1 in payments.ts and prices.ts):
 //     Node accepts a tag cut to 4 bytes unless authTagLength is given, so each passes authTagLength 16 and refuses a text shorter
 //     than iv + tag before deciphering.
 // Needs DATABASE_URL for the PostgreSQL half (npm run test:pg). Separate from `npm test` (the 412 stay untouched).
@@ -68,28 +67,33 @@ test('1. every new token carries the kid of its purpose in its signed payload', 
   assert.equal(token.readToken(token.makeToken({ id: 'u1', store_id: 's1' })).sub, 'u1');
 });
 
-test('2. a store session token without kid: accepted until its own expiry, refused after it, and refused beyond 12 hours', () => {
+// P8a.4 (SEC-1): كانت الحالات الثلاث هنا تقبل الرمز بلا kid حتى صلاحيته (M1.5.7)؛ صار يُرفض في كل وقت، والرمز الجديد يُقبل
+test('2. a store session token without kid is refused since P8a.4, even well before its own expiry', () => {
   const old = (exp) => { const h = b64({ alg: 'HS256' }) + '.' + b64({ sub: 'u1', st: 's1', exp }); return h + '.' + hmac(J, h); };
   at(T0);
-  assert.equal(token.readToken(old(T0 + 12 * H)).sub, 'u1', 'the longest session issued before M1.5.7');
-  at(T0 + 12 * H); assert.equal(token.readToken(old(T0 + 12 * H)), null, 'refused at its expiry');
-  at(T0); assert.equal(token.readToken(old(T0 + 12 * H + 1)), null, 'an expiry beyond 12 hours was never issued');
+  assert.equal(token.readToken(old(T0 + H)), null, 'the old derivation without kid');
+  assert.equal(token.readToken(old(T0 + 12 * H)), null, 'the longest session issued before M1.5.7');
   const h = b64({ alg: 'HS256' }) + '.' + b64({ sub: 'u1', st: 's1', exp: T0 + H });
-  assert.equal(token.readToken(h + '.' + hmac(keys.current('session').key, h)), null, 'the new key without kid is not the old derivation');
+  assert.equal(token.readToken(h + '.' + hmac(keys.current('session').key, h)), null, 'the new key without kid');
+  assert.equal(token.readToken(token.makeToken({ id: 'u1', store_id: 's1' })).sub, 'u1', 'a new token with kid');
 });
 
-test('2. an entitlement token without kid: accepted until valid_until, refused after it, and refused beyond 30 days', () => {
+test('2. an entitlement token without kid is refused since P8a.4, even well before valid_until', () => {
   const old = (valid_until) => { const body = b64({ store_id: 's1', valid_until }); return body + '.' + hmac(J + '|entitlement', body); };
-  assert.equal(billing.verifyEntitlement(old(T0 + 30 * DAY), T0).store_id, 's1', 'the longest entitlement_ttl_days allowed');
-  assert.equal(billing.verifyEntitlement(old(T0 + DAY), T0 + DAY), null, 'refused at valid_until');
-  assert.equal(billing.verifyEntitlement(old(T0 + 30 * DAY + 1), T0), null, 'beyond 30 days was never issued');
+  assert.equal(billing.verifyEntitlement(old(T0 + DAY), T0), null);
+  assert.equal(billing.verifyEntitlement(old(T0 + 30 * DAY), T0), null);
+  const body = b64({ store_id: 's1', valid_until: T0 + DAY });
+  assert.equal(billing.verifyEntitlement(body + '.' + hmac(keys.current('entitlement').key, body), T0), null, 'the new key without kid');
+  assert.equal(billing.verifyEntitlement(billing.signEntitlement({ store_id: 's1', valid_until: T0 + DAY }), T0).store_id, 's1', 'a new token with kid');
 });
 
-test('2. an admin session token without kid: accepted until its own expiry, refused after it, and refused beyond 8 hours', () => {
+test('2. an admin session token without kid is refused since P8a.4, even well before its own expiry', () => {
   const old = (exp) => { const body = b64({ aud: 'admin', sub: 'a1', role: 'owner', exp }); return body + '.' + hmac(J + '|admin-session', body); };
-  assert.equal(admin.readToken(old(T0 + 8 * H), T0).sub, 'a1');
-  assert.equal(admin.readToken(old(T0 + 8 * H), T0 + 8 * H), null, 'refused at its expiry');
-  assert.equal(admin.readToken(old(T0 + 8 * H + 1), T0), null, 'beyond 8 hours was never issued');
+  assert.equal(admin.readToken(old(T0 + H), T0), null);
+  assert.equal(admin.readToken(old(T0 + 8 * H), T0), null);
+  const body = b64({ aud: 'admin', sub: 'a1', role: 'owner', exp: T0 + H });
+  assert.equal(admin.readToken(body + '.' + hmac(keys.current('admin-session').key, body), T0), null, 'the new key without kid');
+  assert.equal(admin.readToken(admin.makeToken({ id: 'a1', role: 'owner' }, T0), T0).sub, 'a1', 'a new token with kid');
 });
 
 test('3. rotating the session generation refuses its old tokens and leaves the entitlement and admin tokens valid', () => {
@@ -166,13 +170,17 @@ test('5. a previous root verifies and decrypts but never signs; without it nothi
   assert.deepEqual([three.session, three.ent, three.admin, three.pm, three.iqw], [null, null, null, '', '']);
 });
 
-test('6. SQLite and PostgreSQL: a stored v1: payment-method ref is read, then becomes v2:<kid>: at the first write of its method', async () => {
+// P8a.4 (SEC-1): كان نص v1: القائم يُقرأ ويصير v2 عند أول كتابة لطريقته أو لمصدر الأسعار (M1.5.7)؛ صار لا يُقرأ، وتعيد مهمة
+// الإقلاع rekeyV1 (lib/domain/rekey.ts) تشفيره بـ v2 قبل أي طلب. وتفصيلها (الكتابة المقارنة، والتشغيل مرتين، والنص الذي لا يُفكّ)
+// في test-pg/rekey-v1.test.js
+test('6. SQLite and PostgreSQL: a stored v1: payment-method ref is no longer read since P8a.4; rekeyV1 makes it v2:<kid>: and it reads again', async () => {
+  const rekey = require('../lib/domain/rekey.ts');
   const check = async (h, run, one, name) => {
     const m = await payments.saveMethod(h, { kind: 'visa', label: 'بطاقة', account_ref: REF });
     await run('UPDATE payment_methods SET account_ref=? WHERE id=?', [v1(REF, 'pm|'), m.id]);
     assert.ok((await one('SELECT account_ref FROM payment_methods WHERE id=?', [m.id])).account_ref.startsWith('v1:'));
-    assert.equal((await payments.listMethods(h, { reveal: true })).find((x) => x.id === m.id).account_ref, REF, name + ': v1 read');
-    await payments.saveMethod(h, { label: 'بطاقة فيزا' }, m.id); // a write that does not change the ref
+    assert.equal((await payments.listMethods(h, { reveal: true })).find((x) => x.id === m.id).account_ref, '', name + ': v1 not read');
+    assert.equal((await rekey.rekeyV1(h)).methods, 1, name);
     const stored = (await one('SELECT account_ref FROM payment_methods WHERE id=?', [m.id])).account_ref;
     assert.ok(stored.startsWith('v2:' + keys.currentKid('payment-method') + ':'), name + ': ' + stored.slice(0, 20));
     assert.equal(payments.unseal(stored), REF);
@@ -186,7 +194,8 @@ test('6. SQLite and PostgreSQL: a stored v1: payment-method ref is read, then be
   }, { items: [] });
 });
 
-test('6. a stored v1: IQWealth key is read, then becomes v2:<kid>: at the next save of the price source (POST /prices/source)', async () => {
+test('6. a stored v1: IQWealth key is no longer read since P8a.4, and a save of the price source no longer rewrites it; rekeyV1 does', async () => {
+  const rekey = require('../lib/domain/rekey.ts');
   const db = await dbjs.open(':memory:');
   const srv = http.createServer(createApp(db));
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
@@ -198,13 +207,15 @@ test('6. a stored v1: IQWealth key is read, then becomes v2:<kid>: at the next s
   try {
     const reg = await call('POST', '/auth/register', { store_name: 'متجر المفتاح', name: 'مالك', password: 'password-1', password_confirm: 'password-1', accept_legal: true });
     assert.equal(reg.s, 200, JSON.stringify(reg));
-    const KEY = 'iqw-' + 'abcdefgh123';
-    db.prepare('UPDATE stores SET iqw_key=? WHERE id=?').run(v1(KEY, 'dhahab-key|'), reg.store_id);
-    assert.equal(prices.dec(db.prepare('SELECT iqw_key FROM stores WHERE id=?').get(reg.store_id).iqw_key), KEY, 'v1 read');
+    const KEY = 'iqw-' + 'abcdefgh123', old = v1(KEY, 'dhahab-key|');
+    db.prepare('UPDATE stores SET iqw_key=? WHERE id=?').run(old, reg.store_id);
+    assert.equal(prices.dec(old), '', 'v1 not read');
     const login = await call('POST', '/auth/login', { store_id: reg.store_id, name: 'مالك', password: 'password-1' });
     assert.equal(login.s, 200, JSON.stringify(login));
     const r = await call('POST', '/prices/source', { source: 'manual' }, login.token);
     assert.equal(r.s, 200, JSON.stringify(r));
+    assert.equal(db.prepare('SELECT iqw_key FROM stores WHERE id=?').get(reg.store_id).iqw_key, old, 'the save keeps the stored text as it is');
+    assert.equal((await rekey.rekeyV1(db)).stores, 1);
     const stored = db.prepare('SELECT iqw_key FROM stores WHERE id=?').get(reg.store_id).iqw_key;
     assert.ok(stored.startsWith('v2:' + keys.currentKid('iqwealth-key') + ':') && !stored.includes(KEY), stored.slice(0, 20));
     assert.equal(prices.dec(stored), KEY);
@@ -234,13 +245,16 @@ test('8. GCM: a tag cut to 4 bytes is refused, and every decryption path asks fo
   crypto.createDecipheriv = (...a) => { seen.push(a[3]); return real.apply(crypto, a); };
   try {
     const KEY = 'iqw-' + 'abcdefgh123';
-    assert.equal(payments.unseal(payments.seal(REF)), REF); assert.equal(payments.unseal(v1(REF, 'pm|')), REF);
-    assert.equal(prices.dec(prices.enc(KEY)), KEY); assert.equal(prices.dec(v1(KEY, 'dhahab-key|')), KEY);
+    // P8a.4: v1 يُفكّ بـ openV1 وحده (لمهمة rekeyV1)، وdec وunseal يعيدان '' لنص v1
+    assert.equal(payments.unseal(payments.seal(REF)), REF); assert.equal(payments.openV1(v1(REF, 'pm|')), REF);
+    assert.equal(prices.dec(prices.enc(KEY)), KEY); assert.equal(prices.openV1(v1(KEY, 'dhahab-key|')), KEY);
+    assert.equal(payments.unseal(v1(REF, 'pm|')), ''); assert.equal(prices.dec(v1(KEY, 'dhahab-key|')), '');
     assert.equal(seen.length, 4);
     for (const o of seen) assert.equal(o && o.authTagLength, 16, 'authTagLength 16 on every path');
     seen.length = 0;
-    for (const t of [cut('payment-method'), short]) assert.equal(payments.unseal(t), '');
-    for (const t of [cut('iqwealth-key'), short]) assert.equal(prices.dec(t), '');
+    for (const t of [cut('payment-method')]) assert.equal(payments.unseal(t), '');
+    for (const t of [cut('iqwealth-key')]) assert.equal(prices.dec(t), '');
+    assert.equal(payments.openV1(short), ''); assert.equal(prices.openV1(short), '');
     assert.equal(seen.length, 0, 'a text shorter than iv + tag is refused before deciphering');
   } finally { crypto.createDecipheriv = real; }
 });

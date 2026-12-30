@@ -28,7 +28,7 @@ test('login: كلمة مرور خاطئة ترمي AUTH وتسجّل محاول�
   const body = { store_id: sid, name: 'المالك', password: 'wrong-password' };
   const e = await rejectOf(() => U.login(db, fails, body));
   assert.equal(e.code, 'AUTH');
-  assert.equal(fails.get(sid + '|المالك').n, 1);
+  assert.equal(db.prepare('SELECT fails FROM login_guard WHERE k=?').get('acct:' + sid + '|المالك').fails, 1); // FX.5c: العدّاد في القاعدة
 });
 
 test('login: القفل يبدأ عند المحاولة الخامسة الفاشلة (4 محاولات لا تقفل، والسادسة تُرفض LOCKED)', async () => {
@@ -36,7 +36,7 @@ test('login: القفل يبدأ عند المحاولة الخامسة الفا
   const bad = { store_id: sid, name: 'المالك', password: 'wrong-password' };
   for (let i = 0; i < 4; i++) assert.equal((await rejectOf(() => U.login(db, fails, bad))).code, 'AUTH');
   assert.equal((await rejectOf(() => U.login(db, fails, bad))).code, 'AUTH'); // الخامسة: ما زالت AUTH، ثم يُضبط القفل
-  assert.ok(fails.get(sid + '|المالك').until > Date.now());
+  assert.ok(db.prepare('SELECT lock_until FROM login_guard WHERE k=?').get('acct:' + sid + '|المالك').lock_until > Date.now()); // FX.5c
   assert.equal((await rejectOf(() => U.login(db, fails, bad))).code, 'LOCKED');
 });
 
@@ -44,7 +44,7 @@ test('login: نجاح يعيد المستخدم واسم المتجر ويمسح
   const db = await open(':memory:'), fails = new Map(), sid = await register(db, 'متجر النجاح');
   const key = sid + '|المالك';
   assert.equal((await rejectOf(() => U.login(db, fails, { store_id: sid, name: 'المالك', password: 'wrong-password' }))).code, 'AUTH');
-  assert.equal(fails.get(key).n, 1);
+  assert.equal(db.prepare('SELECT fails FROM login_guard WHERE k=?').get('acct:' + key).fails, 1); // FX.5c
   const r = await U.login(db, fails, { store_id: sid, name: 'المالك', password: 'owner-pass-1' });
   assert.equal(r.storeName, 'متجر النجاح');
   assert.equal(r.user.name, 'المالك');

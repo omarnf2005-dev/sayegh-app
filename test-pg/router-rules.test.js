@@ -40,20 +40,22 @@ before(async () => {
 after(async () => { await new Promise((r) => srv.close(r)); fs.rmSync(dir, { recursive: true, force: true }); });
 
 // ---------- the store router (server.js) ----------
-test('store router: OPTIONS is a 204 preflight with the CORS headers, on any path', async () => {
+// P8a.3 (SEC-5): كان OPTIONS وكل جواب JSON يحملان CORS بأي أصل (*)؛ صار التطبيق من الأصل نفسه بلا CORS، و/api/v1/* وحدها بـ *
+// (test-pg/security-headers.test.js)
+test('store router: OPTIONS is a 204 preflight with no CORS headers since P8a.3, on any path', async () => {
   for (const p of ['/state', '/nothing']) {
     const r = await call('OPTIONS', p);
     assert.equal(r.s, 204, p);
-    assert.equal(r.h['access-control-allow-origin'], '*');
-    assert.equal(r.h['access-control-allow-headers'], 'authorization,content-type');
-    assert.equal(r.h['access-control-allow-methods'], 'GET,POST,OPTIONS');
+    assert.equal(r.h['access-control-allow-origin'], undefined);
+    assert.equal(r.h['access-control-allow-headers'], undefined);
+    assert.equal(r.h['access-control-allow-methods'], undefined);
   }
 });
-test('store router: every JSON answer carries no-store and the CORS origin header (success and error)', async () => {
+test('store router: every JSON answer carries no-store and no CORS origin header since P8a.3 (success and error)', async () => {
   for (const r of [await call('GET', '/health'), await call('GET', '/nothing'), await call('GET', '/state')]) {
     assert.equal(r.h['content-type'], 'application/json; charset=utf-8');
     assert.equal(r.h['cache-control'], 'no-store');
-    assert.equal(r.h['access-control-allow-origin'], '*');
+    assert.equal(r.h['access-control-allow-origin'], undefined);
   }
 });
 test('store router: the app page is served at / and /index.html (GET only), the static files by name (GET only)', async () => {
