@@ -12,6 +12,7 @@
 import type { State } from '../client/index.ts';
 import { mine } from '../client/index.ts';
 import { tm, ymd } from './format.ts';
+import { bdDate, bdTime } from '../invoice/print.ts';
 import { allInvoices } from './invoices.ts';
 import type { Invoice } from './Receipt.tsx';
 
@@ -187,3 +188,37 @@ export const archiveConfirm = (now = Date.now()): string =>
   'أرشفة الأشهر المغلقة حتى ' + lastArchivable(now) + '؟ يُنشئ الخادم نسخة محمية ببصمة لكل شهر فيه فواتير ولم يُؤرشف بعد، ولا تُحذف النسخة ولا تُعدَّل.';
 export const goamlConfirm = (no: string, ref: string): string =>
   'تسجيل العملية ' + no + ' في سجل GoAML برقم المرجع ' + ref.trim() + '؟ تُحفظ حالتها «سُجِّل» مع هذا الرقم في سجل الامتثال.';
+
+// ----- السجل الشهري والسنوي (INV.8b) -----
+// GET /reports/register (INV.8a): شهر أو سنة بتوقيت بغداد، البيع والكسر والمرتجعات بوقت البيع ثم الرقم، ووقت تسجيل كل مستند في الخادم.
+export type RegKind = 'month' | 'year';
+export type RegLine = { name: string; w: number; k: number; origin: string; total: number };
+export type RegRow = { kind: 'sale' | 'scrap' | 'return'; no: string; t: number; recorded_at: number | null; by: string; branch_id: string; total: number; pay: string; invoice_no: string | null; lines: RegLine[] };
+export type RegSum = { n: number; total: number };
+export type Register = { period: string; capped: boolean; rows: RegRow[]; totals: { sales: RegSum; scrap: RegSum; returns: RegSum; net: number } };
+/** الشهر والسنة الحاليان بتوقيت بغداد (UTC+3)، افتراض الشاشة. */
+export const bgMonth = (now = Date.now()): string => new Date(now + 3 * 3600e3).toISOString().slice(0, 7);
+/** رسالة الخادم حرفياً قبل الطلب، أو ''. */
+export function registerProblem(kind: RegKind, v: string): string {
+  if (!v) return 'اختر شهراً أو سنة';
+  return kind === 'month' ? (/^(20\d\d)-(0[1-9]|1[0-2])$/.test(v) ? '' : 'شهر غير صالح') : /^20\d\d$/.test(v) ? '' : 'سنة غير صالحة';
+}
+export const registerUrl = (kind: RegKind, v: string): string => '/reports/register?' + kind + '=' + encodeURIComponent(v);
+export const pickRegister = (b: Record<string, unknown>): Register => ({
+  period: String(b.period || ''), capped: !!b.capped, rows: (Array.isArray(b.rows) ? b.rows : []) as RegRow[],
+  totals: (b.totals as Register['totals']) || { sales: { n: 0, total: 0 }, scrap: { n: 0, total: 0 }, returns: { n: 0, total: 0 }, net: 0 },
+});
+export const REG_KIND: Record<RegRow['kind'], string> = { sale: 'بيع', scrap: 'شراء كسر', return: 'مرتجع بيع' };
+export const REG_CAP = 'يعرض السجل أول 10000 مستند من كل نوع في الفترة فقط. اختر شهراً بدل السنة.';
+export const REG_HEAD = 'الرقم,النوع,عن الفاتورة,وقت البيع,وقت التسجيل,البائع,الفرع,القطعة,الوزن,العيار,المنشأ,مبلغ القطعة,الدفع,مبلغ المستند';
+/** الوقت بتوقيت بغداد كما الفاتورة المطبوعة، و«—» لما سُجّل قبل INV.8. */
+export const bgWhen = (t: number | null): string => (t == null ? '—' : bdDate(t) + ' ' + bdTime(t));
+/** سطر لكل قطعة، ولكل مستند بلا قطع سطر واحد. */
+export const regLines = (rows: readonly RegRow[], branch: (id: string) => string): string[] =>
+  rows.flatMap((x) => (x.lines.length ? x.lines : [null]).map((l) =>
+    [x.no, REG_KIND[x.kind], x.invoice_no || '', bgWhen(x.t), bgWhen(x.recorded_at), x.by, branch(x.branch_id), l ? l.name : '', l ? l.w : '', l ? l.k : '', l ? l.origin : '', l ? l.total : '',
+      x.pay === 'card' ? 'POS' : 'نقد', x.total].map(cell).join(',')));
+export const regName = (period: string): string => 'register-' + period + '.csv';
+/** الملف كاملاً، وتنبيه الحد سطراً أخيراً حين يُبلغ. */
+export const regCsv = (rows: readonly RegRow[], branch: (id: string) => string, cut: boolean): string =>
+  csvText(REG_HEAD, regLines(rows, branch)) + (cut ? '\n' + cell('تنبيه: ' + REG_CAP) : '');

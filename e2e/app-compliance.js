@@ -2,9 +2,10 @@
 // يثبت: التبويبات الفرعية الستة، وسجل المبيعات من الخادم بمجموعه و«تصدير Excel» بأسطر lgCsv وتوقيعَي الطباعة، وسجل المشتريات (الكسر
 // واستلامات الموردين في الفترة)، والعمليات الكبيرة «بحسب حد الهوية الحالي» والشارة، وGoAML: «تصدير» ملف JSON ومعه goaml.mark للمالك،
 // و«تسجيل» برقم المرجع ورفضه فارغاً ثم حالته في الخادم، والأرشيف و«أرشفة الأشهر المغلقة الآن» للمالك، وPOS، و«يتطلب اتصالاً بالإنترنت»،
-// وسطر «يحتاج انتباهك» إلى التبويب، والمحاسب بلا تسجيل ولا أرشفة.
+// وسطر «يحتاج انتباهك» إلى التبويب، والمحاسب بلا تسجيل ولا أرشفة. ومنذ INV.8b «السجل الشهري والسنوي» من /reports/register: الشهر بتوقيت
+// بغداد افتراضاً ثم السنة، والبيع والكسر والمرتجع بوقت البيع ووقت التسجيل و«—» لما قبله، والمجاميع والصافي، والتصدير والطباعة، والرفض قبل الطلب.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
-const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),RP=require('../web/src/app/reports.ts'),FM=require('../web/src/app/format.ts');
+const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),RP=require('../web/src/app/reports.ts'),FM=require('../web/src/app/format.ts'),BR=require('../web/src/app/branches.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
 const DIST=path.join(__dirname,'..','web','dist-e2e');
@@ -32,6 +33,9 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  C.enqueue(O.s,'po.receive',{po_id:po,items:[{id:C.uid(),name:'سبيكة مورد',w:10,k:21,origin:T,stamped:true,line:0}],close:true});
  const pr=await C.pushAll(O.s,O.api);assert.equal(pr.rejected.length,0,JSON.stringify(pr));
  const big=(await call('GET','/invoices',null,r.token)).rows.find(v=>v.lines[0].item.name==='سبيكة كبيرة').no;
+ // INV.8b: مرتجع الخاتم، للسجل
+ const ringInv=(await call('GET','/invoices?op=1',null,r.token)).rows.find(v=>v.lines[0].item.name==='خاتم');
+ C.enqueue(O.s,'sale.return',{invoice_id:'inv-'+ringInv.op_id,item_ids:[id.ring]});assert.equal((await C.pushAll(O.s,O.api)).applied,1);
  class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
  const screen=async(seed,off=false,at='/app/reports')=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
@@ -58,7 +62,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const a=[...s.d.querySelectorAll('section[aria-labelledby="rp_a"] li')].at(-1);assert.equal(a.firstChild.textContent,'1 بيع فوق حد الهوية بلا هوية (بحسب الحد الحالي)');
  await s.press(s.btn('الامتثال',a));assert.ok(await until(()=>s.sec()),'opens the tab');assert.equal(s.d.querySelector('[role=tab][aria-selected=true]').firstChild.textContent,'الامتثال القانوني');
  // 2) سجل المبيعات من الخادم، والتصدير والطباعة
- assert.deepEqual([...s.sec().querySelectorAll('[role=group] button')].map(b=>b.firstChild.textContent),['سجل المبيعات','سجل المشتريات','العمليات الكبيرة','GoAML','الأرشيف','POS']);
+ assert.deepEqual([...s.sec().querySelectorAll('[role=group] button')].map(b=>b.firstChild.textContent),['سجل المبيعات','السجل الشهري والسنوي','سجل المشتريات','العمليات الكبيرة','GoAML','الأرشيف','POS']);
  assert.ok(await until(()=>s.sec().querySelectorAll('tbody tr').length===2),'two sales');
  const rows=(await call('GET',RP.invoicesUrl(p),null,r.token)).rows,sl=rows.filter(v=>v.type==='sale');
  assert.ok(s.w.__calls.includes(RP.invoicesUrl(p)),'from the server, as the old one');
@@ -69,6 +73,35 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.ok(s.sec().textContent.includes('توقيع المدير: ____________')&&s.sec().querySelector('.print-only').textContent.includes('بواسطة أحمد'),'the signatures and who printed, for print only');
  await s.press(s.btn('تصدير Excel',s.sec()));assert.equal(s.w.__csv.at(-1),RP.csvText(RP.LG_HEAD,RP.lgLines(rows)));assert.equal(s.w.__dl,RP.csvName(p,true));
  await s.press(s.btn('طباعة / PDF',s.sec()));assert.equal(s.w.__printed,1);
+ // 2ب) INV.8b: السجل الشهري والسنوي من /reports/register، ومستند قبل INV.8 بلا وقت تسجيل
+ db.prepare("INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,received,branch_id) VALUES(?,?,?,?,?,?,?,?,?,1,'main')").run('inv-old-rg',A,'S-old-1','sale',Date.now()-5000,'أحمد','[]',0,'cash');
+ const month=RP.bgMonth(),reg=await call('GET',RP.registerUrl('month',month),null,r.token);
+ await s.sub('السجل الشهري والسنوي');assert.ok(await until(()=>s.sec().querySelectorAll('tbody tr').length===reg.rows.length&&reg.rows.length===5),'the register: 3 sales, 1 scrap, 1 return');
+ assert.ok(s.w.__calls.includes(RP.registerUrl('month',month)),'this month by Baghdad time, by default');
+ const trs=()=>[...s.sec().querySelectorAll('tbody tr')].map(x=>[...x.children].map(c=>c.textContent));
+ assert.deepEqual(trs().map(x=>x[0]),reg.rows.map(x=>x.no),'by sale time, as the server');
+ const rt=trs().find(x=>x[1].startsWith('مرتجع بيع'));assert.equal(rt[1],'مرتجع بيع عن '+ringInv.no);assert.equal(rt[3],RP.bgWhen(reg.rows.find(x=>x.kind==='return').recorded_at));
+ assert.equal(trs().find(x=>x[0]==='S-old-1')[3],'—','before INV.8: no time recorded');
+ assert.ok(trs().every(x=>x[2]!=='—'),'the sale time always');
+ assert.ok(s.sec().textContent.includes('مجوهرات الامتثال · السجل الشهري')&&s.sec().textContent.includes(month+' · بتوقيت بغداد'));
+ assert.ok(s.sec().textContent.includes('مرتب بوقت البيع. «وقت التسجيل» متى وصل المستند إلى الخادم، فقد يأتي رقم بيع سُجّل دون اتصال بعد رقم أحدث منه.'));
+ const tot=s.$('section[aria-label="مجاميع السجل"]').textContent,T2=reg.totals;
+ for(const [k,x] of [['المبيعات',T2.sales],['شراء الكسر',T2.scrap],['مرتجعات البيع',T2.returns]])assert.ok(tot.includes(k+' ('+x.n+')'+FM.f(x.total)+' د.ع'),k);
+ assert.ok(tot.includes('صافي المبيعات بعد المرتجعات'+FM.f(T2.net)+' د.ع')&&T2.net===T2.sales.total-T2.returns.total);
+ assert.ok(s.sec().textContent.includes('توقيع المحاسب: ____________'),'the signatures');
+ await s.press(s.btn('تصدير Excel',s.sec()));const st=s.stored();assert.equal(s.w.__csv.at(-1),RP.regCsv(reg.rows,(i)=>BR.brName(st,i),false));assert.equal(s.w.__dl,'register-'+month+'.csv');
+ assert.ok(s.w.__csv.at(-1).split('\n')[0].endsWith(RP.REG_HEAD),'the head');assert.ok(s.w.__csv.at(-1).includes('"S-old-1","بيع","","'),'a document without pieces: one line');
+ await s.press(s.btn('طباعة / PDF',s.sec()));assert.equal(s.w.__printed,2);
+ const n0=s.w.__calls.length;s.set('#rg_m','');assert.ok(await until(()=>s.sec().textContent.includes('اختر شهراً أو سنة')));assert.equal(s.w.__calls.length,n0,'no request before a month');s.set('#rg_m',month);
+ await s.press(s.btn('سنوي',s.sec()));assert.ok(await until(()=>s.$('#rg_y')&&s.w.__calls.includes(RP.registerUrl('year',month.slice(0,4)))),'the year');
+ assert.ok(await until(()=>s.sec().textContent.includes('مجوهرات الامتثال · السجل السنوي')&&s.sec().querySelectorAll('tbody tr').length===5));
+ const n1=s.w.__calls.length;s.set('#rg_y','26');assert.ok(await until(()=>s.sec().textContent.includes('سنة غير صالحة')));assert.equal(s.w.__calls.length,n1,'no request for a bad year');
+ s.set('#rg_y','2025');assert.ok(await until(()=>/لا مستندات في الفترة/.test(s.sec().textContent)&&s.sec().textContent.includes('صافي المبيعات بعد المرتجعات0 د.ع')),'an empty year');
+ assert.ok(!s.sec().textContent.includes('الفترة من أعلى الشاشة'),'its own period, not the screen\'s');
+ const real=s.w.fetch;s.w.fetch=(u,o)=>String(u)===RP.registerUrl('year','2024')?Promise.resolve(new Response(JSON.stringify({...reg,period:'2024',capped:true}),{status:200,headers:{'content-type':'application/json'}})):real(u,o);
+ s.set('#rg_y','2024');assert.ok(await until(()=>s.sec().textContent.includes(RP.REG_CAP)),'at the server limit it says so');
+ await s.press(s.btn('تصدير Excel',s.sec()));assert.equal(s.w.__csv.at(-1).split('\n').at(-1),'"تنبيه: '+RP.REG_CAP+'"','and the export');s.w.fetch=real;
+ await s.press(s.btn('شهري',s.sec()));assert.ok(await until(()=>s.$('#rg_m')&&s.$('#rg_m').value===month&&s.sec().querySelectorAll('tbody tr').length===5),'back to the month kept');
  // 3) سجل المشتريات: الكسر واستلام المورد
  await s.sub('سجل المشتريات');assert.ok(await until(()=>s.sec().textContent.includes('سبيكة')||s.sec().textContent.includes('مورد الامتثال')));
  assert.ok(await until(()=>s.sec().textContent.includes('مورد الامتثال')&&s.sec().textContent.includes('10 غ')),'the supplier receipt in the period');
