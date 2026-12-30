@@ -2,7 +2,7 @@
 // منطق ولا حذف سطر؛ الأنواع وحدها مضافة وتُمحى عند التجريد. routes.js يعيد تصدير publicHandler، فيستورده server.js والاختبارات كما كانوا.
 // الاستيرادان الكسولان (billing في طلب المفتاح، وops في بوابة الورشة) يبقيان كسولين عبر createRequire.
 import { createRequire } from 'node:module';
-import { sha, jp, esc } from './http.ts';
+import { sha, jp, esc, dayRange } from './http.ts';
 import { itemOut } from '../domain/ops.ts';
 import { optInt } from '../../validate.js';
 import { clientOf } from '../db/client-of.ts';
@@ -78,7 +78,7 @@ function publicHandler(db?: any) {
       if (p === '/api/v1/prices') { const prices: any = {}, latest: any = await latestPrices(clientOf(db), s); for (const kk of [9, 14, 18, 21, 22, 24]) { const r = latest[kk]; if (r) prices[kk] = { price: r.price, updated: r.t }; } json(res, 200, { currency: (await clientOf(db).one('SELECT currency FROM stores WHERE id=?', [s]) as any).currency, prices }); return true; }
       if (p === '/api/v1/inventory') { const rows = await clientOf(db).all(`SELECT * FROM items WHERE store_id=? AND status ${q.status ? '=?' : "NOT IN('مباع','مُسلَّمة')"} ORDER BY id LIMIT 2000`, [s, ...(q.status ? [q.status] : [])]); json(res, 200, { items: rows.map(itemOut) }); return true; }
       if (p === '/api/v1/sales') { const fi = optInt(q.from), ti = optInt(q.to); if (Number.isNaN(fi) || Number.isNaN(ti)) { json(res, 400, { error: 'INVALID', message: 'from/to عدد صحيح' }); return true; } const to = ti || Date.now() + 1, from = fi || to - 30 * 864e5; json(res, 200, { sales: (await clientOf(db).all("SELECT no,type,t,by,total,pay,lines FROM invoices WHERE store_id=? AND t>=? AND t<? ORDER BY t DESC LIMIT 500", [s, from, to])).map((r?: any) => ({ ...r, lines: jp(r.lines, []).map(({ cost, ...l }: any) => l) })) }); return true; }
-      if (p === '/api/v1/reports/daily') { const d = new Date(q.date ? q.date + 'T00:00:00' : Date.now()); d.setHours(0, 0, 0, 0); if (Number.isNaN(d.getTime())) { json(res, 400, { error: 'INVALID', message: 'تاريخ غير صالح' }); return true; } const rows = await clientOf(db).all("SELECT total,lines FROM invoices WHERE store_id=? AND type='sale' AND t>=? AND t<?", [s, d.getTime(), d.getTime() + 864e5]); json(res, 200, { date: d.toISOString().slice(0, 10), invoices: rows.length, total: rows.reduce((a?: any, r?: any) => a + r.total, 0), grams: Math.round(rows.reduce((a?: any, r?: any) => a + jp(r.lines, []).reduce((b?: any, l?: any) => b + l.item.w, 0), 0) * 100) / 100 }); return true; }
+      if (p === '/api/v1/reports/daily') { const [from, to, day] = dayRange(q.date); if (!Number.isFinite(from)) { json(res, 400, { error: 'INVALID', message: 'تاريخ غير صالح' }); return true; } const rows = await clientOf(db).all("SELECT total,lines FROM invoices WHERE store_id=? AND type='sale' AND t>=? AND t<?", [s, from, to]); json(res, 200, { date: day, invoices: rows.length, total: rows.reduce((a?: any, r?: any) => a + r.total, 0), grams: Math.round(rows.reduce((a?: any, r?: any) => a + jp(r.lines, []).reduce((b?: any, l?: any) => b + l.item.w, 0), 0) * 100) / 100 }); return true; }
       json(res, 404, { error: 'NOT_FOUND' }); return true;
       });
     }

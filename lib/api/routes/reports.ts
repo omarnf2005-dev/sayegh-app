@@ -66,13 +66,13 @@ function registerCore(R?: any, { db, need }: any = {}) {
 
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('GET', '/reports/daily', async (q?: any, b?: any, a?: any) => {
-    const [from, to]: any = dayRange(q.date); need(Number.isFinite(from), 'تاريخ غير صالح');
+    const [from, to, day] = dayRange(q.date); need(Number.isFinite(from), 'تاريخ غير صالح'); // FX.3: يوم بغداد
     const br = branchScope(a); // BM.4
     const inv: any[] = await clientOf(db).all(`SELECT * FROM invoices WHERE store_id=? AND t>=? AND t<?${br ? ' AND branch_id=?' : ''} ORDER BY t`, [a.store_id, from, to, ...(br ? [br] : [])]);
     const sales = inv.filter((i?: any) => i.type === 'sale'), by: any = { k: {}, origin: {}, pay: { cash: 0, card: 0 } };
     for (const i of sales) { by.pay[i.pay] += i.total; for (const l of JSON.parse(i.lines)) for (const [key, v] of [['k', l.item.k], ['origin', l.item.origin]]) { const x = (by[key][v] ||= { grams: 0, total: 0 }); x.grams += l.item.w; x.total += l.total; } }
     const sc = inv.filter((i?: any) => i.type === 'scrap');
-    return { date: new Date(from).toISOString().slice(0, 10), invoices: sales.length, total: sales.reduce((s?: any, i?: any) => s + i.total, 0), grams: Object.values(by.k).reduce((s?: any, x?: any) => s + x.grams, 0), by_carat: by.k, by_origin: by.origin, by_payment: by.pay, scrap: { count: sc.length, paid: sc.reduce((s?: any, i?: any) => s + i.total, 0) } };
+    return { date: day, invoices: sales.length, total: sales.reduce((s?: any, i?: any) => s + i.total, 0), grams: Object.values(by.k).reduce((s?: any, x?: any) => s + x.grams, 0), by_carat: by.k, by_origin: by.origin, by_payment: by.pay, scrap: { count: sc.length, paid: sc.reduce((s?: any, i?: any) => s + i.total, 0) } };
   }, ['owner', 'accountant', 'manager']); // BM.4b: المدير تقرير فرعه
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js
   R('GET', '/reports/unstamped', async (q?: any, b?: any, a?: any) => { // M1.6.12 (PERF-6): 2000 في الصفحة بالترتيب نفسه (added_at وNULL أولاً، ثم المعرّف). العرض وحده: القطع وختمها كما هي
