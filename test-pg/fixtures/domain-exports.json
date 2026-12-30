@@ -945,6 +945,11 @@
       "name": "enc",
       "length": 1
     },
+    "openV1": {
+      "type": "function",
+      "name": "openV1",
+      "length": 1
+    },
     "parseGold": {
       "type": "function",
       "name": "parseGold",
@@ -1101,6 +1106,11 @@
     "mask": {
       "type": "function",
       "name": "mask",
+      "length": 1
+    },
+    "openV1": {
+      "type": "function",
+      "name": "openV1",
       "length": 1
     },
     "orderView": {

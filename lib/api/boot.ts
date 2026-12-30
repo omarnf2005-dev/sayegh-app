@@ -48,6 +48,7 @@ async function run() {
   if (noProxy) { console.error(noProxy); process.exit(1); }
   if (!process.env.JWT_SECRET && !process.env.DATA_KEY) process.env.JWT_SECRET = loadSecret(path.join(path.dirname(path.resolve(process.env.DB_FILE || './dhahab.db')), '.dhahab-secret'));
   const db = await require('../../db.js').open(process.env.DB_FILE || './dhahab.db');
+  try { await require('../domain/rekey.ts').rekeyV1(db); } catch (e: any) { console.error('[rekeyV1]', e.message); } // P8a.4 (SEC-1): نص v1: القائم إلى v2 قبل أي طلب
   const bdir = process.env.BACKUP_DIR || './backups', bk = async () => { try { await backup(db, bdir); } catch (e: any) { console.error('[نسخ احتياطي] فشل:', e.message); } }; // backup غير متزامنة (M1.2b-3a PR 8)
   const mirror = process.env.BACKUP_MIRROR_DIR, adir = process.env.ARCHIVE_DIR || './archives';
   const bk2 = async () => { await bk(); try { const f = await backup(db, bdir); if (mirror) { fs.mkdirSync(mirror, { recursive: true }); fs.copyFileSync(f, path.join(mirror, path.basename(f))); } await archiveMonths(db, adir); } catch (e: any) { console.error('[أرشفة] فشل:', e.message); } };
