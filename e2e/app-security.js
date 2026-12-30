@@ -1,6 +1,6 @@
 // M3.1.3 (خطة M3.1): شاشة التحقق الثنائي (/app/security) في jsdom على الخادم الحقيقي، من نسخة الاختبار web/dist-e2e/ (تفشل إن غابت).
 // يثبت: بلا دخول يفتح الدخول (هيكل التطبيق منذ M3.2.0)، والحالة من الخادم، والإعداد بالمفتاح ورابط otpauth ثم التفعيل برمز (والخاطئ يُرفض)، وأن الدخول صار
-// يطلب الرمز، والإيقاف بكلمة المرور (والخاطئة تُرفض)، وكتابة totp في التخزين المشترك، وحساب Google بلا كلمة مرور يُنبَّه ولا يُعرض له
+// يطلب الرمز، والإيقاف بكلمة المرور ورمز التحقق الحالي منذ FX.1 (والخاطئ منهما يُرفض)، وكتابة totp في التخزين المشترك، وحساب Google بلا كلمة مرور يُنبَّه ولا يُعرض له
 // الإيقاف، ورابط «جرّب الشاشة الجديدة» في إعدادات الواجهة القديمة.
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),{totp}=require('../lib/auth/totp.ts'),C=require('../web/src/client/index.ts');
@@ -55,8 +55,12 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  // 3) الإيقاف
  s.click(s.btn('إيقاف'));assert.ok(await until(()=>s.$('#tpw')),'password field');
  s.click(s.btn('تأكيد الإيقاف'));assert.ok(await until(()=>s.alert()==='أدخل كلمة المرور لإيقاف التحقق الثنائي'),'checked before sending');
- s.type('#tpw','wrong-pass-1');s.click(s.btn('تأكيد الإيقاف'));assert.ok(await until(()=>/كلمة المرور غير صحيحة/.test(s.alert()||'')),'a wrong password');
- s.type('#tpw','owner-pass-1');s.click(s.btn('تأكيد الإيقاف'));
+ s.type('#tpw','wrong-pass-1');s.click(s.btn('تأكيد الإيقاف'));assert.ok(await until(()=>s.alert()==='أدخل رمز التحقق الثنائي الحالي لإيقافه'),'the code checked before sending');
+ assert.equal(s.$('#toff').getAttribute('autocomplete'),'one-time-code');
+ s.type('#toff',totp(secret));s.click(s.btn('تأكيد الإيقاف'));assert.ok(await until(()=>/كلمة المرور غير صحيحة/.test(s.alert()||'')),'a wrong password');
+ s.type('#tpw','owner-pass-1');s.type('#toff','000000');s.click(s.btn('تأكيد الإيقاف'));assert.ok(await until(()=>/رمز التحقق غير صحيح/.test(s.alert()||'')),'a wrong code (FX.1)');
+ assert.equal((await call('POST','/auth/login',{store_id:A,name:'أحمد',password:'owner-pass-1'})).error,'TOTP_REQUIRED','still on');
+ s.type('#toff',totp(secret));s.click(s.btn('تأكيد الإيقاف'));
  assert.ok(await until(()=>s.ok()==='أُوقف التحقق الثنائي'),'disabled');assert.ok(s.btn('تفعيل'),'enable again');
  assert.equal(s.stored().totp,false);assert.ok((await call('POST','/auth/login',{store_id:A,name:'أحمد',password:'owner-pass-1'})).token,'login without a code again');
  s.w.close();

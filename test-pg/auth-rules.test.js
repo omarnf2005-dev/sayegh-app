@@ -101,6 +101,44 @@ test('TOTP re-setup: five wrong current codes lock it like a sign-in', async () 
   });
 });
 
+// ---- FX.1 (docs/migration-plan.md «14. FX ثم P8a», part of SEC-6): disabling TOTP asks for the password AND the current code ----
+const totpOn = async (one, a) => (await one('SELECT totp_on FROM users WHERE id=?', [a.id])).totp_on;
+test('FX.1 TOTP disable: the password and the current code together; each refusal leaves it on', async () => {
+  await both(async ({ db, run, one, name }) => {
+    const sid = await register(db, 'متجر الإيقاف ' + name), a = await ownerOf(one, sid), fails = new Map();
+    await run('UPDATE users SET totp_on=1, totp_secret=? WHERE id=?', [RFC_SECRET, a.id]);
+    const missing = await rejectOf(() => U.totpDisable(db, fails, a, { password: PW }));
+    assert.equal(missing.code, 'TOTP_REQUIRED'); assert.equal(missing.message, 'أدخل رمز التحقق الثنائي الحالي لإيقافه');
+    assert.equal((await rejectOf(() => U.totpDisable(db, fails, a, { password: PW, code: '' }))).code, 'TOTP_REQUIRED', `${name}: an empty code`);
+    const wrong = await rejectOf(() => U.totpDisable(db, fails, a, { password: PW, code: '000000' }));
+    assert.equal(wrong.code, 'AUTH'); assert.equal(wrong.message, 'رمز التحقق غير صحيح');
+    const pw = await rejectOf(() => U.totpDisable(db, fails, a, { password: 'wrong-pass-1', code: U.totp(RFC_SECRET) }));
+    assert.equal(pw.code, 'AUTH'); assert.equal(pw.message, 'كلمة المرور غير صحيحة', `${name}: the right code does not stand for the password`);
+    assert.equal(Number(await totpOn(one, a)), 1, `${name}: still on`);
+    assert.deepEqual(await U.totpDisable(db, fails, a, { password: PW, code: U.totp(RFC_SECRET) }), { ok: true });
+    const u = await one('SELECT totp_on,totp_secret FROM users WHERE id=?', [a.id]);
+    assert.equal(Number(u.totp_on), 0); assert.equal(u.totp_secret, null);
+    assert.equal(fails.has('totp|' + a.id), false, `${name}: a success clears the count`);
+  });
+});
+
+test('FX.1 TOTP disable: wrong codes and wrong passwords share the re-setup count, five lock it, and a setup never confirmed needs the password only', async () => {
+  await both(async ({ db, run, one, name }) => {
+    const sid = await register(db, 'متجر قفل الإيقاف ' + name), a = await ownerOf(one, sid), fails = new Map();
+    await run('UPDATE users SET totp_on=1, totp_secret=? WHERE id=?', [RFC_SECRET, a.id]);
+    for (let i = 0; i < 2; i++) assert.equal((await rejectOf(() => U.totpDisable(db, fails, a, { password: PW, code: '000000' }))).code, 'AUTH');
+    for (let i = 0; i < 2; i++) assert.equal((await rejectOf(() => U.totpDisable(db, fails, a, { password: 'wrong-pass-1', code: U.totp(RFC_SECRET) }))).code, 'AUTH');
+    assert.equal((await rejectOf(() => U.totpSetup(db, fails, a, { code: '000000' }))).code, 'AUTH', `${name}: the fifth, on re-setup`);
+    assert.equal((await rejectOf(() => U.totpDisable(db, fails, a, { password: PW, code: U.totp(RFC_SECRET) }))).code, 'LOCKED', `${name}: locked even when both are right`);
+    assert.equal(Number(await totpOn(one, a)), 1);
+    // a setup that was never confirmed (totp_on 0): nothing to protect, the password alone clears it
+    const sid2 = await register(db, 'متجر إعداد معلّق ' + name), b = await ownerOf(one, sid2);
+    await run('UPDATE users SET totp_on=0, totp_secret=? WHERE id=?', [RFC_SECRET, b.id]);
+    assert.deepEqual(await U.totpDisable(db, fails, b, { password: PW }), { ok: true });
+    assert.equal((await one('SELECT totp_secret FROM users WHERE id=?', [b.id])).totp_secret, null);
+  });
+});
+
 // ---- the limits of sign-up and of passwords ----
 test('sign-up: user name 60 characters at most, password 8 at least, the e-mail domain ends in two letters at least', async () => {
   await both(async ({ db, name }) => {
