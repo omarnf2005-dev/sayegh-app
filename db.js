@@ -213,6 +213,19 @@ CREATE TABLE IF NOT EXISTS doc_counters(
   store_id TEXT NOT NULL REFERENCES stores(id), branch_id TEXT NOT NULL, kind TEXT NOT NULL, year INTEGER NOT NULL, n INTEGER NOT NULL,
   PRIMARY KEY(store_id, branch_id, kind, year));
 CREATE TRIGGER IF NOT EXISTS dcount_no_delete BEFORE DELETE ON doc_counters BEGIN SELECT RAISE(ABORT,'document counters are never deleted'); END;
+-- INV.4 (0017_sale_returns.sql): مرتجع البيع مستند جديد برقم R، وسطر لكل قطعة مرتجعة بمبلغها، للإضافة فقط، والقطعة لمرتجع واحد
+CREATE TABLE IF NOT EXISTS sale_returns(
+  id TEXT NOT NULL, store_id TEXT NOT NULL REFERENCES stores(id), no TEXT NOT NULL, invoice_id TEXT NOT NULL, t INTEGER NOT NULL,
+  by TEXT NOT NULL, total INTEGER NOT NULL, branch_id TEXT NOT NULL DEFAULT 'main', device TEXT,
+  PRIMARY KEY(store_id, id), UNIQUE(store_id, no));
+CREATE INDEX IF NOT EXISTS ix_sale_returns_invoice ON sale_returns(store_id, invoice_id);
+CREATE TABLE IF NOT EXISTS sale_return_lines(
+  return_id TEXT NOT NULL, line_no INTEGER NOT NULL, store_id TEXT NOT NULL REFERENCES stores(id), invoice_id TEXT NOT NULL,
+  item_id TEXT NOT NULL, total INTEGER NOT NULL, PRIMARY KEY(store_id, return_id, line_no), UNIQUE(store_id, invoice_id, item_id));
+CREATE TRIGGER IF NOT EXISTS ret_no_update BEFORE UPDATE ON sale_returns BEGIN SELECT RAISE(ABORT,'sale returns are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS ret_no_delete BEFORE DELETE ON sale_returns BEGIN SELECT RAISE(ABORT,'sale returns are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS retl_no_update BEFORE UPDATE ON sale_return_lines BEGIN SELECT RAISE(ABORT,'sale return lines are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS retl_no_delete BEFORE DELETE ON sale_return_lines BEGIN SELECT RAISE(ABORT,'sale return lines are immutable'); END;
 -- M3.4c.0: ما طُبع له ملصق من القطع (آخر وقت ومن طبعه وكم مرة)، ليعرفه كل جهاز في المتجر. و0005_labels.sql في PostgreSQL
 CREATE TABLE IF NOT EXISTS item_labels(store_id TEXT NOT NULL, item_id TEXT NOT NULL, t INTEGER NOT NULL, by TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(store_id,item_id));
 CREATE TABLE IF NOT EXISTS store_meta(store_id TEXT PRIMARY KEY, tags TEXT NOT NULL DEFAULT '[]', notes TEXT NOT NULL DEFAULT '', governorate TEXT NOT NULL DEFAULT '');

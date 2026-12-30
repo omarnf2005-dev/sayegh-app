@@ -49,9 +49,11 @@ test('?op=1 carries each invoice\'s operation id, and the rest of the row is unc
   assert.ok(plain.every((r) => !('op_id' in r)), 'without op the rows are as test8.js pins them');
   withOp.forEach((r, i) => {
     // INV.3: ?op=1 also carries the invoice's print mode and card fields after op_id (test-pg/invoice-fields.test.js)
-    const { op_id, print_mode, card_bank, card_last4, ...rest } = r;
+    // INV.4: and a sale invoice's returns last (test-pg/sale-return.test.js)
+    const { op_id, print_mode, card_bank, card_last4, returns, ...rest } = r;
     assert.deepEqual(rest, plain[i], 'the same row');
-    assert.deepEqual(Object.keys(r).slice(-4), ['op_id', 'print_mode', 'card_bank', 'card_last4'], 'extra last fields');
+    assert.deepEqual(Object.keys(r).slice(-4 - (r.type === 'sale' ? 1 : 0)), ['op_id', 'print_mode', 'card_bank', 'card_last4', ...(r.type === 'sale' ? ['returns'] : [])], 'extra last fields');
+    assert.deepEqual(returns, r.type === 'sale' ? [] : undefined, 'no return yet');
     assert.deepEqual([print_mode, card_bank, card_last4], ['detailed', null, null]);
   });
   assert.equal(withOp.find((r) => r.type === 'sale').op_id, sale);

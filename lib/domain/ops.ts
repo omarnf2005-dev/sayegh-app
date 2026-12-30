@@ -17,11 +17,11 @@ const require = createRequire(import.meta.url);
 type Rec = Record<string, any>;
 
 const ROLE_OPS: Rec = {
-  owner: new Set(['item.add', 'item.stamp', 'price.set', 'wage.set', 'sale', 'scrap.buy', 'attempt.log', 'item.setstatus', 'amanah.add', 'amanah.return', 'settings.set', 'origin.set', 'review.mark', 'labels.set', 'label.printed', 'invoice_info.set']),
+  owner: new Set(['item.add', 'item.stamp', 'price.set', 'wage.set', 'sale', 'scrap.buy', 'attempt.log', 'item.setstatus', 'amanah.add', 'amanah.return', 'settings.set', 'origin.set', 'review.mark', 'labels.set', 'label.printed', 'invoice_info.set', 'sale.return']),
   seller: new Set(['item.add', 'item.stamp', 'sale', 'scrap.buy', 'attempt.log', 'item.setstatus', 'amanah.add', 'amanah.return', 'label.printed']),
   accountant: new Set(),
   // BM.3 (قرار المالك 2026-12-29 «الخيار 1»): مدير الفرع يبيع ويعمل في فرعه كالبائع، ولا يغيّر سعراً ولا أجرة ولا إعداداً
-  manager: new Set(['item.add', 'item.stamp', 'sale', 'scrap.buy', 'attempt.log', 'item.setstatus', 'amanah.add', 'amanah.return', 'label.printed', 'review.mark']), // BM.4b: ومراجعة سجلات فرعه
+  manager: new Set(['item.add', 'item.stamp', 'sale', 'scrap.buy', 'attempt.log', 'item.setstatus', 'amanah.add', 'amanah.return', 'label.printed', 'review.mark', 'sale.return']), // BM.4b: ومراجعة سجلات فرعه؛ INV.4: ومرتجعات فرعه (قرار المالك «الخيار 1»)
 };
 const COMPLIANCE = new Set(['RIBA_DEFERRED', 'NOT_RECEIVED', 'CARD_REF', 'ITEM_UNAVAILABLE', 'SCRAP_IN_SALE', 'NETTING', 'AML_ID_REQUIRED', 'EXCHANGE_REF']);
 const ID_RE = /^[\w-]{6,80}$/;
@@ -448,6 +448,35 @@ const H: Rec = {
     await chg(c.db, c.store, 'invoice', { no, type: 'scrap', t: c.t, total, pay: 'cash', by: c.user }, c.tx);
     await audit(c.db, c.store, c.user, 'شراء كسر', `${no} · ${p.w}غ عيار ${p.k} · ${total} د.ع`, c.t, c.tx);
     return { status: 'applied', invoice_no: no, total, item_id: id };
+  },
+  // INV.4 (جواب المالك ق2، 2026-12-30): مرتجع البيع مستند جديد برقم R من عدّاد فرع الفاتورة وسنة بغداد، ولا يمسّ الفاتورة ولا بنودها.
+  // يردّ المحل مبالغ القطع المرتجعة كما بيعت نقداً الآن، ويجوز بعض قطع الفاتورة دون بعض، كل قطعة كاملة ولمرتجع واحد. والقطع تعود «جديد».
+  // للمالك، ولمدير الفرع في فرع الفاتورة وحده.
+  async 'sale.return'(c?: any, p?: any) {
+    const inv = await c.tx.one('SELECT id,no,type,branch_id,lines FROM invoices WHERE store_id=? AND id=?', [c.store, String(p.invoice_id || '')]);
+    if (!inv || inv.type !== 'sale') throw bad('فاتورة البيع غير موجودة');
+    const br = inv.branch_id || 'main';
+    if (c.role !== 'owner' && br !== c.branch) throw new Reject('WRONG_BRANCH', 'هذه الفاتورة في فرع آخر');
+    const ids = Array.isArray(p.item_ids) ? p.item_ids.map((x?: any) => String(x)) : [];
+    if (!ids.length) throw bad('اختر القطع المرتجعة');
+    if (new Set(ids).size !== ids.length) throw bad('القطعة مكررة في المرتجع');
+    const sold = new Map((jparse(inv.lines, []) as any[]).map((l?: any) => [String(l.item && l.item.id), l]));
+    for (const id of ids) if (!sold.has(id)) throw bad('هذه القطعة ليست في الفاتورة');
+    for (const id of ids) {
+      if (await c.tx.one('SELECT 1 FROM sale_return_lines WHERE store_id=? AND invoice_id=? AND item_id=?', [c.store, inv.id, id])) throw new Reject('RETURNED', 'هذه القطعة أُرجعت من قبل');
+    }
+    const total = ids.reduce((s: number, id: string) => s + Number(sold.get(id).total), 0);
+    if (!Number.isSafeInteger(total) || total < 0) throw bad('مبلغ المرتجع غير صالح');
+    const id = 'ret-' + c.op.op_id, no = await docNo(c, 'R', br), cur = (await c.tx.one('SELECT currency FROM stores WHERE id=?', [c.store])).currency;
+    await c.tx.run('INSERT INTO sale_returns(id,store_id,no,invoice_id,t,by,total,branch_id,device) VALUES(?,?,?,?,?,?,?,?,?)', [id, c.store, no, inv.id, c.t, c.user, total, br, c.op.device || null]);
+    for (const [i, it] of ids.entries()) {
+      await c.tx.run('INSERT INTO sale_return_lines(return_id,line_no,store_id,invoice_id,item_id,total) VALUES(?,?,?,?,?,?)', [id, i + 1, c.store, inv.id, it, Number(sold.get(it).total)]);
+      const up = await c.tx.run("UPDATE items SET ver=ver+1,status='جديد',updated_at=? WHERE id=? AND store_id=? AND status='مباع'", [c.t, it, c.store]);
+      if (Number(up.changes) !== 1) throw new Reject('ITEM_STATE', 'هذه القطعة ليست مباعة الآن');
+      await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, it, c.tx)), c.tx);
+    }
+    await audit(c.db, c.store, c.user, 'مرتجع بيع', `${no} · عن ${inv.no} · ${total} ${cur} · ${ids.length} قطعة نقداً`, c.t, c.tx);
+    return { status: 'applied', return_no: no, total };
   },
 };
 

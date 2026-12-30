@@ -691,6 +691,11 @@
           "name": "sale",
           "length": 2
         },
+        "sale.return": {
+          "type": "function",
+          "name": "sale.return",
+          "length": 2
+        },
         "scrap.buy": {
           "type": "function",
           "name": "scrap.buy",
@@ -773,6 +778,7 @@
             "label.printed",
             "review.mark",
             "sale",
+            "sale.return",
             "scrap.buy",
             "wa.queue"
           ]
@@ -801,6 +807,7 @@
             "rec.feedback",
             "review.mark",
             "sale",
+            "sale.return",
             "scrap.buy",
             "settings.set",
             "supplier.pay",
