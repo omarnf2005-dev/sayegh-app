@@ -22,13 +22,14 @@ const today = (t?: any) => new Date(t).toISOString().slice(0, 10);
 
 // ---- تشفير مفتاح API في قاعدة البيانات (AES-256-GCM) بمفتاح مشتق من JWT_SECRET أو DATA_KEY
 // M1.5.7 (SEC-1): كل نص جديد v2:<kid>: بمفتاح IQWealth المشتق من الجذر JWT_SECRET ثم DATA_KEY (الترتيب نفسه لبقية الأغراض، إصلاح
-// الملاحظة (أ) من M1.5.6). والنص v1: يُقرأ بالاشتقاق القديم للقراءة فقط، ويُعاد تشفيره عند أول كتابة لإعدادات المصدر (routes.js).
+// الملاحظة (أ) من M1.5.6). ومنذ P8a.4 لا يقرأ dec إلا v2، ونص v1: القائم تعيد مهمة rekeyV1 تشفيره عند الإقلاع (lib/domain/rekey.ts).
 function enc(plain?: any) {
   if (!secret()) throw Object.assign(new Error('اضبط JWT_SECRET (أو DATA_KEY) قبل حفظ مفتاح API بأمان'), { code: 'NO_SECRET' });
   return keys.seal('iqwealth-key', plain);
 }
-function dec(s?: any) {
-  if (s && s.startsWith('v2:')) return secret() ? keys.open('iqwealth-key', s) : '';
+function dec(s?: any) { return s && s.startsWith('v2:') && secret() ? keys.open('iqwealth-key', s) : ''; } // P8a.4: v2 وحده
+/** P8a.4: يفكّ نص v1: القديم بالاشتقاق القديم، لمهمة rekeyV1 (lib/domain/rekey.ts) وحدها؛ '' إن لم يكن v1 أو فشل. */
+function openV1(s?: any) {
   if (!s || !s.startsWith('v1:') || !secret()) return '';
   try { const b = Buffer.from(s.slice(3), 'base64'); if (b.length < 28) return ''; const d = crypto.createDecipheriv('aes-256-gcm', kdf(), b.subarray(0, 12), { authTagLength: 16 }); d.setAuthTag(b.subarray(12, 28)); return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8'); } catch { return ''; }
 }
@@ -191,4 +192,4 @@ async function testConnection(db?: any, id?: any, key?: any, opts: any = {}) {
       preview: JSON.stringify(j).slice(0, 700), requests_today: r.n };
   } catch (e: any) { return { ok: false, message: e.message, requests_today: r.n }; }
 }
-export { enc, dec, parseGold, validate, syncStore, syncAll, applyPending, testConnection, DAILY_LIMIT };
+export { enc, dec, openV1, parseGold, validate, syncStore, syncAll, applyPending, testConnection, DAILY_LIMIT };

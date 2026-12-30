@@ -383,15 +383,13 @@ async function entitlement(db?: any, store?: any, now: any = Date.now(), tx?: an
     pending: sub.pending_plan_id ? { plan_id: sub.pending_plan_id, period: sub.pending_period } : null, server_time: now, issued_at: now, valid_until: now + S.entitlement_ttl_days * DAY,
   };
 }
-// M1.5.7 (SEC-1): يوقَّع بمفتاح entitlement المشتق، وkid حقل في الجسم الموقَّع، فيبقى شكل body.mac. والرمز بلا kid (بالاشتقاق القديم:
-// السر مع '|entitlement') يُقبل حتى valid_until المكتوب فيه، وبشرط ألا يتجاوز أقصى entitlement_ttl_days المسموح (30 يوماً) من الآن.
-const LEGACY_ENT_MS = RANGES.entitlement_ttl_days[1] * DAY;
+// M1.5.7 (SEC-1): يوقَّع بمفتاح entitlement المشتق، وkid حقل في الجسم الموقَّع، فيبقى شكل body.mac. ومنذ P8a.4 يُرفض الرمز بلا kid
+// (كان يُقبل بالاشتقاق القديم، السر مع '|entitlement'، حتى valid_until)؛ والجهاز يأخذ رمزاً جديداً من /state عند أول مزامنة.
 const signEntitlement = (ent?: any) => { const { kid, key } = keys.current('entitlement'), body = b64({ ...ent, kid }); return body + '.' + keys.mac(key, body); };
 function verifyEntitlement(token?: any, now: any = Date.now()) {
   const [body, mac] = String(token || '').split('.'); if (!body || !mac) return null;
   const e = keys.jsonOf(body); if (!e) return null;
-  if (e.kid !== undefined) { const key = keys.forVerify('entitlement', e.kid); if (!key || !keys.macOk(key, body, mac)) return null; }
-  else if (!keys.macOk(secretProvider() + '|entitlement', body, mac) || !(e.valid_until <= now + LEGACY_ENT_MS)) return null;
+  const key = keys.forVerify('entitlement', e.kid); if (!key || !keys.macOk(key, body, mac)) return null; // P8a.4: لا رمز بلا kid
   return e.valid_until > now ? e : null;
 }
 

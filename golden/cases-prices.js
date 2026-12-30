@@ -8,7 +8,9 @@ const HOUR = 3600e3;
 const STORE = 'G1';
 const SECRET = 'golden-test-key';
 // Fixed ciphertext of 'IQW-TEST-KEY-0001' under DATA_KEY=golden-test-key (generated once; decrypt is deterministic).
-const FIXED_BLOB = 'v1:N+rpwYnnC9QACEKcDAy0hTMA+G1W55gx57csH7oBxKWM/w2EkLmWiJjuHDuY';
+// P8a.4 (SEC-1): v2:<kid>: of the same key (dec reads v2 only since P8a.4); the v1: blob it replaces was
+// 'v1:N+rpwYnnC9QACEKcDAy0hTMA+G1W55gx57csH7oBxKWM/w2EkLmWiJjuHDuY', and test-pg/rekey-v1.test.js still reads it with openV1.
+const FIXED_BLOB = 'v2:MJ7TlENDALIl:VPlrcQlE/MGzrlROLBBJnckil6WbDCHDPYWjc/zP6Cx50DvkwDaEHW9dPa59';
 const PLAIN_KEY = 'IQW-TEST-KEY-0001';
 const NOKEY = { DATA_KEY: undefined, JWT_SECRET: undefined, IQW_BASE: undefined };
 const WITH_SECRET = { DATA_KEY: SECRET, JWT_SECRET: undefined, IQW_BASE: undefined };
