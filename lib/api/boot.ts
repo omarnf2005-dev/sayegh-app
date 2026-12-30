@@ -15,6 +15,7 @@ import * as snapshots from '../domain/snapshots.ts';
 import { archiveMonths } from '../domain/archive.ts'; // routes.archiveMonths في server.js كانت إعادة تصدير لهذه الدالة نفسها
 import { loadSecret } from '../auth/token.ts';
 import { createApp } from './router.ts';
+import { background } from './maintenance.ts';
 
 const require = createRequire(import.meta.url);
 
@@ -49,13 +50,13 @@ async function run() {
   const bdir = process.env.BACKUP_DIR || './backups', bk = async () => { try { await backup(db, bdir); } catch (e: any) { console.error('[نسخ احتياطي] فشل:', e.message); } }; // backup غير متزامنة (M1.2b-3a PR 8)
   const mirror = process.env.BACKUP_MIRROR_DIR, adir = process.env.ARCHIVE_DIR || './archives';
   const bk2 = async () => { await bk(); try { const f = await backup(db, bdir); if (mirror) { fs.mkdirSync(mirror, { recursive: true }); fs.copyFileSync(f, path.join(mirror, path.basename(f))); } await archiveMonths(db, adir); } catch (e: any) { console.error('[أرشفة] فشل:', e.message); } };
-  await bk2(); setInterval(() => bk2().catch((e?: any) => console.error('[أرشفة] فشل:', e.message)), 6 * 3600e3).unref(); // archiveMonths غير متزامنة (M1.2b-3a PR 7b): الأولى تُنتظر قبل الاستماع كما كانت، والمؤقّت بـ .catch
+  await bk2(); setInterval(() => background(bk2).catch((e?: any) => console.error('[أرشفة] فشل:', e.message)), 6 * 3600e3).unref(); // archiveMonths غير متزامنة (M1.2b-3a PR 7b): الأولى تُنتظر قبل الاستماع كما كانت، والمؤقّت بـ .catch
   const tk = () => billing.tick(db).then(() => payments.expireOrders(db)).then(() => msgs.lifecycleTick(db)).catch((e?: any) => console.error('[اشتراكات] tick:', e.message)); // تسجيل انتقالات حالة الاشتراك
-  tk(); setInterval(tk, 10 * 60e3).unref();
+  tk(); setInterval(() => background(tk), 10 * 60e3).unref(); // BK.1: المهام الخلفية تتخطّى دورتها أثناء الصيانة
   const sn = () => snapshots.takeDailySnapshots(db).catch((e?: any) => console.error('[لقطة يومية] فشل:', e.message)); // P5-S1.2: rev 1 لكل متجر مرة في اليوم (يوم بغداد منذ P5-S2.1)
-  sn(); setInterval(sn, 3600e3).unref();
+  sn(); setInterval(() => background(sn), 3600e3).unref();
   const ps = () => pricesMod.syncAll(db).catch((e?: any) => console.error('[أسعار] فشل:', e.message)); // جلب أسعار IQWealth للمتاجر المفعَّلة (يحترم الفاصل والحد اليومي)
-  setTimeout(ps, 5000).unref(); setInterval(ps, 5 * 60e3).unref();
+  setTimeout(() => background(ps), 5000).unref(); setInterval(() => background(ps), 5 * 60e3).unref();
   return { db, app: createApp(db) };
 }
 
