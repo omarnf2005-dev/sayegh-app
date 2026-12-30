@@ -30,6 +30,8 @@ const SPEC: Record<string, Spec> = {
   message_reads: { key: ['message_id', 'user_id', 'action'], cols: ['message_id', 'user_id', 'action', 't'] },
   invoices: { key: ['id'], cols: ['id', 'no', 'type', 't', 'by', 'lines', 'total', 'pay', 'card_no', 'received', 'customer', 'ex_ref', 'device', 'cust_id', 'branch_id', 'aml_flag', 'print_mode', 'card_bank', 'card_last4'] },
   invoice_lines: { key: ['invoice_id', 'line_no'], cols: ['invoice_id', 'line_no', 'item_id', 'gp', 'gp_t', 'wage_override', 'fee', 'cost', 'metal', 'wage', 'stamp', 'total', 'detail'] },
+  sale_returns: { key: ['id'], cols: ['id', 'no', 'invoice_id', 't', 'by', 'total', 'branch_id', 'device'] }, // INV.4
+  sale_return_lines: { key: ['return_id', 'line_no'], cols: ['return_id', 'line_no', 'invoice_id', 'item_id', 'total'] },
   pos_tx: { key: ['tx_id'], cols: ['tx_id', 'amount', 't', 'used_by'] },
   goaml: { key: ['invoice_no'], cols: ['invoice_no', 'status', 'ref', 't', 'by'] },
   customers: { key: ['id'], batch: 25, cols: ['id', 'name', 'phone', 'id_no', 'notes', 'id_image', 'created_at', 'active'], hide: { token: PORTAL } }, // د5: صور الهوية

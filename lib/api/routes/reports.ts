@@ -96,7 +96,16 @@ function registerCore(R?: any, { db, need }: any = {}) {
     // BM.3: مدير الفرع يرى فواتير فرعه وحده بلا تكلفة، ولمدة السنة كالمالك؛ BM.4: والمحاسب فواتير فرعه وحده بتكلفتها (جواب المالك ب1)
     const own = a.role === 'seller', mgr = a.role === 'manager' || a.role === 'accountant', noCost = own || a.role === 'manager', to = toIn || Date.now() + 1, from = Math.max(fromIn || to - 7 * 864e5, to - (own ? 62 : 366) * 864e5);
     const rows = await clientOf(db).all(`SELECT id,no,type,t,by,lines,total,pay,card_no,customer,cust_id,branch_id,ex_ref,print_mode,card_bank,card_last4 FROM invoices WHERE store_id=? AND t>=? AND t<? ${own ? 'AND (by=? OR by IN (SELECT name FROM user_names WHERE store_id=? AND user_id=?))' : ''}${mgr ? 'AND branch_id=?' : ''} ORDER BY t DESC LIMIT 1000`, [a.store_id, from, to, ...(own ? [a.name, a.store_id, a.id] : []), ...(mgr ? [a.branch_id || 'main'] : [])]); // BM.5: «فواتيري» بكل أسماء البائع
-    return { rows: rows.map(({ id, print_mode, card_bank, card_last4, ...r }: any) => ({ ...r, lines: JSON.parse(r.lines).map((l?: any) => (noCost ? (({ cost, ...x }) => x)(l) : l)), customer: r.customer ? JSON.parse(r.customer) : null, ...(withOp ? { op_id: String(id).slice(4), print_mode, card_bank, card_last4 } : {}) })) };
+    // INV.4: ومع ?op=1 مرتجعات كل فاتورة بيع (رقمها ووقتها ومبلغها وقطعها)، فتعرف الشاشة ما أُرجع منها
+    const rets = new Map<string, any[]>();
+    if (withOp && rows.length) {
+      for (const x of await clientOf(db).all('SELECT r.invoice_id,r.no,r.t,r.total,l.item_id FROM sale_returns r JOIN sale_return_lines l ON l.store_id=r.store_id AND l.return_id=r.id JOIN invoices i ON i.store_id=r.store_id AND i.id=r.invoice_id WHERE r.store_id=? AND i.t>=? AND i.t<? ORDER BY r.t,r.id,l.line_no', [a.store_id, from, to]) as any[]) {
+        const list = rets.get(x.invoice_id) || [], last = list[list.length - 1];
+        if (last && last.no === x.no) last.items.push(x.item_id); else list.push({ no: x.no, t: x.t, total: x.total, items: [x.item_id] });
+        rets.set(x.invoice_id, list);
+      }
+    }
+    return { rows: rows.map(({ id, print_mode, card_bank, card_last4, ...r }: any) => ({ ...r, lines: JSON.parse(r.lines).map((l?: any) => (noCost ? (({ cost, ...x }) => x)(l) : l)), customer: r.customer ? JSON.parse(r.customer) : null, ...(withOp ? { op_id: String(id).slice(4), print_mode, card_bank, card_last4, ...(r.type === 'sale' ? { returns: rets.get(id) || [] } : {}) } : {}) })) };
   });
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('GET', '/prices/history', async (q?: any, b?: any, a?: any) => {
