@@ -23,6 +23,7 @@ const EXTRA = {
   amanat: ['cust_id TEXT'],
   wa_queue: ['supplier_id TEXT', 'workshop_id TEXT'], // P4-S.4 (0011_wa_partners.sql): رسائل واتساب للموردين والورش
   audit: ['branch_id TEXT'], conflicts: ['branch_id TEXT'], // BM.4 (0015_branch_scope.sql): فرع السجل والتعارض
+  branches: ['no INTEGER'], // INV.2 (0016_doc_counters.sql): رقم الفرع في رقم الفاتورة، والرئيسي 1 بلا قيمة
 };
 const cols = (t) => EXTRA[t].map((c) => ', ' + c).join('');
 
@@ -126,7 +127,7 @@ CREATE TABLE IF NOT EXISTS supplier_payments(
   id TEXT PRIMARY KEY, store_id TEXT NOT NULL, supplier_id TEXT NOT NULL, t INTEGER NOT NULL,
   amount INTEGER NOT NULL CHECK(amount>0), note TEXT NOT NULL DEFAULT '', by TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS branches(
-  id TEXT NOT NULL, store_id TEXT NOT NULL, name TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(store_id,id));
+  id TEXT NOT NULL, store_id TEXT NOT NULL, name TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1${cols('branches')}, PRIMARY KEY(store_id,id));
 CREATE TABLE IF NOT EXISTS api_keys(
   id TEXT PRIMARY KEY, store_id TEXT NOT NULL, name TEXT NOT NULL, prefix TEXT NOT NULL, key_hash TEXT NOT NULL UNIQUE,
   sandbox INTEGER NOT NULL DEFAULT 0, scopes TEXT NOT NULL DEFAULT 'read', created_at INTEGER NOT NULL, last_used INTEGER,
@@ -207,6 +208,11 @@ CREATE TABLE IF NOT EXISTS user_names(
 CREATE INDEX IF NOT EXISTS ix_user_names_user ON user_names(store_id, user_id);
 CREATE TRIGGER IF NOT EXISTS uname_no_update BEFORE UPDATE ON user_names BEGIN SELECT RAISE(ABORT,'user names are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS uname_no_delete BEFORE DELETE ON user_names BEGIN SELECT RAISE(ABORT,'user names are append-only'); END;
+-- INV.2 (0016_doc_counters.sql): آخر رقم أُعطي لكل (متجر، فرع، نوع، سنة بغداد)، يزيد في معاملة العملية المقفلة، ولا يُحذف
+CREATE TABLE IF NOT EXISTS doc_counters(
+  store_id TEXT NOT NULL REFERENCES stores(id), branch_id TEXT NOT NULL, kind TEXT NOT NULL, year INTEGER NOT NULL, n INTEGER NOT NULL,
+  PRIMARY KEY(store_id, branch_id, kind, year));
+CREATE TRIGGER IF NOT EXISTS dcount_no_delete BEFORE DELETE ON doc_counters BEGIN SELECT RAISE(ABORT,'document counters are never deleted'); END;
 -- M3.4c.0: ما طُبع له ملصق من القطع (آخر وقت ومن طبعه وكم مرة)، ليعرفه كل جهاز في المتجر. و0005_labels.sql في PostgreSQL
 CREATE TABLE IF NOT EXISTS item_labels(store_id TEXT NOT NULL, item_id TEXT NOT NULL, t INTEGER NOT NULL, by TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(store_id,item_id));
 CREATE TABLE IF NOT EXISTS store_meta(store_id TEXT PRIMARY KEY, tags TEXT NOT NULL DEFAULT '[]', notes TEXT NOT NULL DEFAULT '', governorate TEXT NOT NULL DEFAULT '');
@@ -310,7 +316,9 @@ async function open(file = ':memory:') {
   // ix_wa_supplier وix_wa_workshop: P4-S.4 (0011_wa_partners.sql)، بعد addCols لأن العمودين يُضافان فيها
   raw.exec('CREATE INDEX IF NOT EXISTS ix_users_gsub ON users(google_sub); CREATE INDEX IF NOT EXISTS ix_wa_supplier ON wa_queue(store_id,supplier_id); CREATE INDEX IF NOT EXISTS ix_wa_workshop ON wa_queue(store_id,workshop_id)' +
     // BM.4 (0015_branch_scope.sql): قراءات الفرع للتدقيق والتعارضات، بعد addCols لأن العمودين يُضافان فيها
-    '; CREATE INDEX IF NOT EXISTS ix_audit_branch ON audit(store_id,branch_id,seq); CREATE INDEX IF NOT EXISTS ix_conflicts_branch ON conflicts(store_id,branch_id,status,id)');
+    '; CREATE INDEX IF NOT EXISTS ix_audit_branch ON audit(store_id,branch_id,seq); CREATE INDEX IF NOT EXISTS ix_conflicts_branch ON conflicts(store_id,branch_id,status,id)' +
+    // INV.2 (0016_doc_counters.sql): رقم واحد لفرع واحد في المتجر، بعد addCols لأن العمود يُضاف فيها
+    '; CREATE UNIQUE INDEX IF NOT EXISTS ux_branches_no ON branches(store_id,no)');
   raw.exec('UPDATE items SET added_at=updated_at WHERE added_at IS NULL');
   raw.exec('INSERT INTO origins(store_id,name,active) SELECT DISTINCT store_id, origin, 1 FROM wages WHERE true ON CONFLICT DO NOTHING');
   raw.exec("INSERT INTO branches(id,store_id,name,active) SELECT 'main', id, 'الفرع الرئيسي', 1 FROM stores WHERE true ON CONFLICT DO NOTHING");

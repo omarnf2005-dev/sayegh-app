@@ -218,7 +218,8 @@ test('بعد التفعيل يعود السلوك القديم كاملاً: ا�
 // ---- توصيف (M1.2.11 characterization): يثبّت السلوك الحالي دون حكم عليه
 test('توصيف scrap.buy مع aml_enforce=1 فوق الحد: رُفض، لا صنف ولا فاتورة ولا قفزة في عدّاد الترقيم، وسجل «محاولة منع» فقط', async () => {
   setAml(1);
-  const seqOf = () => db.prepare('SELECT seq FROM stores WHERE id=?').get(store).seq;
+  // INV.2 (موافقة المالك الصريحة 2026-12-30، ق1): عدّاد الكسر لكل فرع وسنة في doc_counters بدل stores.seq
+  const seqOf = () => db.prepare("SELECT COALESCE(MAX(n),0) AS n FROM doc_counters WHERE store_id=? AND branch_id='main' AND kind='KS'").get(store).n;
   const itemsN = () => db.prepare('SELECT COUNT(*) AS n FROM items WHERE store_id=?').get(store).n;
   const changesN = () => db.prepare('SELECT COUNT(*) AS n FROM changes WHERE store_id=?').get(store).n;
   const auditAll = () => db.prepare('SELECT type,det FROM audit WHERE store_id=? ORDER BY seq').all(store);
@@ -235,7 +236,7 @@ test('توصيف scrap.buy مع aml_enforce=1 فوق الحد: رُفض، لا �
   assert.equal(invCount(), inv0);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM invoices WHERE id=?').get('inv-' + o.op_id).n, 0);
   assert.equal(changesN(), chg0);
-  // العدّاد: nextNo يزيد stores.seq قبل checkAml، لكن معاملة المعالج تتراجع فلا يبقى أثر ولا فجوة
+  // العدّاد: docNo يزيد doc_counters قبل checkAml، لكن معاملة المعالج تتراجع فلا يبقى أثر ولا فجوة
   assert.equal(seqOf(), seq0);
   // التدقيق: سطر واحد فقط، من نوع «محاولة منع» (لأن AML_ID_REQUIRED ضمن COMPLIANCE)، ولا «تنبيه امتثال» ولا «شراء كسر»
   const added = auditAll().slice(aud0);
@@ -257,7 +258,7 @@ test('توصيف scrap.buy مع aml_enforce=1 فوق الحد: رُفض، لا �
   const ok = (await push(seller, [op('scrap.buy', { w: 100, k: 24, price: 100000, received: true, customer: { name: 'محمد', id_no: '1234567' } })])).results[0];
   assert.equal(ok.status, 'applied');
   assert.equal(seqOf(), seq0 + 1);
-  assert.equal(ok.invoice_no, 'KS-' + String(seq0 + 1).padStart(5, '0'));
+  assert.equal(ok.invoice_no, 'KS-1-' + db.prepare("SELECT year FROM doc_counters WHERE store_id=? AND branch_id='main' AND kind='KS'").get(store).year + '-' + String(seq0 + 1).padStart(5, '0'));
   assert.equal(db.prepare('SELECT aml_flag FROM invoices WHERE no=?').get(ok.invoice_no).aml_flag, null);
 });
 

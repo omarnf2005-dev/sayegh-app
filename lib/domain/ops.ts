@@ -96,6 +96,30 @@ async function nextNo(db?: any, store?: any, prefix?: any, tx?: any) {
   await x.run('UPDATE stores SET seq=seq+1 WHERE id=?', [store]);
   return `${prefix}-${String((await x.one('SELECT seq FROM stores WHERE id=?', [store])).seq).padStart(5, '0')}`;
 }
+// INV.2 (موافقة المالك الصريحة 2026-12-30، ق1): رقم البيع والكسر لكل نوع وفرع وسنة بغداد، «S-1-2027-00001». يزيد doc_counters داخل معاملة
+// العملية المقفلة نفسها، فالرفض يتراجع عنه ولا يترك فجوة. والسنة سنة وقت الفاتورة (c.t) بتوقيت بغداد، فيوافق الرقم تاريخها المطبوع ولو
+// زومنت بعد رأس السنة. والفرع الرئيسي 1، وغيره رقمه في branches.no (يُعطى عند إنشائه، أو عند أول فاتورة لفرع أقدم من الترحيل).
+// و W وP على stores.seq كما كانا.
+const BAGHDAD_YEAR = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Baghdad', year: 'numeric' });
+async function branchNo(tx?: any, store?: any, branch?: any) {
+  if (branch === 'main') return 1;
+  const b = await tx.one('SELECT no FROM branches WHERE store_id=? AND id=?', [store, branch]);
+  if (b && b.no != null) return Number(b.no);
+  const no = await nextBranchNo(tx, store);
+  await tx.run('UPDATE branches SET no=? WHERE store_id=? AND id=? AND no IS NULL', [no, store, branch]);
+  return no;
+}
+/** رقم الفرع التالي في المتجر: بعد أكبر رقم، والرئيسي 1 دائماً فلا يأخذه غيره. */
+async function nextBranchNo(tx?: any, store?: any) {
+  const m = await tx.one('SELECT MAX(no) m FROM branches WHERE store_id=?', [store]);
+  return Math.max(Number(m && m.m) || 1, 1) + 1;
+}
+async function docNo(c?: any, kind?: any, branch?: any) {
+  const year = Number(BAGHDAD_YEAR.format(c.t)), bn = await branchNo(c.tx, c.store, branch || 'main'), br = branch || 'main';
+  await c.tx.run('INSERT INTO doc_counters(store_id,branch_id,kind,year,n) VALUES(?,?,?,?,1) ON CONFLICT(store_id,branch_id,kind,year) DO UPDATE SET n=doc_counters.n+1', [c.store, br, kind, year]);
+  const n = (await c.tx.one('SELECT n FROM doc_counters WHERE store_id=? AND branch_id=? AND kind=? AND year=?', [c.store, br, kind, year])).n;
+  return `${kind}-${bn}-${year}-${String(n).padStart(5, '0')}`;
+}
 async function priceRow(db?: any, store?: any, k?: any, t?: any, tx?: any) {
   const x = tx || clientOf(db);
   const q = (sql?: any, ...a: any[]) => x.one(sql, [store, k, ...a]);
@@ -384,7 +408,7 @@ const H: Rec = {
       });
     } catch (e) { if (e !== SOLD_RACE) throw e; }
     if (lost) return { status: 'conflict', reason: 'ITEM_ALREADY_SOLD', message: `بيعت مسبقاً: ${lost.name}` };
-    const no = await nextNo(c.db, c.store, 'S', c.tx);
+    const no = await docNo(c, 'S', branch);
     await c.tx.run('INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,card_no,received,customer,ex_ref,device,cust_id,branch_id,aml_flag,print_mode,card_bank,card_last4) VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?)',
       ['inv-' + c.op.op_id, c.store, no, 'sale', c.t, c.user, JSON.stringify(lines), total, p.pay, p.card_no || null, p.customer ? JSON.stringify(p.customer) : null, exNo ? exNo.no : null, c.op.device || null, cid, branch, aml.reason, mode, cardBank && cardBank.trim(), last4]);
     await writeLines(c.tx, c.store, 'inv-' + c.op.op_id, lines);
@@ -409,10 +433,10 @@ const H: Rec = {
     if (p.pay && p.pay !== 'cash') throw new Reject('RIBA_DEFERRED', E.MSG.DEFERRED);
     E.checkPayment({ pay: 'cash', received: p.received });
     // M1.2b-H1b: total محدود دائماً بـ needPos (الوزن ≤ 1e5 والسعر ≤ 1e9 ⇒ ≤ 1e14 < 2^53) فلا حاجة لفحص سلامة إضافي؛ سعر الغرام الكسري (N22) قرار مالك معلّق
-    const id = 'ks-' + c.op.op_id, total = Math.round(p.w * p.price), no = await nextNo(c.db, c.store, 'KS', c.tx);
+    const id = 'ks-' + c.op.op_id, total = Math.round(p.w * p.price), br = await pickBranch(c, p), no = await docNo(c, 'KS', br);
     const sst = await c.tx.one('SELECT aml_usd,usd_rate,aml_enforce FROM stores WHERE id=?', [c.store]);
     const aml = E.checkAml(total, { amlUsd: sst.aml_usd, usdRate: sst.usd_rate, enforce: !!sst.aml_enforce }, p.customer);
-    const cid = p.cust_id && (await c.tx.one('SELECT 1 FROM customers WHERE id=? AND store_id=?', [p.cust_id, c.store])) ? p.cust_id : null, br = await pickBranch(c, p);
+    const cid = p.cust_id && (await c.tx.one('SELECT 1 FROM customers WHERE id=? AND store_id=?', [p.cust_id, c.store])) ? p.cust_id : null;
     await c.tx.run("INSERT INTO items(id,store_id,name,w,k,origin,status,stamped,barcode,updated_at,added_at,branch_id) VALUES(?,?,?,?,?,?,?,1,?,?,?,?)",
       [id, c.store, 'كسر', p.w, p.k, E.SCRAP, E.SCRAP, 'KS' + no.slice(3), c.t, c.t, br]);
     const line = { item: itemOut(await getItem(c.db, c.store, id, c.tx)), gp: p.price, metal: total, wage: 0, stamp: 0, total };
@@ -472,6 +496,6 @@ async function applyOp(db?: any, ctx?: any, op?: any, parent?: any) {
   });
 }
 
-const api = { applyOp, insertScoped, audit, verifyAudit, chg, itemOut, itemFull, priceAt, priceRow, wageFee, ROLE_OPS, H, getItem, nextNo, bad, needPos, needCarat, ID_RE, jparse, pickBranch, COMPLIANCE };
+const api = { applyOp, insertScoped, audit, verifyAudit, chg, itemOut, itemFull, priceAt, priceRow, wageFee, ROLE_OPS, H, getItem, nextNo, bad, needPos, needCarat, ID_RE, jparse, pickBranch, COMPLIANCE, nextBranchNo };
 export { applyOp, insertScoped, audit, verifyAudit, chg, itemOut, itemFull, priceAt, priceRow, wageFee, ROLE_OPS, H, getItem, nextNo, bad, needPos, needCarat, ID_RE, jparse, pickBranch, COMPLIANCE };
 registerExt(api); // M1.4.4: ext.ts (ESM): its registration function is the default export
