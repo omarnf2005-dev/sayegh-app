@@ -1,6 +1,5 @@
 // M3.1.3 (خطة M3.1): التحقق الثنائي في الإعدادات، بسلوك totpSetup وtotpEnable وtotpDisable في public/mods1.js، وبما يقبله الخادم اليوم:
-// الإعداد يعيد مفتاحاً ورابط otpauth، والتفعيل برمز من تطبيق المصادقة، والإيقاف بكلمة المرور وحدها (قائمة ما بعد التحويل، SEC-6)، فلا
-// تغيّر الشاشة ذلك. والحالة من /state (totp وme.has_pw)، وتُكتب totp في التخزين المشترك كما تحفظها القديمة، فتعرضها حين تُفتح.
+// الإعداد يعيد مفتاحاً ورابط otpauth، والتفعيل برمز من تطبيق المصادقة، والإيقاف بكلمة المرور ورمز التحقق الحالي معاً (منذ FX.1، جزء SEC-6). والحالة من /state (totp وme.has_pw)، وتُكتب totp في التخزين المشترك كما تحفظها القديمة، فتعرضها حين تُفتح.
 // ومنذ M3.2.0 داخل هيكل التطبيق (قسم «الإدارة»)، والهيكل يشترط الدخول.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError, load, update } from '../client/index.ts';
@@ -24,6 +23,7 @@ export function Security() {
   const [code, setCode] = useState('');
   const [off, setOff] = useState(false);
   const [pw, setPw] = useState('');
+  const [offCode, setOffCode] = useState('');
   const [err, setErr] = useState('');
   const [done, setDone] = useState('');
   const [copied, setCopied] = useState(false);
@@ -54,9 +54,10 @@ export function Security() {
   const disable = (e: FormEvent) => {
     e.preventDefault();
     if (!pw) { setErr('أدخل كلمة المرور لإيقاف التحقق الثنائي'); return; }
+    if (!offCode.trim()) { setErr('أدخل رمز التحقق الثنائي الحالي لإيقافه'); return; }
     void run(async () => {
-      await api('POST', '/auth/totp/disable', { password: pw });
-      setOn(false); remember(false); setOff(false); setPw(''); setDone('أُوقف التحقق الثنائي');
+      await api('POST', '/auth/totp/disable', { password: pw, code: offCode.trim() });
+      setOn(false); remember(false); setOff(false); setPw(''); setOffCode(''); setDone('أُوقف التحقق الثنائي');
     });
   };
   const copy = async () => {
@@ -109,9 +110,11 @@ export function Security() {
           {on === true && hasPw && off ? (
             <form noValidate onSubmit={disable} className="flex flex-col gap-3">
               <PasswordField id="tpw" label="كلمة المرور لإيقاف التحقق الثنائي" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+              <Field id="toff" label="رمز التحقق الحالي (6 أرقام)" inputMode="numeric" autoComplete="one-time-code" maxLength={6} className="num"
+                value={offCode} onChange={(e) => setOffCode(e.target.value)} />
               <div className="flex gap-2">
                 <Button type="submit" tone="danger" disabled={busy}>تأكيد الإيقاف</Button>
-                <Button onClick={() => { setOff(false); setPw(''); setErr(''); }}>إلغاء</Button>
+                <Button onClick={() => { setOff(false); setPw(''); setOffCode(''); setErr(''); }}>إلغاء</Button>
               </div>
             </form>
           ) : null}

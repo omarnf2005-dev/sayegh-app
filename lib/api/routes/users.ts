@@ -23,7 +23,7 @@ function register(R?: any, { db, HttpErr, fails }: any = {}) {
   // @ts-expect-error TS6133: q غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('POST', '/auth/totp/enable', async (q?: any, body?: any, a?: any) => users.totpEnable(db, a, body));
   // @ts-expect-error TS6133: q غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
-  R('POST', '/auth/totp/disable', async (q?: any, body?: any, a?: any) => users.totpDisable(db, a, body));
+  R('POST', '/auth/totp/disable', async (q?: any, body?: any, a?: any) => users.totpDisable(db, fails, a, body)); // FX.1: بعدّاد فشل الإعداد
   // @ts-expect-error TS6133: q غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('POST', '/auth/password', async (q?: any, body?: any, a?: any) => users.changePassword(db, fails, a, body));
 }

@@ -253,10 +253,20 @@ async function totpEnable(db?: any, a?: any, body?: any) {
     await t.run('UPDATE users SET totp_on=1 WHERE id=?', [a.id]); await audit(db, a.store_id, a.name, 'مستخدم', 'تفعيل التحقق الثنائي', undefined, t); return { ok: true };
   });
 }
-async function totpDisable(db?: any, a?: any, body?: any) {
+// FX.1 (docs/migration-plan.md «14. FX ثم P8a»، جزء SEC-6): الإيقاف يطلب كلمة المرور ورمز التحقق الحالي معاً حين يكون مفعّلاً، بعدّاد
+// الفشل نفسه الذي في الإعداد (totp|<المستخدم>): كلمة مرور خاطئة أو رمز خاطئ يزيده، وخمس محاولات تقفله دقيقة. وما لم يُفعَّل بعد (إعداد لم
+// يُؤكَّد) يكفيه كلمة المرور، فلا عامل ثانٍ يُحمى.
+async function totpDisable(db?: any, fails?: any, a?: any, body?: any) {
   return withStoreTx(db, a.store_id, null, async (t?: any) => { // 3b PR 7: معاملة مقفلة واحدة
     const u = await t.one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE id=?', [a.id]);
-    if (!passwordMatches(u, body.password)) throw new Reject('AUTH', 'كلمة المرور غير صحيحة');
+    const key = 'totp|' + a.id, f = fails.get(key) || { n: 0, until: 0 };
+    assertNotLocked(f);
+    if (!passwordMatches(u, body.password)) { failLock(fails, key, f); throw new Reject('AUTH', 'كلمة المرور غير صحيحة'); }
+    if (u.totp_on) {
+      if (!body.code) throw new Reject('TOTP_REQUIRED', 'أدخل رمز التحقق الثنائي الحالي لإيقافه');
+      if (!verifyTotp(u.totp_secret, body.code)) { failLock(fails, key, f); throw new Reject('AUTH', 'رمز التحقق غير صحيح'); }
+    }
+    fails.delete(key);
     await t.run('UPDATE users SET totp_on=0,totp_secret=NULL WHERE id=?', [a.id]); await audit(db, a.store_id, a.name, 'مستخدم', 'إيقاف التحقق الثنائي', undefined, t); return { ok: true };
   });
 }
@@ -297,7 +307,7 @@ const listUsersX = inStore(listUsers, (db?: any, storeId?: any) => storeId);
 // @ts-expect-error TS6133: db غير مستعمل في دالة المتجر لـ listUsersPage
 const listUsersPageX = inStore(listUsersPage, (db?: any, storeId?: any) => storeId);
 const googleLinkX = inStore(googleLink, ofA(1)), insertUserX = inStore(insertUser, ofA(1)), updateUserX = inStore(updateUser, ofA(1));
-const totpSetupX = inStore(totpSetup, ofA(2)), totpEnableX = inStore(totpEnable, ofA(1)), totpDisableX = inStore(totpDisable, ofA(1)), changePasswordX = inStore(changePassword, ofA(2));
+const totpSetupX = inStore(totpSetup, ofA(2)), totpEnableX = inStore(totpEnable, ofA(1)), totpDisableX = inStore(totpDisable, ofA(2)), changePasswordX = inStore(changePassword, ofA(2));
 export {
   Reject, need, hashPw, passwordMatches, b32enc, b32dec, totp, verifyTotp,
   normName, nameTaken, mkUser, createStore, register, login, googleRegister, googleLogin, googleLinkX as googleLink,

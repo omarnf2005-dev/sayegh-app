@@ -128,7 +128,7 @@ test('account operations: the store lock is the first statement of each transact
     let setup;
     await step('totpSetup', async () => { setup = await U.totpSetup(h, fails, a, {}); });
     await step('totpEnable', () => U.totpEnable(h, a, { code: U.totp(setup.secret) }));
-    await step('totpDisable', () => U.totpDisable(h, a, { password: PW }));
+    await step('totpDisable', () => U.totpDisable(h, fails, a, { password: PW, code: U.totp(setup.secret) }));
     await step('changePassword', () => U.changePassword(h, fails, a, { old: PW, new: 'owner-pass-3' }));
     for (const [k, q] of Object.entries(firsts)) assert.equal(q, LOCK_SQL.postgres, k);
   });
