@@ -259,9 +259,10 @@ const TRIGGERS = [
   ['snap_no_update', 'store_daily_snapshots'], ['snap_no_delete', 'store_daily_snapshots'], // P5-S1.1 (0006_daily_snapshots.sql, and db.js)
   ['mdel_no_update', 'message_deliveries'], ['mdel_no_delete', 'message_deliveries'], ['mread_no_update', 'message_reads'], ['mread_no_delete', 'message_reads'], // P4-S.1 (0007)
   ['uname_no_update', 'user_names'], ['uname_no_delete', 'user_names'], // BM.2 (0014_branch_manager.sql, and db.js)
+  ['dcount_no_delete', 'doc_counters'], // INV.2 (0016_doc_counters.sql, and db.js): a counter row is never deleted
 ];
 
-test('all 22 triggers (12 converted, 2 on invoice_lines from PR 4.7, 2 on store_daily_snapshots from P5-S1.1, 4 on the message tables from P4-S.1, 2 on user_names from BM.2) exist, are BEFORE row triggers, and match db.js trigger names', async () => {
+test('all 23 triggers (12 converted, 2 on invoice_lines from PR 4.7, 2 on store_daily_snapshots from P5-S1.1, 4 on the message tables from P4-S.1, 2 on user_names from BM.2, 1 on doc_counters from INV.2) exist, are BEFORE row triggers, and match db.js trigger names', async () => {
   await withDb(async (sql) => {
     const rows = await sql`
       SELECT t.tgname AS name, c.relname AS tbl, (t.tgtype & 2) <> 0 AS is_before, (t.tgtype & 1) <> 0 AS is_row

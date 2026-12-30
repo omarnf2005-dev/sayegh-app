@@ -38,7 +38,7 @@ test('two parallel sales of the same item from two servers: one invoice, one ITE
     assert.equal(lost.reason, 'ITEM_ALREADY_SOLD');
     assert.equal(await count(sql, "SELECT COUNT(*) n FROM invoices WHERE store_id='S1'"), 1);
     assert.equal(await count(sql, "SELECT COUNT(*) n FROM conflicts WHERE store_id='S1' AND reason='ITEM_ALREADY_SOLD'"), 1);
-    assert.equal((await sql`SELECT seq FROM stores WHERE id='S1'`)[0].seq, '1'); // one number used, none skipped
+    assert.equal(await count(sql, "SELECT n FROM doc_counters WHERE store_id='S1' AND branch_id='main' AND kind='S' AND year=2023"), 1); // one number used, none skipped (INV.2: the per-branch counter)
     assert.equal(await count(sql, "SELECT COUNT(*) n FROM ops WHERE store_id='S1'"), 2);
     assert.deepEqual(await O.verifyAudit(ha, 'S1'), { ok: true, count: 2 }); // the sale and the sync conflict
   });

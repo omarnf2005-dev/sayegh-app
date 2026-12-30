@@ -109,7 +109,9 @@ export default (A?: any) => {
     const name = String(p.name || '').trim(); if (!name || name.length > 60) throw bad('اسم الفرع مطلوب');
     const active = p.active === false ? 0 : 1;
     if (id === 'main' && !active) throw bad('لا يمكن تعطيل الفرع الرئيسي');
-    await c.tx.run('INSERT INTO branches(id,store_id,name,active) VALUES(?,?,?,?) ON CONFLICT(store_id,id) DO UPDATE SET name=excluded.name,active=excluded.active', [id, c.store, name, active]);
+    // INV.2: فرع جديد يأخذ رقمه في رقم الفاتورة الآن (بعد أكبر رقم، والرئيسي 1)، والقائم يبقى برقمه لأن ON CONFLICT لا يمسّ no
+    const no = id === 'main' ? null : await A.nextBranchNo(c.tx, c.store);
+    await c.tx.run('INSERT INTO branches(id,store_id,name,active,no) VALUES(?,?,?,?,?) ON CONFLICT(store_id,id) DO UPDATE SET name=excluded.name,active=excluded.active', [id, c.store, name, active, no]);
     await chg(c.db, c.store, 'branch', { id, name, active: !!active }, c.tx);
     await audit(c.db, c.store, c.user, 'فرع', `${name} (${id}) ${active ? 'فعّال' : 'معطَّل'}`, c.t, c.tx);
     return { status: 'applied' };
