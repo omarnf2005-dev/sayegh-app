@@ -92,6 +92,8 @@ const INVENTORY = {
     '/payments': { kind: 'page', today: 'pages over every order (the text and flag filters run after the query, so a LIMIT in SQL would change them)' },
     '/payments/:id': { kind: 'single', note: 'other_orders LIMIT 5' },
     '/payments/:id/proof': { kind: 'single' },
+    '/backups': { kind: 'exempt', note: 'the files of BACKUP_DIR, read from the folder, not the database: 14 daily ones and the few kept apart (BK.2)' },
+    '/backups/:name': { kind: 'single', note: 'one backup file, streamed (BK.2)' },
     '/plans': { kind: 'cursor', today: '100 a page (sort, created_at, id)' },
     '/refunds': { kind: 'page', today: 'pages over every request' },
     '/refunds/:id': { kind: 'single' },

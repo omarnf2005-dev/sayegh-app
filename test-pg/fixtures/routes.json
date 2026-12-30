@@ -925,6 +925,20 @@
     },
     {
       "method": "GET",
+      "pattern": "/backups",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/backups/:name",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
       "pattern": "/legal",
       "roles": [
         "owner",
