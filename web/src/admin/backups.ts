@@ -6,8 +6,8 @@ export type BackupsView = { backups: Backup[]; restore: boolean };
 
 export const KIND: Record<BackupKind, string> = { daily: 'يومية', pre_restore: 'قبل الاستعادة', upload: 'مرفوعة' };
 export const CONFIRM_WORD = 'استعادة';
-/** تسميتا إجراءي النسخ في سجل تدقيق المنصة (خارج AL الذي يطابق القديمة). */
-export const BK_AL: Record<string, string> = { 'backup.download': 'تنزيل نسخة احتياطية', 'backup.restore': 'استعادة نسخة احتياطية' };
+/** تسميات إجراءات النسخ في سجل تدقيق المنصة (خارج AL الذي يطابق القديمة). */
+export const BK_AL: Record<string, string> = { 'backup.download': 'تنزيل نسخة احتياطية', 'backup.restore': 'استعادة نسخة احتياطية', 'backup.upload': 'رفع نسخة احتياطية' };
 
 /** الحجم للعرض: بايت، ثم كيلوبايت، ثم ميغابايت، بمنزلة عشرية واحدة. */
 export function size(b: number): string {

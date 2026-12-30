@@ -348,7 +348,8 @@ async function open(file = ':memory:') {
 
 // BK.3 (docs/migration-plan.md «15. BK»): ملف نسخة يُفتح للقراءة وحدها (للفحص قبل الاستعادة)، ونسخه إلى ملف القاعدة الحي بواجهة النسخ
 // في SQLite. هنا لأن node:sqlite يُستورد في db.js وحده (حارس الجسر في test-pg/bridge-scan.test.js)، والمقبض المفتوح يُغلق بعد الاستعمال.
-const openReadOnly = (file) => new DatabaseSync(file, { readOnly: true });
+// BK.5: ملف قد يأتي من خارج الخادم، فلا يُوثَق بمخططه (trusted_schema=OFF: لا دالة ولا منظر منه يعمل بثقة)
+const openReadOnly = (file) => { const d = new DatabaseSync(file, { readOnly: true }); try { d.exec('PRAGMA trusted_schema=OFF'); } catch (e) { d.close(); throw e; } return d; };
 async function copyInto(from, toPath) { const src = openReadOnly(from); try { return await sqliteBackup(src, toPath); } finally { src.close(); } }
 
 module.exports = { open, SCHEMA, EXTRA, openReadOnly, copyInto };

@@ -115,3 +115,35 @@ export async function restoreFrom(db: any, file: string, dir: string, now: numbe
   }
   return { safety };
 }
+
+// ---------- رفع نسخة من خارج الخادم (BK.5، «15. BK»): على SQLite وحدها، والفحص نفسه قبل الاستعادة ----------
+export const UPLOAD_MAX = 1024 * 1024 * 1024; // 1 GiB، والمستدعي يمرّر غيره من الإعداد
+export const UPLOAD_MSG = {
+  TOO_LARGE: (max: number) => 'الملف أكبر من حد الرفع (' + Math.floor(max / 1024 / 1024) + ' ميغابايت).',
+  NOT_SQLITE: 'رفع نسخة من اللوحة على SQLite وحدها.',
+};
+
+/** يكتب المجرى إلى ملف مؤقت في المجلد بحد حجم، ثم يفحصه كما قبل الاستعادة (checkBackup)، ثم يسمّيه dhahab-upload-<الوقت>.db فيظهر في
+ *  القائمة (يقرؤه مستخدم الخادم وحده على القرص، 0600). والملف الفارغ يرفضه الفحص (BAD_FILE). والملف المؤقت لا يطابق أي نمط فلا يُعرض ولا يُنزَّل، ويُحذف عند أي فشل. يعيد اسم النسخة وحجمها. يرمي BackupError. */
+export async function saveUpload(db: any, input: AsyncIterable<Buffer | Uint8Array>, dir: string, now: number, max: number = UPLOAD_MAX): Promise<{ name: string; size: number }> {
+  fs.mkdirSync(dir, { recursive: true });
+  const root = path.resolve(dir), tmp = path.join(root, '.upload-' + now + '-' + process.pid + '-' + Math.random().toString(36).slice(2) + '.part');
+  const fd = fs.openSync(tmp, 'wx', 0o600);
+  let n = 0, closed = false;
+  try {
+    for await (const ch of input) {
+      n += ch.length;
+      if (n > max) throw new BackupError(413, 'TOO_LARGE', UPLOAD_MSG.TOO_LARGE(max));
+      fs.writeSync(fd, ch);
+    }
+    fs.closeSync(fd); closed = true;
+    await checkBackup(tmp, db);
+    let t = now, name = '';
+    while (fs.existsSync(path.join(root, (name = 'dhahab-upload-' + stamp(t) + '.db')))) t++; // رفعان في الجزء نفسه من الثانية لا يتصادمان (مقطع متزامن)
+    fs.renameSync(tmp, path.join(root, name));
+    return { name, size: n };
+  } finally {
+    if (!closed) { try { fs.closeSync(fd); } catch { /* مغلق */ } }
+    try { fs.unlinkSync(tmp); } catch { /* سُمّي أو لم يوجد */ }
+  }
+}

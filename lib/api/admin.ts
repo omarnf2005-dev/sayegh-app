@@ -15,7 +15,7 @@ import { actionLists, LISTS } from '../domain/actions.ts';
 import { verifyTotp } from '../auth/totp.ts';
 import { makeToken, readToken, SESSION_MS } from '../auth/admin-token.ts';
 import { clientOf } from '../db/client-of.ts';
-import { backupsView, backupPath, checkBackup, restoreFrom, BackupError } from '../domain/backups.ts';
+import { backupsView, backupPath, checkBackup, restoreFrom, saveUpload, BackupError, UPLOAD_MAX, UPLOAD_MSG } from '../domain/backups.ts';
 import { quiesce } from './maintenance.ts';
 import { pipeline } from 'node:stream/promises';
 import { withStoreTx, lockRows } from '../db/store-lock.ts';
@@ -342,6 +342,18 @@ R('GET', '/backups/:name', OWN, async (c?: any) => {
   await c.audit('backup.download', { target: c.params.name });
   return { __download: { path: f, name: c.params.name } };
 });
+// BK.5: رفع نسخة من خارج الخادم، للمالك وحده، على SQLite وحدها. الجسم ملف خام (لا JSON) مجرىً إلى ملف مؤقت بحد BACKUP_UPLOAD_MAX_MB
+// (1024 افتراضياً)، ثم الفحص نفسه قبل الاستعادة، ثم يظهر في القائمة «مرفوعة». والرفع لا يغيّر القاعدة؛ الاستعادة منه بعده بتأكيدها ورمزها.
+const upMaxOf = (c?: any) => c.opts.uploadMax || (Number(process.env.BACKUP_UPLOAD_MAX_MB) > 0 ? Math.floor(Number(process.env.BACKUP_UPLOAD_MAX_MB) * 1024 * 1024) : UPLOAD_MAX);
+R('POST', '/backups/upload', OWN, async (c?: any) => {
+  if (clientOf(c.db).dialect !== 'sqlite') throw new AdminError(409, 'NOT_SQLITE', UPLOAD_MSG.NOT_SQLITE);
+  const max = upMaxOf(c), len = Number(c.req.headers['content-length']);
+  if (Number.isFinite(len) && len > max) throw new AdminError(413, 'TOO_LARGE', UPLOAD_MSG.TOO_LARGE(max));
+  let out: { name: string; size: number };
+  try { out = await saveUpload(c.db, c.req, bdirOf(c), c.now, max); } catch (e) { if (e instanceof BackupError) throw new AdminError(e.status, e.code, e.message); throw e; }
+  await c.audit('backup.upload', { target: out.name, after: { size: out.size } });
+  return { ok: true, name: out.name, size: out.size };
+});
 // BK.3: الاستعادة للمالك وحده، على SQLite وحدها، بكتابة «استعادة» ورمز التحقق الثنائي الحالي، ثم الفحص، ثم وضع الصيانة (ينتظر حتى لا يبقى
 // إلا هذا الطلب)، ثم النسخة من الحالة الحالية والاستعادة، ثم التدقيق في القاعدة المستعادة. والمدير وجلسته قد لا يكونان في النسخة.
 R('POST', '/backups/:name/restore', OWN, async (c?: any) => {
@@ -365,6 +377,7 @@ R('POST', '/backups/:name/restore', OWN, async (c?: any) => {
 
 // ---------- المعالج ----------
 const fails = new Map();
+const RAW_BODY = new Set(['/backups/upload']); // BK.5: جسمه ملف خام يقرؤه المسار مجرىً بعد التحقق من الجلسة والدور
 function handler(db?: any, opts: any = {}) {
   return async (req?: any, res?: any, url?: any) => {
     const p = url.pathname;
@@ -376,7 +389,7 @@ function handler(db?: any, opts: any = {}) {
     try {
       const sub = p.slice('/admin/api'.length), now = Date.now(), ip = req.socket.remoteAddress || '';
       let body: Rec = {};
-      if (req.method === 'POST') {
+      if (req.method === 'POST' && !RAW_BODY.has(sub)) {
         const chunks = []; let n = 0; for await (const ch of req) { n += ch.length; if (n > MAX_BODY) throw new AdminError(413, 'TOO_LARGE', 'الطلب كبير جداً'); chunks.push(ch); }
         try { body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}; } catch { throw bad('JSON غير صالح', 'BAD_JSON'); } if (body === null || typeof body !== 'object') body = {};
       }
@@ -406,7 +419,7 @@ function handler(db?: any, opts: any = {}) {
       if (!route.roles.includes(adm.role)) throw new AdminError(403, 'FORBIDDEN', 'لا تملك صلاحية هذا الإجراء');
       const audit = async (action?: any, o: any = {}) => clientOf(db).run('INSERT INTO platform_audit(t,admin_id,admin_name,role,action,store_id,target,before,after,reason,ip) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
         [now, adm.id, adm.name, adm.role, action, o.store || null, o.target || null, o.before ? JSON.stringify(o.before) : null, o.after ? JSON.stringify(o.after) : null, String(o.reason || ''), ip]); // غير متزامن: كل مستدعٍ يكتب await c.audit
-      const out = await route.fn({ db, opts, admin: adm, body, query: q, params: Object.fromEntries(route.keys.map((k?: any, i?: any) => [k, decodeURIComponent(m[i + 1])])), now, ip, audit });
+      const out = await route.fn({ db, opts, req, admin: adm, body, query: q, params: Object.fromEntries(route.keys.map((k?: any, i?: any) => [k, decodeURIComponent(m[i + 1])])), now, ip, audit });
       if (out && out.__csv) { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${out.__csvName || 'subscribers.csv'}"`, 'cache-control': 'no-store' }); res.end(out.__csv); return true; }
       if (out && out.__download) { // BK.2: الملف مجرىً، والطلب معدود حتى ينتهي (وضع الصيانة)
         const st = fs.statSync(out.__download.path);

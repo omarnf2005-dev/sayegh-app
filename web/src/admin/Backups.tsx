@@ -34,8 +34,32 @@ function RestorePanel({ b, onClose, onDone }: { b: Backup; onClose: () => void; 
   );
 }
 
+// BK.5: رفع ملف نسخة من خارج الخادم (على SQLite وحدها)، والخادم يفحصه كما قبل الاستعادة قبل أن يظهر في القائمة
+function UploadPanel({ onDone }: { onDone: (name: string) => void }) {
+  const [f, setF] = useState<File | null>(null), [busy, setBusy] = useState(false), [err, setErr] = useState('');
+  const go = async () => {
+    if (!f) return;
+    setBusy(true); setErr('');
+    try { const r = await adminApi.upload('/backups/upload', f); onDone(String(r.body.name || '')); setF(null); }
+    catch (e) { setErr(e instanceof AdminApiError ? e.message : 'تعذّر الرفع'); }
+    setBusy(false);
+  };
+  return (
+    <section aria-labelledby="bk_up" className="flex flex-col gap-2.5 rounded-[16px] border border-line bg-card p-4">
+      <h2 id="bk_up" className="text-title font-extrabold">رفع نسخة من خارج الخادم</h2>
+      <p>ارفع ملف نسخة نزّلته من هذا الخادم. يُفحص الملف قبل أن يظهر في القائمة: أنه قاعدة بيانات سليمة، وبمخطط هذا الإصدار نفسه، وبسرّ هذا الخادم. والرفع لا يغيّر شيئاً في البيانات، والاستعادة منه بعده بالتأكيد نفسه.</p>
+      <div className="flex flex-col gap-1">
+        <label htmlFor="bk_file" className="text-[13px] text-muted">ملف النسخة</label>
+        <input id="bk_file" type="file" accept=".db,application/octet-stream" disabled={busy} onChange={(e) => { setErr(''); setF(e.target.files && e.target.files[0] ? e.target.files[0] : null); }} />
+      </div>
+      {err ? <Alert tone="bad">{err}</Alert> : null}
+      <div><Button tone="primary" disabled={busy || !f} onClick={go}>{busy ? 'جارٍ الرفع…' : 'رفع النسخة'}</Button></div>
+    </section>
+  );
+}
+
 export function Backups() {
-  const [n, setN] = useState(0), [pick, setPick] = useState<Backup | null>(null), [done, setDone] = useState(''), [dlErr, setDlErr] = useState('');
+  const [n, setN] = useState(0), [pick, setPick] = useState<Backup | null>(null), [done, setDone] = useState(''), [dlErr, setDlErr] = useState(''), [up, setUp] = useState('');
   const { data: r, error } = useLoad(async () => (await adminApi.call('GET', '/backups')).body as unknown as BackupsView, [n]);
   const download = async (b: Backup) => {
     setDlErr('');
@@ -48,11 +72,13 @@ export function Backups() {
       <p className="text-muted">يأخذ الخادم نسخة كاملة من قاعدة البيانات كل 6 ساعات، ويحتفظ بآخر 14 نسخة يومية. ونسخ ما قبل الاستعادة لا تُحذف.</p>
       <Alert tone="warn">النسخة فيها كل بيانات المحلات، ومنها صور الهويات. احفظ الملف في مكان آمن.</Alert>
       {r && !r.restore ? <Alert tone="info">قاعدة البيانات على PostgreSQL، فالاستعادة من خارج التطبيق. هنا القائمة والتنزيل وحدهما.</Alert> : null}
+      {up ? <Alert tone="ok">{'رُفعت النسخة وظهرت في القائمة: ' + up + '.'}</Alert> : null}
       {done ? <Alert tone="ok">{'استُعيدت النسخة. نسخة ما قبل الاستعادة: ' + done + '.'}</Alert> : null}
       {error ? <Alert tone="bad">{error}</Alert> : null}
       {dlErr ? <Alert tone="bad">{dlErr}</Alert> : null}
       {!r && !error ? <p>جارٍ التحميل…</p> : null}
       {pick ? <RestorePanel b={pick} onClose={() => setPick(null)} onDone={(safety) => { setPick(null); setDone(safety); setN(n + 1); }} /> : null}
+      {r && r.restore ? <UploadPanel onDone={(name) => { setDone(''); setUp(name); setN(n + 1); }} /> : null}
       {r ? (
         <section aria-label="النسخ الاحتياطية" className="overflow-x-auto rounded-[16px] border border-line bg-card">
           <table className="w-full text-[14px]">
@@ -65,7 +91,7 @@ export function Backups() {
                   <td className="num whitespace-nowrap p-2.5">{size(b.size)}</td>
                   <td className="p-2.5"><div className="flex flex-wrap gap-2">
                     <Button onClick={() => download(b)}>تنزيل</Button>
-                    {r.restore ? <Button tone="danger" onClick={() => { setDone(''); setPick(b); }}>استعادة</Button> : null}
+                    {r.restore ? <Button tone="danger" onClick={() => { setDone(''); setUp(''); setPick(b); }}>استعادة</Button> : null}
                   </div></td>
                 </tr>
               )) : <tr><td colSpan={4} className="p-2.5 text-muted">لا نسخ في المجلد بعد.</td></tr>}
