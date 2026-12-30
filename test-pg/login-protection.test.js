@@ -5,7 +5,7 @@
 //     at the hundredth for five minutes, then ten… up to a day; the count starts again after each lock; a success clears the pair
 //     alone; rows untouched for a day and not locked are deleted, a locked one stays; no address, no counter;
 //  2. store sign-in over HTTP: an address past its limit is refused LOCKED even with the right password, another address signs in;
-//     two failures then a success leave the address counted and the pair gone; the per-account counter in memory works as before;
+//     two failures then a success leave the address counted and the pair gone; (the per-account counter moved to the same table in FX.5c: test-pg/account-guard.test.js);
 //  3. platform sign-in over HTTP: the same, with 429 LOCKED, from the client address behind the proxy;
 //  4. on PostgreSQL the cleanup can use its index (EXPLAIN), and the table is written by dhahab_app outside any store context.
 // Needs DATABASE_URL for the PostgreSQL half (npm run test:pg). Separate from `npm test` (the 412 stay untouched).
