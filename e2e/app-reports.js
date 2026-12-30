@@ -176,5 +176,22 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.ok(s.card('المبيعات').textContent.includes('0 فاتورة')&&s.$('.print-area > p').textContent.includes('01/10/2025'),'the late answer for September is dropped');s.w.close();
  s=await screen(seedFor(r),true);await wait(300);assert.ok(/لم تُقرأ بيانات المتجر على هذا الجهاز بعد/.test(s.text()),'before the first read');s.w.close();
 
+ // 6) INV.4b: المردود نقداً لمرتجع البيع يُطرح من النقد المتوقع، ومبيعات الفترة كما هي، ودون اتصال يقال إنه لم يُطرح
+ const ringInv=(await call('GET','/invoices?op=1',null,r.token)).rows.find(v=>v.type==='sale'&&JSON.stringify(v.lines).includes(id.ring));
+ C.enqueue(O.s,'sale.return',{invoice_id:'inv-'+ringInv.op_id,item_ids:[id.ring]});const pr=await C.pushAll(O.s,O.api);assert.equal(pr.applied,1,JSON.stringify(pr));
+ const back=(await call('GET','/returns',null,r.token)).rows;assert.deepEqual([back.length,back[0].total,back[0].invoice_no],[1,ringInv.total,ringInv.no]);
+ s=await screen(seedFor(r));assert.ok(await until(()=>s.stored().readSid===A&&s.card('المبيعات')));
+ assert.ok(await until(()=>s.$('section[aria-label="مطابقة الصندوق"]').textContent.includes(' · المردود لمرتجعات البيع '+FM.f(ringInv.total))),'the strip');
+ const c2=RP.cashUp(x,ringInv.total);assert.equal(c2.net,c.net-ringInv.total);
+ assert.ok(s.$('section[aria-label="مطابقة الصندوق"]').textContent.includes('النقد المتوقع '+FM.f(c2.net)+' · '),'the expected cash less the refund');
+ assert.ok(s.card('المبيعات').textContent.includes(FM.f(x.total)),'the sales of the period as they were: the invoice is not touched');
+ await s.press(s.btn('مطابقة الصندوق',s.d));assert.ok(await until(()=>s.$('section[aria-labelledby="rp_c"]')));
+ const cash2=s.$('section[aria-labelledby="rp_c"]').textContent;
+ assert.ok(cash2.includes('المردود نقداً لمرتجعات البيع (1 مرتجع)'+FM.f(ringInv.total)+' د.ع')&&cash2.includes('النقد المتوقع في الصندوق'+FM.f(c2.net)+' د.ع')&&cash2.includes('من فواتير الفترة ومرتجعاتها.'),cash2);
+ assert.ok(s.w.__calls.includes(RP.returnsUrl(p)),'the returns of the period, by return time');s.w.close();
+ s=await screen(seedFor(r),true);await s.press(s.btn('مطابقة الصندوق',s.d));
+ assert.ok(await until(()=>s.$('section[aria-labelledby="rp_c"]')&&s.$('section[aria-labelledby="rp_c"]').textContent.includes(RP.NO_RET)),'offline: not subtracted, and it says so');
+ assert.ok(!s.$('section[aria-labelledby="rp_c"]').textContent.includes('المردود نقداً'),'no refund line it could not read');s.w.close();
+
  srv.close();console.log('app-reports OK');process.exit(0);
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});

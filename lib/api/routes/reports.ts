@@ -107,6 +107,21 @@ function registerCore(R?: any, { db, need }: any = {}) {
     }
     return { rows: rows.map(({ id, print_mode, card_bank, card_last4, ...r }: any) => ({ ...r, lines: JSON.parse(r.lines).map((l?: any) => (noCost ? (({ cost, ...x }) => x)(l) : l)), customer: r.customer ? JSON.parse(r.customer) : null, ...(withOp ? { op_id: String(id).slice(4), print_mode, card_bank, card_last4, ...(r.type === 'sale' ? { returns: rets.get(id) || [] } : {}) } : {}) })) };
   });
+  // INV.4b: مرتجعات البيع في فترة بوقت المرتجع (لا وقت الفاتورة)، للمالك والمحاسب ومدير الفرع، والمحاسب والمدير فرعهما وحده كالفواتير.
+  // الفترة كـ /invoices: سبعة أيام افتراضاً وحتى سنة، والأحدث أولاً حتى 1000
+  // @ts-expect-error TS6133: b غير مستعمل في المعالج
+  R('GET', '/returns', async (q?: any, b?: any, a?: any) => {
+    const fromIn = optInt(q.from), toIn = optInt(q.to); need(!Number.isNaN(fromIn) && !Number.isNaN(toIn), 'from/to عدد صحيح');
+    const br = branchScope(a), to = toIn || Date.now() + 1, from = Math.max(fromIn || to - 7 * 864e5, to - 366 * 864e5);
+    const got = await clientOf(db).all(`SELECT r.id,r.no,r.t,r.by,r.total,r.branch_id,i.no AS invoice_no FROM sale_returns r JOIN invoices i ON i.store_id=r.store_id AND i.id=r.invoice_id WHERE r.store_id=? AND r.t>=? AND r.t<?${br ? ' AND r.branch_id=?' : ''} ORDER BY r.t DESC,r.id DESC LIMIT 1000`, [a.store_id, from, to, ...(br ? [br] : [])]);
+    const items = new Map<string, string[]>();
+    if (got.length) {
+      for (const l of await clientOf(db).all(`SELECT l.return_id,l.item_id FROM sale_return_lines l JOIN sale_returns r ON r.store_id=l.store_id AND r.id=l.return_id WHERE l.store_id=? AND r.t>=? AND r.t<?${br ? ' AND r.branch_id=?' : ''} ORDER BY l.return_id,l.line_no`, [a.store_id, from, to, ...(br ? [br] : [])]) as any[]) {
+        items.set(l.return_id, [...(items.get(l.return_id) || []), l.item_id]);
+      }
+    }
+    return { rows: got.map(({ id, ...r }: any) => ({ ...r, items: items.get(id) || [] })) };
+  }, ['owner', 'accountant', 'manager']);
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('GET', '/prices/history', async (q?: any, b?: any, a?: any) => {
     const days = Number(q.days ?? ''); need(Number.isFinite(days), 'days يجب أن يكون رقماً'); // القاعدة R (H1): الكسر مسموح (0.5 قانوني)، لكن غير الرقم مرفوض
