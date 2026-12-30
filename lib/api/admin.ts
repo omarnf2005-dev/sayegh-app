@@ -15,6 +15,8 @@ import { actionLists, LISTS } from '../domain/actions.ts';
 import { verifyTotp } from '../auth/totp.ts';
 import { makeToken, readToken, SESSION_MS } from '../auth/admin-token.ts';
 import { clientOf } from '../db/client-of.ts';
+import { backupsView, backupPath } from '../domain/backups.ts';
+import { pipeline } from 'node:stream/promises';
 import { withStoreTx, lockRows } from '../db/store-lock.ts';
 import { withStore, withoutStore } from '../db/store-context.ts';
 import { cross } from '../db/cross-store.ts';
@@ -329,6 +331,17 @@ R('GET', '/payment-methods', PAY, async (c?: any) => { // M1.6.12 (PERF-6): 50 �
 R('POST', '/payment-methods', OWN, async (c?: any) => { const m = await payments.saveMethod(c.db, c.body, null, c.now); await c.audit('method.create', { target: m.label, after: { kind: m.kind, hint: m.account_hint } }); return { method: m }; });
 R('POST', '/payment-methods/:id', OWN, async (c?: any) => { const m = await payments.saveMethod(c.db, c.body, c.params.id, c.now); await c.audit('method.update', { target: m.label, after: { kind: m.kind, active: m.active, hint: m.account_hint, account_changed: c.body.account_ref !== undefined && c.body.account_ref !== '' } }); return { method: m }; });
 
+// ---------- النسخ الاحتياطي (BK.2، docs/migration-plan.md «15. BK»، موافقة المالك الصريحة 2026-12-30): للمالك وحده ----------
+// القائمة من BACKUP_DIR، والتنزيل مجرىً. والاستعادة على SQLite وحدها (restore)، وعلى PostgreSQL قائمة وتنزيل بلا استعادة.
+const bdirOf = (c?: any) => c.opts.backupDir || process.env.BACKUP_DIR || './backups';
+R('GET', '/backups', OWN, async (c?: any) => backupsView(bdirOf(c), clientOf(c.db).dialect));
+R('GET', '/backups/:name', OWN, async (c?: any) => {
+  const f = backupPath(bdirOf(c), c.params.name);
+  if (!f) throw new AdminError(404, 'NOT_FOUND', 'النسخة غير موجودة');
+  await c.audit('backup.download', { target: c.params.name });
+  return { __download: { path: f, name: c.params.name } };
+});
+
 // ---------- المعالج ----------
 const fails = new Map();
 function handler(db?: any, opts: any = {}) {
@@ -374,6 +387,11 @@ function handler(db?: any, opts: any = {}) {
         [now, adm.id, adm.name, adm.role, action, o.store || null, o.target || null, o.before ? JSON.stringify(o.before) : null, o.after ? JSON.stringify(o.after) : null, String(o.reason || ''), ip]); // غير متزامن: كل مستدعٍ يكتب await c.audit
       const out = await route.fn({ db, opts, admin: adm, body, query: q, params: Object.fromEntries(route.keys.map((k?: any, i?: any) => [k, decodeURIComponent(m[i + 1])])), now, ip, audit });
       if (out && out.__csv) { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${out.__csvName || 'subscribers.csv'}"`, 'cache-control': 'no-store' }); res.end(out.__csv); return true; }
+      if (out && out.__download) { // BK.2: الملف مجرىً، والطلب معدود حتى ينتهي (وضع الصيانة)
+        const st = fs.statSync(out.__download.path);
+        res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': st.size, 'content-disposition': `attachment; filename="${out.__download.name}"`, 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' });
+        await pipeline(fs.createReadStream(out.__download.path), res); return true;
+      }
       if (out && out.__file) { res.writeHead(200, { 'content-type': out.__file.mime, 'content-disposition': 'inline', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; sandbox" }); res.end(fs.readFileSync(out.__file.path)); return true; }
       send(200, out, nextHeaders(out)); return true; // M1.6.12 (PERF-6): مؤشّر الصفحة التالية في x-next-cursor
     } catch (e) {
