@@ -17,7 +17,7 @@ import { makeToken, readToken, SESSION_MS } from '../auth/admin-token.ts';
 import { sessionLive } from '../auth/token.ts'; // FX.6 (SEC-4)
 import { clientOf } from '../db/client-of.ts';
 import { clientIp } from './http.ts';
-import { guardKeys, isLocked, recordFail, clearPair } from '../auth/guard.ts'; // FX.5b: لكل IP ولكل زوج في القاعدة
+import { guardKeys, isLocked, recordFail, clearPair, acctKey } from '../auth/guard.ts'; // FX.5b: لكل IP ولكل زوج في القاعدة، وFX.5c: ولكل حساب
 import { backupsView, backupPath, checkBackup, restoreFrom, saveUpload, BackupError, UPLOAD_MAX, UPLOAD_MSG } from '../domain/backups.ts';
 import { quiesce } from './maintenance.ts';
 import { pipeline } from 'node:stream/promises';
@@ -385,7 +385,7 @@ R('POST', '/backups/:name/restore', OWN, async (c?: any) => {
 });
 
 // ---------- المعالج ----------
-const fails = new Map();
+// FX.5c: عدّاد دخول كل مدير في القاعدة (login_guard)، لا في ذاكرة العملية
 const RAW_BODY = new Set(['/backups/upload']); // BK.5: جسمه ملف خام يقرؤه المسار مجرىً بعد التحقق من الجلسة والدور
 function handler(db?: any, opts: any = {}) {
   return async (req?: any, res?: any, url?: any) => {
@@ -404,23 +404,21 @@ function handler(db?: any, opts: any = {}) {
       }
       if (sub === '/login' && req.method === 'POST') {
         const name = String(body.name || '').trim(), key = name.toLowerCase();
-        if ((fails.get(key) || { n: 0, until: 0 }).until > now) throw new AdminError(429, 'LOCKED', 'محاولات كثيرة، انتظر دقيقة'); // رفض مبكر رخيص؛ القرار الحاسم أدناه بعد القراءة
+        const ak = [acctKey('admin:' + key)]; // FX.5c: عدّاد الحساب في القاعدة (كان في الـ Map)، بعنوان أو بلا عنوان
+        if (await isLocked(db, ak, now)) throw new AdminError(429, 'LOCKED', 'محاولات كثيرة، انتظر دقيقة'); // قبل كلفة scrypt
         const gk = guardKeys(clientIp(req), 'admin:' + key); // FX.5b: العنوان من clientIp (خلف الوسيط)، لا عنوان المقبس وحده
         if (await isLocked(db, gk, now)) throw new AdminError(429, 'LOCKED', 'محاولات كثيرة، انتظر قليلاً');
         const a: any = await clientOf(db).one('SELECT * FROM platform_admins WHERE name=? AND active=1', [name]);
         const pwGood = await pwOk(a || DUMMY_ADMIN, body.password); // FX.5a: scrypt غير المتزامن مع القراءات، قبل المقطع المتزامن
-        // بعد القراءة (await) مقطع متزامن واحد بلا await: قراءة f والتحقق من القفل والمطابقة وتحديث العدّاد، كما في users.login،
-        // فلا تضيع زيادات العدّاد ولا يمرّ تدفّق متوازٍ من القفل (قبل التحويل كان المقطع كله متزامناً)
-        const f = fails.get(key) || { n: 0, until: 0 };
-        if (f.until > now) throw new AdminError(429, 'LOCKED', 'محاولات كثيرة، انتظر دقيقة');
+        // FX.5c: العدّ زيادة ذرّية في القاعدة، ويُفحص قفل الحساب ثانيةً بعد المطابقة، كما في users.login
+        if (await isLocked(db, ak, now)) throw new AdminError(429, 'LOCKED', 'محاولات كثيرة، انتظر دقيقة');
         const codeGood = seedOk(a ? a.totp_secret : 'JBSWY3DPEHPK3PXP', String(body.code || '')); // بلا short-circuit: نفس العمل لكل محاولة
         const good = !!a && pwGood && codeGood;
         if (!good) {
-          f.n++; if (f.n >= 5) { f.until = now + 60e3; f.n = 0; } fails.set(key, f);
-          await recordFail(db, gk, now);
+          await recordFail(db, [...ak, ...gk], now);
           await clientOf(db).run("INSERT INTO platform_audit(t,admin_id,admin_name,role,action,reason) VALUES(?,NULL,?,'','admin.login_failed','')", [now, name.slice(0, 80)]); // الاسم المُدخَل فقط، بلا كلمة مرور أو رمز
           throw new AdminError(401, 'AUTH', 'بيانات الدخول أو رمز التحقق غير صحيحة'); }
-        fails.delete(key); await clearPair(db, gk); await clientOf(db).run('UPDATE platform_admins SET last_login=? WHERE id=?', [now, a.id]);
+        await clearPair(db, [...ak, ...gk]); await clientOf(db).run('UPDATE platform_admins SET last_login=? WHERE id=?', [now, a.id]);
         if (!isSealed(a.totp_secret)) await clientOf(db).run('UPDATE platform_admins SET totp_secret=? WHERE id=? AND totp_secret=?', [sealSeed(a.totp_secret), a.id, a.totp_secret]); // FX.7: البذرة الصريحة القديمة تُشفَّر عند أول دخول ناجح
         await clientOf(db).run("INSERT INTO platform_audit(t,admin_id,admin_name,role,action,reason,ip) VALUES(?,?,?,?,'admin.login','',?)", [now, a.id, a.name, a.role, ip]);
         return send(200, { token: makeToken(a, now), admin: { id: a.id, name: a.name, role: a.role }, expires_at: now + SESSION_MS }), true;
