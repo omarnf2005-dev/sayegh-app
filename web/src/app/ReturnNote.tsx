@@ -1,0 +1,49 @@
+// INV.6 (جزء المرتجع، نص المالك المعتمد 2026-12-30 في مستند نصوص المرتجع، البند 16): ورقة مرتجع البيع المطبوعة، من وسم المرتجع في
+// /app/invoices بعد ترقيمه. بالرأس نفسه الذي في فاتورة البيع (الختم واسم المتجر والفرع و«معلومات الفاتورة»)، ثم «مرتجع بيع» برقمه
+// و«عن الفاتورة {رقمها}» والتاريخ بتوقيت بغداد، وكل قطعة مرتجعة بمبلغها كما بيعت، و«المبلغ المردود نقداً»، وسطر المالك المعتمد،
+// و«نسخة رقمية غير قابلة للتعديل.». ولا ورقة قبل أن يُعطى المرتجع رقمه، لأن الرقم وثيقة قانونية.
+import { Button } from '../ui/Button.tsx';
+import { f } from './format.ts';
+import { infoOf, printed } from '../invoice/info.ts';
+import { bdDate, bdTime } from '../invoice/print.ts';
+import { branches, brName } from './branches.ts';
+import { g } from './items.ts';
+import type { Invoice } from './Receipt.tsx';
+import { lineId, type InvRet } from './returns.ts';
+import { useStored } from './store-hook.ts';
+import { useCur } from './currency.ts';
+
+export const NOTE_LINE = 'يُردّ المبلغ نقداً الآن، وتعود القطع إلى المخزون. لا تُعدَّل فاتورة البيع، ويُكتب مرتجع برقم جديد.';
+
+export function ReturnNote({ inv, ret, onClose }: { inv: Invoice; ret: InvRet; onClose: () => void }) {
+  const CUR = useCur();
+  const s = useStored(), st = (s.st || {}) as { name?: string };
+  const info = printed(infoOf(localStorage));
+  const branch = inv.branch_id && branches(s).length > 1 ? brName(s, inv.branch_id) : '';
+  const back = (Array.isArray(inv.lines) ? inv.lines : []).filter((l) => ret.items.includes(lineId(l)));
+  const row = 'flex justify-between gap-3 text-[14px]';
+  return (
+    <section aria-labelledby="rn_t" className="print-area flex flex-col gap-1.5 rounded-[14px] border border-line bg-card p-4">
+      {info.stamp ? <img src={info.stamp} alt="ختم المحل" className="mx-auto h-16 w-16 object-contain" /> : null}
+      <p className="text-center font-brand text-[30px] leading-none text-gold-ink">{st.name || 'ذَهَب'}</p>
+      {branch ? <p className="text-center text-[13px] text-muted">فرع {branch}</p> : null}
+      {info.lines.map((l, i) => <p key={i} data-head className="text-center text-[13px] text-muted">{l}</p>)}
+      <h2 id="rn_t" className="mt-1 text-center font-extrabold">مرتجع بيع</h2>
+      <p id="rn_no" className="text-center font-bold num">رقم {ret.no}</p>
+      <p id="rn_inv" className="text-center text-[14px] num">عن الفاتورة {inv.no}</p>
+      <p className="text-center text-[13px] text-muted num">التاريخ {bdDate(ret.t)} · {bdTime(ret.t)}</p>
+      {back.map((l, i) => (
+        <div key={i} data-line className={row + ' border-t border-dashed border-line pt-2 font-bold'}>
+          <span>{l.item.name} · {g(l.item.w)} غ · عيار {l.item.k} · {l.item.origin}</span><span className="num">{f(l.total)}</span>
+        </div>
+      ))}
+      <div className="flex justify-between border-t border-dashed border-line pt-2 text-[22px] font-extrabold text-gold-ink"><span>المبلغ المردود نقداً</span><span className="num">{f(ret.total)} {CUR}</span></div>
+      <p id="rn_line" className="text-[13px]">{NOTE_LINE}</p>
+      <p className="text-[13px] text-muted">نسخة رقمية غير قابلة للتعديل.</p>
+      <div className="no-print mt-2 grid grid-cols-2 gap-2">
+        <Button tone="primary" onClick={() => print()}>طباعة</Button>
+        <Button onClick={onClose}>رجوع إلى الفواتير</Button>
+      </div>
+    </section>
+  );
+}
