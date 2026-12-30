@@ -154,6 +154,7 @@ const ALLOW = [
   ['lib/domain/latest-price.ts', 'SELECT p.k,p.price,p.t FROM price_history p WHERE p.store_id=? AND p.id IN (SELECT COALESCE(', 'constant AT_SQL (PERF-3, M1.4.10), run with .all in pricesAt: it ends with a top-level ORDER BY p.k and has one row per carat, so the order is total; the rows are folded into an object keyed by k'],
   ['lib/api/routes/reports.ts', 'SELECT invoice_no,status,ref FROM goaml', 'folded into an object keyed by invoice_no (lookup, order unused)'],
   ['lib/api/public.ts', 'SELECT total,lines FROM invoices WHERE store_id=?', 'daily API report: only sums and per-carat totals (order unused)'],
+  ['lib/domain/backups.ts', 'SELECT type,name,tbl_name,sql FROM sqlite_master', 'BK.3: SQLite only (no such table on PostgreSQL, so no nullability to read); ORDER BY type,name in the text, and (type,name) is unique in sqlite_master'],
 ];
 
 const allowed = (s) => ALLOW.find(([file, prefix]) => s.file === file && flat(s.sql).startsWith(flat(prefix)));
