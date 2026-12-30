@@ -18,8 +18,11 @@ function loadSecret(file?: any) {
 const b64 = (o?: any) => Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString('base64url');
 // M1.5.7 (SEC-1): يوقَّع الرمز بمفتاح الجلسات المشتق، وkid حقل في الحمولة الموقَّعة. والرمز بلا kid (صدر قبل M1.5.7 بالجذر نفسه) يُقبل
 // حتى انتهاء صلاحيته المكتوبة فيه، وبشرط ألا تتجاوز 12 ساعة من الآن (أطول صلاحية صدرت)؛ ويُحذف هذا المسار في P8a.
+// FX.6 (SEC-4): sv إصدار جلسة الحساب حين صدر الرمز (users.sess_ver)، وsid معرّف هذه الجلسة وحدها؛ resolveSession يرفض رمزاً sv فيه
+// أقدم من إصدار الحساب إلا جلسة الجهاز الذي غيّر الحساب بنفسه (users.sess_keep)
+const newSid = () => crypto.randomBytes(12).toString('base64url');
 function makeToken(u?: any) {
-  const { kid, key } = keys.current('session'), h = b64({ alg: 'HS256' }) + '.' + b64({ sub: u.id, st: u.store_id, exp: Date.now() + SESSION_MS, kid });
+  const { kid, key } = keys.current('session'), h = b64({ alg: 'HS256' }) + '.' + b64({ sub: u.id, st: u.store_id, exp: Date.now() + SESSION_MS, kid, sv: Number(u.sess_ver) || 0, sid: newSid() });
   return h + '.' + keys.mac(key, h);
 }
 function readToken(t?: any) {
@@ -32,4 +35,10 @@ function readToken(t?: any) {
   return d.exp > now ? d : null;
 }
 
-export { secretKey, loadSecret, makeToken, readToken };
+// FX.6 (SEC-4): هل الرمز ما زال حياً لصف حسابه: إصداره إصدار الحساب (الرمز بلا sv صدر قبل FX.6 فهو 0)، أو هو الجلسة التي غيّرت
+// الحساب بنفسها. لرمز المتجر (users) ورمز مدير المنصة (platform_admins) معاً
+const sessionLive = (row?: any, tok?: any) => {
+  const sv = Number.isSafeInteger(tok && tok.sv) ? tok.sv : 0;
+  return sv === Number(row.sess_ver || 0) || (typeof row.sess_keep === 'string' && !!row.sess_keep && tok && tok.sid === row.sess_keep);
+};
+export { secretKey, loadSecret, makeToken, readToken, sessionLive };

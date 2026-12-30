@@ -56,14 +56,15 @@ before(async () => {
 });
 after(() => srv.close());
 
-test('the owner renames a user: the new name signs in, the old does not, the session holds, the old name is kept and audited', async () => {
+test('the owner renames a user: the new name signs in, the old does not, the session ends (FX.6), the old name is kept and audited', async () => {
   const first = await push(S, 'sale', { item_ids: [await piece()], pay: 'cash', received: true });
   assert.equal(first.status, 'applied');
   const r = await rename(O, 'علي', '  علي حسن  ');
   assert.deepEqual([r.s, r.ok], [200, true]);
   assert.equal(await login('علي', 'علي-pass-1'), undefined, 'the old name no longer signs in');
-  assert.ok(await login('علي حسن', 'علي-pass-1'), 'the new name (trimmed), same password');
-  assert.equal((await call('GET', '/state', S)).me.name, 'علي حسن', 'the session holds, under the new name');
+  assert.equal((await call('GET', '/state', S)).s, 401, 'FX.6 (SEC-4): the renamed user\'s session ends (it held before FX.6)');
+  S = await login('علي حسن', 'علي-pass-1'); assert.ok(S, 'the new name (trimmed), same password');
+  assert.equal((await call('GET', '/state', S)).me.name, 'علي حسن', 'signed in again, under the new name');
   assert.deepEqual(db.prepare('SELECT name,user_id FROM user_names WHERE store_id=?').all(SID).map((x) => [x.name, x.user_id]), [['علي', id['علي']]]);
   const au = db.prepare("SELECT user,det,branch_id FROM audit WHERE store_id=? AND det LIKE 'تغيير اسم%'").all(SID).map((x) => [x.user, x.det, x.branch_id]);
   assert.deepEqual(au, [['مالك', 'تغيير اسم علي إلى علي حسن', 'main']]);
@@ -123,7 +124,7 @@ test('the platform owner renames an admin, on SQLite and PostgreSQL: the creatio
     await no('own-' + tag, 409, 'EXISTS', 'الاسم مستخدم لمدير آخر');
     const r = await call2('/admin/api/admins/' + other.id, { name: '  dsk-' + tag + '  ' });
     assert.deepEqual([r.status, r.ok], [200, true]);
-    const supTok = A.makeToken({ ...other, name: 'dsk-' + tag }, Date.now());
+    const supTok = A.makeToken({ ...other, name: 'dsk-' + tag, sess_ver: 1 }, Date.now()); // FX.6: the rename raised its session version
     assert.equal((await call2('/admin/api/admins/' + owner.id, { name: 'any-' + tag }, supTok)).status, 403, 'the support role: not theirs');
     return tag;
   };

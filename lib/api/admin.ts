@@ -14,6 +14,7 @@ import { healthScores, SIGNALS } from '../domain/health.ts';
 import { actionLists, LISTS } from '../domain/actions.ts';
 import { verifyTotp } from '../auth/totp.ts';
 import { makeToken, readToken, SESSION_MS } from '../auth/admin-token.ts';
+import { sessionLive } from '../auth/token.ts'; // FX.6 (SEC-4)
 import { clientOf } from '../db/client-of.ts';
 import { clientIp } from './http.ts';
 import { guardKeys, isLocked, recordFail, clearPair } from '../auth/guard.ts'; // FX.5b: لكل IP ولكل زوج في القاعدة
@@ -269,8 +270,14 @@ R('POST', '/admins/:id', OWN, async (c?: any) => {
     }
     let out: Rec = {};
     if (c.body.reset_totp === true) { const s = newTotpSecret(); await tx.run('UPDATE platform_admins SET totp_secret=? WHERE id=?', [s, a.id]); out = { totp_secret: s, otpauth: otpauth(nm, s) }; }
+    // FX.6 (SEC-4): تغيير الاسم أو التحقق الثنائي أو كلمة المرور أو الدور، أو التعطيل، يرفع إصدار جلسة المدير فتنتهي جلساته الأخرى،
+    // ومن عدّل نفسه يبقى جهازه داخلاً. الاسم والتحقق الثنائي قبل فحص كلمة المرور الضعيفة لأنهما يبقيان مكتوبين بعده
+    let bumped = false;
+    const bump = async () => { bumped = true; await tx.run('UPDATE platform_admins SET sess_ver=sess_ver+1, sess_keep=? WHERE id=?', [a.id === c.admin.id ? c.sid : null, a.id]); };
+    if (nm !== a.name || c.body.reset_totp === true) await bump();
     if (c.body.new_password) { if (!(String(c.body.new_password).length >= 10)) return { weak: true }; const salt = crypto.randomBytes(16).toString('hex'); await tx.run('UPDATE platform_admins SET salt=?,hash=? WHERE id=?', [salt, await hashPw(c.body.new_password, salt), a.id]); }
     await tx.run('UPDATE platform_admins SET role=?,active=? WHERE id=?', [role, active ? 1 : 0, a.id]);
+    if (!bumped && (c.body.new_password || role !== a.role || (!active && !!a.active))) await bump();
     return { a, role, active, out, weak: false, nm };
   });
   if (weak) throw bad('كلمة المرور 10 أحرف على الأقل', 'WEAK_PASSWORD');
@@ -417,7 +424,9 @@ function handler(db?: any, opts: any = {}) {
         await clientOf(db).run("INSERT INTO platform_audit(t,admin_id,admin_name,role,action,reason,ip) VALUES(?,?,?,?,'admin.login','',?)", [now, a.id, a.name, a.role, ip]);
         return send(200, { token: makeToken(a, now), admin: { id: a.id, name: a.name, role: a.role }, expires_at: now + SESSION_MS }), true;
       }
-      const tok = readToken((req.headers.authorization || '').replace(/^Bearer /, ''), now), adm = tok && await clientOf(db).one('SELECT id,name,role FROM platform_admins WHERE id=? AND active=1', [tok.sub]);
+      const tok = readToken((req.headers.authorization || '').replace(/^Bearer /, ''), now), row = tok && await clientOf(db).one('SELECT id,name,role,sess_ver,sess_keep FROM platform_admins WHERE id=? AND active=1', [tok.sub]);
+      const adm = row && sessionLive(row, tok) ? { id: row.id, name: row.name, role: row.role } : null; // FX.6 (SEC-4): رمز أقدم من إصدار جلسة المدير مرفوض
+      const sid = tok && typeof tok.sid === 'string' ? tok.sid : null;
       if (!adm) throw new AdminError(401, 'UNAUTHENTICATED', 'سجّل الدخول من جديد');
       const q = Object.fromEntries(url.searchParams); let m = null, route = null;
       for (const r of ROUTES) { if (r.method !== req.method) continue; const mm = r.re.exec(sub); if (mm) { m = mm; route = r; break; } }
@@ -425,7 +434,7 @@ function handler(db?: any, opts: any = {}) {
       if (!route.roles.includes(adm.role)) throw new AdminError(403, 'FORBIDDEN', 'لا تملك صلاحية هذا الإجراء');
       const audit = async (action?: any, o: any = {}) => clientOf(db).run('INSERT INTO platform_audit(t,admin_id,admin_name,role,action,store_id,target,before,after,reason,ip) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
         [now, adm.id, adm.name, adm.role, action, o.store || null, o.target || null, o.before ? JSON.stringify(o.before) : null, o.after ? JSON.stringify(o.after) : null, String(o.reason || ''), ip]); // غير متزامن: كل مستدعٍ يكتب await c.audit
-      const out = await route.fn({ db, opts, req, admin: adm, body, query: q, params: Object.fromEntries(route.keys.map((k?: any, i?: any) => [k, decodeURIComponent(m[i + 1])])), now, ip, audit });
+      const out = await route.fn({ db, opts, req, admin: adm, sid, body, query: q, params: Object.fromEntries(route.keys.map((k?: any, i?: any) => [k, decodeURIComponent(m[i + 1])])), now, ip, audit });
       if (out && out.__csv) { res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${out.__csvName || 'subscribers.csv'}"`, 'cache-control': 'no-store' }); res.end(out.__csv); return true; }
       if (out && out.__download) { // BK.2: الملف مجرىً، والطلب معدود حتى ينتهي (وضع الصيانة)
         const st = fs.statSync(out.__download.path);

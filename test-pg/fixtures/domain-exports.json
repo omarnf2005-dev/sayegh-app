@@ -1407,6 +1407,11 @@
       "name": "resolveSession",
       "length": 2
     },
+    "sessVerOf": {
+      "type": "function",
+      "name": "sessVerOf",
+      "length": 2
+    },
     "totp": {
       "type": "function",
       "name": "totp",
