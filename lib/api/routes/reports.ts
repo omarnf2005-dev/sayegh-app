@@ -122,6 +122,38 @@ function registerCore(R?: any, { db, need }: any = {}) {
     }
     return { rows: got.map(({ id, ...r }: any) => ({ ...r, items: items.get(id) || [] })) };
   }, ['owner', 'accountant', 'manager']);
+  // INV.8 (جواب المالك 21 وق4، 2026-12-30): السجل الشهري أو السنوي للمحاسب: فواتير البيع وأوراق شراء الكسر ومرتجعات البيع في شهر أو سنة
+  // بتوقيت بغداد، مرتبة بوقت البيع ثم الرقم، ومع كلٍّ وقت تسجيله في الخادم (recorded_at، وNULL لما قبل INV.8)، وقطعه بلا تكلفة ولا زبون،
+  // والمجاميع. للمالك والمحاسب ومدير الفرع، والمحاسب والمدير فرعهما وحده. وحتى 10000 مستند من كل نوع، و`capped` حين يُبلغ الحد.
+  // @ts-expect-error TS6133: b غير مستعمل في المعالج
+  R('GET', '/reports/register', async (q?: any, b?: any, a?: any) => {
+    const m = typeof q.month === 'string' && q.month !== '' ? q.month : null, y = typeof q.year === 'string' && q.year !== '' ? q.year : null;
+    need(!!m !== !!y, 'اختر شهراً أو سنة');
+    if (m) need(/^(20\d\d)-(0[1-9]|1[0-2])$/.test(m), 'شهر غير صالح'); else need(/^20\d\d$/.test(y), 'سنة غير صالحة');
+    const yr = Number((m || y).slice(0, 4)), mo = m ? Number(m.slice(5, 7)) : 1, BG = 3 * 3600e3; // بغداد UTC+3 بلا توقيت صيفي
+    const from = Date.UTC(yr, mo - 1, 1) - BG, to = (m ? Date.UTC(yr, mo, 1) : Date.UTC(yr + 1, 0, 1)) - BG, CAP = 10000;
+    const br = branchScope(a), bp = br ? [br] : [];
+    const inv: any[] = await clientOf(db).all(`SELECT no,type,t,recorded_at,by,branch_id,total,pay,lines FROM invoices WHERE store_id=? AND t>=? AND t<?${br ? ' AND branch_id=?' : ''} ORDER BY t,no LIMIT ?`, [a.store_id, from, to, ...bp, CAP + 1]);
+    const ret: any[] = await clientOf(db).all(`SELECT r.id,r.no,r.t,r.recorded_at,r.by,r.branch_id,r.total,i.no AS invoice_no,i.lines FROM sale_returns r JOIN invoices i ON i.store_id=r.store_id AND i.id=r.invoice_id WHERE r.store_id=? AND r.t>=? AND r.t<?${br ? ' AND r.branch_id=?' : ''} ORDER BY r.t,r.no LIMIT ?`, [a.store_id, from, to, ...bp, CAP + 1]);
+    const capped = inv.length > CAP || ret.length > CAP;
+    const back = new Map<string, string[]>();
+    if (ret.length) {
+      for (const l of await clientOf(db).all(`SELECT l.return_id,l.item_id FROM sale_return_lines l JOIN sale_returns r ON r.store_id=l.store_id AND r.id=l.return_id WHERE l.store_id=? AND r.t>=? AND r.t<?${br ? ' AND r.branch_id=?' : ''} ORDER BY l.return_id,l.line_no`, [a.store_id, from, to, ...bp]) as any[]) {
+        back.set(l.return_id, [...(back.get(l.return_id) || []), l.item_id]);
+      }
+    }
+    const piece = (l?: any) => ({ name: l.item.name, w: l.item.w, k: l.item.k, origin: l.item.origin, total: l.total });
+    const rows = [
+      ...inv.slice(0, CAP).map((x?: any) => ({ kind: x.type, no: x.no, t: x.t, recorded_at: x.recorded_at ?? null, by: x.by, branch_id: x.branch_id, total: x.total, pay: x.pay, invoice_no: null, lines: JSON.parse(x.lines).map(piece) })),
+      ...ret.slice(0, CAP).map((x?: any) => {
+        const sold = new Map((JSON.parse(x.lines) as any[]).map((l?: any) => [String(l.item.id), l]));
+        return { kind: 'return', no: x.no, t: x.t, recorded_at: x.recorded_at ?? null, by: x.by, branch_id: x.branch_id, total: x.total, pay: 'cash', invoice_no: x.invoice_no, lines: (back.get(x.id) || []).map((id) => piece(sold.get(id))) };
+      }),
+    ].sort((p?: any, n?: any) => p.t - n.t || (p.no < n.no ? -1 : p.no > n.no ? 1 : 0));
+    const sum = (k: string) => { const r = rows.filter((x) => x.kind === k); return { n: r.length, total: r.reduce((s, x) => s + x.total, 0) }; };
+    const sales = sum('sale'), scrap = sum('scrap'), returns = sum('return');
+    return { period: m || y, from, to, capped, rows, totals: { sales, scrap, returns, net: sales.total - returns.total } };
+  }, ['owner', 'accountant', 'manager']);
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('GET', '/prices/history', async (q?: any, b?: any, a?: any) => {
     const days = Number(q.days ?? ''); need(Number.isFinite(days), 'days يجب أن يكون رقماً'); // القاعدة R (H1): الكسر مسموح (0.5 قانوني)، لكن غير الرقم مرفوض

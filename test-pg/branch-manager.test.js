@@ -156,7 +156,7 @@ test('the owner\'s and accountant\'s routes stay closed to a manager, and the ro
   const table = require('./fixtures/routes.json').store;
   const mine = table.filter((x) => x.roles.includes('manager')).map((x) => x.method + ' ' + x.path);
   const seller = table.filter((x) => x.roles.includes('seller')).map((x) => x.method + ' ' + x.path);
-  assert.deepEqual(mine.filter((r) => !seller.includes(r)).sort(), ['GET /audit', 'GET /conflicts', 'GET /reports/attempts', 'GET /reports/daily', 'GET /reports/large', 'GET /reports/unstamped',
+  assert.deepEqual(mine.filter((r) => !seller.includes(r)).sort(), ['GET /audit', 'GET /conflicts', 'GET /reports/attempts', 'GET /reports/daily', 'GET /reports/large', 'GET /reports/register', 'GET /reports/unstamped',
     'GET /returns', 'GET /users', 'POST /conflicts/resolve', 'POST /users', 'POST /users/update'], 'the seller\'s routes, the users routes, and the branch\'s reports, audit and conflicts (BM.4b)');
   assert.deepEqual(seller.filter((r) => !mine.includes(r)), [], 'every route a seller has');
 });

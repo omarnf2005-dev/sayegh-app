@@ -28,9 +28,9 @@ const SPEC: Record<string, Spec> = {
   item_labels: { key: ['item_id'], cols: ['item_id', 't', 'by', 'n'] },
   message_deliveries: { key: ['message_id', 'channel'], cols: ['message_id', 'channel', 'delivered_at'] }, // P4-S.1
   message_reads: { key: ['message_id', 'user_id', 'action'], cols: ['message_id', 'user_id', 'action', 't'] },
-  invoices: { key: ['id'], cols: ['id', 'no', 'type', 't', 'by', 'lines', 'total', 'pay', 'card_no', 'received', 'customer', 'ex_ref', 'device', 'cust_id', 'branch_id', 'aml_flag', 'print_mode', 'card_bank', 'card_last4'] },
+  invoices: { key: ['id'], cols: ['id', 'no', 'type', 't', 'by', 'lines', 'total', 'pay', 'card_no', 'received', 'customer', 'ex_ref', 'device', 'cust_id', 'branch_id', 'aml_flag', 'print_mode', 'card_bank', 'card_last4', 'recorded_at'] },
   invoice_lines: { key: ['invoice_id', 'line_no'], cols: ['invoice_id', 'line_no', 'item_id', 'gp', 'gp_t', 'wage_override', 'fee', 'cost', 'metal', 'wage', 'stamp', 'total', 'detail'] },
-  sale_returns: { key: ['id'], cols: ['id', 'no', 'invoice_id', 't', 'by', 'total', 'branch_id', 'device'] }, // INV.4
+  sale_returns: { key: ['id'], cols: ['id', 'no', 'invoice_id', 't', 'by', 'total', 'branch_id', 'device', 'recorded_at'] }, // INV.4؛ وrecorded_at منذ INV.8
   sale_return_lines: { key: ['return_id', 'line_no'], cols: ['return_id', 'line_no', 'invoice_id', 'item_id', 'total'] },
   pos_tx: { key: ['tx_id'], cols: ['tx_id', 'amount', 't', 'used_by'] },
   goaml: { key: ['invoice_no'], cols: ['invoice_no', 'status', 'ref', 't', 'by'] },
