@@ -44,6 +44,7 @@
 - `docs/prompts/` — وثائق المراحل (`_shared-context.md` وملفات `phase-N.md`).
 - `docs/migration-plan.md` — خطة تحويل المشروع (الخادم إلى TypeScript، ثم الواجهة إلى Vite + React).
 - `docs/user-guide.md`، `README.md`، `.env.example`.
+- `docs/operations.md` (التشغيل: التثبيت ومتغيرات البيئة والأسرار والمدير وطرق الاستلام وGoogle وIQWealth والترقية)، و`docs/security-review.md` (نتائج المراجعة وإصلاحاتها وما بقي)، و`docs/launch-checklist.md` (كل بند بدليله أو بمالكه) (P8a.8).
 
 ## أوامر التشغيل والاختبار
 ```bash
