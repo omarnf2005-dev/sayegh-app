@@ -2,7 +2,7 @@
 
 لمن يشغّل الخادم (مالك المنصة أو من يكلّفه). دليل المحلات والبائعين هو `docs/user-guide.md`، وهذا الملف يجمع خطوات التشغيل ويحيل إلى أقسامه حيث الشرح أطول. كُتب في P8a.8 (`docs/migration-plan.md`، «14. FX ثم P8a»).
 
-**الحالة اليوم:** الخادم يعمل على SQLite (`node:sqlite`، ملف واحد يحدده `DB_FILE`). وطبقة PostgreSQL مبنية ومختبرة (`test:pg` و`test:on-pg` بدور التطبيق تحت RLS)، لكن **مدخل الخادم لا يفتح PostgreSQL بعد**: `lib/api/boot.ts` يفتح `db.js` على `DB_FILE` وحده، و`DATABASE_URL` يقرؤه `lib/db/migrate-cli.ts` والاختبارات فقط. فالتشغيل على Supabase يحتاج خطوة شيفرة لم تُبنَ (بند مفتوح في `docs/launch-checklist.md`).
+**القاعدتان:** بلا `APP_DATABASE_URL` يعمل الخادم على SQLite (`node:sqlite`، ملف واحد يحدده `DB_FILE`). وبه يعمل على PostgreSQL بدور التطبيق `dhahab_app` (منذ PG.1، `lib/db/open.ts`)، والترحيلات وخطوة bootstrap قبله بـ `DATABASE_URL`. والانتقال في القسم 11.
 
 ## 1) التثبيت
 
@@ -37,7 +37,8 @@
 | `GOOGLE_CLIENT_ID` | لا شيء | يفعّل الدخول بـ Google. بلا قيمة يرد الخادم 503 «تسجيل Google غير مُفعَّل». القسم 6 |
 | `IQW_BASE` | `https://iraqsm.com/api/v1` | عنوان واجهة IQWealth (للاختبار وحده) |
 | `DHAHAB_BUILD_ID` | بصمة الواجهة المبنية | اسم ذاكرة التطبيق في المتصفح لكل إصدار (`--build-arg` في `docker build`) |
-| `DATABASE_URL` | لا شيء | لأوامر الترحيل (`npm run db:migrate:status` و`db:migrate:apply`) والاختبارات على PostgreSQL؛ لا يقرؤه الخادم بعد |
+| `DATABASE_URL` | لا شيء | لأوامر الترحيل (`npm run db:migrate:status` و`db:migrate:apply`) و`npm run db:bootstrap` والاختبارات على PostgreSQL؛ **لا يقرؤه الخادم** |
+| `APP_DATABASE_URL` | لا شيء | يجعل الخادم يعمل على PostgreSQL بدور `dhahab_app`. مستخدم دخول عضو في `dhahab_app` وحده، وسلسلة مباشرة أو Supavisor بوضع الجلسة على 5432 (`sslmode=require`). القسم 11 |
 | `PGBACKUP_URL`، `PG_MAJOR`، `BACKUP_REMOTE` | — | لخدمة `pgbackup` وحدها حين تكون القاعدة PostgreSQL (`docs/user-guide.md` ٦-ز) |
 
 ## 3) سر الخادم وتدوير الأسرار
@@ -82,7 +83,7 @@
 2. اقرأ ملاحظات الإصدار في `docs/migration-plan.md` («كما نُفّذ» لكل خطوة) لأي خطوة يدوية، مثل ٦-ب للسر.
 3. `git pull` ثم `docker compose -f deploy/docker-compose.yml up -d --build`. ترحيلات SQLite تجري عند الإقلاع في `db.js` (متوافقة مع الخلف، ولا تحذف بيانات؛ يثبته `test-pg/old-schema-migration.test.js` لقاعدة ما قبل الاشتراكات).
 4. تحقّق: الصفحة تفتح، والدخول يعمل، و`GET /audit/verify` بجلسة المالك يقول إن السلسلة سليمة.
-5. **على PostgreSQL (بعد بنائه):** الترحيلات منفصلة عن الإقلاع: `npm run db:migrate:status` ثم `npm run db:migrate:apply` بـ `DATABASE_URL` لدور الترحيلات قبل تشغيل الإصدار.
+5. **على PostgreSQL:** الترحيلات منفصلة عن الإقلاع، فقبل تشغيل الإصدار الجديد: `npm run db:migrate:status` ثم `npm run db:migrate:apply` ثم `npm run db:bootstrap` بـ `DATABASE_URL`. والخادم يرفض الإقلاع إن بقي ترحيل معلّق («ترحيلات PostgreSQL غير مطبّقة») أو اختلفت بصمة.
 
 ## 9) النسخ الاحتياطي والاستعادة
 
@@ -95,3 +96,24 @@
 - سجل الخادم: `docker compose -f deploy/docker-compose.yml logs -f dhahab`. الأسطر التي تبدأ بـ `[نسخ احتياطي]` و`[أرشفة]` و`[اشتراكات] tick` و`[لقطة يومية]` و`[أسعار]` و`[rekeyV1]` تعني أن مهمة خلفية فشلت، والخادم يكمل.
 - لوحة المنصة: «الرئيسية» و«التحليلات» (صحة المتاجر وقوائم الإجراءات)، و«النسخ الاحتياطي» لتاريخ آخر نسخة.
 - حدود المعدل (P8a.2) ترد 429 `RATE_LIMITED` مع `Retry-After`؛ وتكرارها من عنوان واحد قد يكون شبكة هاتف يشاركها محلات كثيرة، وجدول الحدود في `RATE` في `lib/api/router.ts`.
+
+## 11) الانتقال إلى PostgreSQL (Supabase)
+
+قبل الإطلاق، مرة واحدة. لا بيانات حقيقية على SQLite اليوم (جهاز التطوير وحده، والبيانات تجريبية)، فالانتقال يبدأ من قاعدة فارغة ولا أداة لنسخ بيانات SQLite إليها.
+
+1. **المشروع:** مشروع Supabase في Frankfurt (قرار المالك: الباقة المجانية للتجريبي، ومعها نسختنا اليومية خارج Supabase). خذ منه سلسلة الاتصال المباشرة أو Supavisor بوضع **الجلسة** على المنفذ 5432، لا وضع المعاملة على 6543.
+2. **الترحيلات:** بالمستخدم `postgres` في `DATABASE_URL`: `npm run db:migrate:apply`. تنشئ الجداول والأدوار الثلاثة (`dhahab_app` و`dhahab_definer` و`dhahab_migrator`، بلا دخول) وRLS.
+3. **مستخدم الترحيلات في `dhahab_migrator`:** في محرّر SQL في Supabase: `GRANT dhahab_migrator TO postgres;`. بلا هذا ترفض الخطوة التالية بـ 42501، لأن دالة تعيين «شريك» للمتاجر القائمة لدور الترحيلات وحده.
+4. **bootstrap:** `npm run db:bootstrap` بـ `DATABASE_URL` نفسه. الباقات الافتراضية وسياسة الاسترداد الأولى. وتكراره لا يضيف شيئاً.
+5. **مستخدم التطبيق:** مستخدم دخول خاص بالخادم، عضو في `dhahab_app` وحده، بكلمة مرور مولّدة: `CREATE ROLE dhahab_server LOGIN PASSWORD '<كلمة مرور>' IN ROLE dhahab_app;`. واكتب سلسلته في `APP_DATABASE_URL` في `.env` (مع `sslmode=require`). لا تضع سلسلة `postgres` في `APP_DATABASE_URL`: الخادم يرفض الإقلاع إن لم يكن الاتصال بدور `dhahab_app`.
+6. **ملف SQLite القديم:** انقل `dhahab.db` (ومعه `-wal` و`-shm`) من مجلد البيانات إلى مكان آخر، أو احذفه إن كانت بياناته تجريبية. **أول إقلاع على PostgreSQL في الإنتاج يرفض** بالرسالة «APP_DATABASE_URL مضبوط وفي DB_FILE قاعدة SQLite موجودة» ما دام الملف في مكانه، حتى لا تبقى بيانات في ملف لا يقرؤه الخادم.
+7. **التشغيل:** `docker compose -f deploy/docker-compose.yml up -d --build`. في السجل سطر «[نسخ احتياطي] على PostgreSQL تأخذ النسخة خدمة pgbackup.»، ثم شغّل خدمة النسخ (`docs/user-guide.md` ٦-ز) بـ `PGBACKUP_URL` و`PG_MAJOR` على نسخة خادم Supabase.
+8. **التحقق:** الصفحة تفتح، وتسجيل متجر تجريبي والدخول والبيع يعملون، و`GET /audit/verify` سليم، ولوحة المنصة تعرض المتجر. ثم أنشئ مالك المنصة (القسم 4).
+
+**رسائل رفض الإقلاع على PostgreSQL** (في السجل، والخادم يخرج):
+- «APP_DATABASE_URL ليس سلسلة اتصال PostgreSQL صالحة»: السلسلة لا تبدأ بـ `postgres://` أو `postgresql://`.
+- «APP_DATABASE_URL مضبوط وفي DB_FILE قاعدة SQLite موجودة»: الخطوة 6.
+- «تعذّر الاتصال بقاعدة PostgreSQL»: العنوان أو المنفذ أو كلمة المرور أو `sslmode`.
+- «اتصال التطبيق ليس بدور dhahab_app»: المستخدم ليس عضواً في `dhahab_app` (الخطوة 5).
+- «ترحيلات PostgreSQL غير مطبّقة (N)» أو «بصمة ترحيل مختلفة عن الشيفرة»: الخطوتان 2 و4 بإصدار الشيفرة نفسه.
+
