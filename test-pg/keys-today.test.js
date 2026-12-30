@@ -62,7 +62,7 @@ function open(sealed, key, kid) { // v2:<kid>:base64(iv 12 | tag 16 | ciphertext
 function expectRoots(o, S, iqwRoot) {
   const [h, p, s] = o.session.split('.');
   assert.deepEqual(json(h), { alg: 'HS256' }, 'session header: alg only');
-  assert.deepEqual(Object.keys(json(p)), ['sub', 'st', 'exp', 'kid'], 'session payload: kid signed with it');
+  assert.deepEqual(Object.keys(json(p)), ['sub', 'st', 'exp', 'kid', 'sv', 'sid'], 'session payload: kid signed with it (sv and sid: FX.6, SEC-4)');
   assert.equal(json(p).kid, kidOf(S, 'session'));
   assert.equal(s, hmac(keyOf(S, 'session'), h + '.' + p), "session: HMAC-SHA256 with HKDF(root, 'dhahab/session|1')");
 
@@ -71,7 +71,7 @@ function expectRoots(o, S, iqwRoot) {
   assert.equal(em, hmac(keyOf(S, 'entitlement'), eb), "entitlement: HKDF(root, 'dhahab/entitlement|1')");
 
   const [ab, am] = o.admin.split('.');
-  assert.deepEqual(Object.keys(json(ab)), ['aud', 'sub', 'role', 'exp', 'kid'], 'admin session payload: kid signed with it');
+  assert.deepEqual(Object.keys(json(ab)), ['aud', 'sub', 'role', 'exp', 'kid', 'sv', 'sid'], 'admin session payload: kid signed with it (sv and sid: FX.6, SEC-4)');
   assert.equal(json(ab).kid, kidOf(S, 'admin-session'));
   assert.equal(am, hmac(keyOf(S, 'admin-session'), ab), "admin session: HKDF(root, 'dhahab/admin-session|1')");
 

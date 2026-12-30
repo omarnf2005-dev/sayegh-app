@@ -16,6 +16,7 @@ const need = (c?: any, m?: any) => { if (!c) throw new Reject('INVALID', m); };
 import { hashPw, passwordMatches } from '../auth/password.ts';
 import { guardKeys, isLocked, recordFail, clearPair } from '../auth/guard.ts'; // FX.5b: لكل IP ولكل زوج في القاعدة
 import { b32enc, b32dec, totp, verifyTotp } from '../auth/totp.ts';
+import { sessionLive } from '../auth/token.ts'; // FX.6: إصدار الجلسة
 
 // ===== قفل الدخول =====
 // الـ Map (fails) يبقى في server.js داخل createApp ويُمرَّر إلى الدوال؛ هنا قواعد العدّ والقفل فقط (5 محاولات ثم 60 ثانية)
@@ -199,6 +200,7 @@ async function updateUser(db?: any, a?: any, body?: any) {
   // 3b PR 7: كل تغيير من الثلاثة معاملة مقفلة مستقلة فيها الكتابة وتدقيقها، كما كان كل منها يُثبَّت وحده قبله (فلا يتغيّر ما يبقى عند
   // فشل تغيير لاحق). التفعيل يعيد قراءة الحالة ويفحص حد المستخدمين داخل معاملته
   const locked = (fn?: any) => withStoreTx(db, a.store_id, null, fn);
+  const bump = (t?: any) => bumpSess(t, a.store_id, u.id, u.id === a.id ? a.sid : null); // FX.6: من يغيّر حسابه بنفسه يبقى جهازه داخلاً
   // BM.5 (موافقة المالك الصريحة 2026-12-29): المالك وحده يغيّر اسم دخول مستخدم في متجره (ونفسه). الاسم السابق محجوز لصاحبه في user_names،
   // والسجلات القديمة تبقى باسمها الأول، والتدقيق قبل التغيير فيقرأ فرع الفاعل باسمه الحالي
   if (body.name !== undefined) {
@@ -212,7 +214,7 @@ async function updateUser(db?: any, a?: any, body?: any) {
       if (was && was.user_id !== u.id) throw new Reject('EXISTS', 'هذا الاسم كان لمستخدم آخر في المتجر، فلا يُعاد استعماله');
       await audit(db, a.store_id, a.name, 'مستخدم', `تغيير اسم ${cur.name} إلى ${name}`, undefined, t);
       await t.run('INSERT INTO user_names(store_id,name,user_id,t) VALUES(?,?,?,?) ON CONFLICT DO NOTHING', [a.store_id, cur.name, u.id, Date.now()]);
-      await t.run('UPDATE users SET name=? WHERE id=? AND store_id=?', [name, u.id, a.store_id]);
+      await t.run('UPDATE users SET name=? WHERE id=? AND store_id=?', [name, u.id, a.store_id]); await bump(t);
     });
   }
   if (body.active !== undefined) {
@@ -220,14 +222,14 @@ async function updateUser(db?: any, a?: any, body?: any) {
     await locked(async (t?: any) => {
       const cur = await t.one('SELECT active FROM users WHERE id=? AND store_id=?', [u.id, a.store_id]);
       if (body.active && !cur.active) await billing.assertCanAddUser(db, a.store_id, Date.now(), t);
-      await t.run('UPDATE users SET active=? WHERE id=?', [body.active ? 1 : 0, u.id]); await audit(db, a.store_id, a.name, 'مستخدم', `${body.active ? 'تفعيل' : 'تعطيل'} ${u.name}`, undefined, t);
+      await t.run('UPDATE users SET active=? WHERE id=?', [body.active ? 1 : 0, u.id]); if (!body.active) await bump(t); await audit(db, a.store_id, a.name, 'مستخدم', `${body.active ? 'تفعيل' : 'تعطيل'} ${u.name}`, undefined, t);
     });
   }
-  if (body.totp_reset === true) await locked(async (t?: any) => { await t.run('UPDATE users SET totp_on=0,totp_secret=NULL WHERE id=?', [u.id]); await audit(db, a.store_id, a.name, 'مستخدم', `إعادة ضبط التحقق الثنائي لـ ${u.name}`, undefined, t); });
+  if (body.totp_reset === true) await locked(async (t?: any) => { await t.run('UPDATE users SET totp_on=0,totp_secret=NULL WHERE id=?', [u.id]); await bump(t); await audit(db, a.store_id, a.name, 'مستخدم', `إعادة ضبط التحقق الثنائي لـ ${u.name}`, undefined, t); });
   if (body.password !== undefined) {
     need(String(body.password).length >= 8, 'كلمة المرور 8 أحرف على الأقل');
     const salt = crypto.randomBytes(16).toString('hex'), hash = await hashPw(String(body.password), salt); // scrypt قبل فتح المعاملة
-    await locked(async (t?: any) => { await t.run('UPDATE users SET salt=?,hash=? WHERE id=?', [salt, hash, u.id]); await audit(db, a.store_id, a.name, 'مستخدم', `إعادة تعيين كلمة مرور ${u.name}`, undefined, t); });
+    await locked(async (t?: any) => { await t.run('UPDATE users SET salt=?,hash=? WHERE id=?', [salt, hash, u.id]); await bump(t); await audit(db, a.store_id, a.name, 'مستخدم', `إعادة تعيين كلمة مرور ${u.name}`, undefined, t); });
   }
   return { ok: true };
 }
@@ -254,7 +256,7 @@ async function totpEnable(db?: any, a?: any, body?: any) {
   return withStoreTx(db, a.store_id, null, async (t?: any) => { // 3b PR 7: معاملة مقفلة واحدة
     const u = await t.one('SELECT totp_secret FROM users WHERE id=?', [a.id]); need(u.totp_secret, 'ابدأ الإعداد أولاً');
     if (!verifyTotp(u.totp_secret, body.code)) throw new Reject('INVALID', 'الرمز غير صحيح — تأكد من وقت جهازك');
-    await t.run('UPDATE users SET totp_on=1 WHERE id=?', [a.id]); await audit(db, a.store_id, a.name, 'مستخدم', 'تفعيل التحقق الثنائي', undefined, t); return { ok: true };
+    await t.run('UPDATE users SET totp_on=1 WHERE id=?', [a.id]); await bumpSess(t, a.store_id, a.id, a.sid); await audit(db, a.store_id, a.name, 'مستخدم', 'تفعيل التحقق الثنائي', undefined, t); return { ok: true };
   });
 }
 // FX.1 (docs/migration-plan.md «14. FX ثم P8a»، جزء SEC-6): الإيقاف يطلب كلمة المرور ورمز التحقق الحالي معاً حين يكون مفعّلاً، بعدّاد
@@ -271,7 +273,7 @@ async function totpDisable(db?: any, fails?: any, a?: any, body?: any) {
       if (!verifyTotp(u.totp_secret, body.code)) { failLock(fails, key, f); throw new Reject('AUTH', 'رمز التحقق غير صحيح'); }
     }
     fails.delete(key);
-    await t.run('UPDATE users SET totp_on=0,totp_secret=NULL WHERE id=?', [a.id]); await audit(db, a.store_id, a.name, 'مستخدم', 'إيقاف التحقق الثنائي', undefined, t); return { ok: true };
+    await t.run('UPDATE users SET totp_on=0,totp_secret=NULL WHERE id=?', [a.id]); await bumpSess(t, a.store_id, a.id, a.sid); await audit(db, a.store_id, a.name, 'مستخدم', 'إيقاف التحقق الثنائي', undefined, t); return { ok: true };
   });
 }
 
@@ -282,7 +284,7 @@ async function changePassword(db?: any, fails?: any, a?: any, body?: any) {
     assertNotLocked(f);
     if (u.has_pw && !(await passwordMatches(u, body.old))) { failLock(fails, k, f); throw new Reject('AUTH', 'كلمة المرور الحالية غير صحيحة'); }
     need(String(body.new || '').length >= 8, 'كلمة المرور الجديدة 8 أحرف على الأقل');
-    const salt = crypto.randomBytes(16).toString('hex'); await t.run('UPDATE users SET salt=?,hash=?,has_pw=1 WHERE id=?', [salt, await hashPw(String(body.new), salt), a.id]);
+    const salt = crypto.randomBytes(16).toString('hex'); await t.run('UPDATE users SET salt=?,hash=?,has_pw=1 WHERE id=?', [salt, await hashPw(String(body.new), salt), a.id]); await bumpSess(t, a.store_id, a.id, a.sid);
     await audit(db, a.store_id, a.name, 'مستخدم', 'تغيير كلمة المرور', undefined, t); return { ok: true };
   });
 }
@@ -292,12 +294,17 @@ async function changePassword(db?: any, fails?: any, a?: any, body?: any) {
 // الدفعة 4 PR 4.4 ((س1)): رمز server.js يحمل متجر المستخدم (st)، فتُقرأ الجلسة في سياقه، ومستخدم من متجر غير st يُرفض كغير المصرّح.
 // رمز بلا st (عقد الدالة في test12) يبقى قراءةً بالمعرّف وحده على SQLite، ويُرفض AUTH على PostgreSQL (4.8b: لا دالة تقرأ أي
 // مستخدم بمعرّفه)؛ ومسار الخادم يرفض رمزاً بلا st على القاعدتين
-const readSession = (db?: any, id?: any) => clientOf(db).one('SELECT id,store_id,name,role,branch_id,totp_on,email,google_sub,has_pw FROM users WHERE id=? AND active=1', [id]);
+const readSession = (db?: any, id?: any) => clientOf(db).one('SELECT id,store_id,name,role,branch_id,totp_on,email,google_sub,has_pw,sess_ver,sess_keep FROM users WHERE id=? AND active=1', [id]);
+// FX.6 (SEC-4): كل تغيير للحساب (كلمة المرور، التحقق الثنائي، الاسم، التعطيل) يرفع إصدار جلسته، فيُرفض كل رمز صدر قبله إلا رمز
+// الجلسة التي غيّرته بنفسها (keep: معرّف جلستها sid، أو null حين غيّره غيره). داخل معاملة التغيير المقفلة
+const bumpSess = (t?: any, storeId?: any, id?: any, keep?: any) => t.run('UPDATE users SET sess_ver=sess_ver+1, sess_keep=? WHERE id=? AND store_id=?', [typeof keep === 'string' && keep ? keep : null, id, storeId]);
+const sessVerOf = (db?: any, u?: any) => withStore(u.store_id, async () => Number((await clientOf(db).one('SELECT sess_ver FROM users WHERE id=? AND store_id=?', [u.id, u.store_id]) || {}).sess_ver || 0));
 async function resolveSession(db?: any, tok?: any) {
   const st = tok && typeof tok.st === 'string' && tok.st ? tok.st : null;
-  const a = !tok ? null : st ? await withStore(st, () => readSession(db, tok.sub)) : clientOf(db).dialect === 'postgres' ? null : await sqliteOnlyCross(clientOf(db), 'users.js resolveSession بلا st', () => readSession(db, tok.sub));
-  if (!a || (st && a.store_id !== st)) throw new Reject('AUTH', 'غير مصرّح');
-  return a;
+  const row = !tok ? null : st ? await withStore(st, () => readSession(db, tok.sub)) : clientOf(db).dialect === 'postgres' ? null : await sqliteOnlyCross(clientOf(db), 'users.js resolveSession بلا st', () => readSession(db, tok.sub));
+  if (!row || (st && row.store_id !== st) || !sessionLive(row, tok)) throw new Reject('AUTH', 'غير مصرّح');
+  const { sess_ver: _v, sess_keep: _k, ...a } = row; // لا يخرج الإصدار ولا الجلسة المحفوظة مع المستخدم المصادَق
+  return { ...a, sid: typeof tok.sid === 'string' ? tok.sid : null };
 }
 function assertRole(allowed?: any, role?: any) { if (allowed && !allowed.includes(role)) throw new Reject('FORBIDDEN', 'لا تملك الصلاحية'); }
 
@@ -317,5 +324,5 @@ export {
   normName, nameTaken, mkUser, createStore, register, login, googleRegister, googleLogin, googleLinkX as googleLink,
   listUsersX as listUsers, listUsersPageX as listUsersPage, validateNewUser, insertUserX as insertUser, updateUserX as updateUser,
   totpSetupX as totpSetup, totpEnableX as totpEnable, totpDisableX as totpDisable, changePasswordX as changePassword,
-  resolveSession, assertRole,
+  resolveSession, assertRole, sessVerOf,
 };

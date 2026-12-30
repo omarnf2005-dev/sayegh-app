@@ -93,7 +93,9 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  assert.ok(await until(()=>s.rowOf('owner-main')&&s.rowOf('owner-main').cells[0].textContent==='owner-main (أنت)'),'still himself');
  s.csp('rename');
  // المالية والدعم: ليس لدورهما، بلا طلب
- for(const seed of [sf,ss]){s=await screen('/app/admin/admins',seed);assert.ok(await until(()=>s.text().includes('هذا القسم ليس لدورك.')));await wait(100);assert.ok(!s.reqs.some(r=>r.includes('/admin/api/admins')),'no request')}
+ // FX.6 (SEC-4): تصفير التحقق الثنائي لـ sup1 أعلاه أنهى جلسته ss، فيدخل من جديد بسرّه الجديد
+ const ss2=await sessionOf('sup1',{totp_secret:ns});
+ for(const seed of [sf,ss2]){s=await screen('/app/admin/admins',seed);assert.ok(await until(()=>s.text().includes('هذا القسم ليس لدورك.')));await wait(100);assert.ok(!s.reqs.some(r=>r.includes('/admin/api/admins')),'no request')}
 
  // 2) سجل التدقيق
  const t0=Date.now();for(let i=0;i<30;i++)db.prepare("INSERT INTO platform_audit(t,admin_id,admin_name,role,action,target,reason,ip) VALUES(?,?,?,?,?,?,?,?)").run(t0+i,owner.id,'owner1','owner','plan.update','pro','سبب '+i,'10.0.0.'+i);
@@ -111,7 +113,7 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  s.type('#aa','payment.');s.click(s.btn('تصفية'));assert.ok(await until(()=>s.rows(AU).length===1&&s.rows(AU)[0][0]==='لا سجلات'),'no rows');
  s.csp('audit');
  s=await screen('/app/admin/audit',sf);assert.ok(await until(()=>s.rows(AU).length===25),'finance: the audit');s.csp('finance audit');
- s=await screen('/app/admin/audit',ss);assert.ok(await until(()=>s.text().includes('هذا القسم ليس لدورك.')),'support: not yours');await wait(100);assert.ok(!s.reqs.some(r=>r.includes('/admin/api/audit')));
+ s=await screen('/app/admin/audit',ss2);assert.ok(await until(()=>s.text().includes('هذا القسم ليس لدورك.')),'support: not yours');await wait(100);assert.ok(!s.reqs.some(r=>r.includes('/admin/api/audit')));
 
  srv.close();console.log('app-admin-admins OK');process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1)});

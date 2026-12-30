@@ -19,7 +19,9 @@ const EXTRA = {
   items: ['cost TEXT', 'added_at INTEGER', "branch_id TEXT NOT NULL DEFAULT 'main'", 'pub INTEGER NOT NULL DEFAULT 0'],
   invoices: ['cust_id TEXT', "branch_id TEXT NOT NULL DEFAULT 'main'", 'aml_flag TEXT',
     "print_mode TEXT NOT NULL DEFAULT 'detailed'", 'card_bank TEXT', 'card_last4 TEXT', 'recorded_at INTEGER'], // INV.3 (0013_invoice_fields.sql): طريقة العرض والبطاقة؛ INV.8 (0018_recorded_at.sql): وقت تسجيل الخادم
-  users: ["branch_id TEXT NOT NULL DEFAULT 'main'", 'totp_secret TEXT', 'totp_on INTEGER NOT NULL DEFAULT 0', 'email TEXT', 'google_sub TEXT', 'has_pw INTEGER NOT NULL DEFAULT 1', 'last_login_at INTEGER'], // last_login_at: P5-S2.3 (0010_health.sql)
+  users: ["branch_id TEXT NOT NULL DEFAULT 'main'", 'totp_secret TEXT', 'totp_on INTEGER NOT NULL DEFAULT 0', 'email TEXT', 'google_sub TEXT', 'has_pw INTEGER NOT NULL DEFAULT 1', 'last_login_at INTEGER',
+    'sess_ver INTEGER NOT NULL DEFAULT 0', 'sess_keep TEXT'], // last_login_at: P5-S2.3 (0010_health.sql)؛ sess_ver وsess_keep: FX.6 (0020_session_ver.sql)
+  platform_admins: ['sess_ver INTEGER NOT NULL DEFAULT 0', 'sess_keep TEXT'], // FX.6 (0020_session_ver.sql): إصدار جلسة المدير
   amanat: ['cust_id TEXT'],
   sale_returns: ['recorded_at INTEGER'], // INV.8 (0018_recorded_at.sql)
   wa_queue: ['supplier_id TEXT', 'workshop_id TEXT'], // P4-S.4 (0011_wa_partners.sql): رسائل واتساب للموردين والورش
@@ -164,7 +166,7 @@ CREATE TRIGGER IF NOT EXISTS subev_no_delete BEFORE DELETE ON subscription_event
 -- ===== لوحة مالك المنصة =====
 CREATE TABLE IF NOT EXISTS platform_admins(
   id TEXT PRIMARY KEY, name TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('owner','support','finance')),
-  totp_secret TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, last_login INTEGER, created_at INTEGER NOT NULL);
+  totp_secret TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, last_login INTEGER, created_at INTEGER NOT NULL${cols('platform_admins')});
 CREATE TABLE IF NOT EXISTS platform_audit(
   id INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER NOT NULL, admin_id TEXT, admin_name TEXT NOT NULL, role TEXT NOT NULL, action TEXT NOT NULL,
   store_id TEXT, target TEXT, before TEXT, after TEXT, reason TEXT NOT NULL DEFAULT '', ip TEXT);

@@ -8,7 +8,8 @@ const require = createRequire(import.meta.url); // google.ts يُحمَّل دا
 
 function register(R?: any, { db, HttpErr, opts, fails }: any = {}) {
   const google = require('../../auth/google.ts'); // M1.5.1: من google.js، وما زال يُحمَّل داخل register كما كان يُحمَّل داخل createApp (M1.6.4)
-  const issue = (u?: any, storeName?: any) => ({ token: makeToken(u), user: { name: u.name, role: u.role }, store_id: u.store_id, store_name: storeName });
+  // FX.6 (SEC-4): الرمز يحمل إصدار جلسة الحساب الحالي (sess_ver)، يُقرأ في سياق متجره لأن قراءة Google العابرة لا تعيده
+  const issue = async (u?: any, storeName?: any) => ({ token: makeToken({ ...u, sess_ver: await users.sessVerOf(db, u) }), user: { name: u.name, role: u.role }, store_id: u.store_id, store_name: storeName });
   const gclient = () => (opts.googleClientId !== undefined ? opts.googleClientId : process.env.GOOGLE_CLIENT_ID || '');
   const gverify = async (cred?: any) => {
     if (!gclient()) throw new HttpErr(503, 'تسجيل Google غير مُفعَّل على الخادم (اضبط GOOGLE_CLIENT_ID)', 'GOOGLE_OFF');
