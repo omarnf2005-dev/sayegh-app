@@ -19,11 +19,12 @@ import { changed, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
 import { useCur } from './currency.ts';
 
-type Line = { item: { name: string; w: number; k: number; origin: string; note?: string }; gp: number; gp_t?: number; metal: number; wage: number; stamp: number; total: number };
+type Line = { item: { id?: string; name: string; w: number; k: number; origin: string; note?: string }; gp: number; gp_t?: number; metal: number; wage: number; stamp: number; total: number };
 export type Invoice = {
   op_id: string; no: string | null; type: 'sale' | 'scrap'; t: number; by: string; lines: Line[]; total: number;
   pay: string; card_no?: string; customer?: { name: string; id_no: string } | null; cust_id?: string | null;
   print_mode?: string; card_bank?: string | null; card_last4?: string | null; branch_id?: string | null;
+  returns?: { no: string; t: number; total: number; items: string[] }[]; // INV.4: مع /invoices?op=1
 };
 
 
