@@ -17,7 +17,7 @@ import { withStore } from '../db/store-context.ts';
 import '../db/cross-store.ts';
 import '../domain/latest-price.ts';
 import { sha, jp, HttpErr, need, REJECT_STATUS, clientIp, STREAM } from './http.ts';
-import { HEADER, nextHeaders } from './page.ts';
+import { nextHeaders } from './page.ts';
 import '../domain/archive.ts';
 import * as apiCustomers from './routes/customers.ts';
 import * as apiOps from './routes/ops.ts';
@@ -28,6 +28,7 @@ import * as apiKeys from './routes/apikeys.ts';
 import * as apiLabels from './routes/labels.ts'; // M3.4c.0: ملصقات الباركود
 import * as apiInvoiceInfo from './routes/invoice-info.ts'; // INV.1: معلومات الفاتورة
 import { publicHandler } from './public.ts';
+import { secure } from './headers.ts'; // P8a.3
 import * as billing from '../domain/billing.ts';
 import * as legal from '../domain/legal.ts';
 import '../domain/payments.ts';
@@ -185,7 +186,8 @@ function createApp(db?: any, opts: any = {}) {
   const pub = routes.publicHandler(db), adm = require('./admin.ts').handler(db, { uploadDir, backupDir: opts.backupDir, quiesceMs: opts.quiesceMs, uploadMax: opts.uploadMax }); // BK.2 وBK.3 وBK.5: backupDir (وإلا BACKUP_DIR) ومهلة الصيانة وحد الرفع للاختبارات // M1.6.8: معالج /admin/api في lib/api/admin.ts
   const open_ = new Set(['/auth/register', '/auth/login', '/health', '/auth/config', '/auth/google/register', '/auth/google/login', '/legal/current']);
   return async (req?: any, res?: any) => track(async () => { // BK.1: كل طلب عمل جارٍ يعدّه وضع الصيانة
-    const send = (s?: any, o?: any, extra: any = {}) => { res.writeHead(s, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'GET,POST,OPTIONS', 'access-control-expose-headers': HEADER, ...extra }); res.end(JSON.stringify(o)); }; // M1.6.12 (PERF-6): مؤشّر الصفحة التالية في x-next-cursor، ومكشوف لـ CORS
+    secure(res); // P8a.3 (SEC-5): ترويسات الأمان على كل جواب من أي معالج بعده (lib/api/headers.ts)
+    const send = (s?: any, o?: any, extra: any = {}) => { res.writeHead(s, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra }); res.end(JSON.stringify(o)); }; // M1.6.12 (PERF-6): مؤشّر الصفحة التالية في x-next-cursor. وP8a.3: بلا CORS، فالتطبيق من الأصل نفسه ويقرأ كل الترويسات
     if (req.method === 'OPTIONS') return send(204, {});
     try {
       const url = new URL(req.url, 'http://x');
