@@ -84,7 +84,13 @@ export async function openDb(env: NodeJS.ProcessEnv = process.env): Promise<{ db
   }
   const mp = migrationProblem(applied);
   if (mp) return fail(mp);
+  return { db: handleFor(client), dialect: 'postgres', close: () => client.end({ timeout: 5 }) };
+}
+
+/** مقبض فارغ مربوط بعميل PostgreSQL، فتعمل شيفرة الإنتاج عليه عبر clientOf(db). الموضع الوحيد في الإنتاج لـ bindClient: يستعمله
+ *  openDb للخادم، وbin/db-bootstrap.js (PG.2) لخطوة bootstrap بدور الترحيلات. */
+export function handleFor(client: any): object {
   const db = {};
   bindClient(db, client);
-  return { db, dialect: 'postgres', close: () => client.end({ timeout: 5 }) };
+  return db;
 }
