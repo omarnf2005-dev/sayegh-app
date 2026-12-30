@@ -16,9 +16,15 @@ const FIXTURE = path.join(__dirname, 'fixtures', 'routes.json');
 
 test('the live route table is the recorded one (store routes, /admin/api, public handler, portals)', async () => {
   const table = await buildTable();
-  if (process.env.UPDATE_ROUTES === '1') fs.writeFileSync(FIXTURE, JSON.stringify(table, null, 2) + '\n');
+  // P8a.1: the sub column (each store route's subscription rule) is declared, not probed here; test-pg/authz-matrix.test.js holds it
+  // against the live server. So it is kept on update and left out of this comparison
+  const strip = (t) => ({ ...t, store: t.store.map(({ sub, ...r }) => r) });
+  if (process.env.UPDATE_ROUTES === '1') {
+    const old = JSON.parse(fs.readFileSync(FIXTURE, 'utf8')), subOf = new Map(old.store.map((r) => [r.method + ' ' + r.path, r.sub]));
+    fs.writeFileSync(FIXTURE, JSON.stringify({ ...table, store: table.store.map((r) => (subOf.get(r.method + ' ' + r.path) !== undefined ? { ...r, sub: subOf.get(r.method + ' ' + r.path) } : r)) }, null, 2) + '\n');
+  }
   const want = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
-  assert.deepEqual(table, want);
+  assert.deepEqual(table, strip(want));
 });
 
 test('the table is not empty by accident: every source of routes was read', async () => {
