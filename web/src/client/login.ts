@@ -24,5 +24,5 @@ export function applyLogin(storage: Storage, r: LoginResult): void {
   });
 }
 
-/** أسماء الأدوار كما RL في core.js. */
-export const ROLE: Record<string, string> = { owner: 'مالك', seller: 'بائع', accountant: 'محاسب' };
+/** أسماء الأدوار كما RL في core.js، ومعها مدير الفرع (BM.6). */
+export const ROLE: Record<string, string> = { owner: 'مالك', seller: 'بائع', accountant: 'محاسب', manager: 'مدير فرع' };

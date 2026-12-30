@@ -2,12 +2,14 @@
 // والجدول بالدور والحالة وآخر دخول، و«تعطيل»/«تفعيل»، و«تصفير التحقق الثنائي» بتأكيد القديمة. وسر التحقق الثنائي ورابط otpauth للمدير الجديد
 // أو المصفَّر يُعرضان مرة واحدة كالقديمة، ومعهما رمز QR من web/src/labels/qr.ts (القرار 8): في حالة الشاشة وحدها، لا في أي تخزين ولا سجل،
 // ويختفيان عند «تم» أو الإغلاق. ورسالة الخادم كما هي (ومنها «يجب أن يبقى مالك واحد فعّال على الأقل»).
+// BM.6 (موافقة المالك الصريحة 2026-12-29، خطة BM): «تغيير الاسم» لكل مدير بتأكيد يذكر الاسمين، وتغيير اسمه هو يكتب الاسم الجديد في الجلسة.
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Field } from '../ui/Field.tsx';
 import { RL, type Admin, type Role } from './labels.ts';
-import { adminApi } from './useAdmin.ts';
+import { adminApi, signIn } from './useAdmin.ts';
+import { readSession } from './session.ts';
 import { dt } from './subs.ts';
 import { qrPath, RESET_CONFIRM, ROLES } from './admins.ts';
 import { Tag, useLoad } from './parts.tsx';
@@ -64,6 +66,18 @@ export function Admins({ admin }: { admin: Admin }) {
       setSecret({ title: 'تم إنشاء المدير', note: r.note, name: r.admin.name, totp_secret: r.totp_secret, otpauth: r.otpauth });
     });
   };
+  const [renameFor, setRenameFor] = useState<string | null>(null), [newName, setNewName] = useState('');
+  const rename = (e: FormEvent, a: Row) => {
+    e.preventDefault();
+    const nn = newName.trim();
+    if (nn && nn !== a.name && !confirm('سيدخل ' + a.name + ' من الآن باسم ' + nn + '، وتبقى العمليات القديمة باسمه الأول.')) return;
+    act(async () => {
+      await adminApi.call('POST', '/admins/' + encodeURIComponent(a.id), { name: nn });
+      const cur = readSession(sessionStorage);
+      if (a.id === admin.id && cur) signIn({ token: cur.token, admin: { ...cur.admin, name: nn } });
+      setRenameFor(null); setNewName(''); setMsg({ tone: 'ok', text: 'تغيّر الاسم. يدخل من الآن باسم ' + nn + '.' }); reload();
+    });
+  };
   const toggle = (a: Row) => act(async () => { await adminApi.call('POST', '/admins/' + encodeURIComponent(a.id), { active: !a.active }); setMsg({ tone: 'ok', text: a.active ? 'عُطّل ' + a.name : 'فُعّل ' + a.name }); reload(); });
   const reset = (a: Row) => {
     if (!confirm(RESET_CONFIRM)) return;
@@ -105,7 +119,14 @@ export function Admins({ admin }: { admin: Admin }) {
                   <td className="p-2.5"><span className="flex flex-wrap gap-1.5">
                     <Button disabled={busy} onClick={() => toggle(a)}>{a.active ? 'تعطيل' : 'تفعيل'}</Button>
                     <Button disabled={busy} onClick={() => reset(a)}>تصفير التحقق الثنائي</Button>
-                  </span></td>
+                    <Button disabled={busy} onClick={() => { setRenameFor(renameFor === a.id ? null : a.id); setNewName(a.name); }}>تغيير الاسم</Button>
+                  </span>
+                  {renameFor === a.id ? (
+                    <form noValidate onSubmit={(e) => rename(e, a)} className="mt-2 flex flex-wrap items-end gap-2">
+                      <Field id={'an_' + a.id} label="الاسم الجديد" autoComplete="off" value={newName} onChange={(e) => setNewName(e.target.value)} />
+                      <Button type="submit" tone="primary" disabled={busy}>حفظ الاسم</Button>
+                    </form>
+                  ) : null}</td>
                 </tr>
               ))}
             </tbody>
