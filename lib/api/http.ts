@@ -33,7 +33,16 @@ class HttpErr extends Error { declare s: any; declare code: any; constructor(s?:
 const need = (c?: any, m?: any) => { if (!c) throw new HttpErr(400, m, 'INVALID'); };
 // الحالة HTTP لكل رمز Reject من users.js (هذا الجدول هو الوحيد الذي يعرف الحالات لتلك الرموز)
 const REJECT_STATUS: any = { INVALID: 400, LEGAL_REQUIRED: 400, AUTH: 401, TOTP_REQUIRED: 401, FORBIDDEN: 403, NO_ACCOUNT: 404, NAME_TAKEN: 409, EXISTS: 409, LOCKED: 429 };
-const dayRange = (d?: any) => { const a = new Date(d || Date.now()); a.setHours(0, 0, 0, 0); return [a.getTime(), a.getTime() + 864e5]; }; // تاريخ غير صالح → [NaN, NaN]، والمستدعي يرفضه
+// FX.3 (docs/migration-plan.md «14. FX ثم P8a»، البند ج): اليوم يوم بغداد (Asia/Baghdad، UTC+3 بلا توقيت صيفي) لا يوم منطقة الخادم، كاللقطة
+// والترقيم والسجل، فالتقرير اليومي واحد أينما كان الخادم. «2026-11-10» يوم بغداد ذاك، وبلا تاريخ يوم بغداد الآن. ويعيد الحدّين ونص اليوم
+// (بداية يوم بغداد بتوقيت UTC تقع في اليوم السابق). وتاريخ غير صالح → [NaN, NaN, '']، والمستدعي يرفضه.
+const BAGHDAD = 3 * 3600e3, DAY_MS = 864e5;
+const dayRange = (d?: any): [number, number, string] => {
+  const t = new Date(d || Date.now()).getTime();
+  if (!Number.isFinite(t)) return [NaN, NaN, ''];
+  const from = Math.floor((t + BAGHDAD) / DAY_MS) * DAY_MS - BAGHDAD;
+  return [from, from + DAY_MS, new Date(from + BAGHDAD).toISOString().slice(0, 10)];
+};
 
 const sha = (s?: any) => crypto.createHash('sha256').update(s).digest('hex');
 const jp = (s?: any, d?: any) => { try { return JSON.parse(s); } catch { return d; } };
