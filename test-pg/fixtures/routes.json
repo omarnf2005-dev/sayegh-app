@@ -667,7 +667,7 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "block",
         "readonly": "block",
@@ -682,7 +682,7 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "block",
         "readonly": "block",
@@ -697,7 +697,7 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "block",
@@ -713,7 +713,7 @@
         "owner",
         "accountant"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "block",
         "readonly": "pass",
@@ -731,7 +731,7 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "pass",
@@ -749,7 +749,7 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": "open"
     },
     {
@@ -763,7 +763,7 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": "open"
     },
     {
@@ -777,7 +777,7 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": "open"
     },
     {
@@ -791,7 +791,7 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "pass",
@@ -809,7 +809,7 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": "open"
     },
     {
@@ -823,7 +823,7 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "pass",
@@ -841,7 +841,7 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "pass",
@@ -859,7 +859,7 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "pass",
@@ -875,7 +875,7 @@
         "owner",
         "manager"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "block",
@@ -890,7 +890,7 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "pass",
@@ -908,7 +908,7 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "pass",
@@ -926,7 +926,7 @@
         "accountant",
         "manager"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "pass",
@@ -941,7 +941,7 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "pass",
@@ -956,7 +956,7 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "pass",
@@ -986,7 +986,7 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "block",
@@ -1001,7 +1001,7 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "block",
@@ -1016,7 +1016,7 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "block",
@@ -1031,7 +1031,7 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "block",
@@ -1046,7 +1046,7 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "pass",
@@ -1061,7 +1061,7 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "pass",
@@ -1076,7 +1076,7 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "pass",
@@ -1091,7 +1091,7 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "pass",
@@ -1106,7 +1106,7 @@
       "roles": [
         "owner"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "pass",
@@ -1140,7 +1140,7 @@
         "owner",
         "manager"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "block",
@@ -1156,7 +1156,7 @@
         "owner",
         "manager"
       ],
-      "bodyLimit": 2000000,
+      "bodyLimit": 65536,
       "sub": {
         "feature": "pass",
         "readonly": "block",

@@ -909,8 +909,8 @@
     },
     {
       "id": "dec/fixed-blob-right-key",
-      "inputHash": "140ab6c38f0931f1f29dd5def5566041a82ad1b809d392985357ea507df5a2c6",
-      "input": "v1:N+rpwYnnC9QACEKcDAy0hTMA+G1W55gx57csH7oBxKWM/w2EkLmWiJjuHDuY",
+      "inputHash": "dfa564b04ec733f2a5e78b3ccd6594a9d40f0be65514a9646e5ad2fc845cb436",
+      "input": "v2:MJ7TlENDALIl:VPlrcQlE/MGzrlROLBBJnckil6WbDCHDPYWjc/zP6Cx50DvkwDaEHW9dPa59",
       "output": {
         "ok": true,
         "value": "IQW-TEST-KEY-0001"
@@ -918,8 +918,8 @@
     },
     {
       "id": "dec/fixed-blob-wrong-key",
-      "inputHash": "140ab6c38f0931f1f29dd5def5566041a82ad1b809d392985357ea507df5a2c6",
-      "input": "v1:N+rpwYnnC9QACEKcDAy0hTMA+G1W55gx57csH7oBxKWM/w2EkLmWiJjuHDuY",
+      "inputHash": "dfa564b04ec733f2a5e78b3ccd6594a9d40f0be65514a9646e5ad2fc845cb436",
+      "input": "v2:MJ7TlENDALIl:VPlrcQlE/MGzrlROLBBJnckil6WbDCHDPYWjc/zP6Cx50DvkwDaEHW9dPa59",
       "output": {
         "ok": true,
         "value": ""
@@ -927,8 +927,8 @@
     },
     {
       "id": "dec/fixed-blob-no-secret",
-      "inputHash": "140ab6c38f0931f1f29dd5def5566041a82ad1b809d392985357ea507df5a2c6",
-      "input": "v1:N+rpwYnnC9QACEKcDAy0hTMA+G1W55gx57csH7oBxKWM/w2EkLmWiJjuHDuY",
+      "inputHash": "dfa564b04ec733f2a5e78b3ccd6594a9d40f0be65514a9646e5ad2fc845cb436",
+      "input": "v2:MJ7TlENDALIl:VPlrcQlE/MGzrlROLBBJnckil6WbDCHDPYWjc/zP6Cx50DvkwDaEHW9dPa59",
       "output": {
         "ok": true,
         "value": ""
@@ -936,8 +936,8 @@
     },
     {
       "id": "dec/tampered-last-char",
-      "inputHash": "0acd151cc74b4e43472632c54ffb920966d07611f4ab7bf3bb7dbef5cbe9afcb",
-      "input": "v1:N+rpwYnnC9QACEKcDAy0hTMA+G1W55gx57csH7oBxKWM/w2EkLmWiJjuHDuA",
+      "inputHash": "41557b5bbb8b2a6115be325d3a93cc380cf4475a86d5453487bac1fa1a512181",
+      "input": "v2:MJ7TlENDALIl:VPlrcQlE/MGzrlROLBBJnckil6WbDCHDPYWjc/zP6Cx50DvkwDaEHW9dPa5A",
       "output": {
         "ok": true,
         "value": ""
@@ -945,8 +945,8 @@
     },
     {
       "id": "dec/jwt-secret-fallback-is-not-same-key",
-      "inputHash": "140ab6c38f0931f1f29dd5def5566041a82ad1b809d392985357ea507df5a2c6",
-      "input": "v1:N+rpwYnnC9QACEKcDAy0hTMA+G1W55gx57csH7oBxKWM/w2EkLmWiJjuHDuY",
+      "inputHash": "dfa564b04ec733f2a5e78b3ccd6594a9d40f0be65514a9646e5ad2fc845cb436",
+      "input": "v2:MJ7TlENDALIl:VPlrcQlE/MGzrlROLBBJnckil6WbDCHDPYWjc/zP6Cx50DvkwDaEHW9dPa59",
       "output": {
         "ok": true,
         "value": "IQW-TEST-KEY-0001"
@@ -1314,7 +1314,7 @@
           "calls": [
             "GET https://iraqsm.com/api/v1/gold"
           ],
-          "history_rows": 12,
+          "history_rows": 6,
           "latest": {
             "9": 50000,
             "14": 72000,
@@ -1325,8 +1325,10 @@
           },
           "pause_after": 0,
           "result": {
-            "applied": true,
-            "applied_t": 1781514000000,
+            "applied": false,
+            "applied_t": {
+              "$undefined": true
+            },
             "attr": {
               "$undefined": true
             },
@@ -1349,7 +1351,6 @@
             "t": 1781514000000
           },
           "status_after": {
-            "applied_t": 1781514000000,
             "last_ok_t": 1781514000000,
             "msg": "",
             "ok": true,

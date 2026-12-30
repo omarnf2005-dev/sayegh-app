@@ -73,12 +73,13 @@ test('TOTP: the window is the step before and the step after, no more; the code 
 
 // ---- the sign-in lock (5 failures, then 60 seconds) ----
 test('login lock: exactly 60 seconds, unlocked at the instant it ends, and the count starts again after it', async () => {
-  await both(async ({ db, name }) => {
+  await both(async ({ db, one, name }) => {
+    const acct = async (sid) => one('SELECT fails, lock_until FROM login_guard WHERE k=?', ['acct:' + sid + '|المالك']); // FX.5c: the count is in the database
     const sid = await register(db, 'متجر القفل ' + name), fails = new Map(), T = realNow();
     const bad = { store_id: sid, name: 'المالك', password: 'wrong-password' }, good = { ...bad, password: PW };
     at(T);
     for (let i = 0; i < 5; i++) assert.equal((await rejectOf(() => U.login(db, fails, bad))).code, 'AUTH');
-    assert.equal(fails.get(sid + '|المالك').until, T + 60000, `${name}: the lock ends 60 s after the fifth failure`);
+    assert.equal(Number((await acct(sid)).lock_until), T + 60000, `${name}: the lock ends 60 s after the fifth failure`);
     at(T + 59999);
     assert.equal((await rejectOf(() => U.login(db, fails, good))).code, 'LOCKED', `${name}: still locked a millisecond before`);
     at(T + 60000);
@@ -86,7 +87,7 @@ test('login lock: exactly 60 seconds, unlocked at the instant it ends, and the c
     assert.equal((await rejectOf(() => U.login(db, fails, bad))).code, 'AUTH', `${name}: unlocked at the instant the lock ends`);
     // kills: the count not reset when the lock is set (one more failure would lock again at once)
     assert.equal((await rejectOf(() => U.login(db, fails, bad))).code, 'AUTH', `${name}: the count started again from zero`);
-    assert.equal(fails.get(sid + '|المالك').n, 2);
+    assert.equal(Number((await acct(sid)).fails), 2);
     assert.equal((await U.login(db, fails, good)).user.name, 'المالك');
   });
 });

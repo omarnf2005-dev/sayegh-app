@@ -206,9 +206,9 @@ async function boundary(p, pick, idOf, limit, add, opts = {}) {
 }
 let n = 0; const uid = (pfx) => pfx + (++n);
 
-test('x-next-cursor: the store router exposes it to CORS on every JSON answer, and the console answers carry it as well', async () => {
+test('x-next-cursor: the store router sends no CORS expose header since P8a.3 (the app is same-origin and reads every header), and no cursor on a plain answer', async () => {
   const r = await call('GET', '/health');
-  assert.equal(r.expose, 'x-next-cursor'); assert.equal(r.next, null);
+  assert.equal(r.expose, null); assert.equal(r.next, null); // P8a.3 (SEC-5): كان 'x-next-cursor' لـ CORS بأي أصل
 });
 test('GET /apikeys: 200 a page, newest first, by cursor', async () => {
   const add = async (k) => seed((ins) => { for (let i = 0; i < k; i++) ins('INSERT INTO api_keys(id,store_id,name,prefix,key_hash,created_at) VALUES(?,?,?,?,?,?)', uid('k'), store, 'مفتاح', 'dhs_live_x', hex(), 5000); }); // one created_at: the id breaks the tie
