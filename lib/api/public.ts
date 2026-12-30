@@ -1,6 +1,7 @@
 // M1.6.7 (docs/migration-plan.md «M1.6: PR plan»): الواجهات العامة (OPENAPI وSANDBOX وpublicHandler بما فيه keyAuth) من routes.js بلا تغيير
 // منطق ولا حذف سطر؛ الأنواع وحدها مضافة وتُمحى عند التجريد. routes.js يعيد تصدير publicHandler، فيستورده server.js والاختبارات كما كانوا.
 // الاستيرادان الكسولان (billing في طلب المفتاح، وops في بوابة الورشة) يبقيان كسولين عبر createRequire.
+import { PUBLIC_CORS, isPublicApi } from './headers.ts';
 import { createRequire } from 'node:module';
 import { sha, jp, esc, dayRange } from './http.ts';
 import { itemOut } from '../domain/ops.ts';
@@ -35,7 +36,7 @@ const SANDBOX = { prices: { 24: 108000, 21: 94500, 18: 81000 }, inventory: [{ id
 function publicHandler(db?: any) {
   const rate = new Map();
   const readBody = async (req?: any) => { let raw = ''; for await (const c of req) { raw += c; if (raw.length > 1e5) throw new Error('big'); } return raw ? JSON.parse(raw) : {}; };
-  const json = (res?: any, s?: any, o?: any) => { res.writeHead(s, { 'content-type': 'application/json; charset=utf-8', 'access-control-allow-origin': '*' }); res.end(JSON.stringify(o)); };
+  const json = (res?: any, s?: any, o?: any) => { res.writeHead(s, { 'content-type': 'application/json; charset=utf-8', ...(res.__cors ? PUBLIC_CORS : {}) }); res.end(JSON.stringify(o)); }; // P8a.3: CORS على /api/v1/* وحدها
   const html = (res?: any, s?: any, h?: any) => { res.writeHead(s, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ذَهَب</title><style>body{font:16px/1.7 Tahoma,sans-serif;background:#0d0c09;color:#f4edda;margin:0;padding:18px}.c{max-width:560px;margin:auto}h1{color:#d8b440;font-size:22px}h2{color:#d8b440;font-size:16px}.card{background:#17140d;border:1px solid #2d2719;border-radius:14px;padding:14px;margin:12px 0}.k{color:#a89f87;font-size:13px}a.b,button{display:inline-block;background:#d8b440;color:#1c1912;border:0;border-radius:10px;padding:8px 14px;font:700 14px Tahoma;text-decoration:none;cursor:pointer}.t{border:1px solid #d8b440;color:#d8b440;border-radius:99px;padding:0 8px;font-size:12px}</style></head><body><div class="c">${h}</div></body></html>`); };
   const keyAuth = async (req?: any) => {
     const k = String(req.headers['x-api-key'] || ''); if (!k) return null;
@@ -48,6 +49,7 @@ function publicHandler(db?: any) {
   };
   return async (req?: any, res?: any, url?: any) => {
     const p = url.pathname;
+    if (isPublicApi(p)) res.__cors = true; // P8a.3: البوابتان وإشعار POS بلا CORS، فلا يقرأ جوابها موقع آخر
     if (req.method === 'GET' && p === '/api/v1/openapi.json') { json(res, 200, OPENAPI); return true; }
     if (p.startsWith('/api/v1/') || p === '/pos/webhook') {
       const k = await keyAuth(req);
