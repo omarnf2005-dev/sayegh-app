@@ -19,6 +19,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund && npm cache clean --force
 COPY *.js ./
 COPY lib ./lib
+# R2 (docs/security-review.md): bin/admin-create.js لإنشاء مالك المنصة داخل الحاوية (npm run admin:create)
+COPY bin ./bin
 COPY public ./public
 COPY --from=web /app/web/dist ./web/dist
 ENV NODE_ENV=production PORT=8787 DB_FILE=/data/dhahab.db BACKUP_DIR=/data/backups ARCHIVE_DIR=/data/archives

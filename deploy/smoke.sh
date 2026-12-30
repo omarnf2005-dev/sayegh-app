@@ -54,4 +54,7 @@ fi
 echo "ok   /sw.js -> shell with /app/ and $asset"
 [ "$(docker exec "$name" id -un)" = node ] || { echo "FAIL: not running as node"; exit 1; }
 docker exec "$name" test -s /data/dhahab.db || { echo "FAIL: no database in /data"; exit 1; }
+# R2: أمر إنشاء مالك المنصة في الصورة ويحمّل وحداته. بلا طرفية يرفض قبل أي كتابة، فلا يُنشأ مدير
+ac="$(docker exec "$name" npm run -s admin:create -- smoke </dev/null 2>&1 || true)"
+case "$ac" in *"(TTY)"*) echo "ok   admin:create is in the image (refuses without a terminal)" ;; *) echo "FAIL: admin:create: $ac"; exit 1 ;; esac
 echo "SMOKE OK $img"
