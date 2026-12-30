@@ -1,7 +1,7 @@
 // M3.8.4: الإعدادات في لوحة المنصة كـ settingsView وsaveSettings في public/admin.html: الحقول العددية (SF) وأيام التنبيه وباقة التجربة، للجميع
 // قراءةً والتعديل للمالك وحده (والخادم الحكم). ولا نموذج قبل أن تُقرأ القيم من الخادم. والكسر يُرفض قبل الطلب إلا سعر الدولار (settingsBody).
 // ومنذ P4-U.3 «حد الرسائل الترويجية» في الحقول العددية و«نصوص الرسائل التلقائية» (lifecycle_texts) تحفظ وحدها. ومنذ P5-U.3 «أوزان درجة الصحة» (health_weights): الإشارات الست أعداداً صحيحة من 0 إلى 100 مجموعها 100، بحفظ وحدها، والفحص قبل الطلب كالخادم.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Field } from '../ui/Field.tsx';
@@ -17,20 +17,24 @@ type Read = { settings: S; plans: { code: string; name: string; internal?: boole
 
 export function Settings({ admin }: { admin: Admin }) {
   const { data: r, error, reload } = useLoad(async () => (await adminApi.call('GET', '/settings')).body as unknown as Read, []);
+  // بعد حفظ قسم تُعاد القراءة، ولا يُعاد ملء إلا القسم الذي حُفظ، فلا يضيع ما كُتب في قسم آخر ولم يُحفظ
+  const only = useRef<null | 's' | 'w' | 'l'>(null);
+  const reloadOnly = (k: 's' | 'w' | 'l') => { only.current = k; reload(); };
   const [form, setForm] = useState<ReturnType<typeof settingsFormOf> | null>(null);
   const [msg, setMsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null), [busy, setBusy] = useState(false);
-  useEffect(() => { if (r) setForm(settingsFormOf(r.settings)); }, [r]);
+  useEffect(() => { if (r && (only.current ?? 's') === 's') setForm(settingsFormOf(r.settings)); }, [r]);
   const [wf, setWf] = useState<Record<string, string> | null>(null), [wmsg, setWmsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
-  useEffect(() => { if (r) setWf(weightsForm(r.settings.health_weights as Record<string, unknown>)); }, [r]);
+  useEffect(() => { if (r && (only.current ?? 'w') === 'w') setWf(weightsForm(r.settings.health_weights as Record<string, unknown>)); }, [r]);
   const [lf, setLf] = useState<Record<string, string> | null>(null), [lmsg, setLmsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
-  useEffect(() => { if (r) setLf({ ...(r.settings.lifecycle_texts as Record<string, string>) }); }, [r]);
+  useEffect(() => { if (r && (only.current ?? 'l') === 'l') setLf({ ...(r.settings.lifecycle_texts as Record<string, string>) }); }, [r]);
+  useEffect(() => { if (r) only.current = null; }, [r]);
   const ed = can(admin, 'owner');
   const saveL = async () => { // P4-U.3: نصوص الرسائل التلقائية (lifecycle_texts)، تغيّر ما يُكتب بعدها وحده
     if (!lf) return;
     const p = lifeProblem(lf);
     if (p) { setLmsg({ tone: 'bad', text: p }); return; }
     setBusy(true); setLmsg(null);
-    try { await adminApi.call('POST', '/settings', { settings: { lifecycle_texts: Object.fromEntries(Object.keys(LIFE).map((k) => [k, (lf[k] ?? '').trim()])) } }); setLmsg({ tone: 'ok', text: 'تم حفظ النصوص' }); reload(); }
+    try { await adminApi.call('POST', '/settings', { settings: { lifecycle_texts: Object.fromEntries(Object.keys(LIFE).map((k) => [k, (lf[k] ?? '').trim()])) } }); setLmsg({ tone: 'ok', text: 'تم حفظ النصوص' }); reloadOnly('l'); }
     catch (e) { setLmsg({ tone: 'bad', text: e instanceof Error ? e.message : 'خطأ' }); }
     setBusy(false);
   };
@@ -39,7 +43,7 @@ export function Settings({ admin }: { admin: Admin }) {
     const w = weightsOf(wf), p = weightsProblem(w);
     if (p) { setWmsg({ tone: 'bad', text: p }); return; }
     setBusy(true); setWmsg(null);
-    try { await adminApi.call('POST', '/settings', { settings: { health_weights: w } }); setWmsg({ tone: 'ok', text: 'تم حفظ الأوزان' }); reload(); }
+    try { await adminApi.call('POST', '/settings', { settings: { health_weights: w } }); setWmsg({ tone: 'ok', text: 'تم حفظ الأوزان' }); reloadOnly('w'); }
     catch (e) { setWmsg({ tone: 'bad', text: e instanceof Error ? e.message : 'خطأ' }); }
     setBusy(false);
   };
@@ -49,7 +53,7 @@ export function Settings({ admin }: { admin: Admin }) {
     const b = settingsBody(form.values, form.notice, form.trial);
     if (b.error !== undefined) { setMsg({ tone: 'bad', text: b.error }); return; }
     setBusy(true); setMsg(null);
-    try { await adminApi.call('POST', '/settings', b.body); setMsg({ tone: 'ok', text: 'تم حفظ الإعدادات' }); reload(); }
+    try { await adminApi.call('POST', '/settings', b.body); setMsg({ tone: 'ok', text: 'تم حفظ الإعدادات' }); reloadOnly('s'); }
     catch (e) { setMsg({ tone: 'bad', text: e instanceof Error ? e.message : 'خطأ' }); }
     setBusy(false);
   };

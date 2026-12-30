@@ -128,8 +128,14 @@ const local=t=>{const d=new Date(t+3*3600e3),p=n=>String(n).padStart(2,'0');retu
  s=await screen('/app/admin/settings',so);
  assert.ok(await until(()=>s.$('#st_promo_per_day')&&s.$('#lt_trial_3d')),'both settings');
  assert.equal(s.$('#st_promo_per_day').value,String(S.promo_per_day));assert.equal(s.$('#lt_trial_3d').value,S.lifecycle_texts.trial_3d);
+ // نص غير محفوظ في قسم آخر يبقى بعد حفظ الإعدادات وإعادة قراءتها
+ s.setVal('#lt_trial_3d','نص <b>جديد</b>');
  s.setVal('#st_promo_per_day','2');s.click(s.btn('حفظ الإعدادات'));assert.ok(await until(async()=>(await B.getSettings(db)).promo_per_day===2),'the limit saved');
- s.setVal('#lt_trial_3d','نص <b>جديد</b>');s.click(s.btn('حفظ النصوص'));
+ assert.ok(await until(()=>s.w.document.body.textContent.includes('تم حفظ الإعدادات')&&!s.btn('حفظ النصوص').disabled),'the save finished');
+ await new Promise(r=>setTimeout(r,800));
+ assert.equal(s.$('#lt_trial_3d').value,'نص <b>جديد</b>','an unsaved text in another section survives the reload');
+ assert.equal(s.$('#st_promo_per_day').value,'2','the saved section shows the server value');
+ s.click(s.btn('حفظ النصوص'));
  assert.ok(await until(()=>s.$('section[aria-labelledby=lt_h]').textContent.includes('نص الرسالة «التجربة تنتهي بعد 3 أيام»: من 1 إلى 500 حرف، سطر واحد بلا HTML')),'refused before the request');
  s.setVal('#lt_trial_3d','بقيت ثلاثة أيام على تجربتك.');s.click(s.btn('حفظ النصوص'));
  assert.ok(await until(async()=>(await B.getSettings(db)).lifecycle_texts.trial_3d==='بقيت ثلاثة أيام على تجربتك.'),'saved');
