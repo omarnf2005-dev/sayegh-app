@@ -240,7 +240,7 @@ export function Customers() {
     void read(); const t = setInterval(() => void read(), 60000);
     return () => { alive = false; clearInterval(t); };
   }, [sid, role]);
-  if (role !== 'owner' && role !== 'seller') return <AppShell section="cu"><h1 className="text-screen font-extrabold">الزبائن</h1><Alert>الزبائن للمالك والبائع.</Alert></AppShell>;
+  if (role !== 'owner' && role !== 'seller' && role !== 'manager') return <AppShell section="cu"><h1 className="text-screen font-extrabold">الزبائن</h1><Alert>الزبائن للمالك ومدير الفرع والبائع.</Alert></AppShell>;
   const waN = waPending(s) + amSuggestions(s); // M3.9.1 (القرار 3): ما ينتظر في رسائل واتساب، كبند «يحتاجك الآن» في الرئيسية
   const rows = customerRows(s, q), all = customerRows(s, ''), stats = statsOf(s), noPhone = all.filter((c) => !c.phone).length;
   const picked = sel ? (customerOf(s, sel) as CustRow | undefined) : undefined, open = mode === 'add' || !!picked;

@@ -57,8 +57,8 @@ export const SECTIONS: Section[] = [
   { key: 'sale', label: 'البيع والاستبدال', to: '/sale' },
   { key: 'inv', label: 'المخزون', to: '/inventory' },
   { key: 'am', label: 'الأمانات', to: '/amanat', feature: 'amanat' },
-  { key: 'cu', label: 'الزبائن', to: '/customers', roles: ['owner', 'seller'], feature: 'customers' }, // M3.9.0: كمجموعة «الزبائن» في NAV، والمحاسب بلا قسم
-  { key: 'rp', label: 'التقارير', to: '/reports', roles: ['owner', 'accountant'] }, // M3.7.4: والبائع بلا قسم كما القديمة (V.rp ليس في أقسامه)
+  { key: 'cu', label: 'الزبائن', to: '/customers', roles: ['owner', 'seller', 'manager'], feature: 'customers' }, // M3.9.0: كمجموعة «الزبائن» في NAV، والمحاسب بلا قسم (ومدير الفرع كالبائع، BM.7)
+  { key: 'rp', label: 'التقارير', to: '/reports', roles: ['owner', 'accountant', 'manager'] }, // BM.7: ومدير الفرع تقارير فرعه // M3.7.4: والبائع بلا قسم كما القديمة (V.rp ليس في أقسامه)
   { key: 'an', label: 'التحليلات', to: '/analytics', roles: ['owner', 'accountant'], feature: 'analytics' }, // M3.7b.4: كمجموعة «التحليلات» في NAV، والبائع بلا قسم
   { key: 'admin', label: 'الإدارة', to: '/settings' },
 ];

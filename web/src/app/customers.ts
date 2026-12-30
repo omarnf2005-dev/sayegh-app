@@ -82,7 +82,7 @@ export const CST_TTL = 60000, CST_RETRY = 8000;
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 const sidOf = (s: State): string => s.auth?.store_id ?? '';
 /** الشاشة للمالك والبائع كما NAV في القديمة (القرار 9)، والخادم يقبل القراءة من المحاسب أيضاً. */
-export const canSee = (s: State): boolean => s.auth?.user.role === 'owner' || s.auth?.user.role === 'seller';
+export const canSee = (s: State): boolean => s.auth?.user.role === 'owner' || s.auth?.user.role === 'seller' || s.auth?.user.role === 'manager'; // BM.7: ومدير الفرع كالبائع
 
 /** إحصاءات الزبائن من آخر قراءة (cst المشترك، كما D.cst في القديمة). */
 export function statsOf(s: State): Record<string, Stat> {

@@ -98,7 +98,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.equal(new Set(s.rows().map(li=>li.querySelector('b').textContent)).size,510,'no row twice');s.w.close();
  // 6) دون اتصال، وغير المالك، والروابط
  s=await screen(seedFor(r),'/app/users',true);assert.ok(await until(()=>/تعذّر التحميل \(أوفلاين\)/.test(s.text())),'offline');s.w.close();
- s=await screen(seedFor(st));await wait(300);assert.equal(s.rows().length,0);assert.ok(/المالك وحده يدير المستخدمين/.test(s.text()));s.w.close();
+ s=await screen(seedFor(st));await wait(300);assert.equal(s.rows().length,0);assert.ok(/المالك ومدير الفرع وحدهما يديران المستخدمين/.test(s.text()));s.w.close();
  const links=async x=>{const h=await screen(seedFor(x),'/app/settings');const l=[...h.d.querySelectorAll('main a')].map(a=>a.getAttribute('href'));h.w.close();return l};
  const ol=await links(r);assert.ok(ol.includes('/app/users'));assert.ok(!ol.includes('/'),'no card to the old interface any more');assert.ok(!(await links(st)).includes('/app/users'));
  console.log('APP USERS OK');srv.close();process.exit(0)

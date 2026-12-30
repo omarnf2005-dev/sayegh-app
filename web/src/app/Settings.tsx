@@ -25,7 +25,7 @@ function TestTools() {
 const CARD = 'flex flex-col gap-1 rounded-[14px] border border-line bg-card p-4 no-underline';
 
 export function Settings() {
-  const s = useStored(), owner = s.auth?.user.role === 'owner', seller = s.auth?.user.role === 'seller', rej = Array.isArray(s.rej) ? s.rej.length : 0;
+  const s = useStored(), owner = s.auth?.user.role === 'owner', seller = s.auth?.user.role === 'seller', mgr = s.auth?.user.role === 'manager', rej = Array.isArray(s.rej) ? s.rej.length : 0;
   return (
     <AppShell section="admin">
       <h1 className="text-screen font-extrabold">الإدارة</h1>
@@ -39,10 +39,10 @@ export function Settings() {
         {owner ? <li><Link to="/wages" className={CARD}><b className="text-title text-ink">الأجور والمنشأ</b><span className="text-muted">أجور المصنعية لكل منشأ وعيار، وتفعيل المنشأ وإضافته</span></Link></li> : null}
         <li><Link to="/notices" className={CARD}><b className="text-title text-ink">إشعارات المنصة</b><span className="text-muted">رسائل إدارة المنصة إلى متجرك</span></Link></li>
         {owner ? <li><Link to="/subscription" className={CARD}><b className="text-title text-ink">الاشتراك</b><span className="text-muted">الباقة والحالة والسجل والمستندات وتصدير البيانات</span></Link></li> : null}
-        {owner ? <li><Link to="/users" className={CARD}><b className="text-title text-ink">المستخدمون</b><span className="text-muted">البائعون والمحاسب وكلمات المرور</span></Link></li> : null}
+        {owner || mgr ? <li><Link to="/users" className={CARD}><b className="text-title text-ink">المستخدمون</b><span className="text-muted">{mgr ? 'بائعو فرعك وكلمات مرورهم' : 'البائعون والمحاسب وكلمات المرور'}</span></Link></li> : null}
         {owner ? <li><Link to="/api-keys" className={CARD}><b className="text-title text-ink">API المفتوح</b><span className="text-muted">مفاتيح لأنظمتك الأخرى ولإشعارات أجهزة POS</span></Link></li> : null}
         {owner ? <li><Link to="/import" className={CARD}><b className="text-title text-ink">استيراد Excel</b><span className="text-muted">المخزون والزبائن من ملف CSV</span></Link></li> : null}
-        {owner || seller ? <li><Link to="/review" className={CARD}><b className="text-title text-ink">المراجعة{rej ? ' (' + rej + ')' : ''}</b><span className="text-muted">عمليات رُفضت أو تعارضت عند المزامنة، وسجل المزامنة</span></Link></li> : null}
+        {owner || seller || mgr ? <li><Link to="/review" className={CARD}><b className="text-title text-ink">المراجعة{rej ? ' (' + rej + ')' : ''}</b><span className="text-muted">عمليات رُفضت أو تعارضت عند المزامنة، وسجل المزامنة</span></Link></li> : null}
       </ul>
       {owner ? <TestTools /> : null}
     </AppShell>

@@ -6,7 +6,8 @@ import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { AppShell } from './AppShell.tsx';
 import { dt, tm } from './format.ts';
-import { canSee, cfOf, cfType, moreCf, rejOf, rejTag, resolve, reviewed, slOf, slTag, type Rej } from './review.ts';
+import { branchOnly } from './branches.ts';
+import { canSee, cfOf, seesCf, cfType, moreCf, rejOf, rejTag, resolve, reviewed, slOf, slTag, type Rej } from './review.ts';
 import { api } from './session.ts';
 import { changed, useStored } from './store-hook.ts';
 
@@ -16,8 +17,8 @@ const tone = (st: string) => (st === 'applied' ? 'border-line text-muted' : st =
 const ROW = 'flex flex-col gap-2 border-b border-line py-3 last:border-0 md:flex-row md:items-center';
 
 export function Review() {
-  const s = useStored(), owner = s.auth?.user.role === 'owner', [busy, setBusy] = useState(false), [err, setErr] = useState('');
-  if (!canSee(s)) return <AppShell section="admin"><h1 className="text-screen font-extrabold">المراجعة</h1><Alert>المراجعة للمالك والبائع.</Alert></AppShell>;
+  const s = useStored(), mgr = s.auth?.user.role === 'manager', cfs = seesCf(s), [busy, setBusy] = useState(false), [err, setErr] = useState('');
+  if (!canSee(s)) return <AppShell section="admin"><h1 className="text-screen font-extrabold">المراجعة</h1><Alert>المراجعة للمالك ومدير الفرع والبائع.</Alert></AppShell>;
   const rej = rejOf(s), cf = cfOf(s), sl = slOf(s), allSl = Array.isArray(s.sl) ? s.sl.length : 0;
   const done = (r: Rej, i: number) => { reviewed(localStorage, r, i); changed(); };
   const run = async (fn: () => Promise<string | null>) => { setBusy(true); setErr(''); const e = await fn(); setErr(e || ''); setBusy(false); changed(); };
@@ -25,6 +26,7 @@ export function Review() {
   return (
     <AppShell section="admin">
       <h1 className="text-screen font-extrabold">المراجعة</h1>
+      {mgr ? <p className="text-[13px] text-muted">{branchOnly(s)}</p> : null}
       <section aria-labelledby="rv_r" className={CARD}>
         <h2 id="rv_r" className="text-[16px] font-extrabold">عمليات رُفضت أو تعارضت عند المزامنة{rej.length ? ' (' + rej.length + ')' : ''}</h2>
         {rej.length ? <ul>{rej.map((r, i) => (
@@ -38,9 +40,9 @@ export function Review() {
         ))}</ul> : <Alert tone="ok">لا شيء بحاجة لمراجعة ✓</Alert>}
         <p className="mt-2 text-[13px] text-muted">العملية المرفوضة لا أثر لها في المخزون ولا في الفواتير. إن كنت قد سلّمت القطعة أو قبضت مبلغاً فعلياً فبلّغ المالك.</p>
       </section>
-      {owner ? (
+      {cfs ? (
         <section aria-labelledby="rv_c" className={CARD}>
-          <h2 id="rv_c" className="text-[16px] font-extrabold">تعارضات المزامنة المفتوحة (للمالك)</h2>
+          <h2 id="rv_c" className="text-[16px] font-extrabold">تعارضات المزامنة المفتوحة {mgr ? '(لمدير الفرع)' : '(للمالك)'}</h2>
           {err ? <Alert tone="bad">{err}</Alert> : null}
           {cf.length ? <ul>{cf.map((c) => (
             <li key={c.id} data-cf={c.id} className={ROW}>

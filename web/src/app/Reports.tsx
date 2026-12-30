@@ -11,6 +11,7 @@ import { enqueue } from '../client/index.ts';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Link } from '../ui/Link.tsx';
+import { branchOnly } from './branches.ts';
 import { AppShell } from './AppShell.tsx';
 import { Audit } from './Audit.tsx';
 import { Compliance, CURRENT, pickLarge, useGet } from './Compliance.tsx';
@@ -76,11 +77,11 @@ function Attn({ a, go }: { a: Attention; go: (to: string) => void }) {
   );
 }
 
-function Sales({ p, rows, toCompliance, toAudit }: { p: Period; rows: Invoice[]; toCompliance: () => void; toAudit: () => void }) {
+function Sales({ p, rows, toCompliance, toAudit }: { p: Period; rows: Invoice[]; toCompliance: (() => void) | null; toAudit: () => void }) {
   const CUR = useCur();
-  const s = useStored(), owner = s.auth?.user.role === 'owner';
+  const s = useStored(), mark = s.auth?.user.role === 'owner' || s.auth?.user.role === 'manager'; // BM.7: ومدير الفرع «تمت المراجعة» لمحاولات فرعه
   const x = sales(rows), max = Math.max(1, ...x.byK.map((a) => a.total)), unc = unconfirmed(s), [af, setAf] = useState(''), at = attempts(s, p, af);
-  const go = (id: string) => (id === 'compliance' ? toCompliance() : id === 'audit' ? toAudit() : document.getElementById('rp_unc')?.scrollIntoView({ block: 'start' }));
+  const go = (id: string) => (id === 'compliance' ? toCompliance?.() : id === 'audit' ? toAudit() : document.getElementById('rp_unc')?.scrollIntoView({ block: 'start' }));
   const review = (seq: number) => { enqueue(localStorage, 'review.mark', reviewPayload(seq), undefined, '#' + seq); changed(); };
   const share = pct(x.wage, x.total), c = cashUp(x);
   return (
@@ -126,7 +127,7 @@ function Sales({ p, rows, toCompliance, toAudit }: { p: Period; rows: Invoice[];
         </section>
         <section aria-labelledby="rp_a" className={CARD}>
           <h2 id="rp_a" className="text-[16px] font-extrabold">يحتاج انتباهك</h2>
-          <ul>{attention(s, p, rows, unstamped(s)).map((a, i) => <Attn key={i} a={a} go={go} />)}</ul>
+          <ul>{attention(s, p, rows, unstamped(s)).map((a) => (a.to === 'compliance' && !toCompliance ? { ...a, to: null, action: null } : a)).map((a, i) => <Attn key={i} a={a} go={go} />)}</ul>
         </section>
       </div>
       <section aria-label="مطابقة الصندوق" className="flex flex-wrap items-center gap-4 rounded-[14px] border border-[#2d2719] bg-[#17140d] p-4 text-[#f4edda]">
@@ -141,7 +142,7 @@ function Sales({ p, rows, toCompliance, toAudit }: { p: Period; rows: Invoice[];
               <li key={a.seq ?? i} data-seq={a.seq ?? ''} className="flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 last:border-b-0">
                 <div><div>{a.det}</div><div className="num text-[13px] text-muted">{dt(a.t)} {tm(a.t)} · {a.user}</div></div>
                 {a.done ? <span className={TAG + 'border-line text-muted'}>تمت المراجعة ✓</span>
-                  : owner && a.seq !== undefined ? <Button write onClick={() => review(a.seq!)}>تمت المراجعة</Button>
+                  : mark && a.seq !== undefined ? <Button write onClick={() => review(a.seq!)}>تمت المراجعة</Button>
                     : <span className={TAG + 'border-warn text-warn'}>بانتظار المراجعة</span>}
               </li>
             ))}
@@ -190,9 +191,9 @@ export function Reports() {
   const [tab, setTab] = useState<Tab>('sales'), [auType, setAuType] = useState('');
   const open = (k: Tab, t = '') => { setAuType(t); setTab(k); };
   const p = kind === 'custom' && cp ? cp : periodOf(kind === 'custom' ? 'today' : kind);
-  const d = useInvoices(p), staff = role === 'owner' || role === 'accountant', [tick, setTick] = useState(0);
+  const d = useInvoices(p), staff = role === 'owner' || role === 'accountant', mgr = role === 'manager', [tick, setTick] = useState(0);
   const large = useGet(staff && !(kind === 'custom' && !cp) ? largeUrl(p) : null, pickLarge, tick), badge = large.data ? complianceBadge(large.data.rows) : 0;
-  if (role !== 'owner' && role !== 'accountant') return <AppShell section="rp"><h1 className="text-screen font-extrabold">التقارير</h1><Alert>التقارير للمالك والمحاسب.</Alert></AppShell>;
+  if (!staff && !mgr) return <AppShell section="rp"><h1 className="text-screen font-extrabold">التقارير</h1><Alert>التقارير للمالك والمحاسب ومدير الفرع.</Alert></AppShell>;
   const pick = (k: Kind) => { setKind(k); setPerr(''); if (k !== 'custom') setCp(null); };
   const apply = () => { const q = periodOf('custom', Date.now(), cf, ct), e = periodProblem(q); setPerr(e || ''); if (!e) setCp(q); };
   const cut = d.server && capped(d.rows);
@@ -221,13 +222,14 @@ export function Reports() {
       ) : null}
       <nav role="tablist" aria-label="التقارير" className="no-print flex flex-wrap gap-1 border-b border-line">
         {tabLink('sales', 'المبيعات')}
-        <button type="button" role="tab" aria-selected={tab === 'compliance'} onClick={() => setTab('compliance')} className={TAB + (tab === 'compliance' ? 'border-b-[3px] border-gold text-ink' : 'text-muted')}>الامتثال القانوني{badge ? <span aria-label={badge + ' عملية فوق الحد بلا حالة GoAML ' + CURRENT} title={CURRENT} className="ms-1.5 rounded-full bg-warn px-2 text-[12px] text-bg">{badge}</span> : null}</button>
+        {staff ? <button type="button" role="tab" aria-selected={tab === 'compliance'} onClick={() => setTab('compliance')} className={TAB + (tab === 'compliance' ? 'border-b-[3px] border-gold text-ink' : 'text-muted')}>الامتثال القانوني{badge ? <span aria-label={badge + ' عملية فوق الحد بلا حالة GoAML ' + CURRENT} title={CURRENT} className="ms-1.5 rounded-full bg-warn px-2 text-[12px] text-bg">{badge}</span> : null}</button> : null}
         {tabLink('audit', 'سجل التدقيق')}
         {tabLink('cash', 'مطابقة الصندوق')}
       </nav>
       <div className="print-area flex flex-col gap-3">
         <p className="text-[13px] text-muted">{String((s.st as { name?: string } | undefined)?.name || '')} · {tab === 'sales' ? 'تقرير المبيعات' : tab === 'cash' ? 'مطابقة الصندوق' : tab === 'audit' ? 'سجل التدقيق' : 'الامتثال القانوني'} · <span className="num">{title}</span><span className="print-only"> · طُبع {dt(Date.now())} {tm(Date.now())} بواسطة {s.auth?.user.name}</span></p>
         {!hasRead(s) ? <Alert tone="warn">لم تُقرأ بيانات المتجر على هذا الجهاز بعد: اتصل بالخادم مرة لتظهر الفواتير.</Alert> : null}
+        {role === 'owner' ? null : <p className="text-[13px] text-muted">{branchOnly(s)}</p>}
         {kind === 'custom' && !cp ? <Alert>اختر تاريخَي البداية والنهاية ثم «عرض».</Alert>
           : tab === 'compliance' ? <Compliance p={p} large={large} reload={() => setTick(tick + 1)} />
           : tab === 'audit' ? <Audit key={auType} p={p} type={auType} />
@@ -236,7 +238,7 @@ export function Reports() {
               : (
                 <>
                   {cut ? <Alert tone="warn">{CAP_NOTE}</Alert> : null}
-                  {tab === 'sales' ? <Sales p={p} rows={d.rows} toCompliance={() => open('compliance')} toAudit={() => open('audit', 'محاولة منع')} /> : <Cash rows={d.rows} />}
+                  {tab === 'sales' ? <Sales p={p} rows={d.rows} toCompliance={staff ? () => open('compliance') : null} toAudit={() => open('audit', 'محاولة منع')} /> : <Cash rows={d.rows} />}
                 </>
               )}
       </div>
