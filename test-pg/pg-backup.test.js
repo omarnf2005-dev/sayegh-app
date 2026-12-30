@@ -25,6 +25,14 @@ const { withDb, OWNER, URL_ } = require('./lib/ops-pg.js');
 const urlOf = (name) => { const u = new URL(URL_); u.pathname = '/' + name; return u.toString(); };
 const T = Date.UTC(2026, 11, 30, 9);
 const op = (store, id, type, payload) => [store, { op_id: id, type, t: T, payload }];
+// pg_dump وpg_restore بالنسخة الكبرى لخادم الاختبار، كما يضبط PG_MAJOR صورة pgbackup: أداة أحدث من الخادم تكتب في الاستعادة
+// إعداداً لا يعرفه (SET transaction_timeout، أدوات 18 على مشغّل CI وخادمه 16). فإن ضُبط PG_TOOLS_CONTAINER (حاوية الخادم في CI)
+// تعمل الأداتان داخلها بالمجرى (ملف النسخة من stdout وإلى stdin)، وإلا فأدوات الجهاز، ويُشترط أن تطابق نسخة الخادم.
+const CT = process.env.PG_TOOLS_CONTAINER || '';
+const tool = (bin, args, input) => CT
+  ? execFileSync('docker', ['exec', '-i', CT, bin, ...args], { input, maxBuffer: 1 << 28, stdio: ['pipe', 'pipe', 'pipe'] })
+  : execFileSync(bin, args, { input, maxBuffer: 1 << 28, stdio: ['pipe', 'pipe', 'pipe'] });
+const major = (out) => Number(/(\d+)/.exec(String(out))[1]);
 const counts = async (sql) => {
   const tabs = await sql`SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename`;
   const out = {};
@@ -50,14 +58,17 @@ test('pg_dump -Fc then pg_restore into an empty database: same rows, the audit c
       const before = await counts(sql);
       assert.ok(before.audit >= 5 && before.items === 3, JSON.stringify({ audit: before.audit, items: before.items }));
 
+      // الأدوات بالنسخة الكبرى للخادم (PG_MAJOR في الإنتاج)
+      const server = Math.floor(Number((await sql`SHOW server_version_num`)[0].server_version_num) / 10000);
+      assert.equal(major(tool('pg_restore', ['--version'])), server, 'pg_restore must be the server major (set PG_TOOLS_CONTAINER, or install the matching client)');
       // النسخة: الأمر نفسه في deploy/pg-backup.sh، ثم الفحص نفسه (pg_restore --list)
-      execFileSync('pg_dump', ['-Fc', '--no-password', '-f', file, '-d', urlOf(name)], { stdio: ['ignore', 'ignore', 'pipe'] });
+      fs.writeFileSync(file, tool('pg_dump', ['-Fc', '--no-password', '-d', urlOf(name)]));
       assert.ok(fs.statSync(file).size > 0);
-      assert.match(execFileSync('pg_restore', ['--list', file], { encoding: 'utf8' }), /TABLE DATA public audit/);
+      assert.match(String(tool('pg_restore', ['--list'], fs.readFileSync(file))), /TABLE DATA public audit/);
 
       // الاستعادة في قاعدة فارغة، والأدوار الثلاثة موجودة في الخادم نفسه (كائنات خادم لا قاعدة، ينشئها 0002_roles_rls.sql مرة)
       await admin.unsafe(`CREATE DATABASE ${copy}`);
-      execFileSync('pg_restore', ['--no-password', '--exit-on-error', '--single-transaction', '-d', urlOf(copy), file], { stdio: ['ignore', 'ignore', 'pipe'] });
+      tool('pg_restore', ['--no-password', '--exit-on-error', '--single-transaction', '-d', urlOf(copy)], fs.readFileSync(file));
       const r = postgres(urlOf(copy), { max: 1, onnotice: () => {} });
       try {
         assert.deepEqual(await counts(r), before, 'the same row count in every table');
@@ -142,16 +153,16 @@ test('deploy/pg-backup.sh --once: one dump named by the UTC day, checked, the ne
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('deploy/docker-compose.yml: pgbackup is a separate postgres:17-alpine service behind the pg profile, sharing the data volume, given only PGBACKUP_URL and BACKUP_REMOTE from .env; the app image is unchanged', () => {
+test('deploy/docker-compose.yml: pgbackup is a separate postgres:17-alpine service behind the pg profile, sharing the data volume, given only PGBACKUP_URL, BACKUP_REMOTE and PG_MAJOR from .env; the app image is unchanged', () => {
   const c = fs.readFileSync(path.join(__dirname, '..', 'deploy', 'docker-compose.yml'), 'utf8');
   const svc = c.slice(c.indexOf('  pgbackup:'), c.indexOf('  caddy:'));
-  assert.match(svc, /image: postgres:17-alpine/);
+  assert.match(svc, /image: postgres:\$\{PG_MAJOR:-17\}-alpine/); // النسخة الكبرى لخادم القاعدة
   assert.match(svc, /profiles: \[ "pg" \]/);
   assert.match(svc, /"dhahab-data:\/data"/);
   assert.match(svc, /BACKUP_DIR: \/data\/backups/);
   // لا env_file: الحاوية لا تأخذ من .env إلا سلسلة الاتصال وBACKUP_REMOTE، فلا تصلها أسرار التطبيق (مراجعة المنسّق على #401)
   assert.doesNotMatch(svc, /env_file/);
-  assert.deepEqual([...svc.matchAll(/\$\{([A-Z_]+)/g)].map((m) => m[1]).sort(), ['BACKUP_REMOTE', 'PGBACKUP_URL']);
+  assert.deepEqual([...svc.matchAll(/\$\{([A-Z_]+)/g)].map((m) => m[1]).sort(), ['BACKUP_REMOTE', 'PGBACKUP_URL', 'PG_MAJOR']);
   assert.doesNotMatch(svc, /JWT_SECRET|DATA_KEY|KEY_GEN_/);
   assert.match(c, /environment: \{ DB_FILE: \/data\/dhahab\.db, BACKUP_DIR: \/data\/backups/); // المجلد نفسه الذي تعرضه اللوحة
   assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', 'deploy', 'Dockerfile'), 'utf8'), /postgresql-client|pg_dump/);

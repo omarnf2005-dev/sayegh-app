@@ -1,7 +1,7 @@
 #!/bin/sh
 # P8a.5 (docs/migration-plan.md «14. FX ثم P8a»، وdocs/user-guide.md ٦-ز): نسخة PostgreSQL اليومية، تشغّلها خدمة pgbackup في
-# deploy/docker-compose.yml بصورة postgres:17-alpine (فيها pg_dump وpg_restore، ونسختها >= نسخة خادم Supabase 15 أو 17؛
-# pg_dump يرفض خادماً أحدث منه). ولا تمسّ صورة التطبيق.
+# deploy/docker-compose.yml بصورة postgres:${PG_MAJOR}-alpine (فيها pg_dump وpg_restore بالنسخة الكبرى لخادم القاعدة، Supabase 15 أو 17:
+# pg_dump يرفض خادماً أحدث منه، والنسخة من pg_dump أحدث لا تُستعاد في خادم أقدم). ولا تمسّ صورة التطبيق.
 #   PGBACKUP_URL  سلسلة اتصال مباشرة أو بوضع الجلسة (المنفذ 5432)، لا مجمّع المعاملات (6543): pg_dump يحتاج جلسة كاملة.
 #   BACKUP_DIR    المجلد المشترك مع التطبيق (/data/backups)، فتعرضه لوحة المنصة («النسخ الاحتياطي») وتنزّله.
 #   BACKUP_KEEP   عدد النسخ اليومية الباقية (14).
