@@ -60,7 +60,7 @@ function positiveMs(value: number | undefined, fallback: number, label: string):
 }
 
 // Integrity problems of the applied rows against the files on disk. Pure, shared by migrate (which refuses) and status (which reports).
-function integrityProblems(all: MigrationFile[], applied: AppliedRow[]): { problems: string[]; outOfOrder: MigrationFile[] } {
+export function integrityProblems(all: MigrationFile[], applied: AppliedRow[]): { problems: string[]; outOfOrder: MigrationFile[] } {
   const problems: string[] = [];
   for (const row of applied) {
     const f = all.find((x) => x.version === row.version);

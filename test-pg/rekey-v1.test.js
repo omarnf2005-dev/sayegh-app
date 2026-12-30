@@ -87,7 +87,8 @@ test('rekeyV1 writes compare-and-set: a change that lands between its read and i
 
 test('the boot runs rekeyV1 after opening the database and before the app, and a failure does not stop the boot', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'api', 'boot.ts'), 'utf8');
-  const open = src.indexOf("require('../../db.js').open("), rk = src.indexOf("require('../domain/rekey.ts').rekeyV1(db)"), app = src.indexOf('createApp(');
+  // PG.1: openDb (lib/db/open.ts) opens SQLite or PostgreSQL
+  const open = src.indexOf('dbm.openDb()'), rk = src.indexOf("require('../domain/rekey.ts').rekeyV1(db)"), app = src.indexOf('createApp(');
   assert.ok(open > 0 && rk > open && app > rk, 'open, then rekeyV1, then createApp');
   assert.match(src.slice(rk - 40, rk + 120), /try \{ await require\('\.\.\/domain\/rekey\.ts'\)\.rekeyV1\(db\); \} catch/);
 });

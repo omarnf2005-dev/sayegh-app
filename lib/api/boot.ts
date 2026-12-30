@@ -46,12 +46,19 @@ async function run() {
   if (noSecret) { console.error(noSecret); process.exit(1); }
   const noProxy = require('./http.ts').proxyProblem(); // M2.4: الإنتاج لا يُقلع بلا TRUST_PROXY صريح، قبل فتح القاعدة
   if (noProxy) { console.error(noProxy); process.exit(1); }
+  const dbm = require('../db/open.ts');
+  const noDb = dbm.dbProblem(); // PG.1: APP_DATABASE_URL صالح، ولا قاعدتان في الإنتاج، قبل أي اتصال
+  if (noDb) { console.error(noDb); process.exit(1); }
   if (!process.env.JWT_SECRET && !process.env.DATA_KEY) process.env.JWT_SECRET = loadSecret(path.join(path.dirname(path.resolve(process.env.DB_FILE || './dhahab.db')), '.dhahab-secret'));
-  const db = await require('../../db.js').open(process.env.DB_FILE || './dhahab.db');
+  let opened: any; // PG.1: SQLite على DB_FILE، أو PostgreSQL بدور التطبيق بعد فحص الاتصال والدور والترحيلات
+  try { opened = await dbm.openDb(); } catch (e: any) { if (e instanceof dbm.BootDbError) { console.error(e.message); process.exit(1); } throw e; }
+  const db = opened.db, onPg = opened.dialect === 'postgres';
   try { await require('../domain/rekey.ts').rekeyV1(db); } catch (e: any) { console.error('[rekeyV1]', e.message); } // P8a.4 (SEC-1): نص v1: القائم إلى v2 قبل أي طلب
   const bdir = process.env.BACKUP_DIR || './backups', bk = async () => { try { await backup(db, bdir); } catch (e: any) { console.error('[نسخ احتياطي] فشل:', e.message); } }; // backup غير متزامنة (M1.2b-3a PR 8)
   const mirror = process.env.BACKUP_MIRROR_DIR, adir = process.env.ARCHIVE_DIR || './archives';
-  const bk2 = async () => { await bk(); try { const f = await backup(db, bdir); if (mirror) { fs.mkdirSync(mirror, { recursive: true }); fs.copyFileSync(f, path.join(mirror, path.basename(f))); } await archiveMonths(db, adir); } catch (e: any) { console.error('[أرشفة] فشل:', e.message); } };
+  // PG.1: على PostgreSQL لا VACUUM INTO؛ النسخة اليومية من خدمة pgbackup (P8a.5)، والمهمة نفسها تؤرشف الأشهر وحدها
+  if (onPg) console.log(dbm.DB_MSG.pgBackups);
+  const bk2 = onPg ? async () => { try { await archiveMonths(db, adir); } catch (e: any) { console.error('[أرشفة] فشل:', e.message); } } : async () => { await bk(); try { const f = await backup(db, bdir); if (mirror) { fs.mkdirSync(mirror, { recursive: true }); fs.copyFileSync(f, path.join(mirror, path.basename(f))); } await archiveMonths(db, adir); } catch (e: any) { console.error('[أرشفة] فشل:', e.message); } };
   await bk2(); setInterval(() => background(bk2).catch((e?: any) => console.error('[أرشفة] فشل:', e.message)), 6 * 3600e3).unref(); // archiveMonths غير متزامنة (M1.2b-3a PR 7b): الأولى تُنتظر قبل الاستماع كما كانت، والمؤقّت بـ .catch
   const tk = () => billing.tick(db).then(() => payments.expireOrders(db)).then(() => msgs.lifecycleTick(db)).then(() => pruneGuard(db, Date.now())).catch((e?: any) => console.error('[اشتراكات] tick:', e.message)); // FX.5b: ومعه حذف عدّادات الدخول التي لم تُلمس 24 ساعة // تسجيل انتقالات حالة الاشتراك
   tk(); setInterval(() => background(tk), 10 * 60e3).unref(); // BK.1: المهام الخلفية تتخطّى دورتها أثناء الصيانة

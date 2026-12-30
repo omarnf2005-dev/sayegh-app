@@ -5894,7 +5894,7 @@ tests/
   8. **لا تغيير في الـ 412 ولا في سلوك SQLite:** بلا `APP_DATABASE_URL` كل شيء كما هو.
 - **النصوص العربية الجديدة (سجل الخادم عند رفض الإقلاع، لا شاشة؛ تُعرض على المالك مع قائمة النصوص):**
   - «لا يُقلع الخادم: APP_DATABASE_URL ليس سلسلة اتصال PostgreSQL صالحة.»
-  - «لا يُقلع الخادم في الإنتاج: APP_DATABASE_URL وDB_FILE مضبوطان معاً. اختر قاعدة واحدة.»
+  - «لا يُقلع الخادم في الإنتاج: APP_DATABASE_URL مضبوط وفي DB_FILE قاعدة SQLite موجودة. انقل ملفها أو احذف APP_DATABASE_URL.» (عُدّل في PG.1)
   - «لا يُقلع الخادم: تعذّر الاتصال بقاعدة PostgreSQL.»
   - «لا يُقلع الخادم: اتصال التطبيق ليس بدور dhahab_app.»
   - «لا يُقلع الخادم: ترحيلات PostgreSQL غير مطبّقة (N). شغّل npm run db:migrate:apply ثم npm run db:bootstrap.»
@@ -5907,6 +5907,7 @@ tests/
   4. **PG.4:** الوثائق: `docs/operations.md` (المتغيرات والتشغيل والترقية على PostgreSQL)، و`docs/user-guide.md` ٦-ز (توجيه التطبيق إلى القاعدة المستعادة)، وقائمة الإطلاق.
 - **نقطة توقف:** لا حساب Supabase ولا كلفة في هذه الخطوات؛ كلها على PostgreSQL المحلي وخدمة CI. والتجربة على مشروع Supabase التجريبي (Supavisor والشبكة وPERF-5) بند في قائمة الإطلاق بعد أن ينشئ المالك المشروع.
 - **بوابة القبول:** `npm test` 412 بلا تغيير، و`test:pg` و`test:on-pg` وe2e و`typecheck` وصورة Docker ناجحة، والخادم الحقيقي يُقلع على PostgreSQL في CI ويخدم المسارات أعلاه بدور التطبيق.
+- **PG.1 كما نُفّذ:** `lib/db/open.ts` جديد: `dbProblem` (متزامن قبل أي اتصال، بعد فحصَي السر و`TRUST_PROXY`) و`openDb` (SQLite بـ `db.js open()` كما كان، أو PostgreSQL بـ `createPostgresClient` و`role: 'dhahab_app'` ثم `bindClient` على مقبض فارغ، بعد ثلاثة فحوص: الاتصال، و`current_user` هو `dhahab_app` (ورفض `SET ROLE` 42501 يُقرأ رفضاً للدور)، والترحيلات بالدالة الجديدة `dhahab_schema_state()` في `0021_schema_state.sql` مقارنةً بملفات `lib/db/migrations/` بـ `integrityProblems` (صارت مُصدَّرة من `migrate.ts`)). وكل رفض يغلق الاتصال ويرمي `BootDbError` فيطبع `boot.ts` رسالته ويخرج بـ 1. وعلى PostgreSQL لا `VACUUM INTO`: المهمة نفسها تؤرشف وحدها، وسطر سجل واحد يقول إن النسخة من `pgbackup`. **انحراف عن الخطة (قراري التقني، للمنسّق):** رفض «قاعدتان في الإنتاج» يُفحص بوجود **ملف** SQLite على `DB_FILE` لا بضبط المتغير، لأن `deploy/Dockerfile` يضبط `DB_FILE` دائماً، فتغيّر النص الثاني إلى «… APP_DATABASE_URL مضبوط وفي DB_FILE قاعدة SQLite موجودة. انقل ملفها أو احذف APP_DATABASE_URL.». ولم يُضف `PG_POOL_MAX` (الافتراضي 10 من Postgres.js) ولا فحص `app.store_id` على مستوى الجلسة، لأن كليهما يحتاج نصاً جديداً؛ يُضافان إن طلبهما المنسّق. وخطوة `bootstrap` و`legal.seed` لا يشغّلهما الخادم على PostgreSQL، فهما في PG.2 (`db:bootstrap`). الاختبارات: `test-pg/pg-boot.test.js` (5)، وطفراته الأربع (حذف فحص الترحيلات، وقراءة رفض الدور، وفحص السلسلة، وفحص القاعدتين) مقتولة؛ وتغيّر فحصان قائمان في `test-pg/` مع الخطوة: حارس `bindClient` في `store-lock.test.js` (يقبل `open.ts` باستدعاء واحد) ومرساة ترتيب الإقلاع في `rekey-v1.test.js`، واستثناء الدالة الجديدة من حالات التكافؤ في `definer.test.js` (لا عبارة SQLite لها). `test:pg` 970. **الـ 412 بلا تغيير.**
 
 ### 10.4 القرارات المفتوحة للمالك
 
