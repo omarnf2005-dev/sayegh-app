@@ -55,3 +55,14 @@ export async function pruneGuard(db: any, now: number): Promise<number> {
   const r: any = await clientOf(db).run('DELETE FROM login_guard WHERE t<? AND lock_until<=?', [now - KEEP_MS, now]);
   return Number((r && (r.changes ?? r.count)) || 0);
 }
+
+// P8a.2 (docs/migration-plan.md «14. FX ثم P8a»، جزء SEC-3): حدّ معدل بنافذة ثابتة في الجدول نفسه، بمفتاح «rl:<المسار>|<العنوان أو
+// المستخدم أو المتجر>». fails عدد الطلبات في النافذة، وt بداية النافذة، وlock_until يبقى 0 فلا يقرأه isLocked. وكل طلب يُعدّ ولو رُفض،
+// والنافذة لا تمتد. والعدّ زيادة ذرّية واحدة، فلا يتجاوز الحدّ طلبان متوازيان. قراري التقني بتفويض المالك العام، وللمالك أن يغيّره.
+export type Rate = { max: number; win: number };
+/** يعدّ طلباً، ويعيد كم مللي ثانية ينتظر إن تجاوز الحد، أو 0. */
+export async function hitRate(db: any, key: string, rule: Rate, now: number): Promise<number> {
+  const edge = now - rule.win;
+  const r: any = await clientOf(db).one('INSERT INTO login_guard(k,fails,locks,lock_until,t) VALUES(?,1,0,0,?) ON CONFLICT(k) DO UPDATE SET fails = CASE WHEN login_guard.t <= ? THEN 1 ELSE login_guard.fails + 1 END, t = CASE WHEN login_guard.t <= ? THEN excluded.t ELSE login_guard.t END RETURNING fails, t', ['rl:' + key, now, edge, edge]);
+  return Number(r.fails) > rule.max ? Math.max(1, Number(r.t) + rule.win - now) : 0;
+}

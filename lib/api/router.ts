@@ -17,6 +17,7 @@ import { withStore } from '../db/store-context.ts';
 import '../db/cross-store.ts';
 import '../domain/latest-price.ts';
 import { sha, jp, HttpErr, need, REJECT_STATUS, clientIp, STREAM } from './http.ts';
+import { hitRate } from '../auth/guard.ts'; // P8a.2: حدّ المعدل في login_guard
 import { HEADER, nextHeaders } from './page.ts';
 import '../domain/archive.ts';
 import * as apiCustomers from './routes/customers.ts';
@@ -160,6 +161,32 @@ async function pipeOut(res?: any, { headers, fn }: any = {}) {
   try { await fn(write); res.end(); } catch (e: any) { if (e && e.message !== 'closed') console.error(e); res.destroy(); }
 }
 
+// P8a.2 (docs/migration-plan.md «14. FX ثم P8a»، جزء SEC-3): حدود معدل لمسارات المصادقة والدفع، فوق عدّادات الفشل (FX.5) وفي جدولها.
+// لكل مسار: بمَ يُعدّ (العنوان للمسارات المفتوحة، والمستخدم لمسارات حسابه، والمتجر للدفع)، وكم طلباً في كم دقيقة. الحدود عالية لأن
+// شبكات الهاتف في العراق تشارك عنواناً واحداً بين محلات كثيرة، وهي لصدّ الإغراق لا لعدّ الأخطاء (ذاك FX.5). والرفض 429
+// RATE_LIMITED بالنص الموجود «محاولات كثيرة، انتظر قليلاً» ومعه Retry-After بالثواني. قراري التقني بتفويض المالك العام، وللمالك أن يغيّره.
+const MIN = 60e3;
+const RATE: Record<string, { by: 'ip' | 'user' | 'store'; max: number; win: number }> = {
+  'POST /auth/register': { by: 'ip', max: 30, win: 60 * MIN },
+  'POST /auth/google/register': { by: 'ip', max: 30, win: 60 * MIN },
+  'POST /auth/login': { by: 'ip', max: 300, win: 10 * MIN },
+  'POST /auth/google/login': { by: 'ip', max: 300, win: 10 * MIN },
+  'POST /auth/password': { by: 'user', max: 20, win: 10 * MIN },
+  'POST /auth/totp/setup': { by: 'user', max: 20, win: 10 * MIN },
+  'POST /auth/totp/enable': { by: 'user', max: 20, win: 10 * MIN },
+  'POST /auth/totp/disable': { by: 'user', max: 20, win: 10 * MIN },
+  'POST /auth/google/link': { by: 'user', max: 20, win: 10 * MIN },
+  'POST /payments/orders': { by: 'store', max: 60, win: 60 * MIN },
+  'POST /payments/orders/submit': { by: 'store', max: 60, win: 60 * MIN },
+  'POST /payments/orders/cancel': { by: 'store', max: 60, win: 60 * MIN },
+  'POST /refunds': { by: 'store', max: 30, win: 60 * MIN },
+};
+const RATE_MSG = 'محاولات كثيرة، انتظر قليلاً';
+// P8a.2: حدّ الجسم لكل مسار: 64 KB لكل مسار POST في المتجر (أجسامها نماذج صغيرة)، إلا المزامنة (2 MB: دفعة عمليات قد تحمل صور هوية
+// واستيراد Excel) وإرسال إثبات الدفع (3.2 MB: صورة الإيصال). كان 2 MB لكل مسار.
+const BODY_MAX: Record<string, number> = { '/sync/push': 2e6, '/payments/orders/submit': 3.2e6 };
+const BODY_DEFAULT = 65536;
+
 function createApp(db?: any, opts: any = {}) {
   const archiveDir = opts.archiveDir || process.env.ARCHIVE_DIR || './archives';
   const webDir = opts.webDir || path.join(__dirname, 'web', 'dist'); // M2.1: ناتج vite build
@@ -228,6 +255,12 @@ function createApp(db?: any, opts: any = {}) {
       }
       // الدفعة 4 PR 4.4 ((س1)): بقية الطلب المصادَق (فحص الاشتراك والمعالج) في سياق متجر المستخدم
       const rest = async () => {
+        const rl = RATE[req.method + ' ' + url.pathname];
+        if (rl) {
+          const who = rl.by === 'ip' ? clientIp(req) : rl.by === 'user' ? a && a.id : a && a.store_id;
+          const wait = who ? await hitRate(db, url.pathname + '|' + rl.by + ':' + who, rl, Date.now()) : 0;
+          if (wait) { const e: any = new HttpErr(429, RATE_MSG, 'RATE_LIMITED'); e.headers = { 'retry-after': String(Math.ceil(wait / 1000)) }; throw e; }
+        }
         if (a) {
           const gr = await billing.guardRoute(db, a.store_id, req.method, url.pathname);
           if (gr) throw new HttpErr(gr.status, gr.message, gr.code);
@@ -236,7 +269,7 @@ function createApp(db?: any, opts: any = {}) {
         }
         let body: any = {};
         if (req.method === 'POST') {
-          let raw = ''; for await (const c of req) { raw += c; if (raw.length > (url.pathname === '/payments/orders/submit' ? 3.2e6 : 2e6)) throw new HttpErr(413, 'الطلب كبير', 'TOO_BIG'); }
+          let raw = ''; for await (const c of req) { raw += c; if (raw.length > (BODY_MAX[url.pathname] || BODY_DEFAULT)) throw new HttpErr(413, 'الطلب كبير', 'TOO_BIG'); }
           try { body = raw ? JSON.parse(raw) : {}; } catch { throw new HttpErr(400, 'JSON غير صالح', 'INVALID'); }
         }
         const out = await r.fn(Object.fromEntries(url.searchParams), body, a, { ip: clientIp(req) });
@@ -247,7 +280,7 @@ function createApp(db?: any, opts: any = {}) {
     } catch (err: any) {
       // رموز Reject من users.js تُحوَّل هنا إلى الحالة نفسها التي كانت تُرسل قبل النقل
       const e = err instanceof users.Reject ? new HttpErr(REJECT_STATUS[err.code] || 500, err.message, err.code) : err;
-      if (e instanceof HttpErr) return send(e.s, { error: e.code, message: e.message });
+      if (e instanceof HttpErr) return send(e.s, { error: e.code, message: e.message }, (e as any).headers || {}); // P8a.2: Retry-After مع 429
       if (e instanceof billing.BillingError) return send(e.status, { error: e.code, message: e.message, details: e.details });
       console.error(e); send(500, { error: 'SERVER', message: 'خطأ داخلي' });
     }
