@@ -133,7 +133,7 @@ async function syncStore(db?: any, id?: any, opts: any = {}) {
         if (err) throw err;
         const p = parseGold(json), bad = validate(p.prices);
         if (bad) throw new Error(bad);
-        const last: Rec = {}, latest = await latestPrices(b, id); for (const k of [18, 21, 24, 22]) { const x = latest[k]; if (x) last[k] = x; } // PERF-3 (M1.4.10)
+        const last: Rec = {}, latest = await latestPrices(b, id); for (const k of new Set([18, 21, 24, 22, ...Object.keys(p.prices).map(Number)])) { const x = latest[k]; if (x) last[k] = x; } // PERF-3 (M1.4.10)؛ وFX.2: كل عيار في الجواب (9 و14 أيضاً)، وإلا بدا جديداً فكُتبت الأسعار كلها في كل مزامنة
         const jump = [18, 21, 24].find((k?: any) => last[k] && Math.abs(p.prices[k] - last[k].price) / last[k].price > 0.15);
         if (jump) { // قفزة مفاجئة >15%: لا تُطبَّق تلقائياً، ينتظر اعتماد المالك
           await note(db, id, cur, false, 'تغيّر مفاجئ في السعر', now, b);
