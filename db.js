@@ -18,9 +18,10 @@ const EXTRA = {
     "inv_policy TEXT NOT NULL DEFAULT ''", "inv_stamp TEXT NOT NULL DEFAULT ''", "inv_show TEXT NOT NULL DEFAULT '{}'", 'inv_kurdistan INTEGER NOT NULL DEFAULT 0'],
   items: ['cost TEXT', 'added_at INTEGER', "branch_id TEXT NOT NULL DEFAULT 'main'", 'pub INTEGER NOT NULL DEFAULT 0'],
   invoices: ['cust_id TEXT', "branch_id TEXT NOT NULL DEFAULT 'main'", 'aml_flag TEXT',
-    "print_mode TEXT NOT NULL DEFAULT 'detailed'", 'card_bank TEXT', 'card_last4 TEXT'], // INV.3 (0013_invoice_fields.sql): طريقة العرض والبطاقة
+    "print_mode TEXT NOT NULL DEFAULT 'detailed'", 'card_bank TEXT', 'card_last4 TEXT', 'recorded_at INTEGER'], // INV.3 (0013_invoice_fields.sql): طريقة العرض والبطاقة؛ INV.8 (0018_recorded_at.sql): وقت تسجيل الخادم
   users: ["branch_id TEXT NOT NULL DEFAULT 'main'", 'totp_secret TEXT', 'totp_on INTEGER NOT NULL DEFAULT 0', 'email TEXT', 'google_sub TEXT', 'has_pw INTEGER NOT NULL DEFAULT 1', 'last_login_at INTEGER'], // last_login_at: P5-S2.3 (0010_health.sql)
   amanat: ['cust_id TEXT'],
+  sale_returns: ['recorded_at INTEGER'], // INV.8 (0018_recorded_at.sql)
   wa_queue: ['supplier_id TEXT', 'workshop_id TEXT'], // P4-S.4 (0011_wa_partners.sql): رسائل واتساب للموردين والورش
   audit: ['branch_id TEXT'], conflicts: ['branch_id TEXT'], // BM.4 (0015_branch_scope.sql): فرع السجل والتعارض
   branches: ['no INTEGER'], // INV.2 (0016_doc_counters.sql): رقم الفرع في رقم الفاتورة، والرئيسي 1 بلا قيمة
@@ -216,7 +217,7 @@ CREATE TRIGGER IF NOT EXISTS dcount_no_delete BEFORE DELETE ON doc_counters BEGI
 -- INV.4 (0017_sale_returns.sql): مرتجع البيع مستند جديد برقم R، وسطر لكل قطعة مرتجعة بمبلغها، للإضافة فقط، والقطعة لمرتجع واحد
 CREATE TABLE IF NOT EXISTS sale_returns(
   id TEXT NOT NULL, store_id TEXT NOT NULL REFERENCES stores(id), no TEXT NOT NULL, invoice_id TEXT NOT NULL, t INTEGER NOT NULL,
-  by TEXT NOT NULL, total INTEGER NOT NULL, branch_id TEXT NOT NULL DEFAULT 'main', device TEXT,
+  by TEXT NOT NULL, total INTEGER NOT NULL, branch_id TEXT NOT NULL DEFAULT 'main', device TEXT${cols('sale_returns')},
   PRIMARY KEY(store_id, id), UNIQUE(store_id, no));
 CREATE INDEX IF NOT EXISTS ix_sale_returns_invoice ON sale_returns(store_id, invoice_id);
 CREATE TABLE IF NOT EXISTS sale_return_lines(

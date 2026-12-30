@@ -361,6 +361,17 @@
     },
     {
       "method": "GET",
+      "path": "/reports/register",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "accountant",
+        "manager"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/reports/unstamped",
       "open": false,
       "anon": "401 AUTH غير مصرّح",

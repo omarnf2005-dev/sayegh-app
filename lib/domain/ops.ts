@@ -409,8 +409,8 @@ const H: Rec = {
     } catch (e) { if (e !== SOLD_RACE) throw e; }
     if (lost) return { status: 'conflict', reason: 'ITEM_ALREADY_SOLD', message: `بيعت مسبقاً: ${lost.name}` };
     const no = await docNo(c, 'S', branch);
-    await c.tx.run('INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,card_no,received,customer,ex_ref,device,cust_id,branch_id,aml_flag,print_mode,card_bank,card_last4) VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?)',
-      ['inv-' + c.op.op_id, c.store, no, 'sale', c.t, c.user, JSON.stringify(lines), total, p.pay, p.card_no || null, p.customer ? JSON.stringify(p.customer) : null, exNo ? exNo.no : null, c.op.device || null, cid, branch, aml.reason, mode, cardBank && cardBank.trim(), last4]);
+    await c.tx.run('INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,card_no,received,customer,ex_ref,device,cust_id,branch_id,aml_flag,print_mode,card_bank,card_last4,recorded_at) VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?)',
+      ['inv-' + c.op.op_id, c.store, no, 'sale', c.t, c.user, JSON.stringify(lines), total, p.pay, p.card_no || null, p.customer ? JSON.stringify(p.customer) : null, exNo ? exNo.no : null, c.op.device || null, cid, branch, aml.reason, mode, cardBank && cardBank.trim(), last4, c.now]);
     await writeLines(c.tx, c.store, 'inv-' + c.op.op_id, lines);
     if (aml.flagged) await audit(c.db, c.store, c.user, 'تنبيه امتثال', `${no} · ${aml.reason} · ${total} ${st.currency} · بلا هوية الزبون (قاعدة الهوية معطّلة)`, c.t, c.tx);
     for (const r of rows) await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, r.id, c.tx)), c.tx);
@@ -440,8 +440,8 @@ const H: Rec = {
     await c.tx.run("INSERT INTO items(id,store_id,name,w,k,origin,status,stamped,barcode,updated_at,added_at,branch_id) VALUES(?,?,?,?,?,?,?,1,?,?,?,?)",
       [id, c.store, 'كسر', p.w, p.k, E.SCRAP, E.SCRAP, 'KS' + no.slice(3), c.t, c.t, br]);
     const line = { item: itemOut(await getItem(c.db, c.store, id, c.tx)), gp: p.price, metal: total, wage: 0, stamp: 0, total };
-    await c.tx.run('INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,received,customer,device,cust_id,branch_id,aml_flag) VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?,?,?)',
-      ['inv-' + c.op.op_id, c.store, no, 'scrap', c.t, c.user, JSON.stringify([line]), total, 'cash', p.customer ? JSON.stringify(p.customer) : null, c.op.device || null, cid, br, aml.reason]);
+    await c.tx.run('INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,received,customer,device,cust_id,branch_id,aml_flag,recorded_at) VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?)',
+      ['inv-' + c.op.op_id, c.store, no, 'scrap', c.t, c.user, JSON.stringify([line]), total, 'cash', p.customer ? JSON.stringify(p.customer) : null, c.op.device || null, cid, br, aml.reason, c.now]);
     await writeLines(c.tx, c.store, 'inv-' + c.op.op_id, [line]);
     if (aml.flagged) await audit(c.db, c.store, c.user, 'تنبيه امتثال', `${no} · ${aml.reason} · ${total} د.ع · بلا هوية الزبون (قاعدة الهوية معطّلة)`, c.t, c.tx);
     await chg(c.db, c.store, 'item', line.item, c.tx);
@@ -468,7 +468,7 @@ const H: Rec = {
     const total = ids.reduce((s: number, id: string) => s + Number(sold.get(id).total), 0);
     if (!Number.isSafeInteger(total) || total < 0) throw bad('مبلغ المرتجع غير صالح');
     const id = 'ret-' + c.op.op_id, no = await docNo(c, 'R', br), cur = (await c.tx.one('SELECT currency FROM stores WHERE id=?', [c.store])).currency;
-    await c.tx.run('INSERT INTO sale_returns(id,store_id,no,invoice_id,t,by,total,branch_id,device) VALUES(?,?,?,?,?,?,?,?,?)', [id, c.store, no, inv.id, c.t, c.user, total, br, c.op.device || null]);
+    await c.tx.run('INSERT INTO sale_returns(id,store_id,no,invoice_id,t,by,total,branch_id,device,recorded_at) VALUES(?,?,?,?,?,?,?,?,?,?)', [id, c.store, no, inv.id, c.t, c.user, total, br, c.op.device || null, c.now]);
     for (const [i, it] of ids.entries()) {
       await c.tx.run('INSERT INTO sale_return_lines(return_id,line_no,store_id,invoice_id,item_id,total) VALUES(?,?,?,?,?,?)', [id, i + 1, c.store, inv.id, it, Number(sold.get(it).total)]);
       const up = await c.tx.run("UPDATE items SET ver=ver+1,status='جديد',updated_at=? WHERE id=? AND store_id=? AND status='مباع'", [c.t, it, c.store]);
@@ -496,7 +496,7 @@ async function applyOp(db?: any, ctx?: any, op?: any, parent?: any) {
     // H1 (القاعدة R): op.t الغائب يبقى `|| now`؛ الحاضر وغير الصحيح (كسر/NaN/نص/ضخم) يُرفض كنتيجة عملية عادية بدل أن يصل إلى BIGINT
     // فيفشل الطلب بـ 500 وتعيد الـ outbox العملية نفسها إلى الأبد. سجل الرفض يستعمل وقت الخادم لا op.t غير الصالح.
     const now = Date.now(), tIn = optInt(op.t), badT = Number.isNaN(tIn), t = badT ? now : Math.min(tIn || now, now);
-    const c = { db, store: ctx.store, user: ctx.user.name, role: ctx.user.role, branch: ctx.user.branch_id || 'main', t, op };
+    const c = { db, store: ctx.store, user: ctx.user.name, role: ctx.user.role, branch: ctx.user.branch_id || 'main', t, now, op }; // INV.8: now وقت الخادم لـ recorded_at
     let res;
     try {
       if (!ID_RE.test(op.op_id || '')) throw bad('معرّف العملية غير صالح');

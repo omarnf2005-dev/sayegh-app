@@ -44,6 +44,7 @@ const INVENTORY = {
     '/health': { kind: 'single' },
     '/invoices': { kind: 'fixed', today: 'LIMIT 1000 in the from/to range' },
     '/legal/current': { kind: 'single' },
+    '/reports/register': { kind: 'fixed', today: 'one month or one year, LIMIT 10001 a kind, and capped when reached (INV.8)' },
     '/returns': { kind: 'fixed', today: 'LIMIT 1000 in the from/to range, by return time (INV.4b)' },
     '/legal/status': { kind: 'bounded', note: 'at most one entry for each signup kind (a constant)' },
     '/messages': { kind: 'fixed', today: 'LIMIT 200 published messages live now (P4-S.2)' },
