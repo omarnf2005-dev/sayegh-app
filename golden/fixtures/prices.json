@@ -1314,7 +1314,7 @@
           "calls": [
             "GET https://iraqsm.com/api/v1/gold"
           ],
-          "history_rows": 12,
+          "history_rows": 6,
           "latest": {
             "9": 50000,
             "14": 72000,
@@ -1325,8 +1325,10 @@
           },
           "pause_after": 0,
           "result": {
-            "applied": true,
-            "applied_t": 1781514000000,
+            "applied": false,
+            "applied_t": {
+              "$undefined": true
+            },
             "attr": {
               "$undefined": true
             },
@@ -1349,7 +1351,6 @@
             "t": 1781514000000
           },
           "status_after": {
-            "applied_t": 1781514000000,
             "last_ok_t": 1781514000000,
             "msg": "",
             "ok": true,
