@@ -2,7 +2,7 @@
 // يثبت: «مرتجع» لفاتورة البيع المرقّمة للمالك وحده بين أدوار الفرع الرئيسي، ولا مرتجع لورقة الكسر ولا للفاتورة المحلية، ورفض بلا قطعة قبل
 // الطابور برسالة الخادم، والمبلغ المردود كما بيعت القطع المختارة، والتأكيد بالمبلغ وعدد القطع وإلغاؤه، وsale.return في الطابور بمعرّف
 // الفاتورة 'inv-' + op_id، ثم رقم R ووسمه في الفاتورة والقطعة «جديد» في الخادم، والقطعة المرتجعة برقم مرتجعها لا تُختار، وما بقي يُرجع
-// بعدها ثم يختفي الزر، و«مرتجع بانتظار المزامنة» دون اتصال، ومدير الفرع في فرعه وحده، والبائع والمحاسب بلا زر.
+// بعدها ثم يختفي الزر، وورقة المرتجع المطبوعة من وسمه (INV.6)، و«مرتجع بانتظار المزامنة» دون اتصال، ومدير الفرع في فرعه وحده، والبائع والمحاسب بلا زر.
 const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),FM=require('../web/src/app/format.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -89,6 +89,17 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  await s.press(s.btn('رجوع إلى الفواتير',s.panel()));
  assert.ok(await until(()=>!C.mine(s.stored()).length&&s.row(sale2.op_id).querySelectorAll('span').length&&(s.row(sale2.op_id).textContent.match(/مرتجع R-/g)||[]).length===2),'two returns tagged');
  assert.ok(!s.btn('مرتجع',s.row(sale2.op_id)),'all returned: no button');assert.equal(await status(id.neck),'جديد');
+ // 3ب) INV.6: ورقة المرتجع المطبوعة من وسمه
+ const tagBtn=s.row(sale2.op_id).querySelector(`button[data-ret="${ret1.no}"]`);assert.ok(tagBtn,'the tag opens the note');await s.press(tagBtn);
+ assert.ok(await until(()=>s.$('section[aria-labelledby="rn_t"]')));const nt=s.$('section[aria-labelledby="rn_t"]');
+ assert.equal(nt.querySelector('h2').textContent,'مرتجع بيع');assert.equal(s.$('#rn_no').textContent,'رقم '+ret1.no);assert.equal(s.$('#rn_inv').textContent,'عن الفاتورة '+inv2.no);
+ assert.ok(nt.textContent.includes('مجوهرات المرتجع'),'the store head');
+ assert.deepEqual([...nt.querySelectorAll('[data-line]')].map(x=>x.textContent),['خاتم المرتجع · 4 غ · عيار 21 · '+T+FM.f(lineOf(id.ring))],'the returned piece only, as sold');
+ assert.ok(nt.textContent.includes('المبلغ المردود نقداً'+FM.f(ret1.total)+' د.ع'));
+ assert.equal(s.$('#rn_line').textContent,'يُردّ المبلغ نقداً الآن، وتعود القطع إلى المخزون. لا تُعدَّل فاتورة البيع، ويُكتب مرتجع برقم جديد.','the owner\'s line');
+ assert.ok(nt.textContent.includes('نسخة رقمية غير قابلة للتعديل.')&&nt.classList.contains('print-area'));
+ let printed=0;s.w.print=()=>{printed++};await s.press(s.btn('طباعة',nt));assert.equal(printed,1);
+ await s.press(s.btn('رجوع إلى الفواتير',nt));assert.ok(await until(()=>s.row(sale2.op_id)&&!s.$('section[aria-labelledby="rn_t"]')),'back to the list');
  // 4) الفاتورة المحلية بلا رقم لا تُرجع
  s.put(x=>{x.invL=[{op_id:'local-1',no:null,type:'sale',t:Date.now(),by:'أحمد',lines:[{item:{id:'x1',name:'محلية',w:1,k:21,origin:T},total:1}],total:1,pay:'cash'}]});
  assert.ok(await until(()=>s.row('local-1')));assert.ok(!s.btn('مرتجع',s.row('local-1')),'not before the number');s.w.close();
