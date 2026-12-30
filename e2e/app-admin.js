@@ -75,7 +75,7 @@ const {cspWatch}=require('./csp-watch.js');
  assert.ok(await until(()=>s.w.location.pathname==='/app/admin'&&s.$('nav[aria-label="أقسام المنصة"]')),'signed in: the home of the panel');
  assert.ok(s.w.sessionStorage.getItem('adm_token'));assert.deepEqual(JSON.parse(s.w.sessionStorage.getItem('adm_admin')),{id:owner.id,name:'owner1',role:'owner'});
  assert.equal(s.w.localStorage.length,0,'nothing in localStorage (no dhahab_client_v1, no admin key)');
- assert.deepEqual(s.nav(),[['الرئيسية','/app/admin'],['المشتركون','/app/admin/subs'],['التحليلات','/app/admin/analytics'],['رسائل المنصة','/app/admin/messages'],['الباقات','/app/admin/plans'],['الإعدادات','/app/admin/settings'],['المدفوعات','/app/admin/payments'],['المستندات القانونية','/app/admin/legal'],['المديرون','/app/admin/admins'],['سجل التدقيق','/app/admin/audit']]);
+ assert.deepEqual(s.nav(),[['الرئيسية','/app/admin'],['المشتركون','/app/admin/subs'],['التحليلات','/app/admin/analytics'],['رسائل المنصة','/app/admin/messages'],['الباقات','/app/admin/plans'],['الإعدادات','/app/admin/settings'],['المدفوعات','/app/admin/payments'],['المستندات القانونية','/app/admin/legal'],['المديرون','/app/admin/admins'],['النسخ الاحتياطي','/app/admin/backups'],['سجل التدقيق','/app/admin/audit']]);
  assert.equal(s.d.querySelector('nav[aria-label="أقسام المنصة"] a[aria-current=page]').textContent,'الرئيسية');
  assert.ok(s.text().includes('owner1 · مالك'),'the admin and the role');assert.equal(s.$('h1').textContent,'الرئيسية');
  assert.equal((await db.prepare("SELECT COUNT(*) c FROM platform_audit WHERE action='admin.login'").get()).c,1,'one admin.login');
@@ -89,7 +89,7 @@ const {cspWatch}=require('./csp-watch.js');
  // الهاتف: زر «القائمة» يفتح الأقسام ويغلقها
  const menu=s.$('button[aria-label="القائمة"]');assert.equal(menu.getAttribute('aria-expanded'),'false');assert.equal(s.$('#adm_menu'),null);
  s.click(menu);assert.ok(await until(()=>s.$('#adm_menu')&&menu.getAttribute('aria-expanded')==='true'),'the phone menu opens');
- assert.equal(s.$('#adm_menu').querySelectorAll('a').length,10);s.click(menu);assert.ok(await until(()=>!s.$('#adm_menu')),'and closes');
+ assert.equal(s.$('#adm_menu').querySelectorAll('a').length,11);s.click(menu);assert.ok(await until(()=>!s.$('#adm_menu')),'and closes');
  s.csp('menu');
  // «خروج»: يمحو المفتاحين وحدهما ويفتح الدخول
  s.w.sessionStorage.setItem('other','x');

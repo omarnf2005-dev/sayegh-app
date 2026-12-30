@@ -32,6 +32,7 @@ export const NAV: ReadonlyArray<readonly [string, string, readonly Role[]]> = [
   ['payments', 'المدفوعات', ['owner', 'finance']],
   ['legal', 'المستندات القانونية', ['owner', 'support', 'finance']],
   ['admins', 'المديرون', ['owner']],
+  ['backups', 'النسخ الاحتياطي', ['owner']], // BK.4 (موافقة المالك الصريحة 2026-12-30)، لا يقابله شيء في القديمة
   ['audit', 'سجل التدقيق', ['owner', 'finance']],
 ];
 

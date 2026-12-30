@@ -9,6 +9,7 @@ import { adminApi } from './useAdmin.ts';
 import { dt } from './subs.ts';
 import { auditQuery, type AuditFilter } from './admins.ts';
 import { useLoad } from './parts.tsx';
+import { BK_AL } from './backups.ts';
 
 type Row = { id: number; t: number; admin_name: string; role: Role; action: string; store_id: string | null; target: string | null; reason: string | null; ip: string | null };
 type Page = { rows: Row[]; page: number; pages: number };
@@ -35,7 +36,7 @@ export function Audit() {
                 <tr key={x.id} className="border-t border-line">
                   <td className="num whitespace-nowrap p-2.5">{dt(x.t)}</td>
                   <td className="p-2.5">{x.admin_name} <span className="text-[13px] text-muted">{RL[x.role] || x.role}</span></td>
-                  <td className="p-2.5">{AL[x.action] || x.action}</td>
+                  <td className="p-2.5">{AL[x.action] || BK_AL[x.action] || x.action}</td>
                   <td className="p-2.5">{x.target || x.store_id || ''}</td>
                   <td className="p-2.5">{x.reason || ''}</td>
                   <td className="num p-2.5 text-[13px] text-muted" dir="ltr">{x.ip || ''}</td>
