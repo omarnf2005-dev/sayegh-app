@@ -1,6 +1,8 @@
 // M3.7.2 (خطة M3.7، القرار 5): تبويب «الامتثال القانوني» في التقارير، بسلوك V.lg في public/mods4.js وفترة الشاشة الواحدة (القرار 2):
 // ستة تبويبات فرعية، وكلها من الخادم وتحتاج اتصالاً كالقديمة:
 // - سجل المبيعات (/invoices): الفواتير والقطع والدفع والإجمالي، وعدد الفواتير والإجمالي، و«تصدير Excel» بأسطر lgCsv حرفياً.
+// - السجل الشهري والسنوي (INV.8b، /reports/register): شهر أو سنة بتوقيت بغداد لا فترة الشاشة، البيع والكسر والمرتجعات بوقت البيع ووقت
+//   التسجيل، والمجاميع والصافي بعد المرتجعات، والطباعة والتصدير.
 // - سجل المشتريات: الكسر من الزبائن (/invoices)، واستلامات الموردين في الفترة (/ops/overview بـ useOps، كما purch).
 // - العمليات الكبيرة (/reports/large): الحد بالدينار وفوق الحد والزبون والهوية وحالة GoAML. وفوق الحد «بحسب حد الهوية الحالي» (مراجعة المنسّق
 //   على #261: الخادم يحسبه بالحد اليوم، وقد يختلف عن حد يوم البيع).
@@ -17,7 +19,7 @@ import { dt, f, tm } from './format.ts';
 import { g } from './items.ts';
 import type { Invoice } from './Receipt.tsx';
 import {
-  archiveConfirm, CAP_NOTE, capped, complianceBadge, goamlConfirm, csvText, goamlPayload, goamlProblem, invoicesUrl, lgLines, LG_HEAD, csvName, rangeMs,
+  archiveConfirm, bgMonth, bgWhen, CAP_NOTE, pickRegister, REG_CAP, regCsv, REG_KIND, regName, registerProblem, registerUrl, type RegKind, capped, complianceBadge, goamlConfirm, csvText, goamlPayload, goamlProblem, invoicesUrl, lgLines, LG_HEAD, csvName, rangeMs,
   withCapNote, type Large, type Period,
 } from './reports.ts';
 import { api, msg } from './session.ts';
@@ -26,6 +28,7 @@ import { spName, suppliersOf } from './suppliers.ts';
 import { requestSync } from './useSync.ts';
 import { useOps } from './Workshop.tsx';
 import { useCur } from './currency.ts';
+import { brName } from './branches.ts';
 
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
 const BTN = 'inline-flex min-h-[38px] items-center rounded-ctl border px-3.5 font-bold ';
@@ -34,8 +37,8 @@ const IN = 'min-h-[42px] rounded-ctl border border-line bg-bg px-3 text-ink';
 const TAG = 'inline-flex whitespace-nowrap rounded-full border px-2.5 text-[12px] font-bold ';
 const NET = 'يتطلب اتصالاً بالإنترنت';
 export const CURRENT = 'بحسب حد الهوية الحالي';
-type Sub = 'sales' | 'purch' | 'large' | 'goaml' | 'archive' | 'pos';
-const SUBS: [Sub, string][] = [['sales', 'سجل المبيعات'], ['purch', 'سجل المشتريات'], ['large', 'العمليات الكبيرة'], ['goaml', 'GoAML'], ['archive', 'الأرشيف'], ['pos', 'POS']];
+type Sub = 'sales' | 'register' | 'purch' | 'large' | 'goaml' | 'archive' | 'pos';
+const SUBS: [Sub, string][] = [['sales', 'سجل المبيعات'], ['register', 'السجل الشهري والسنوي'], ['purch', 'سجل المشتريات'], ['large', 'العمليات الكبيرة'], ['goaml', 'GoAML'], ['archive', 'الأرشيف'], ['pos', 'POS']];
 type Got<T> = { data: T | null; err: string; busy: boolean };
 
 /** طلب واحد للخادم بمفتاحه، ولا يكتب جواب قديم فوق طلب أحدث. */
@@ -104,6 +107,51 @@ function SalesLog({ p }: { p: Period }) {
         <Button onClick={() => print()}>طباعة / PDF</Button>
         <Button onClick={() => download(csvName(p, true), withCapNote(csvText(LG_HEAD, lgLines(inv.data || [])), cut), 'text/csv;charset=utf-8')}>تصدير Excel</Button>
       </div>
+    </>
+  );
+}
+
+function Register() {
+  const CUR = useCur();
+  const s = useStored(), [kind, setKind] = useState<RegKind>('month'), [mo, setMo] = useState(bgMonth()), [yr, setYr] = useState(bgMonth().slice(0, 4));
+  const v = kind === 'month' ? mo : yr, bad = registerProblem(kind, v), got = useGet(bad ? null : registerUrl(kind, v), pickRegister), d = got.data;
+  const name = (id: string) => brName(s, id), title = kind === 'month' ? 'السجل الشهري' : 'السجل السنوي';
+  const sum = (k: string, x: { n: number; total: number }) => <div className="flex justify-between gap-3"><span>{k} <span className="num text-[13px] text-muted">({x.n})</span></span><span className="num">{f(x.total)} {CUR}</span></div>;
+  return (
+    <>
+      <div className="no-print flex flex-wrap items-end gap-2">
+        <div role="group" aria-label="نوع السجل" className="flex gap-1.5">
+          {([['month', 'شهري'], ['year', 'سنوي']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={kind === k ? ON : OFF}>{l}</button>)}
+        </div>
+        {kind === 'month'
+          ? <label className="flex flex-col text-[13px]">الشهر<input id="rg_m" type="month" value={mo} onChange={(e) => setMo(e.target.value)} className={IN} /></label>
+          : <label className="flex flex-col text-[13px]">السنة<input id="rg_y" type="number" inputMode="numeric" value={yr} onChange={(e) => setYr(e.target.value)} className={IN + ' w-[120px]'} /></label>}
+      </div>
+      {bad ? <Alert tone="bad">{bad}</Alert> : state(got) || (d ? (
+        <>
+          <div className="flex flex-col gap-0.5">
+            <h3 className="text-[16px] font-extrabold">{String((s.st as { name?: string } | undefined)?.name || '')} · {title}</h3>
+            <p className="num text-[13px] text-muted">{d.period} · بتوقيت بغداد</p>
+            <p className="print-only num text-[13px]">طُبع: {dt(Date.now())} {tm(Date.now())} · بواسطة {s.auth?.user.name}</p>
+          </div>
+          <p className="text-[13px] text-muted">مرتب بوقت البيع. «وقت التسجيل» متى وصل المستند إلى الخادم، فقد يأتي رقم بيع سُجّل دون اتصال بعد رقم أحدث منه.</p>
+          {d.capped ? <Alert tone="warn">{REG_CAP}</Alert> : null}
+          <Table head={['الرقم', 'النوع', 'وقت البيع', 'وقت التسجيل', 'البائع', 'القطع', 'الدفع', 'المبلغ']} empty="لا مستندات في الفترة"
+            rows={d.rows.map((x) => [x.no, REG_KIND[x.kind] + (x.invoice_no ? ' عن ' + x.invoice_no : ''), bgWhen(x.t), bgWhen(x.recorded_at), x.by,
+              x.lines.map((l) => l.name + ' ' + g(l.w) + 'غ ع' + l.k).join('، '), x.pay === 'card' ? 'POS' : 'نقد', f(x.total)])} />
+          <section aria-label="مجاميع السجل" className="flex flex-col gap-1 border-t border-line pt-2">
+            {sum('المبيعات', d.totals.sales)}
+            {sum('شراء الكسر', d.totals.scrap)}
+            {sum('مرتجعات البيع', d.totals.returns)}
+            <div className="flex justify-between gap-3 font-extrabold"><span>صافي المبيعات بعد المرتجعات</span><span className="num">{f(d.totals.net)} {CUR}</span></div>
+          </section>
+          <Sigs />
+          <div className="no-print flex gap-2">
+            <Button onClick={() => print()}>طباعة / PDF</Button>
+            <Button onClick={() => download(regName(d.period), regCsv(d.rows, name, d.capped), 'text/csv;charset=utf-8')}>تصدير Excel</Button>
+          </div>
+        </>
+      ) : null)}
     </>
   );
 }
@@ -263,8 +311,8 @@ export function Compliance({ p, large, reload }: { p: Period; large: Got<LargeBo
       <div role="group" aria-label="سجلات الامتثال" className="no-print flex flex-wrap gap-1.5">
         {SUBS.map(([k, l]) => <button key={k} type="button" aria-pressed={sub === k} onClick={() => setSub(k)} className={sub === k ? ON : OFF}>{l}{(k === 'large' || k === 'goaml') && badge ? <span className="ms-1.5 rounded-full bg-warn px-2 text-[12px] text-bg">{badge}</span> : null}</button>)}
       </div>
-      {['archive', 'pos'].includes(sub) ? null : <p className="no-print text-[13px] text-muted">الفترة من أعلى الشاشة. السجلات من الخادم وتحتاج اتصالاً.</p>}
-      {sub === 'sales' ? <SalesLog p={p} /> : sub === 'purch' ? <Purchases p={p} /> : sub === 'large' || sub === 'goaml' ? <LargeOps p={p} goaml={sub === 'goaml'} large={large} reload={reload} /> : sub === 'archive' ? <Archive /> : <PosLog />}
+      {['archive', 'pos', 'register'].includes(sub) ? null : <p className="no-print text-[13px] text-muted">الفترة من أعلى الشاشة. السجلات من الخادم وتحتاج اتصالاً.</p>}
+      {sub === 'sales' ? <SalesLog p={p} /> : sub === 'register' ? <Register /> : sub === 'purch' ? <Purchases p={p} /> : sub === 'large' || sub === 'goaml' ? <LargeOps p={p} goaml={sub === 'goaml'} large={large} reload={reload} /> : sub === 'archive' ? <Archive /> : <PosLog />}
     </section>
   );
 }
