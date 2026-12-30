@@ -24,8 +24,8 @@ test('BK.4 restoreReady: the typed word exactly and six digits', () => {
   assert.equal(W.CONFIRM_WORD, 'استعادة');
 });
 
-test('BK.4 the audit labels name the server actions', () => {
+test('BK.4 and BK.5 the audit labels name the server actions', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'lib', 'api', 'admin.ts'), 'utf8');
   for (const k of Object.keys(W.BK_AL)) assert.ok(src.includes("'" + k + "'"), k);
-  assert.deepEqual(W.BK_AL, { 'backup.download': 'تنزيل نسخة احتياطية', 'backup.restore': 'استعادة نسخة احتياطية' });
+  assert.deepEqual(W.BK_AL, { 'backup.download': 'تنزيل نسخة احتياطية', 'backup.restore': 'استعادة نسخة احتياطية', 'backup.upload': 'رفع نسخة احتياطية' });
 });

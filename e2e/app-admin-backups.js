@@ -2,7 +2,8 @@
 // الحقيقي بقاعدة ملف ونسخ حقيقية. يثبت: القسم في القائمة للمالك وحده بعد «المديرون» (والمالية والدعم بلا قسم ولا طلب)، والجدول (الوقت والنوع
 // والحجم) والتنبيه، والتنزيل ملفاً باسم النسخة وبمحتواها، ولوحة الاستعادة (ما تفعله، وزر معطّل حتى «استعادة» حرفياً ورمز من 6 أرقام، ورسالة
 // الخادم لرمز خاطئ بلا أثر، و«إلغاء»)، ثم الاستعادة نفسها: المتجر اللاحق يختفي، ونسخة ما قبل الاستعادة في الجدول، ورسالة النجاح، والتدقيق
-// بتسميته في سجل التدقيق. ومراقب CSP لا يلتقط شيئاً.
+// بتسميته في سجل التدقيق. ثم رفع نسخة من خارج الخادم (BK.5): ملف ليس نسخة مرفوض برسالة الخادم بلا أثر، والنسخة في القائمة «مرفوعة»،
+// ولا رفع على PostgreSQL. ومراقب CSP لا يلتقط شيئاً.
 const http=require('http'),fs=require('fs'),os=require('os'),path=require('path'),{JSDOM,ResourceLoader,VirtualConsole}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp,backup}=require('../server'),{totp}=require('../lib/auth/totp.ts'),A=require('../admin');
 const {cspWatch}=require('./csp-watch.js');
@@ -27,7 +28,7 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
   const vc=new VirtualConsole(),v=[],reqs=[],blobs=[],clicks=[];vc.on('jsdomError',e=>{if(!/navigation/i.test(e.message))console.error(e)});
   let watch;
   const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
-   w.fetch=async(u,o)=>{reqs.push(((o&&o.method)||'GET')+' '+u);const r=await fetch(new URL(u,base+'/'),o);if(seed.pg&&String(u).endsWith('/admin/api/backups')){const j=await r.json();j.restore=false;return new Response(JSON.stringify(j),{status:200,headers:{'content-type':'application/json'}})}return r};
+   w.fetch=async(u,o)=>{reqs.push(((o&&o.method)||'GET')+' '+u);if(o&&o.body&&typeof o.body!=='string')o={...o,body:await new Promise((ok,no)=>{const fr=new w.FileReader();fr.onload=()=>ok(Buffer.from(fr.result));fr.onerror=no;fr.readAsArrayBuffer(o.body)})};const r=await fetch(new URL(u,base+'/'),o);if(seed.pg&&String(u).endsWith('/admin/api/backups')){const j=await r.json();j.restore=false;return new Response(JSON.stringify(j),{status:200,headers:{'content-type':'application/json'}})}return r};
    w.URL.createObjectURL=b=>{blobs.push(b);return 'blob:'+base+'/x'+blobs.length};w.URL.revokeObjectURL=()=>{};
    w.HTMLAnchorElement.prototype.click=function(){clicks.push(this.download)};
    w.sessionStorage.setItem('adm_token',seed.token);w.sessionStorage.setItem('adm_admin',JSON.stringify(seed.admin));
@@ -95,9 +96,32 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  assert.ok(!s.$('#bk_rt'),'the panel closed');
  s.csp('restore');
  s.w.close();
+ // 2ب) رفع نسخة من خارج الخادم (BK.5): الشرح، والزر معطّل بلا ملف، وملف ليس نسخة برسالة الخادم بلا أثر، ثم النسخة في القائمة «مرفوعة»
+ s=await screen('/app/admin/backups',so);
+ assert.ok(await until(()=>s.rows().length===2&&s.$('#bk_up')),'the upload section');
+ assert.equal(s.$('#bk_up').textContent,'رفع نسخة من خارج الخادم');
+ const upSec=s.$('section[aria-labelledby="bk_up"]');
+ assert.ok(upSec.textContent.includes('ارفع ملف نسخة نزّلته من هذا الخادم. يُفحص الملف قبل أن يظهر في القائمة: أنه قاعدة بيانات سليمة، وبمخطط هذا الإصدار نفسه، وبسرّ هذا الخادم. والرفع لا يغيّر شيئاً في البيانات، والاستعادة منه بعده بالتأكيد نفسه.'));
+ assert.equal(s.d.querySelector('label[for="bk_file"]').textContent,'ملف النسخة');
+ const upBtn=()=>s.btn('رفع النسخة',upSec);assert.equal(upBtn().disabled,true,'no file, no upload');
+ const pickFile=(bytes,name)=>{const el=s.$('#bk_file');Object.defineProperty(el,'files',{configurable:true,value:[new s.w.File([bytes],name)]});el.dispatchEvent(new s.w.Event('change',{bubbles:true}))};
+ const before=fs.readdirSync(bdir).sort();
+ pickFile(Buffer.from('not a database at all, but long enough'),'x.db');await wait(50);assert.equal(upBtn().disabled,false);
+ s.click(upBtn());assert.ok(await until(()=>upSec.textContent.includes('الملف ليس نسخة قاعدة بيانات صالحة.')),'the server message');
+ assert.deepEqual(fs.readdirSync(bdir).sort(),before,'nothing added');
+ pickFile(fs.readFileSync(path.join(bdir,daily)),daily);assert.ok(await until(()=>!upSec.textContent.includes('الملف ليس نسخة')),'a new file clears the message');s.click(upBtn());
+ assert.ok(await until(()=>s.text().includes('رُفعت النسخة وظهرت في القائمة: ')),'done');
+ const upName=fs.readdirSync(bdir).find(f=>f.startsWith('dhahab-upload-'));assert.ok(upName,'the uploaded file');
+ assert.ok(s.text().includes('رُفعت النسخة وظهرت في القائمة: '+upName+'.'));
+ assert.ok(fs.readFileSync(path.join(bdir,upName)).equals(fs.readFileSync(path.join(bdir,daily))),'byte for byte');
+ assert.ok(await until(()=>s.rows().length===3),'the list again');assert.ok(s.rows().some(r=>r[1]==='مرفوعة'),'as «upload»');
+ assert.ok(!upSec.textContent.includes('الملف ليس نسخة'),'the old message is gone');
+ assert.deepEqual(stores(),['متجر قبل النسخة'],'uploading changes nothing');
+ s.csp('upload');s.w.close();
  // 3) على PostgreSQL (الخادم يقول restore false): القائمة والتنزيل وحدهما وسطر يقول ذلك
  s=await screen('/app/admin/backups',{...so,pg:true});
- assert.ok(await until(()=>s.rows().length===2));
+ assert.ok(await until(()=>s.rows().length===3));
+ assert.ok(!s.$('#bk_up'),'no upload on PostgreSQL');
  assert.ok(s.text().includes('قاعدة البيانات على PostgreSQL، فالاستعادة من خارج التطبيق. هنا القائمة والتنزيل وحدهما.'));
  assert.equal(s.btn('استعادة',s.d.querySelector(s.T)),undefined,'no restore button');assert.ok(s.btn('تنزيل',s.d.querySelector(s.T)),'download stays');
  s.csp('pg');s.w.close();
@@ -105,8 +129,8 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  s=await screen('/app/admin/audit',so);
  assert.ok(await until(()=>s.text().includes('استعادة نسخة احتياطية')),'the restore in the audit');
  // التنزيل سُجّل قبل الاستعادة في قاعدة صارت نسخة ما قبل الاستعادة، فلا يظهر هنا؛ وتسميته تظهر بعد تنزيل جديد
- s.w.close();s=await screen('/app/admin/backups',so);assert.ok(await until(()=>s.rows().length===2));s.click(s.btn('تنزيل',s.d.querySelector(s.T)));assert.ok(await until(()=>s.clicks.length===1));s.w.close();
- s=await screen('/app/admin/audit',so);assert.ok(await until(()=>s.text().includes('تنزيل نسخة احتياطية')),'and the download');
+ s.w.close();s=await screen('/app/admin/backups',so);assert.ok(await until(()=>s.rows().length===3));s.click(s.btn('تنزيل',s.d.querySelector(s.T)));assert.ok(await until(()=>s.clicks.length===1));s.w.close();
+ s=await screen('/app/admin/audit',so);assert.ok(await until(()=>s.text().includes('تنزيل نسخة احتياطية')),'and the download');assert.ok(s.text().includes('رفع نسخة احتياطية'),'and the upload');
  s.csp('audit');s.w.close();
  srv.close();fs.rmSync(dir,{recursive:true,force:true});
  console.log('app-admin-backups OK');

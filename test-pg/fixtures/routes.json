@@ -1107,6 +1107,13 @@
     },
     {
       "method": "POST",
+      "pattern": "/backups/upload",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
       "pattern": "/legal",
       "roles": [
         "owner"

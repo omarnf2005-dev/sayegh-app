@@ -182,7 +182,7 @@ function createApp(db?: any, opts: any = {}) {
   apiUsers.register(R, { db, HttpErr, fails }); // M1.6.4: مسارات المستخدمين وTOTP وكلمة المرور في lib/api/routes/users.ts (نُقلت بلا تغيير منطق)
 
   routes.register(R, { db, need, HttpErr, archiveDir });
-  const pub = routes.publicHandler(db), adm = require('./admin.ts').handler(db, { uploadDir, backupDir: opts.backupDir, quiesceMs: opts.quiesceMs }); // BK.2 وBK.3: backupDir (وإلا BACKUP_DIR) ومهلة الصيانة للاختبارات // M1.6.8: معالج /admin/api في lib/api/admin.ts
+  const pub = routes.publicHandler(db), adm = require('./admin.ts').handler(db, { uploadDir, backupDir: opts.backupDir, quiesceMs: opts.quiesceMs, uploadMax: opts.uploadMax }); // BK.2 وBK.3 وBK.5: backupDir (وإلا BACKUP_DIR) ومهلة الصيانة وحد الرفع للاختبارات // M1.6.8: معالج /admin/api في lib/api/admin.ts
   const open_ = new Set(['/auth/register', '/auth/login', '/health', '/auth/config', '/auth/google/register', '/auth/google/login', '/legal/current']);
   return async (req?: any, res?: any) => track(async () => { // BK.1: كل طلب عمل جارٍ يعدّه وضع الصيانة
     const send = (s?: any, o?: any, extra: any = {}) => { res.writeHead(s, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'GET,POST,OPTIONS', 'access-control-expose-headers': HEADER, ...extra }); res.end(JSON.stringify(o)); }; // M1.6.12 (PERF-6): مؤشّر الصفحة التالية في x-next-cursor، ومكشوف لـ CORS

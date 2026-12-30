@@ -21,18 +21,20 @@ export class AdminApiError extends Error {
   }
 }
 type Res = { ok: boolean; status: number; headers: { get(k: string): string | null }; json(): Promise<unknown>; blob(): Promise<Blob> };
-export type AdminFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<Res>;
+export type AdminFetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string | Blob }) => Promise<Res>;
 export type Result = { body: Record<string, unknown>; next: string | null };
 export type AdminApi = {
   call(method: string, path: string, body?: unknown): Promise<Result>;
   all(path: string, fields: string[]): Promise<Record<string, unknown>>;
   file(path: string, failure: string): Promise<Blob>;
+  upload(path: string, data: Blob): Promise<Result>;
 };
 
 export function createAdminApi(fetchFn: AdminFetch, storage: SessionStorage, onExpired: () => void = () => {}): AdminApi {
   const token = (): string => readSession(storage)?.token || '';
-  const send = async (method: string, path: string, tok: string, body?: unknown): Promise<Res> => {
+  const send = async (method: string, path: string, tok: string, body?: unknown, raw?: Blob): Promise<Res> => {
     try {
+      if (raw) return await fetchFn(BASE + path, { method, headers: { 'content-type': 'application/octet-stream', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: raw }); // BK.5: ملف خام
       return await fetchFn(BASE + path, { method, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     } catch {
       throw new AdminApiError(OFFLINE, 0, '', true);
@@ -40,8 +42,8 @@ export function createAdminApi(fetchFn: AdminFetch, storage: SessionStorage, onE
   };
   // M3.8.2 (فشل CI على #277): 401 لطلب أُرسل برمز قديم لا يمحو جلسة جديدة ولا يعيد رسالة الانتهاء، فيُمحى وحده ما أُرسل الطلب به.
   const expire = (tok: string) => { if (tok && token() === tok) { clearSession(storage); onExpired(); } throw new AdminApiError(EXPIRED, 401, 'AUTH'); };
-  const call = async (method: string, path: string, body?: unknown): Promise<Result> => {
-    const tok = token(), r = await send(method, path, tok, body);
+  const call = async (method: string, path: string, body?: unknown, raw?: Blob): Promise<Result> => {
+    const tok = token(), r = await send(method, path, tok, body, raw);
     let j: unknown = {};
     try { j = await r.json(); } catch { j = {}; }
     const o = (j && typeof j === 'object' ? j : {}) as Record<string, unknown>;
@@ -67,5 +69,7 @@ export function createAdminApi(fetchFn: AdminFetch, storage: SessionStorage, onE
     if (!r.ok) throw new AdminApiError(failure, r.status);
     return r.blob();
   };
-  return { call, all, file };
+  /** BK.5: ملف خام (نسخة احتياطية) بجواب JSON كـ call. */
+  const upload = (path: string, data: Blob): Promise<Result> => call('POST', path, undefined, data);
+  return { call: (m: string, p: string, b?: unknown) => call(m, p, b), all, file, upload };
 }
