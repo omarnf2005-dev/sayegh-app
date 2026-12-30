@@ -2,6 +2,7 @@
 // منطق ولا حذف سطر؛ الأنواع وحدها مضافة وتُمحى عند التجريد. server.js يستورد createApp ويعيد تصديرها، وroutes.js غلاف يعيد تصدير register.
 // ترتيب الاستيرادات أدناه ترتيب تحميل الوحدات نفسه: ما كان routes.js يحمّله، ثم ما كان server.js يحمّله بعده. ومعالج /admin/api يبقى
 // كسولاً عبر createRequire كما كان يُحمَّل داخل createApp.
+import { track, inMaintenance, MAINTENANCE_MSG } from './maintenance.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -183,11 +184,13 @@ function createApp(db?: any, opts: any = {}) {
   routes.register(R, { db, need, HttpErr, archiveDir });
   const pub = routes.publicHandler(db), adm = require('./admin.ts').handler(db, { uploadDir }); // M1.6.8: معالج /admin/api في lib/api/admin.ts
   const open_ = new Set(['/auth/register', '/auth/login', '/health', '/auth/config', '/auth/google/register', '/auth/google/login', '/legal/current']);
-  return async (req?: any, res?: any) => {
+  return async (req?: any, res?: any) => track(async () => { // BK.1: كل طلب عمل جارٍ يعدّه وضع الصيانة
     const send = (s?: any, o?: any, extra: any = {}) => { res.writeHead(s, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'GET,POST,OPTIONS', 'access-control-expose-headers': HEADER, ...extra }); res.end(JSON.stringify(o)); }; // M1.6.12 (PERF-6): مؤشّر الصفحة التالية في x-next-cursor، ومكشوف لـ CORS
     if (req.method === 'OPTIONS') return send(204, {});
     try {
       const url = new URL(req.url, 'http://x');
+      // BK.1: أثناء الاستعادة يُرفض كل طلب يمسّ القاعدة، وتبقى ملفات الواجهة (/app/ و/ والملفات الثابتة) تُخدم
+      if (inMaintenance() && !((req.method === 'GET' || req.method === 'HEAD') && (STATIC[url.pathname] || url.pathname === '/' || url.pathname === '/index.html' || url.pathname === '/app' || url.pathname.startsWith('/app/')))) throw new HttpErr(503, MAINTENANCE_MSG, 'MAINTENANCE');
       if (await adm(req, res, url)) return;
       if (await pub(req, res, url)) return;
       // M4.0.1 ثم M4.1.2 (docs/migration-plan.md «M4.1: PR plan»، القرار 2): / يخدم الواجهة الجديدة، وبلا بناء صفحة قصيرة تقول إن الواجهة
@@ -248,7 +251,7 @@ function createApp(db?: any, opts: any = {}) {
       if (e instanceof billing.BillingError) return send(e.status, { error: e.code, message: e.message, details: e.details });
       console.error(e); send(500, { error: 'SERVER', message: 'خطأ داخلي' });
     }
-  };
+  });
 }
 
 export { createApp, register };
