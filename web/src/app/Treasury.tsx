@@ -43,7 +43,7 @@ export function Treasury() {
   const CUR = useCur();
   const s = useStored();
   const role = s.auth?.user.role, owner = role === 'owner';
-  if (role === 'seller') return <AppShell section="home"><h1 className="text-screen font-extrabold">الخزينة</h1><Alert>الخزينة للمالك والمحاسب.</Alert></AppShell>;
+  if (role !== 'owner' && role !== 'accountant') return <AppShell section="home"><h1 className="text-screen font-extrabold">الخزينة</h1><Alert>الخزينة للمالك والمحاسب.</Alert></AppShell>;
   const t = treasury(s), alert = priceAlert(s), pt = typeof s.pt === 'number' ? s.pt : 0;
   const box = (k: string, v: ReactNode, gold = false) => (
     <div className={CARD + (gold ? ' border-gold bg-gold/10' : '')}><div className="text-[13px] text-muted">{k}</div><div className="num text-[24px] font-extrabold">{v}</div></div>

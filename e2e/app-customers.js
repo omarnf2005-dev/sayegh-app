@@ -136,7 +136,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  s=await screen(seedFor(sl,x=>{x.cu=[{id:cu1,name:'زينب عبد الله',phone:'9647902223141',active:1,token:'tk-seen'}];x.readSid=A}),'/app/customers',true);
  await s.press(s.row(cu1));assert.ok(await until(()=>s.$('#cp_n')&&s.btn('مراسلة واتساب')));assert.equal(s.btn('رابط البوابة'),undefined,'not for the seller even with a token');s.w.close();
  // 7) المحاسب: لا شاشة ولا قراءة ولا قسم
- s=await screen(seedFor(ac));assert.ok(await until(()=>/الزبائن للمالك والبائع\./.test(s.text())));await wait(300);
+ s=await screen(seedFor(ac));assert.ok(await until(()=>/الزبائن للمالك ومدير الفرع والبائع\./.test(s.text())));await wait(300);
  assert.ok(!s.w.__req.some(u=>/\/customers\//.test(u)),'no customers request');assert.ok(![...s.d.querySelectorAll('nav[aria-label=الأقسام] a')].some(a=>a.textContent==='الزبائن'),'no section');s.w.close();
  // 8) قبل القراءة الأولى: لا كتابة
  s=await screen(seedFor(r,x=>{x.cu=[{id:cu2,name:'حسين كاظم',phone:'',active:1}]}),'/app/customers',true);

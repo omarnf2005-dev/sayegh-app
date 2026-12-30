@@ -72,6 +72,6 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.ok(await until(()=>/تحديث سعر\s*مرفوضة/.test(s.sec('rv_r').textContent)),'the seller\'s refused operation: '+s.sec('rv_r').textContent);
  assert.equal(s.$('#rv_c'),null,'no conflicts for the seller');assert.ok(!s.w.__req.some(u=>u.includes('/conflicts')),'no conflicts request');s.w.close();
  // 3) المحاسب
- s=await screen(seedFor(ac));assert.ok(await until(()=>/المراجعة للمالك والبائع\./.test(s.text())));s.w.close();
+ s=await screen(seedFor(ac));assert.ok(await until(()=>/المراجعة للمالك ومدير الفرع والبائع\./.test(s.text())));s.w.close();
  srv.close();console.log('app-review OK');process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1)});

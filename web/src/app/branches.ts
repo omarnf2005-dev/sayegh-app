@@ -11,6 +11,12 @@ export const canSee = (s: State): boolean => s.auth?.user.role === 'owner';
 export const branches = (s: State): Branch[] => (Array.isArray(s.br) ? (s.br as Branch[]) : []);
 export const brOf = (i: Item): string => i.branch || 'main';
 export const brName = (s: State, id: string): string => branches(s).find((b) => b.id === id)?.name || id;
+/** BM.7: «تعرض بيانات فرع {الفرع} وحده.» لفرع المستخدم (myBr من /state)، والاسم الذي يبدأ بـ «فرع» أو «الفرع» بلا تكرار الكلمة،
+ *  والرئيسي باسمه قبل أن تُقرأ الفروع. */
+export function branchOnly(s: State): string {
+  const id = String(s.myBr || 'main'), n = branches(s).find((b) => b.id === id)?.name || (id === 'main' ? 'الفرع الرئيسي' : id);
+  return 'تعرض بيانات ' + (/^(ال)?فرع/.test(n) ? n : 'فرع ' + n) + ' وحده.';
+}
 
 export type BrWorth = { n: number; w: number; v: number; missing: number };
 /** لكل فرع: عدد القطع المملوكة ووزنها وقيمتها بسعر اليوم (المعدن والمصنعية)، وعدد ما لا سعر لعياره. */

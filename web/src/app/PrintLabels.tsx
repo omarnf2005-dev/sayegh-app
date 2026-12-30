@@ -84,7 +84,7 @@ export function PrintLabels() {
   const why = (r: 'not_ascii' | 'too_wide') => pl.qr.filter((p) => p.fit.kind === 'qr' && p.fit.why === r).map((p) => p.item);
   const block = !job ? 'لا ملصقات للطباعة الآن: افتح الطباعة من تفاصيل القطعة أو من المخزون.'
     : job.test ? (role === 'owner' ? '' : 'الملصق التجريبي للمالك وحده.')
-      : role !== 'owner' && role !== 'seller' ? 'طباعة الملصقات للمالك والبائع.'
+      : role !== 'owner' && role !== 'seller' && role !== 'manager' ? 'طباعة الملصقات للمالك ومدير الفرع والبائع.'
         : !x.on ? 'ملصقات الباركود معطّلة لهذا المتجر: يفعّلها المالك من إعدادات المتجر.' : '';
 
   function go() {

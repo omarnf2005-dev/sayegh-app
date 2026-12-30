@@ -24,7 +24,7 @@ const To = ({ to, className, children }: { to: string | null; className: string;
 export function Home() {
   const CUR = useCur();
   const s = useStored();
-  const role = s.auth?.user.role, owner = role === 'owner', seller = role === 'seller', acc = role === 'accountant';
+  const role = s.auth?.user.role, owner = role === 'owner', mine = role === 'seller', mgr = role === 'manager', seller = mine || mgr, acc = role === 'accountant'; // BM.7: مدير الفرع كالبائع، ومبيعاته مبيعات فرعه
   const prices = (s.prices || {}) as Record<string, number>, mg = mithqal(s);
   const ph = (Array.isArray(s.ph) ? s.ph : []) as { t: number; by: string }[], pt = typeof s.pt === 'number' ? s.pt : 0;
   const alert = priceAlert(s), sa = salesToday(s), tr = treasury(s), due = dueAmanat(s), un = unstamped(s), list = needs(s), inv = recentInvoices(s);
@@ -63,8 +63,8 @@ export function Home() {
         </div>
       </section>
       <section aria-label="أرقام اليوم" className={'grid grid-cols-2 gap-3 ' + (seller ? 'md:grid-cols-3' : 'md:grid-cols-4')}>
-        <To to={seller ? '/invoices' : '/reports'} className={CARD + ' text-ink no-underline'}>
-          <div className="text-[13px] text-muted">مبيعات اليوم{seller ? ' (فواتيرك)' : ''}</div>
+        <To to={mine ? '/invoices' : '/reports'} className={CARD + ' text-ink no-underline'}>
+          <div className="text-[13px] text-muted">مبيعات اليوم{mine ? ' (فواتيرك)' : mgr ? ' (فرعك)' : ''}</div>
           <div className="num text-[24px] font-extrabold">{f(sa.total)} <small className="text-[13px] text-muted">{CUR}</small></div>
           <div className="text-[13px] text-muted">{sa.n} فاتورة{sa.card ? ' · ' + sa.card + ' بالبطاقة' : ''}</div>
         </To>

@@ -6,11 +6,13 @@ export type Rej = { t: number; type: string; status: string; msg?: string };
 export type Sl = { t: number; type: string; status: string; msg?: string };
 export type Cf = { id: number; op_id?: string; reason: string; op: { type?: string }; t: number; status?: string };
 export const SL_SHOWN = 25;
-/** للمالك والبائع كما NAV في القديمة (القرار 9). */
-export const canSee = (s: State): boolean => s.auth?.user.role === 'owner' || s.auth?.user.role === 'seller';
+/** للمالك والبائع كما NAV في القديمة (القرار 9)، ومدير الفرع (BM.7). */
+export const canSee = (s: State): boolean => ['owner', 'seller', 'manager'].includes(s.auth?.user.role || '');
+/** تعارضات الخادم للمالك، ولمدير الفرع تعارضات فرعه (BM.4b). */
+export const seesCf = (s: State): boolean => s.auth?.user.role === 'owner' || s.auth?.user.role === 'manager';
 export const rejOf = (s: State): Rej[] => (Array.isArray(s.rej) ? (s.rej as Rej[]) : []);
 export const slOf = (s: State): Sl[] => (Array.isArray(s.sl) ? (s.sl as Sl[]) : []).slice(0, SL_SHOWN);
-export const cfOf = (s: State): Cf[] => (s.auth?.user.role === 'owner' && Array.isArray(s.cf) ? (s.cf as Cf[]) : []);
+export const cfOf = (s: State): Cf[] => (seesCf(s) && Array.isArray(s.cf) ? (s.cf as Cf[]) : []);
 export const rejTag = (r: { status: string }): string => (r.status === 'conflict' ? 'تعارض' : 'مرفوضة');
 export const slTag = (r: { status: string }): string => (r.status === 'applied' ? 'نجحت' : r.status === 'conflict' ? 'تعارض' : 'فشلت');
 /** نوع العملية في التعارض بالعربية (القديمة تعرض الرمز الإنجليزي كما هو). */

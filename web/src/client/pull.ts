@@ -23,7 +23,7 @@ export async function pullState(storage: Storage, api: Api): Promise<void> {
   const inv = rows((await api('GET', '/invoices?op=1')).body);
   const ph = rows((await api('GET', '/prices/history?days=30')).body);
   const au = role !== 'seller' ? rows((await api('GET', '/audit?limit=300')).body) : null;
-  const cf = role === 'owner' ? await api('GET', '/conflicts') : null;
+  const cf = role === 'owner' || role === 'manager' ? await api('GET', '/conflicts') : null; // BM.7: ومدير الفرع تعارضات فرعه
   update(storage, (st) => {
     if (!st.auth || st.auth.store_id !== auth.store_id) return; // خرج أو دخل متجراً آخر أثناء القراءة
     Object.assign(st, {
