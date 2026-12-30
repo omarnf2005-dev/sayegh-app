@@ -11,6 +11,7 @@ import * as billing from '../domain/billing.ts';
 import * as payments from '../domain/payments.ts';
 import * as pricesMod from '../domain/prices.ts';
 import * as msgs from '../domain/messages.ts';
+import { pruneGuard } from '../auth/guard.ts'; // FX.5b: حذف عدّادات الدخول القديمة
 import * as snapshots from '../domain/snapshots.ts';
 import { archiveMonths } from '../domain/archive.ts'; // routes.archiveMonths في server.js كانت إعادة تصدير لهذه الدالة نفسها
 import { loadSecret } from '../auth/token.ts';
@@ -51,7 +52,7 @@ async function run() {
   const mirror = process.env.BACKUP_MIRROR_DIR, adir = process.env.ARCHIVE_DIR || './archives';
   const bk2 = async () => { await bk(); try { const f = await backup(db, bdir); if (mirror) { fs.mkdirSync(mirror, { recursive: true }); fs.copyFileSync(f, path.join(mirror, path.basename(f))); } await archiveMonths(db, adir); } catch (e: any) { console.error('[أرشفة] فشل:', e.message); } };
   await bk2(); setInterval(() => background(bk2).catch((e?: any) => console.error('[أرشفة] فشل:', e.message)), 6 * 3600e3).unref(); // archiveMonths غير متزامنة (M1.2b-3a PR 7b): الأولى تُنتظر قبل الاستماع كما كانت، والمؤقّت بـ .catch
-  const tk = () => billing.tick(db).then(() => payments.expireOrders(db)).then(() => msgs.lifecycleTick(db)).catch((e?: any) => console.error('[اشتراكات] tick:', e.message)); // تسجيل انتقالات حالة الاشتراك
+  const tk = () => billing.tick(db).then(() => payments.expireOrders(db)).then(() => msgs.lifecycleTick(db)).then(() => pruneGuard(db, Date.now())).catch((e?: any) => console.error('[اشتراكات] tick:', e.message)); // FX.5b: ومعه حذف عدّادات الدخول التي لم تُلمس 24 ساعة // تسجيل انتقالات حالة الاشتراك
   tk(); setInterval(() => background(tk), 10 * 60e3).unref(); // BK.1: المهام الخلفية تتخطّى دورتها أثناء الصيانة
   const sn = () => snapshots.takeDailySnapshots(db).catch((e?: any) => console.error('[لقطة يومية] فشل:', e.message)); // P5-S1.2: rev 1 لكل متجر مرة في اليوم (يوم بغداد منذ P5-S2.1)
   sn(); setInterval(() => background(sn), 3600e3).unref();

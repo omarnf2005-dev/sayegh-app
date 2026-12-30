@@ -20,8 +20,8 @@ function register(R?: any, { db, HttpErr, opts, fails }: any = {}) {
   R('GET', '/auth/config', async () => ({ google_client_id: gclient() || null }));
   // @ts-expect-error TS6133: q وa غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('POST', '/auth/register', async (q?: any, body?: any, a?: any, rq?: any) => users.register(db, body, rq.ip));
-  // @ts-expect-error TS6133: q غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
-  R('POST', '/auth/login', async (q?: any, body?: any) => { const r = await users.login(db, fails, body); return 'choose' in r ? r : issue(r.user, r.storeName); });
+  // @ts-expect-error TS6133: q وa غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
+  R('POST', '/auth/login', async (q?: any, body?: any, a?: any, rq?: any) => { const r = await users.login(db, fails, body, rq.ip); return 'choose' in r ? r : issue(r.user, r.storeName); }); // FX.5b: العنوان للعدّادات
   // @ts-expect-error TS6133: q وa غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('POST', '/auth/google/register', async (q?: any, body?: any, a?: any, rq?: any) => {
     const g = await gverify(body.credential), r = await users.googleRegister(db, g, body.store_name, body, rq.ip);
