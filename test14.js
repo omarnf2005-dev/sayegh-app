@@ -13,7 +13,9 @@ const secretOf = () => { const d = new DatabaseSync(file); try { return d.prepar
 test('admin-create: creates an owner and prints name, success, and the TOTP secret once (no password, no hash)', async () => {
   const lines = []; await run({ name: 'owner-one', dbFile: file, prompt: seq('long-enough-1', 'long-enough-1'), out: (s) => lines.push(s) });
   assert.deepEqual(rows().map((r) => ({ ...r })), [{ name: 'owner-one', role: 'owner', active: 1 }]);
-  const all = lines.join('\n'), { s, h } = secretOf();
+  // FX.7b (SEC-6، موافقة المالك الصريحة 2026-12-30): البذرة مشفّرة في الراحة، فيُقارَن ما طُبع بالعمود بعد فكّه، والعمود نفسه v2:<kid>: بلا البذرة
+  const all = lines.join('\n'), { s: raw, h } = secretOf(), s = require('./lib/auth/totp.ts').openSeed(raw);
+  assert.ok(raw.startsWith('v2:' + require('./lib/auth/keys.ts').currentKid('totp-secret') + ':') && !raw.includes(s), 'sealed at rest');
   assert.ok(s && s.length >= 16);
   assert.equal(lines.filter((l) => l === s).length, 1); assert.equal(all.split(s).length - 1, 1);
   assert.equal(lines[2], 'احفظ هذا السر الآن في تطبيق المصادقة. لن يُعرض مرة أخرى.'); assert.equal(lines[3], s); assert.match(lines[4], /Clear-Host/);

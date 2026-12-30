@@ -12,7 +12,7 @@ import * as metrics from '../domain/metrics.ts';
 import * as snapshots from '../domain/snapshots.ts';
 import { healthScores, SIGNALS } from '../domain/health.ts';
 import { actionLists, LISTS } from '../domain/actions.ts';
-import { verifyTotp } from '../auth/totp.ts';
+import { seedOk, sealSeed, isSealed } from '../auth/totp.ts'; // FX.7 (SEC-6): البذرة مشفّرة في الراحة
 import { makeToken, readToken, SESSION_MS } from '../auth/admin-token.ts';
 import { sessionLive } from '../auth/token.ts'; // FX.6 (SEC-4)
 import { clientOf } from '../db/client-of.ts';
@@ -269,7 +269,7 @@ R('POST', '/admins/:id', OWN, async (c?: any) => {
       await tx.run('UPDATE platform_admins SET name=? WHERE id=?', [n, a.id]); nm = n;
     }
     let out: Rec = {};
-    if (c.body.reset_totp === true) { const s = newTotpSecret(); await tx.run('UPDATE platform_admins SET totp_secret=? WHERE id=?', [s, a.id]); out = { totp_secret: s, otpauth: otpauth(nm, s) }; }
+    if (c.body.reset_totp === true) { const s = newTotpSecret(); await tx.run('UPDATE platform_admins SET totp_secret=? WHERE id=?', [sealSeed(s), a.id]); out = { totp_secret: s, otpauth: otpauth(nm, s) }; }
     // FX.6 (SEC-4): تغيير الاسم أو التحقق الثنائي أو كلمة المرور أو الدور، أو التعطيل، يرفع إصدار جلسة المدير فتنتهي جلساته الأخرى،
     // ومن عدّل نفسه يبقى جهازه داخلاً. الاسم والتحقق الثنائي قبل فحص كلمة المرور الضعيفة لأنهما يبقيان مكتوبين بعده
     let bumped = false;
@@ -371,7 +371,7 @@ R('POST', '/backups/:name/restore', OWN, async (c?: any) => {
   if (!f) throw new AdminError(404, 'NOT_FOUND', 'النسخة غير موجودة');
   need(c.body.confirm === 'استعادة', 'اكتب «استعادة» للتأكيد.', 'CONFIRM');
   const me = await clientOf(c.db).one('SELECT totp_secret FROM platform_admins WHERE id=?', [c.admin.id]);
-  if (!me || !verifyTotp(me.totp_secret, c.body.code)) throw new AdminError(400, 'BAD_TOTP', 'رمز التحقق غير صحيح');
+  if (!me || !seedOk(me.totp_secret, c.body.code)) throw new AdminError(400, 'BAD_TOTP', 'رمز التحقق غير صحيح');
   try { await checkBackup(f, c.db); } catch (e) { if (e instanceof BackupError) throw new AdminError(e.status, e.code, e.message); throw e; }
   let release: (() => void) | null = null;
   try { release = await quiesce({ keep: 1, timeout: c.opts.quiesceMs || 30e3 }); } catch (e: any) {
@@ -413,7 +413,7 @@ function handler(db?: any, opts: any = {}) {
         // فلا تضيع زيادات العدّاد ولا يمرّ تدفّق متوازٍ من القفل (قبل التحويل كان المقطع كله متزامناً)
         const f = fails.get(key) || { n: 0, until: 0 };
         if (f.until > now) throw new AdminError(429, 'LOCKED', 'محاولات كثيرة، انتظر دقيقة');
-        const codeGood = verifyTotp(a ? a.totp_secret : 'JBSWY3DPEHPK3PXP', String(body.code || '')); // بلا short-circuit: نفس العمل لكل محاولة
+        const codeGood = seedOk(a ? a.totp_secret : 'JBSWY3DPEHPK3PXP', String(body.code || '')); // بلا short-circuit: نفس العمل لكل محاولة
         const good = !!a && pwGood && codeGood;
         if (!good) {
           f.n++; if (f.n >= 5) { f.until = now + 60e3; f.n = 0; } fails.set(key, f);
@@ -421,6 +421,7 @@ function handler(db?: any, opts: any = {}) {
           await clientOf(db).run("INSERT INTO platform_audit(t,admin_id,admin_name,role,action,reason) VALUES(?,NULL,?,'','admin.login_failed','')", [now, name.slice(0, 80)]); // الاسم المُدخَل فقط، بلا كلمة مرور أو رمز
           throw new AdminError(401, 'AUTH', 'بيانات الدخول أو رمز التحقق غير صحيحة'); }
         fails.delete(key); await clearPair(db, gk); await clientOf(db).run('UPDATE platform_admins SET last_login=? WHERE id=?', [now, a.id]);
+        if (!isSealed(a.totp_secret)) await clientOf(db).run('UPDATE platform_admins SET totp_secret=? WHERE id=? AND totp_secret=?', [sealSeed(a.totp_secret), a.id, a.totp_secret]); // FX.7: البذرة الصريحة القديمة تُشفَّر عند أول دخول ناجح
         await clientOf(db).run("INSERT INTO platform_audit(t,admin_id,admin_name,role,action,reason,ip) VALUES(?,?,?,?,'admin.login','',?)", [now, a.id, a.name, a.role, ip]);
         return send(200, { token: makeToken(a, now), admin: { id: a.id, name: a.name, role: a.role }, expires_at: now + SESSION_MS }), true;
       }
