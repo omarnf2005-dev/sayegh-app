@@ -17,7 +17,7 @@ import { makeToken, readToken, SESSION_MS } from '../auth/admin-token.ts';
 import { sessionLive } from '../auth/token.ts'; // FX.6 (SEC-4)
 import { clientOf } from '../db/client-of.ts';
 import { clientIp } from './http.ts';
-import { guardKeys, isLocked, recordFail, clearPair } from '../auth/guard.ts'; // FX.5b: لكل IP ولكل زوج في القاعدة
+import { guardKeys, isLocked, recordFail, clearPair, hitRate } from '../auth/guard.ts'; // FX.5b: لكل IP ولكل زوج في القاعدة، وP8a.2: حدّ المعدل
 import { backupsView, backupPath, checkBackup, restoreFrom, saveUpload, BackupError, UPLOAD_MAX, UPLOAD_MSG } from '../domain/backups.ts';
 import { quiesce } from './maintenance.ts';
 import { pipeline } from 'node:stream/promises';
@@ -403,6 +403,9 @@ function handler(db?: any, opts: any = {}) {
         try { body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}; } catch { throw bad('JSON غير صالح', 'BAD_JSON'); } if (body === null || typeof body !== 'object') body = {};
       }
       if (sub === '/login' && req.method === 'POST') {
+        const ipr = clientIp(req); // P8a.2: 300 محاولة دخول من العنوان في 10 دقائق، كدخول المتجر، قبل أي قراءة
+        const wait = ipr ? await hitRate(db, '/admin/api/login|ip:' + ipr, { max: 300, win: 10 * 60e3 }, now) : 0;
+        if (wait) { send(429, { error: 'RATE_LIMITED', message: 'محاولات كثيرة، انتظر قليلاً' }, { 'retry-after': String(Math.ceil(wait / 1000)) }); return true; }
         const name = String(body.name || '').trim(), key = name.toLowerCase();
         if ((fails.get(key) || { n: 0, until: 0 }).until > now) throw new AdminError(429, 'LOCKED', 'محاولات كثيرة، انتظر دقيقة'); // رفض مبكر رخيص؛ القرار الحاسم أدناه بعد القراءة
         const gk = guardKeys(clientIp(req), 'admin:' + key); // FX.5b: العنوان من clientIp (خلف الوسيط)، لا عنوان المقبس وحده

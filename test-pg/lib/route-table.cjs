@@ -78,7 +78,7 @@ async function buildTable() {
       let bodyLimit = null;
       if (method === 'POST') {
         const token = open ? undefined : tokens[roles[0]];
-        for (const L of [2e6, 3.2e6]) {
+        for (const L of [65536, 2e6, 3.2e6]) { // P8a.2: 64 KB لكل مسار إلا المزامنة وإثبات الدفع
           if ((await call(base, method, p, { token, raw: pad(L + 1) })).s === 413) { bodyLimit = (await call(base, method, p, { token, raw: pad(L) })).s === 413 ? 'below ' + L : L; break; }
         }
         if (bodyLimit === null) bodyLimit = 'none up to 3200001';
