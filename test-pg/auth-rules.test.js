@@ -139,6 +139,17 @@ test('FX.1 TOTP disable: wrong codes and wrong passwords share the re-setup coun
   });
 });
 
+test('FX.5a change own password: a wrong current password is refused and changes nothing (the check awaits the hash)', async () => {
+  await both(async ({ db, one, name }) => {
+    const sid = await register(db, 'متجر تغيير كلمة المرور ' + name), a = await ownerOf(one, sid), fails = new Map(), was = await one('SELECT hash FROM users WHERE id=?', [a.id]);
+    const r = await rejectOf(() => U.changePassword(db, fails, a, { old: 'wrong-pass-1', new: 'owner-pass-9' }));
+    assert.equal(r.code, 'AUTH'); assert.equal(r.message, 'كلمة المرور الحالية غير صحيحة');
+    assert.equal((await one('SELECT hash FROM users WHERE id=?', [a.id])).hash, was.hash, `${name}: unchanged`);
+    assert.deepEqual(await U.changePassword(db, fails, a, { old: PW, new: 'owner-pass-9' }), { ok: true });
+    assert.equal((await U.login(db, fails, { store_id: sid, name: 'المالك', password: 'owner-pass-9' })).user.id, a.id, `${name}: the new password signs in`);
+  });
+});
+
 // ---- the limits of sign-up and of passwords ----
 test('sign-up: user name 60 characters at most, password 8 at least, the e-mail domain ends in two letters at least', async () => {
   await both(async ({ db, name }) => {

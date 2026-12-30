@@ -3,6 +3,7 @@
 // (server.js وbin/admin-create.js) يستورد هذا الملف. استيراد server الكسول لـ b32enc وverifyTotp يبقى كسولاً عبر createRequire حتى
 // M1.5، فلا حلقة عند التحميل (ومنذ M1.5.3 يستوردهما ثابتاً من lib/auth/totp.ts، ورقة بلا استيراد داخلي). و__dirname لصفحة public/admin.html صار مجلد جذر المستودع من import.meta.url. الأنواع تصف ولا تغيّر.
 import crypto from 'node:crypto';
+import { promisify } from 'node:util';
 import * as billing from './billing.ts';
 import './legal.ts'; // M1.6.8: المسارات التي تستعمل legal في lib/api/admin.ts؛ يبقى الاستيراد لترتيب التحميل نفسه
 import './payments.ts'; // M1.6.8: كذلك payments
@@ -26,10 +27,13 @@ class AdminError extends Error { declare status: any; declare code: any; declare
 const bad = (msg?: any, code: any = 'BAD_REQUEST', details?: any) => new AdminError(400, code, msg, details);
 const need = (c?: any, msg?: any, code?: any) => { if (!c) throw bad(msg, code); };
 const jp = (s?: any, d?: any) => { try { const v = JSON.parse(s); return v == null ? d : v; } catch { return d; } };
-const hashPw = (pw?: any, salt?: any) => crypto.scryptSync(String(pw), salt, 64).toString('hex');
-const pwOk = (a?: any, pw?: any) => { const x = Buffer.from(hashPw(pw, a.salt), 'hex'), y = Buffer.from(a.hash, 'hex'); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+// FX.5a (جزء SEC-3): crypto.scrypt غير المتزامن مكان scryptSync في كل طلب. وبصمة المدير الوهمي تُحسب مرة عند التحميل متزامنةً
+// (لا await في أعلى وحدة يستوردها require)، فلا تحجب طلباً.
+const scrypt = promisify(crypto.scrypt) as (pw: any, salt: any, len: number) => Promise<Buffer>;
+const hashPw = async (pw?: any, salt?: any) => (await scrypt(String(pw), salt, 64)).toString('hex');
+const pwOk = async (a?: any, pw?: any) => { const x = Buffer.from(await hashPw(pw, a.salt), 'hex'), y = Buffer.from(a.hash, 'hex'); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 // حساب وهمي ثابت (ليس سراً): يُستخدم عند غياب المدير ليُنفَّذ scrypt في كل محاولة فيتساوى العمل والزمن
-const DUMMY_ADMIN: Rec = { salt: '00112233445566778899aabbccddeeff' }; DUMMY_ADMIN.hash = hashPw('dummy-admin-password', DUMMY_ADMIN.salt);
+const DUMMY_ADMIN: Rec = { salt: '00112233445566778899aabbccddeeff' }; DUMMY_ADMIN.hash = crypto.scryptSync('dummy-admin-password', DUMMY_ADMIN.salt, 64).toString('hex');
 
 // ---------- إنشاء المديرين (يُستعمل من CLI ومن لوحة المالك) ----------
 function newTotpSecret() { return b32enc(crypto.randomBytes(20)); }
@@ -40,7 +44,7 @@ async function createAdmin(db: any, { name, password, role = 'owner' }: any, now
   return withTx(db, tx, async (t?: any) => { // R5: فحص الاسم ثم الإدراج معاملة واحدة (كانا متزامنين بلا await بينهما)
     if (await t.one('SELECT 1 FROM platform_admins WHERE name=?', [name])) throw new AdminError(409, 'EXISTS', 'اسم المدير مستخدم');
     const id = crypto.randomUUID(), salt = crypto.randomBytes(16).toString('hex'), secret = newTotpSecret();
-    await t.run('INSERT INTO platform_admins(id,name,salt,hash,role,totp_secret,active,created_at) VALUES(?,?,?,?,?,?,1,?)', [id, name, salt, hashPw(password, salt), role, secret, now]);
+    await t.run('INSERT INTO platform_admins(id,name,salt,hash,role,totp_secret,active,created_at) VALUES(?,?,?,?,?,?,1,?)', [id, name, salt, await hashPw(password, salt), role, secret, now]);
     return { id, name, role, totp_secret: secret, otpauth: otpauth(name, secret) };
   });
 }
