@@ -19,7 +19,7 @@ const { SRV } = require('../lib/i18n/srv-ar.ts');
 const S = require('../lib/i18n/srv.ts');
 const { counts, files, FIXTURE, ROOT } = require('./lib/srv-i18n-count.cjs');
 
-const USE = /\b(?:srv|gerr)\(\s*'([\w.]+)'|\bSRV\[\s*'([\w.]+)'\s*\]/g;
+const USE = /\b(?:srv|gerr|keyed)\(\s*'([\w.]+)'|\bSRV\[\s*'([\w.]+)'\s*\]/g;
 const used = () => {
   const out = new Map();
   for (const p of files()) {
@@ -51,6 +51,25 @@ test('srv(), carry() and srvFields()', () => {
   const e2 = new Error('نص'); S.carry(e2, 'نص');
   assert.deepEqual(S.srvFields(e2), {}, 'a plain message carries nothing');
   assert.deepEqual(S.srvFields(null), {});
+});
+
+test('the engine (pure, no import) carries keys whose catalogue texts give its messages word for word', () => {
+  const E = require('../lib/domain/engine.ts');
+  const got = [];
+  const grab = (fn) => { try { fn(); } catch (e) { got.push(e); } };
+  grab(() => E.checkPayment({ pay: 'deferred', received: true }));
+  grab(() => E.checkPayment({ pay: 'cash', received: false }));
+  grab(() => E.checkPayment({ pay: 'card', received: true, card: '' }));
+  grab(() => E.checkNoNetting({ diff: 1 }));
+  grab(() => E.checkSaleItems([{ status: E.BLOCKED[0] }]));
+  grab(() => E.checkSaleItems([{ status: E.BLOCKED[0], note: 'ملاحظة' }]));
+  grab(() => E.checkSaleItems([{ status: 'جديد', origin: 'كسر' }]));
+  grab(() => E.priceItem({ w: 1 }, 0, 0, 0));
+  assert.ok(got.length >= 7, 'the engine threw ' + got.length);
+  for (const e of got) {
+    assert.equal(typeof e.key, 'string', e.message);
+    assert.equal(String(S.srv(e.key, e.vars)), e.message, e.key);
+  }
 });
 
 let db, server, base, dir;
