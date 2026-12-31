@@ -13,9 +13,11 @@ const dbjs = createRequire(import.meta.url)('../../db.js'); // openReadOnly وco
 export type BackupKind = 'daily' | 'pre_restore' | 'upload';
 export type Backup = { name: string; kind: BackupKind; t: number; size: number };
 
-// اليومية كما يكتبها backup في lib/api/boot.ts (ويحذف ما زاد على 14 منها وحدها)، ونسخة ما قبل الاستعادة والمرفوعة لا يطابقها الحذف
+// اليومية كما يكتبها backup في lib/api/boot.ts (ويحذف ما زاد على 14 منها وحدها)، ونسخة ما قبل الاستعادة والمرفوعة لا يطابقها الحذف.
+// واليومية على PostgreSQL ملف pg_dump -Fc تكتبه خدمة pgbackup في المجلد نفسه وتُبقي أحدث 14 منه (P8a.5)
 const NAMES: [RegExp, BackupKind][] = [
   [/^dhahab-\d{4}-\d{2}-\d{2}\.db$/, 'daily'],
+  [/^dhahab-pg-\d{4}-\d{2}-\d{2}\.dump$/, 'daily'], // P8a.5: نسخة PostgreSQL اليومية من خدمة pgbackup (deploy/pg-backup.sh)، تُعرض وتُنزَّل ولا تُستعاد من التطبيق
   [/^dhahab-pre-restore-\d{8}T\d{9}Z\.db$/, 'pre_restore'],
   [/^dhahab-upload-\d{8}T\d{9}Z\.db$/, 'upload'],
 ];
