@@ -13,15 +13,19 @@ import { cross } from '../db/cross-store.ts';
 import { latestPrices } from '../domain/latest-price.ts';
 import { decodeCursor, tuple, pageOf } from './page.ts'; // M1.6.12 (PERF-6): أمانات بوابة الزبون وأوامر بوابة الورشة بمؤشّر
 
+import { pt, ptLines, pubLangOf, reasonOf, type PubLang } from '../i18n/pub.ts';
+
 const require = createRequire(import.meta.url);
 
 // M1.6.12 (PERF-6): صفحة في بوابة (HTML): after من عنوان الصفحة، وغير الصالح يُجاب بصفحة 400 (فيعيد null)، والتالي رابط «المزيد».
-async function portalPage(url?: any, html?: any, check?: any, limit?: any, fetchRows?: any, keyOf?: any) {
+async function portalPage(url?: any, html?: any, check?: any, limit?: any, fetchRows?: any, keyOf?: any, l: PubLang = 'ar') {
   let c: any;
-  try { c = decodeCursor(url.searchParams.get('after'), check); } catch { html(400, '<h1>الرابط غير صالح</h1>'); return null; }
+  try { c = decodeCursor(url.searchParams.get('after'), check); } catch { html(400, `<h1>${esc(pt(l, 'pub.invalid'))}</h1>`); return null; }
   return pageOf(await fetchRows(c), limit, keyOf);
 }
-const moreLink = (next?: any) => (next ? `<a class="b" href="?after=${esc(next)}">المزيد</a>` : '');
+const moreLink = (next?: any, l: PubLang = 'ar') => (next ? `<a class="b" href="?after=${esc(next)}">${esc(pt(l, 'pub.more'))}</a>` : '');
+// L.13.2: نص الصفحة مرمّزاً، والسطر الثاني (الجملة باللغتين) سطراً جديداً
+const eh = (s: string) => esc(s).replace(/\n/g, '<br>');
 
 // ===== الواجهات العامة: API v1 بمفتاح، إشعار POS، بوابتا الزبون والورشة =====
 const OPENAPI = { openapi: '3.0.3', info: { title: 'ذَهَب — API المفتوح', version: '1.0.0', description: 'قراءة المخزون والمبيعات والأسعار والتقارير. أرسل المفتاح في الترويسة x-api-key. مفاتيح dhs_test_ تعمل على بيانات تجريبية ثابتة (Sandbox).' },
@@ -37,7 +41,7 @@ function publicHandler(db?: any) {
   const rate = new Map();
   const readBody = async (req?: any) => { let raw = ''; for await (const c of req) { raw += c; if (raw.length > 1e5) throw new Error('big'); } return raw ? JSON.parse(raw) : {}; };
   const json = (res?: any, s?: any, o?: any) => { res.writeHead(s, { 'content-type': 'application/json; charset=utf-8', ...(res.__cors ? PUBLIC_CORS : {}) }); res.end(JSON.stringify(o)); }; // P8a.3: CORS على /api/v1/* وحدها
-  const html = (res?: any, s?: any, h?: any) => { res.writeHead(s, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ذَهَب</title><style>body{font:16px/1.7 Tahoma,sans-serif;background:#0d0c09;color:#f4edda;margin:0;padding:18px}.c{max-width:560px;margin:auto}h1{color:#d8b440;font-size:22px}h2{color:#d8b440;font-size:16px}.card{background:#17140d;border:1px solid #2d2719;border-radius:14px;padding:14px;margin:12px 0}.k{color:#a89f87;font-size:13px}a.b,button{display:inline-block;background:#d8b440;color:#1c1912;border:0;border-radius:10px;padding:8px 14px;font:700 14px Tahoma;text-decoration:none;cursor:pointer}.t{border:1px solid #d8b440;color:#d8b440;border-radius:99px;padding:0 8px;font-size:12px}</style></head><body><div class="c">${h}</div></body></html>`); };
+  const html = (res?: any, s?: any, h?: any, l: PubLang = 'ar') => { res.writeHead(s, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(pt(l, 'pub.brand'))}</title><style>body{font:16px/1.7 Tahoma,sans-serif;background:#0d0c09;color:#f4edda;margin:0;padding:18px}.c{max-width:560px;margin:auto}h1{color:#d8b440;font-size:22px}h2{color:#d8b440;font-size:16px}.card{background:#17140d;border:1px solid #2d2719;border-radius:14px;padding:14px;margin:12px 0}.k{color:#a89f87;font-size:13px}a.b,button{display:inline-block;background:#d8b440;color:#1c1912;border:0;border-radius:10px;padding:8px 14px;font:700 14px Tahoma;text-decoration:none;cursor:pointer}.t{border:1px solid #d8b440;color:#d8b440;border-radius:99px;padding:0 8px;font-size:12px}${l === 'ckb_ar' ? 'body,a.b,button{font-family:Tahoma,"Noto Sans Arabic","Noto Naskh Arabic",sans-serif}' : ''}</style></head><body><div class="c">${h}</div></body></html>`); };
   const keyAuth = async (req?: any) => {
     const k = String(req.headers['x-api-key'] || ''); if (!k) return null;
     // 3b PR 9 (L8-أ): قراءة ثم عبارة UPDATE واحدة بلا معاملة ولا قفل؛ last_used ختم وقت يكتبه كل طلب، وآخر كاتب يفوز ولا يُقرأ ليُبنى عليه،
@@ -87,9 +91,9 @@ function publicHandler(db?: any) {
     // بوابة الزبون: أماناته المفتوحة والقطع المعروضة، وطلب حجز عبر واتساب المتجر
     let m: any = /^\/c\/([0-9a-f]{32})$/.exec(p);
     if (m && req.method === 'GET') {
-      const c: any = await cross(clientOf(db), 'one', 'dhahab_customer_by_token', [m[1]], 'SELECT * FROM customers WHERE token=? AND active=1', [m[1]]); if (!c) { html(res, 404, '<h1>الرابط غير صالح</h1>'); return true; }
+      const c: any = await cross(clientOf(db), 'one', 'dhahab_customer_by_token', [m[1]], 'SELECT * FROM customers WHERE token=? AND active=1', [m[1]]); if (!c) { html(res, 404, `<h1>${esc(pt('ar', 'pub.invalid'))}</h1>`); return true; }
       return withStore(c.store_id, async () => { // 4.5: الرمز يجد الزبون (عابر حتى 4.8)، وبقية الصفحة في سياق متجره
-      const st: any = await clientOf(db).one('SELECT * FROM stores WHERE id=?', [c.store_id]), amPage = await portalPage(url, (s?: any, b?: any) => html(res, s, b), tuple('string', 'string'), 200, (ac?: any) => clientOf(db).all(`SELECT a.item_id,a.reason,a.due,i.name,i.w,i.k FROM amanat a JOIN items i ON i.id=a.item_id AND i.store_id=a.store_id WHERE a.store_id=? AND a.cust_id=? AND a.returned_at IS NULL${ac ? ' AND (a.due>? OR (a.due=? AND a.item_id>?))' : ''} ORDER BY a.due, a.item_id LIMIT 201`, ac ? [c.store_id, c.id, ac[0], ac[0], ac[1]] : [c.store_id, c.id]), (r?: any) => [r.due, r.item_id]);
+      const st: any = await clientOf(db).one('SELECT * FROM stores WHERE id=?', [c.store_id]), L = pubLangOf(st), amPage = await portalPage(url, (s?: any, b?: any) => html(res, s, b, L), tuple('string', 'string'), 200, (ac?: any) => clientOf(db).all(`SELECT a.item_id,a.reason,a.due,i.name,i.w,i.k FROM amanat a JOIN items i ON i.id=a.item_id AND i.store_id=a.store_id WHERE a.store_id=? AND a.cust_id=? AND a.returned_at IS NULL${ac ? ' AND (a.due>? OR (a.due=? AND a.item_id>?))' : ''} ORDER BY a.due, a.item_id LIMIT 201`, ac ? [c.store_id, c.id, ac[0], ac[0], ac[1]] : [c.store_id, c.id]), (r?: any) => [r.due, r.item_id], L);
       if (!amPage) return true; // after غير صالح: أُجيب بـ 400
       const am = amPage.rows; // M1.6.12 (PERF-6): 200 أمانة في الصفحة بالترتيب نفسه (الموعد ثم المعرّف)، ورابط «المزيد» للتالية
       const pub: any[] = await clientOf(db).all("SELECT * FROM items WHERE store_id=? AND pub=1 AND status='جديد' ORDER BY added_at DESC NULLS LAST LIMIT 40", [c.store_id]);
@@ -97,15 +101,15 @@ function publicHandler(db?: any) {
       const latest: any = pub.length ? await latestPrices(clientOf(db), c.store_id) : {}; // PERF-3 (M1.4.10): عبارة واحدة بدل عبارة لكل عيار
       for (const i of pub) if (!gpk.has(i.k)) gpk.set(i.k, (latest[i.k] || {}).price || 0);
       const gp = (k?: any) => gpk.get(k);
-      const wa = (txt?: any) => st.manager_wa ? `<a class="b" href="https://wa.me/${esc(st.manager_wa)}?text=${encodeURIComponent(txt)}">تواصل عبر واتساب</a>` : '';
-      html(res, 200, `<h1>${esc(st.name)}</h1><div class="k">أهلاً ${esc(c.name)}</div><h2>أماناتكم لدينا</h2>${am.map((a?: any) => `<div class="card"><b>${esc(a.name)}</b> ${a.w}غ · عيار ${a.k}<div class="k">${esc(a.reason)} · موعد الاستلام ${esc(a.due)}</div></div>`).join('') || '<div class="card k">لا أمانات مفتوحة.</div>'}${moreLink(amPage.next)}<h2>قطع معروضة</h2>${pub.map((i?: any) => { const est = Math.round(i.w * gp(i.k)); return `<div class="card"><b>${esc(i.name)}</b> <span class="t">عيار ${i.k}</span><div class="k">${i.w} غرام · ${esc(i.origin)}${est ? ' · يبدأ من ' + est.toLocaleString('en-US') + ' ' + esc(st.currency) : ''}</div>${wa(`السلام عليكم، أرغب بحجز: ${i.name} ${i.w}غ عيار ${i.k} (${i.barcode})`)}</div>`; }).join('') || '<div class="card k">لا قطع معروضة حالياً.</div>'}`);
+      const wa = (txt?: any) => st.manager_wa ? `<a class="b" href="https://wa.me/${esc(st.manager_wa)}?text=${encodeURIComponent(txt)}">${eh(pt(L, 'pub.c.wa'))}</a>` : '';
+      html(res, 200, `<h1>${esc(st.name)}</h1><div class="k">${eh(pt(L, 'pub.c.hello', { name: c.name }))}</div><h2>${eh(pt(L, 'pub.c.amanat'))}</h2>${am.map((a?: any) => `<div class="card"><b>${esc(a.name)}</b> ${eh(pt(L, 'pub.c.wk', { w: a.w, k: a.k }))}<div class="k">${eh(reasonOf(L, a.reason))} · ${eh(pt(L, 'pub.c.due', { due: a.due }))}</div></div>`).join('') || `<div class="card k">${eh(pt(L, 'pub.c.none'))}</div>`}${moreLink(amPage.next, L)}<h2>${eh(pt(L, 'pub.c.shown'))}</h2>${pub.map((i?: any) => { const est = Math.round(i.w * gp(i.k)); return `<div class="card"><b>${esc(i.name)}</b> <span class="t">${eh(pt(L, 'pub.c.karat', { k: i.k }))}</span><div class="k">${eh(pt(L, 'pub.c.gram', { w: i.w }))} · ${esc(i.origin)}${est ? ' · ' + eh(pt(L, 'pub.c.from', { v: est.toLocaleString('en-US') + ' ' + st.currency })) : ''}</div>${wa(ptLines(L, 'pub.c.book', { name: i.name, w: i.w, k: i.k, barcode: i.barcode }))}</div>`; }).join('') || `<div class="card k">${eh(pt(L, 'pub.c.none_shown'))}</div>`}`, L);
       return true;
       });
     }
     // بوابة الورشة: أوامر الشغل المفتوحة (بلا أسعار) وتحديث الحالة
     m = /^\/w\/([0-9a-f]{32})(\/status)?$/.exec(p);
     if (m) {
-      const w: any = await cross(clientOf(db), 'one', 'dhahab_workshop_by_token', [m[1]], 'SELECT * FROM workshops WHERE token=? AND active=1', [m[1]]); if (!w) { html(res, 404, '<h1>الرابط غير صالح</h1>'); return true; }
+      const w: any = await cross(clientOf(db), 'one', 'dhahab_workshop_by_token', [m[1]], 'SELECT * FROM workshops WHERE token=? AND active=1', [m[1]]); if (!w) { html(res, 404, `<h1>${esc(pt('ar', 'pub.invalid'))}</h1>`); return true; }
       return withStore(w.store_id, async () => { // 4.5: الرمز يجد الورشة (عابر حتى 4.8)، وبقية الطلب في سياق متجرها
       if (m[2] && req.method === 'POST') {
         let b; try { b = await readBody(req); } catch { json(res, 400, { error: 'INVALID' }); return true; }
@@ -120,11 +124,10 @@ function publicHandler(db?: any) {
         if (!o) { json(res, 404, { error: 'NOT_FOUND' }); return true; }
         json(res, 200, { ok: true }); return true;
       }
-      const st: any = await clientOf(db).one('SELECT name FROM stores WHERE id=?', [w.store_id]), osPage = await portalPage(url, (s?: any, b?: any) => html(res, s, b), tuple('string', 'string'), 500, (oc?: any) => clientOf(db).all(`SELECT * FROM work_orders WHERE store_id=? AND workshop_id=? AND status!='received'${oc ? ' AND (due>? OR (due=? AND id>?))' : ''} ORDER BY due, id LIMIT 501`, oc ? [w.store_id, w.id, oc[0], oc[0], oc[1]] : [w.store_id, w.id]), (r?: any) => [r.due, r.id]), L = { open: 'جديد', in_production: 'قيد التصنيع', ready: 'جاهز' };
+      const st: any = await clientOf(db).one('SELECT name,inv_kurdistan FROM stores WHERE id=?', [w.store_id]), L = pubLangOf(st), osPage = await portalPage(url, (s?: any, b?: any) => html(res, s, b, L), tuple('string', 'string'), 500, (oc?: any) => clientOf(db).all(`SELECT * FROM work_orders WHERE store_id=? AND workshop_id=? AND status!='received'${oc ? ' AND (due>? OR (due=? AND id>?))' : ''} ORDER BY due, id LIMIT 501`, oc ? [w.store_id, w.id, oc[0], oc[0], oc[1]] : [w.store_id, w.id]), (r?: any) => [r.due, r.id], L), STATUS: any = { open: 'pub.w.open', in_production: 'pub.w.in_production', ready: 'pub.w.ready' };
       if (!osPage) return true; // after غير صالح: أُجيب بـ 400
       const os = osPage.rows; // M1.6.12 (PERF-6): 500 أمر في الصفحة بالترتيب نفسه (موعد التسليم ثم المعرّف)، ورابط «المزيد» للتالية
-      // @ts-expect-error TS7053: فهرسة جدول نصوص الحالة بحالة أمر الشغل كما في routes.js، بلا تغيير في النص المنفَّذ
-      html(res, 200, `<h1>${esc(w.name)}</h1><div class="k">أوامر الشغل من ${esc(st.name)}</div>${os.map((o?: any) => `<div class="card"><b>${esc(o.no)}</b> <span class="t">${L[o.status]}</span><div class="k">داخل ${o.w_in}غ عيار ${o.k} · متوقع ${o.w_expected}غ · تسليم ${esc(o.due)}</div><div>${esc(o.descr)}</div><button onclick="s('${esc(o.id)}','in_production')">قيد التصنيع</button> <button onclick="s('${esc(o.id)}','ready')">جاهز للاستلام</button></div>`).join('') || '<div class="card k">لا أوامر مفتوحة.</div>'}${moreLink(osPage.next)}<script>function s(id,st){fetch(location.pathname+'/status',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:id,status:st})}).then(function(r){if(r.ok)location.reload()})}</script>`);
+      html(res, 200, `<h1>${esc(w.name)}</h1><div class="k">${eh(pt(L, 'pub.w.from', { store: st.name }))}</div>${os.map((o?: any) => `<div class="card"><b>${esc(o.no)}</b> <span class="t">${STATUS[o.status] ? eh(pt(L, STATUS[o.status])) : 'undefined'}</span><div class="k">${eh(pt(L, 'pub.w.line', { w_in: o.w_in, k: o.k, w_exp: o.w_expected, due: o.due }))}</div><div>${esc(o.descr)}</div><button onclick="s('${esc(o.id)}','in_production')">${eh(pt(L, 'pub.w.b_production'))}</button> <button onclick="s('${esc(o.id)}','ready')">${eh(pt(L, 'pub.w.b_ready'))}</button></div>`).join('') || `<div class="card k">${eh(pt(L, 'pub.w.none'))}</div>`}${moreLink(osPage.next, L)}<script>function s(id,st){fetch(location.pathname+'/status',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:id,status:st})}).then(function(r){if(r.ok)location.reload()})}</script>`, L);
       return true;
       });
     }

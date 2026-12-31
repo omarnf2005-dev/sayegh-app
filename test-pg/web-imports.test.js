@@ -13,7 +13,9 @@ const path = require('node:path');
 const { builtinModules } = require('node:module');
 
 const ROOT = path.resolve(__dirname, '..');
-const ALLOWED_OUTSIDE = ['lib/domain/engine.ts'];
+// L.13.2: and lib/i18n/both.ts, the Kurdish-and-Arabic joining that the printed invoice and the server's public pages share; it
+// imports nothing either, so the interface stays free of server code.
+const ALLOWED_OUTSIDE = ['lib/domain/engine.ts', 'lib/i18n/both.ts'];
 // M3.4c.1b: qrcode-generator 2.0.4 (the owner's explicit approval 2026-12-24) for the QR codes of the labels (web/src/labels/qr.ts)
 const PACKAGES = ['react', 'react-dom', 'qrcode-generator'];
 const SRC = /\.(ts|tsx|js|mjs|jsx)$/;
@@ -55,13 +57,13 @@ function scan(root, start, allowedOutside = ALLOWED_OUTSIDE) {
   return { problems, files: [...seen].map((f) => path.relative(root, f).split(path.sep).join('/')) };
 }
 
-test('web/src reaches only lib/domain/engine.ts outside web/, no Node module and no package but react, and the engine imports nothing', () => {
+test('web/src reaches only lib/domain/engine.ts and lib/i18n/both.ts outside web/, no Node module and no package but react, and neither imports anything', () => {
   const { problems, files } = scan(ROOT, path.join(ROOT, 'web', 'src'));
   assert.deepEqual(problems, []);
   assert.ok(files.includes('lib/domain/engine.ts'), 'the interface does import the engine (items.ts)');
   assert.ok(files.includes('web/src/app/items.ts'));
-  assert.deepEqual(files.filter((f) => !f.startsWith('web/src/')), ['lib/domain/engine.ts']);
-  assert.deepEqual(specifiers(fs.readFileSync(path.join(ROOT, 'lib/domain/engine.ts'), 'utf8')), [], 'engine.ts imports nothing');
+  assert.deepEqual(files.filter((f) => !f.startsWith('web/src/')).sort(), [...ALLOWED_OUTSIDE].sort());
+  for (const f of ALLOWED_OUTSIDE) assert.deepEqual(specifiers(fs.readFileSync(path.join(ROOT, f), 'utf8')), [], f + ' imports nothing');
   assert.deepEqual(specifiers("import 'a';\nx(); import \"b\";{import 'c'}"), ['a', 'b', 'c'], 'a bare import is still found');
   assert.deepEqual(specifiers("const R = { '/import': ImportData };\nconst L = lazy(() => import('./X.tsx'));"), ['./X.tsx'], 'the route /import is not an import');
 });
