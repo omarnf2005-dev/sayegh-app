@@ -74,10 +74,47 @@ try {
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `pg_major=${v}\n`);
 } catch (e) { step('connect', false, pgCode(e)); await fin(1); }
 
+// what anon and authenticated hold in public before this run's migrations: counts only, a line that fails nothing
+try {
+  const R = "(VALUES ('anon'), ('authenticated')) r(n) WHERE EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r.n)";
+  const [c] = await admin.unsafe(`SELECT
+    (SELECT count(*)::int FROM pg_class c CROSS JOIN ${R} AND c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p', 'v', 'm')
+       AND has_table_privilege(r.n, c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')) AS t,
+    (SELECT count(*)::int FROM pg_class c CROSS JOIN ${R} AND c.relnamespace = 'public'::regnamespace AND c.relkind = 'S'
+       AND has_sequence_privilege(r.n, c.oid, 'USAGE,SELECT,UPDATE')) AS s,
+    (SELECT count(*)::int FROM pg_proc p CROSS JOIN ${R} AND p.pronamespace = 'public'::regnamespace
+       AND has_function_privilege(r.n, p.oid, 'EXECUTE')) AS f`);
+  line('before the migrations: privileges of anon and authenticated in public', true, `tables ${c.t}, sequences ${c.s}, functions ${c.f}`);
+} catch (e) { line('before the migrations: privileges of anon and authenticated in public', false, pgCode(e)); }
+
 // 2–4. migrations, the migrations role, bootstrap twice (docs/operations.md §11 steps 2–4)
+// On Supabase the migrations user is not a superuser. Two checks then bite in the migrations that hand definer functions to
+// dhahab_definer (0003 and after): ALTER … OWNER TO needs SET on that role (PostgreSQL 16+: its creator holds ADMIN only), and the
+// new owner needs CREATE on the schema. So, as docs/operations.md §11 says: SET on dhahab_definer without INHERIT (kept, for the
+// next migrations), and CREATE on public for dhahab_definer during the migrations alone (taken back right after). The roles come
+// in 0002, so on a fresh database the first apply stops at 0003 and the second, after these grants, finishes.
+const sqlstate = (o) => (/\[([0-9A-Z]{5})\]/.exec(o) || [])[1] || '';
+const definerGrants = async (on) => {
+  if (!(await admin`SELECT 1 FROM pg_roles WHERE rolname = 'dhahab_definer'`).length) return false;
+  if (on) {
+    await admin.unsafe('GRANT dhahab_definer TO CURRENT_USER WITH INHERIT FALSE, SET TRUE');
+    await admin.unsafe('GRANT CREATE ON SCHEMA public TO dhahab_definer');
+  } else await admin.unsafe('REVOKE CREATE ON SCHEMA public FROM dhahab_definer');
+  return true;
+};
 const dbEnv = env({ DATABASE_URL: RAW });
-let r = await node('lib/db/migrate-cli.ts', ['apply'], dbEnv);
-if (!step('db:migrate:apply', r.code === 0, r.code === 0 ? '' : 'exit ' + r.code)) await fin(1);
+let r;
+try {
+  let ready = await definerGrants(true);
+  r = await node('lib/db/migrate-cli.ts', ['apply'], dbEnv);
+  if (r.code !== 0 && !ready && (ready = await definerGrants(true))) {
+    line('db:migrate:apply, first pass (stops where the roles come in)', true, 'SQLSTATE ' + (sqlstate(r.out) || '?'));
+    r = await node('lib/db/migrate-cli.ts', ['apply'], dbEnv);
+  }
+  step('SET on dhahab_definer for the migrations user, CREATE on public for dhahab_definer', ready);
+} catch (e) { step('grants for the migrations', false, pgCode(e)); }
+finally { try { if (await definerGrants(false)) step('CREATE on public taken back from dhahab_definer', true); } catch (e) { step('CREATE on public taken back from dhahab_definer', false, pgCode(e)); } }
+if (!step('db:migrate:apply', !!r && r.code === 0, r && r.code === 0 ? '' : 'exit ' + (r ? r.code : '?') + ' SQLSTATE ' + (r && sqlstate(r.out) || '?'))) await fin(1);
 r = await node('lib/db/migrate-cli.ts', ['status'], dbEnv);
 step('db:migrate:status: nothing pending, no problem', r.code === 0 && /pending:\n  \(none\)\nproblems: none/.test(r.out), r.code === 0 ? '' : 'exit ' + r.code);
 try { await admin.unsafe('GRANT dhahab_migrator TO CURRENT_USER'); step('GRANT dhahab_migrator to the migrations user', true); }
@@ -184,7 +221,7 @@ const smoke = async () => {
 try { await smoke(); } catch (e) { step('server smoke', false, e && e.name ? e.name : 'error'); }
 
 // 8. PERF-5 over the network: the RLS bench in a scratch schema (Supabase's user may not CREATE DATABASE), dropped at the end
-r = await node('bench/rls-cost.mjs', [process.env.BENCH_ITERATIONS || '200', '--schema'], dbEnv, 900000);
+r = await node('bench/rls-cost.mjs', [process.env.BENCH_ITERATIONS || '200', '--schema'], env({ DATABASE_URL: RAW, BENCH_APP_URL: APP }), 900000);
 if (step('PERF-5: bench/rls-cost.mjs --schema', r.code === 0, r.code === 0 ? '' : 'exit ' + r.code)) {
   const table = r.out.split('\n').filter((x) => /^(PERF-5|statement|item|items|invoices|invoice|price)\b/.test(x));
   for (const x of table) { out(x); summary.push(x); }

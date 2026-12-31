@@ -34,16 +34,23 @@ const admin = postgres(URL_, { max: 1, onnotice: () => {} });
 let dir; // --schema: the migrations with the scratch schema's name
 if (SCHEMA) {
   await admin.unsafe(`CREATE SCHEMA ${NAME}`);
+  // a migrations user that is not a superuser (Supabase): the definer functions' new owner needs CREATE on their schema, and the
+  // user needs SET on dhahab_definer (docs/operations.md §11). Both go with the schema at the end.
+  if ((await admin`SELECT 1 FROM pg_roles WHERE rolname = 'dhahab_definer'`).length) await admin.unsafe(`GRANT CREATE ON SCHEMA ${NAME} TO dhahab_definer`);
   dir = mkdtempSync(join(tmpdir(), 'bench-mig-'));
   for (const f of readdirSync(MIGRATIONS_DIR).filter((x) => x.endsWith('.sql'))) {
-    writeFileSync(join(dir, f), readFileSync(join(MIGRATIONS_DIR, f), 'utf8').replace(/\bSCHEMA public\b/g, 'SCHEMA ' + NAME).replace(/\bpg_catalog, public\b/g, 'pg_catalog, ' + NAME));
+    writeFileSync(join(dir, f), readFileSync(join(MIGRATIONS_DIR, f), 'utf8').replace(/\bSCHEMA public\b/g, 'SCHEMA ' + NAME).replace(/\bpg_catalog, public\b/g, 'pg_catalog, ' + NAME).replace(/'public'::regnamespace/g, `'${NAME}'::regnamespace`));
   }
 } else await admin.unsafe(`CREATE DATABASE ${NAME}`);
 const where = SCHEMA ? { connection: { search_path: NAME } } : { database: NAME };
 const sql = postgres(URL_, { ...where, max: 1, onnotice: () => {} });
 const opts = { ...where, max: 4, onnotice: () => {} };
 const owner = createPostgresClient(URL_, opts, { allowContextFree: true });
-const app = createPostgresClient(URL_, { ...opts, connection: { ...(SCHEMA ? { search_path: NAME } : {}), role: 'dhahab_app' } });
+// BENCH_APP_URL: a login role that is a member of dhahab_app (dhahab_server on Supabase), where the user of DATABASE_URL may not
+// SET ROLE dhahab_app (not a superuser); without it, DATABASE_URL's user with role=dhahab_app, as before
+const APP_URL = process.env.BENCH_APP_URL;
+const app = APP_URL ? createPostgresClient(APP_URL, { ...opts, ...(SCHEMA ? { connection: { search_path: NAME } } : {}) })
+  : createPostgresClient(URL_, { ...opts, connection: { ...(SCHEMA ? { search_path: NAME } : {}), role: 'dhahab_app' } });
 try {
   if (SCHEMA) {
     const [{ s }] = await sql`SELECT current_schema() AS s`;
