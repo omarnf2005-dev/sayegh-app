@@ -13,34 +13,35 @@ import { lineId, type InvRet } from './returns.ts';
 import { useStored } from './store-hook.ts';
 import { useCur } from './currency.ts';
 import { t } from '../i18n/t.ts';
-
-export const NOTE_LINE = t('retnote.1');
+import { it } from '../invoice/lang.ts';
+import { useInvLang } from './useInvLang.ts';
 
 export function ReturnNote({ inv, ret, onClose }: { inv: Invoice; ret: InvRet; onClose: () => void }) {
   const CUR = useCur();
   const s = useStored(), st = (s.st || {}) as { name?: string };
-  const info = printed(infoOf(localStorage));
+  const info0 = infoOf(localStorage), L = useInvLang(info0), T = (k: Parameters<typeof it>[1]) => it(L, k); // L.13.1: ما يُطبع بلغة الفاتورة
+  const info = printed(info0, L);
   const branch = inv.branch_id && branches(s).length > 1 ? brName(s, inv.branch_id) : '';
   const back = (Array.isArray(inv.lines) ? inv.lines : []).filter((l) => ret.items.includes(lineId(l)));
   const row = 'flex justify-between gap-3 text-[14px]';
   return (
-    <section aria-labelledby="rn_t" className="print-area flex flex-col gap-1.5 rounded-[14px] border border-line bg-card p-4">
+    <section aria-labelledby="rn_t" className={'print-area flex flex-col gap-1.5 rounded-[14px] border border-line bg-card p-4' + (L === 'ckb_ar' ? ' inv-ckb' : '')} data-inv-lang={L}>
       {info.stamp ? <img src={info.stamp} alt={t('retnote.2')} className="mx-auto h-16 w-16 object-contain" /> : null}
-      <p className="text-center font-brand text-[30px] leading-none text-gold-ink">{st.name || t('retnote.3')}</p>
-      {branch ? <p className="text-center text-[13px] text-muted">{t('retnote.4')} {branch}</p> : null}
+      <p className="text-center font-brand text-[30px] leading-none text-gold-ink">{st.name || T('retnote.3')}</p>
+      {branch ? <p className="text-center text-[13px] text-muted">{T('retnote.4')} {branch}</p> : null}
       {info.lines.map((l, i) => <p key={i} data-head className="text-center text-[13px] text-muted">{l}</p>)}
-      <h2 id="rn_t" className="mt-1 text-center font-extrabold">{t('retnote.5')}</h2>
-      <p id="rn_no" className="text-center font-bold num">{t('retnote.6')} {ret.no}</p>
-      <p id="rn_inv" className="text-center text-[14px] num">{t('retnote.7')} {inv.no}</p>
-      <p className="text-center text-[13px] text-muted num">{t('retnote.8')} {bdDate(ret.t)} · {bdTime(ret.t)}</p>
+      <h2 id="rn_t" className="mt-1 text-center font-extrabold">{T('retnote.5')}</h2>
+      <p id="rn_no" className="text-center font-bold num">{T('retnote.6')} {ret.no}</p>
+      <p id="rn_inv" className="text-center text-[14px] num">{T('retnote.7')} {inv.no}</p>
+      <p className="text-center text-[13px] text-muted num">{T('retnote.8')} {bdDate(ret.t)} · {bdTime(ret.t)}</p>
       {back.map((l, i) => (
         <div key={i} data-line className={row + ' border-t border-dashed border-line pt-2 font-bold'}>
-          <span>{l.item.name} · {g(l.item.w)} {t('retnote.9')} {l.item.k} · {l.item.origin}</span><span className="num">{f(l.total)}</span>
+          <span>{l.item.name} · {g(l.item.w)} {T('retnote.9')} {l.item.k} · {l.item.origin}</span><span className="num">{f(l.total)}</span>
         </div>
       ))}
-      <div className="flex justify-between border-t border-dashed border-line pt-2 text-[22px] font-extrabold text-gold-ink"><span>{t('retnote.10')}</span><span className="num">{f(ret.total)} {CUR}</span></div>
-      <p id="rn_line" className="text-[13px]">{NOTE_LINE}</p>
-      <p className="text-[13px] text-muted">{t('retnote.11')}</p>
+      <div className="flex justify-between border-t border-dashed border-line pt-2 text-[22px] font-extrabold text-gold-ink"><span>{T('retnote.10')}</span><span className="num">{f(ret.total)} {CUR}</span></div>
+      <p id="rn_line" className="whitespace-pre-line text-[13px]">{T('retnote.1')}</p>
+      <p className="whitespace-pre-line text-[13px] text-muted">{T('retnote.11')}</p>
       <div className="no-print mt-2 grid grid-cols-2 gap-2">
         <Button tone="primary" onClick={() => print()}>{t('retnote.12')}</Button>
         <Button onClick={onClose}>{t('retnote.13')}</Button>

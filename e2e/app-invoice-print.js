@@ -90,5 +90,17 @@ const PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAA
  await s.press(s.btn('عرض / طباعة',s.d.querySelector(`[data-op="${op.op_id}"]`)));assert.ok(await until(()=>s.rc()));
  assert.equal(s.$('#rc_no').textContent,'رقم '+sv.no);assert.equal(s.$('#rc_pay').textContent,'بطاقة: مصرف الرافدين · تنتهي بـ 4242 · عملية الجهاز POS-71 · القبض مؤكد ✓');
  assert.equal(s.lines()[0][2],'محفور باسم سارة');assert.ok(!/سعر الغرام/.test(s.rtext()),'combined, as it was chosen');s.w.close();
+ // 5) L.13.1: «المحل في إقليم كوردستان»: الفاتورة نفسها بالكوردية ثم العربية، والشاشة وأزرارها بالعربية كما اختيرت، وخط الكوردية
+ C.enqueue(ns,'invoice_info.set',{kurdistan:true});assert.equal((await C.pushAll(ns,napi)).applied,1);
+ s=await screen(seedFor(r),'/app/invoices');assert.ok(await until(()=>JSON.parse(s.w.localStorage.getItem('dhahab_invinfo_v1')||'null')?.info.kurdistan===true),'the setting read');
+ assert.ok(await until(()=>s.d.querySelector(`[data-op="${op.op_id}"]`)));await s.press(s.btn('عرض / طباعة',s.d.querySelector(`[data-op="${op.op_id}"]`)));
+ assert.ok(await until(()=>s.rc()&&s.rc().dataset.invLang==='ckb_ar'),'two languages');assert.ok(s.rc().classList.contains('inv-ckb'));
+ assert.ok(s.d.querySelector('link[data-ckb-font][href*="Noto+Sans+Arabic"]'),'the Kurdish font');assert.equal(s.d.documentElement.lang,'ar','the screen stays Arabic');
+ assert.equal(s.$('#rc_t').textContent,'پسوولەی فرۆشتن / فاتورة بيع');assert.equal(s.$('#rc_no').textContent,'ژمارە / رقم '+sv.no);
+ assert.deepEqual([...s.rc().querySelectorAll('[data-head]')].map(x=>x.textContent),['بغداد، شارع النهر','تەلەفۆن / هاتف 0770 123 4567'],'the address as typed, the label in both');
+ assert.equal(s.$('#rc_pay').textContent,'کارت / بطاقة: مصرف الرافدين · ژمارەکانی کۆتایی / تنتهي بـ 4242 · کرداری ئامێر / عملية الجهاز POS-71 · وەرگرتن پشتڕاستکراوە / القبض مؤكد ✓');
+ assert.equal(s.lines()[0][0],`خاتم ذهب · 4 گ / غ · عەیار / عيار 21 · ${T}`);assert.equal(s.$('#rc_policy').textContent,'الاستبدال خلال 7 أيام بالفاتورة','the policy as typed');
+ assert.ok(s.rtext().includes('کۆی گشتی / الإجمالي')&&s.rtext().includes('کۆپییەکی دیجیتاڵی کە ناگۆڕدرێت.\nنسخة رقمية غير قابلة للتعديل.'));
+ assert.ok(s.btn('طباعة'),'the print button in the screen language');s.w.close();
  srv.close();console.log('app-invoice-print OK');process.exit(0);
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});

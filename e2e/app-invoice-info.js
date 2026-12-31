@@ -86,7 +86,9 @@ const IKEY='dhahab_invinfo_v1',PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUg
  assert.deepStrictEqual([op.type,op.payload,op.sid],['invoice_info.set',SAVED,A],'every value, trimmed');
  assert.deepEqual([s.stored().auL[0].type,s.stored().auL[0].det],['معلومات الفاتورة','معلومات الفاتورة']);
  assert.equal(s.$('#ii_address').value,'بغداد، شارع النهر','the form follows the queue');
- assert.deepEqual(s.pv(),['','مجوهرات الرافدين','بغداد، شارع النهر','هاتف +964 770 123 4567','رقم الإجازة 12345','…','الاستبدال خلال 7 أيام بالفاتورة','نسخة رقمية غير قابلة للتعديل.'].filter(Boolean));
+ // L.13.1: والمربع مشغّل فالمعاينة بالكوردية ثم العربية، وما كتبه المالك كما كتبه
+ const KPV=['مجوهرات الرافدين','بغداد، شارع النهر','تەلەفۆن / هاتف +964 770 123 4567','ژمارەی مۆڵەت / رقم الإجازة 12345','…','الاستبدال خلال 7 أيام بالفاتورة','کۆپییەکی دیجیتاڵی کە ناگۆڕدرێت.\nنسخة رقمية غير قابلة للتعديل.'];
+ assert.ok(await until(()=>JSON.stringify(s.pv())===JSON.stringify(KPV)),'the preview in both: '+JSON.stringify(s.pv()));
  // 5) يُرسل حين يعود الاتصال، ويُدقَّق، والنموذج يتبع ما قُرئ
  s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.stored().outbox.length===0),'sent');
  assert.deepEqual(await call('GET','/invoice-info',null,r.token),SAVED,'on the server');
