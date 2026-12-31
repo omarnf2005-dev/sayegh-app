@@ -13,22 +13,23 @@ import { CAR, REQ, dt, f, isT, tm } from './format.ts';
 import { changed, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
 import { useCur } from './currency.ts';
+import { t } from '../i18n/t.ts';
 
 type Hist = { t: number; by: string; source: string; prices: Record<string, number> };
 
 function Spark({ ph, k }: { ph: Hist[]; k: number }) {
   const CUR = useCur();
   const pts = ph.filter((r) => r.prices[k] && Date.now() - r.t < 7 * 864e5).slice().reverse();
-  if (pts.length < 2) return <p className="text-[13px] text-muted">لا بيانات كافية لآخر 7 أيام (تظهر بعد تحديثين على الأقل)</p>;
+  if (pts.length < 2) return <p className="text-[13px] text-muted">{t('prices.1')}</p>;
   const xs = pts.map((r) => r.t), ys = pts.map((r) => r.prices[k]!), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), W = 320, H = 80;
-  const px = (t: number) => (x1 === x0 ? W / 2 : 6 + ((t - x0) / (x1 - x0)) * (W - 12)), py = (v: number) => (y1 === y0 ? H / 2 : H - 8 - ((v - y0) / (y1 - y0)) * (H - 16));
+  const px = (tm: number) => (x1 === x0 ? W / 2 : 6 + ((tm - x0) / (x1 - x0)) * (W - 12)), py = (v: number) => (y1 === y0 ? H / 2 : H - 8 - ((v - y0) / (y1 - y0)) * (H - 16));
   return (
     <>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`سعر عيار ${k} في آخر 7 أيام`} className="h-[90px] w-full max-w-[420px]">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t('prices.2', { k })} className="h-[90px] w-full max-w-[420px]">
         <polyline fill="none" stroke="var(--color-gold)" strokeWidth="2" points={pts.map((r) => px(r.t) + ',' + py(r.prices[k]!)).join(' ')} />
         {pts.map((r) => <circle key={r.t} cx={px(r.t)} cy={py(r.prices[k]!)} r="3" fill="var(--color-gold)" />)}
       </svg>
-      <p className="num text-[13px] text-muted">من {f(y0)} إلى {f(y1)} {CUR}</p>
+      <p className="num text-[13px] text-muted">{t('prices.3')} {f(y0)} {t('prices.4')} {f(y1)} {CUR}</p>
     </>
   );
 }
@@ -57,11 +58,11 @@ export function Prices() {
     const v: Record<number, number> = {};
     for (const c of CAR) {
       const raw = (vals[c] ?? '').trim();
-      if (raw === '') { if (REQ.includes(c)) { setErr('سعر عيار ' + c + ' إلزامي'); return; } continue; }
+      if (raw === '') { if (REQ.includes(c)) { setErr(t('prices.5') + ' ' + c + ' ' + t('prices.6')); return; } continue; }
       // بلا تقريب (القرار 36): savePr في القديمة يقرّب بصمت، وهنا يُرفض الكسر ويُطلب عدد صحيح بالدينار
-      if (!Number.isSafeInteger(+raw)) { setErr('سعر عيار ' + c + ' يجب أن يكون عدداً صحيحاً بالدينار'); return; }
+      if (!Number.isSafeInteger(+raw)) { setErr(t('prices.5') + ' ' + c + ' ' + t('prices.7')); return; }
       v[c] = +raw;
-      if (!(v[c]! > 0)) { setErr('سعر عيار ' + c + ' غير صالح'); return; }
+      if (!(v[c]! > 0)) { setErr(t('prices.5') + ' ' + c + ' ' + t('prices.8')); return; }
     }
     setErr('');
     const det = Object.keys(v).sort((a, b) => +b - +a).map((c) => c + ': ' + f(v[+c]!)).join(' · ');
@@ -69,70 +70,70 @@ export function Prices() {
     const now = Date.now();
     update(localStorage, (x) => {
       Object.assign(x.prices as object, v);
-      const t = x.ptk as Record<string, number>; Object.keys(v).forEach((c) => { t[c] = now; });
+      const pk = x.ptk as Record<string, number>; Object.keys(v).forEach((c) => { pk[c] = now; });
       x.pt = now;
       (x.ph as Hist[]).unshift({ t: now, by: x.auth ? x.auth.user.name : '', source: 'manual', prices: { ...v } });
     });
-    touched.current = false; changed(); requestSync(); setOk('تم التحديث');
+    touched.current = false; changed(); requestSync(); setOk(t('prices.9'));
   }
 
   return (
     <AppShell section="admin">
-      <p><Link to="/settings">الإدارة</Link></p>
-      <h1 className="text-screen font-extrabold">سعر اليوم</h1>
-      {missing ? <Alert tone="bad">لم تُدخَل أسعار العيارات الإلزامية (24 و21 و18) بعد{owner ? '' : '. اطلب من المالك إدخالها.'}</Alert>
-        : stale ? <Alert tone="warn">سعر اليوم لم يُحدَّث (آخر تحديث {s.pt ? dt(s.pt as number) + ' ' + tm(s.pt as number) : '—'})</Alert> : null}
-      {st.price_source === 'iqwealth' ? <p className="text-[13px] text-muted"><a href="https://iraqsm.com" target="_blank" rel="noopener" className="underline">البيانات من IQWealth — iraqsm.com</a></p> : null}
+      <p><Link to="/settings">{t('prices.10')}</Link></p>
+      <h1 className="text-screen font-extrabold">{t('prices.11')}</h1>
+      {missing ? <Alert tone="bad">{t('prices.12')}{owner ? '' : t('prices.13')}</Alert>
+        : stale ? <Alert tone="warn">{t('prices.14')} {s.pt ? dt(s.pt as number) + ' ' + tm(s.pt as number) : '—'})</Alert> : null}
+      {st.price_source === 'iqwealth' ? <p className="text-[13px] text-muted"><a href="https://iraqsm.com" target="_blank" rel="noopener" className="underline">{t('prices.15')}</a></p> : null}
       {shown.length ? (
-        <section aria-label="الأسعار الحالية" className="grid grid-cols-2 overflow-hidden rounded-[14px] border border-line bg-card md:grid-cols-6">
+        <section aria-label={t('prices.16')} className="grid grid-cols-2 overflow-hidden rounded-[14px] border border-line bg-card md:grid-cols-6">
           {shown.map((c) => (
             <div key={c} className={'border-line p-3.5 ' + (c === 21 ? 'bg-gold/10' : '')}>
-              <div className={'text-[13px] ' + (c === 21 ? 'font-bold text-gold-ink' : 'text-muted')}>عيار {c}</div>
+              <div className={'text-[13px] ' + (c === 21 ? 'font-bold text-gold-ink' : 'text-muted')}>{t('prices.17')} {c}</div>
               <div className="num text-[22px] font-extrabold">{f(prices[c]!)}</div>
-              <div className="num text-[13px] text-muted">مثقال {f(prices[c]! * mq)}</div>
+              <div className="num text-[13px] text-muted">{t('prices.18')} {f(prices[c]! * mq)}</div>
             </div>
           ))}
         </section>
       ) : null}
-      {owner ? <p className="text-[13px]"><Link to="/price-source">مصدر الأسعار: {st.price_source === 'iqwealth' ? 'IQWealth تلقائي' : 'يدوي'}</Link></p> : null}
-      <p className="text-[13px] text-muted">{last ? `آخر تحديث: ${dt(last.t)} ${tm(last.t)} (${last.source === 'api' ? 'تلقائي' : 'يدوي'} — ${last.by})` : 'لم تُدخَل أسعار بعد'}</p>
+      {owner ? <p className="text-[13px]"><Link to="/price-source">{t('prices.19')} {st.price_source === 'iqwealth' ? t('prices.20') : t('prices.21')}</Link></p> : null}
+      <p className="text-[13px] text-muted">{last ? t('prices.updated', { d: dt(last.t), tm: tm(last.t), src: last.source === 'api' ? t('prices.29') : t('prices.21'), by: last.by }) : t('prices.22')}</p>
 
       {owner ? (
         <form noValidate onSubmit={save} className="flex flex-col gap-3 rounded-[14px] border border-line bg-card p-4">
-          <h2 className="text-title font-bold">تحديث الأسعار</h2>
+          <h2 className="text-title font-bold">{t('prices.23')}</h2>
           <div className="grid gap-3 md:grid-cols-3">
             {CAR.slice().reverse().map((c) => (
-              <Field key={c} id={'p' + c} type="number" inputMode="numeric" min={1} className="num" label={`عيار ${c} (${CUR}/غرام) ${REQ.includes(c) ? '* إلزامي' : '— اختياري'}`}
+              <Field key={c} id={'p' + c} type="number" inputMode="numeric" min={1} className="num" label={t('prices.carat', { c, cur: CUR, req: REQ.includes(c) ? t('prices.req') : t('prices.opt') })}
                 value={vals[c] ?? ''} onChange={(e) => { const v = e.target.value; touched.current = true; setVals((o) => ({ ...o, [c]: v })); }} />
             ))}
           </div>
           {err ? <Alert tone="bad">{err}</Alert> : null}
           {ok ? <Alert tone="ok">{ok}</Alert> : null}
-          <Button write type="submit" tone="primary" className="self-start">تحديث الأسعار</Button>
-          <p className="text-[13px] text-muted">يعيد حساب أسعار البيع فوراً ويُسجَّل بتاريخه ومن عدّله. اترك العيارات الاختيارية (22 و14 و9) فارغة إن كنت لا تتعامل بها.</p>
+          <Button write type="submit" tone="primary" className="self-start">{t('prices.23')}</Button>
+          <p className="text-[13px] text-muted">{t('prices.24')}</p>
         </form>
-      ) : <p className="text-muted">المالك وحده يعدّل الأسعار.</p>}
+      ) : <p className="text-muted">{t('prices.25')}</p>}
 
       <section aria-labelledby="sp" className="flex flex-col gap-2 rounded-[14px] border border-line bg-card p-4">
-        <h2 id="sp" className="text-title font-bold">آخر 7 أيام</h2>
-        <label htmlFor="pc" className="text-[13px] text-muted">العيار</label>
+        <h2 id="sp" className="text-title font-bold">{t('prices.26')}</h2>
+        <label htmlFor="pc" className="text-[13px] text-muted">{t('prices.27')}</label>
         <select id="pc" value={k} onChange={(e) => setK(+e.target.value)} className="min-h-[46px] w-32 rounded-ctl border border-line bg-bg px-3">
           {CAR.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
         <Spark ph={ph} k={k} />
       </section>
       <section aria-labelledby="hs" className="flex flex-col gap-1 rounded-[14px] border border-line bg-card p-4">
-        <h2 id="hs" className="text-title font-bold">السجل التاريخي للأسعار</h2>
+        <h2 id="hs" className="text-title font-bold">{t('prices.28')}</h2>
         {ph.length ? (
           <ul className="flex flex-col">
             {ph.slice(0, 8).map((h, i) => (
               <li key={h.t + '-' + i} className="flex flex-wrap justify-between gap-2 border-b border-line py-2 last:border-0">
-                <span>{dt(h.t)} {tm(h.t)} · {h.by} · {h.source === 'api' ? 'تلقائي' : 'يدوي'}</span>
+                <span>{dt(h.t)} {tm(h.t)} · {h.by} · {h.source === 'api' ? t('prices.29') : t('prices.21')}</span>
                 <span className="num text-[13px] text-muted">{[24, 22, 21, 18, 14, 9].filter((c) => h.prices[c]).map((c) => c + ': ' + f(h.prices[c]!)).join(' · ')}</span>
               </li>
             ))}
           </ul>
-        ) : <p className="text-[13px] text-muted">لا تغييرات بعد</p>}
+        ) : <p className="text-[13px] text-muted">{t('prices.30')}</p>}
       </section>
     </AppShell>
   );

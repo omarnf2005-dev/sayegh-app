@@ -21,6 +21,7 @@ import { g, type Item } from './items.ts';
 import { navigate } from './route.ts';
 import { changed, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
+import { t } from '../i18n/t.ts';
 
 // M4.1.3 (CSP بلا نصوص مضمّنة، القرار 6): أنماط الطباعة (@page بمقاس الملصق، وإخفاء الهيكل) ورقةَ أنماط مبنية تُضاف إلى المستند
 // (adoptedStyleSheets)، لا عنصر <style>، لأن CSP التطبيق لا تسمح بأنماط مضمّنة. ومتصفح بلا هذه الأوراق (وjsdom في الاختبارات) يأخذ
@@ -56,21 +57,21 @@ function Sym({ p, box }: { p: Planned; box: { x: number; y: number; w: number; h
 
 /** ملصق واحد بأبعاده الحقيقية بالملم، والاتجاه من اليسار لأن المواضع مواضع على الورق. */
 function Label({ p, size, x, store }: { p: Planned; size: LabelSize; x: Settings; store: string }) {
-  const t = textBox(size, x.dpi, x.dx), fs = fontMm(size), line = { overflow: 'hidden', whiteSpace: 'nowrap' as const, textOverflow: 'ellipsis', textAlign: 'center' as const };
+  const tb = textBox(size, x.dpi, x.dx), fs = fontMm(size), line = { overflow: 'hidden', whiteSpace: 'nowrap' as const, textOverflow: 'ellipsis', textAlign: 'center' as const };
   return (
     <div className="lbl" data-id={p.item.id} dir="ltr" style={{ position: 'relative', width: size.w + 'mm', height: size.h + 'mm', overflow: 'hidden', background: '#fff', color: '#000' }}>
       <Sym p={p} box={place(p.fit, size, x.dpi, x.dx)} />
-      <div style={{ position: 'absolute', left: t.x + 'mm', top: t.y + 'mm', width: t.w + 'mm', height: t.h + 'mm', fontSize: fs + 'mm', lineHeight: 1.15 }}>
+      <div style={{ position: 'absolute', left: tb.x + 'mm', top: tb.y + 'mm', width: tb.w + 'mm', height: tb.h + 'mm', fontSize: fs + 'mm', lineHeight: 1.15 }}>
         <div className="lbl-code" style={{ ...line, fontFamily: 'ui-monospace, monospace' }}>{p.item.barcode}</div>
-        <div dir="rtl" style={line}>{g(p.item.w)} غ · عيار {p.item.k}</div>
+        <div dir="rtl" style={line}>{g(p.item.w)} {t('print.1')} {p.item.k}</div>
         <div dir="rtl" style={{ ...line, fontWeight: 700 }}>{store}</div>
       </div>
     </div>
   );
 }
 
-const names = (l: readonly LabelItem[]) => l.slice(0, 5).map((i) => i.name + ' ' + i.barcode).join('، ') + (l.length > 5 ? ` و${l.length - 5} غيرها` : '');
-export const printedText = (n: number): string => (n === 1 ? 'سُجّلت طباعة الملصق' : `سُجّلت طباعة ${n} من الملصقات`);
+const names = (l: readonly LabelItem[]) => l.slice(0, 5).map((i) => i.name + ' ' + i.barcode).join('، ') + (l.length > 5 ? ' ' + t('print.2', { v0: l.length - 5 }) : '');
+export const printedText = (n: number): string => (n === 1 ? t('print.3') : t('print.4', { n }));
 
 export function PrintLabels() {
   const s = useStored();
@@ -82,17 +83,17 @@ export function PrintLabels() {
   const list: LabelItem[] = !job ? [] : job.test ? [SAMPLE] : job.ids.map((id) => all.find((i) => i.id === id)).filter((i): i is Item => !!i);
   const pl = plan(list, size, x);
   const why = (r: 'not_ascii' | 'too_wide') => pl.qr.filter((p) => p.fit.kind === 'qr' && p.fit.why === r).map((p) => p.item);
-  const block = !job ? 'لا ملصقات للطباعة الآن: افتح الطباعة من تفاصيل القطعة أو من المخزون.'
-    : job.test ? (role === 'owner' ? '' : 'الملصق التجريبي للمالك وحده.')
-      : role !== 'owner' && role !== 'seller' && role !== 'manager' ? 'طباعة الملصقات للمالك ومدير الفرع والبائع.'
-        : !x.on ? 'ملصقات الباركود معطّلة لهذا المتجر: يفعّلها المالك من إعدادات المتجر.' : '';
+  const block = !job ? t('print.5')
+    : job.test ? (role === 'owner' ? '' : t('print.6'))
+      : role !== 'owner' && role !== 'seller' && role !== 'manager' ? t('print.7')
+        : !x.on ? t('print.8') : '';
 
   function go() {
     print();
     if (!job || job.test) return;
     const ids = pl.print.map((p) => p.item.id);
     for (const b of batches(ids)) {
-      const det = b.length === 1 ? (list.find((i) => i.id === b[0])?.name ?? '') + ' · ' + (list.find((i) => i.id === b[0])?.barcode ?? '') : `${b.length} ملصقاً`;
+      const det = b.length === 1 ? (list.find((i) => i.id === b[0])?.name ?? '') + ' · ' + (list.find((i) => i.id === b[0])?.barcode ?? '') : t('print.9', { length: b.length });
       enqueue(localStorage, 'label.printed', { item_ids: b }, undefined, det);
     }
     changed(); requestSync(); setDone(printedText(ids.length));
@@ -102,18 +103,18 @@ export function PrintLabels() {
   return (
     <AppShell section={back === '/store-settings' ? 'admin' : 'inv'}>
       <div className="flex flex-wrap items-center gap-2.5">
-        <h1 className="flex-1 text-screen font-extrabold">{job?.test ? 'ملصق تجريبي' : 'طباعة الملصقات'}</h1>
-        <Button onClick={() => navigate(back)}>رجوع</Button>
+        <h1 className="flex-1 text-screen font-extrabold">{job?.test ? t('print.10') : t('print.11')}</h1>
+        <Button onClick={() => navigate(back)}>{t('print.12')}</Button>
       </div>
       {block ? <Alert tone="warn">{block}</Alert> : (
         <>
-          <p className="text-[14px] text-muted">{size.name} · {x.dpi} نقطة في البوصة · اختر طابعة الملصقات في نافذة الطباعة، وبمقاس الورق نفسه وبلا هوامش.</p>
+          <p className="text-[14px] text-muted">{size.name} · {x.dpi} {t('print.13')}</p>
           {why('too_wide').length ? <Alert tone="warn">{WHY.too_wide}: {names(why('too_wide'))}</Alert> : null}
           {why('not_ascii').length ? <Alert tone="warn">{WHY.not_ascii}: {names(why('not_ascii'))}</Alert> : null}
           {pl.none.length ? <Alert tone="bad">{WHY.too_long}: {names(pl.none)}</Alert> : null}
           {done ? <Alert tone="ok">{done}</Alert> : null}
-          {pl.print.length ? <Button write tone="primary" className="self-start" disabled={!!done} onClick={go}>{pl.print.length === 1 ? 'طباعة الملصق' : `طباعة ${pl.print.length} من الملصقات`}</Button> : null}
-          <section aria-label="معاينة الملصقات" className="flex flex-wrap gap-3">
+          {pl.print.length ? <Button write tone="primary" className="self-start" disabled={!!done} onClick={go}>{pl.print.length === 1 ? t('print.14') : t('print.15', { length: pl.print.length })}</Button> : null}
+          <section aria-label={t('print.16')} className="flex flex-wrap gap-3">
             {pl.print.map((p) => <div key={p.item.id} className="rounded-[6px] border border-line p-1"><Label p={p} size={size} x={x} store={store} /></div>)}
           </section>
           {createPortal(
