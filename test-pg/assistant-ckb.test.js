@@ -38,6 +38,11 @@ const PAIRS = [
   ['كم امانات مستحقة', 'ئەمانەتە کاتهاتووەکان'],
   ['كم بعت الاسبوع', 'ئەم هەفتەیە چەندم فرۆشت'],
   ['كم عندي من عيار 14؟', 'چەندم لە عەیار 14 ماوە؟'],
+  // the review's collisions: فرۆشگا (the store), ماوەی (during), بەشی (part of)
+  ['كم بعت اليوم', 'ئەمڕۆ لە فرۆشگاکەم چەندم فرۆشت؟'],
+  ['كم بعت الاسبوع الماضي', 'چەندم فرۆشت لە ماوەی هەفتەی ڕابردوو'],
+  ['كم بعت اليوم', 'بەشی زۆری فرۆشتنەکانم ئەمڕۆ چەند بوو؟'],
+  ['كم يكفي مخزون عيار 21؟', 'کۆگای عەیار 21 بەش دەکات بۆ چەند ڕۆژ؟'],
 ];
 
 test('every Kurdish question gets a Kurdish answer with the numbers of the Arabic question', async () => {
@@ -68,6 +73,8 @@ test('the language of the answer: Sorani letters, lang ckb for a question with n
   assert.equal(await ask('نرخ', 'ckb'), await ask('نرخی زێڕ'), 'Kurdish typed with no Sorani letter, from the Kurdish screen');
   assert.equal(await ask('نرخ'), await ask('مرحبا'), 'the same words from the Arabic screen: Arabic, as today');
   assert.equal(await ask('سڵاو'), K.ck('unknown'));
+  assert.equal(await ask('سڵاو بۆ فرۆشگاکەم'), K.ck('unknown'), 'the store (فرۆشگا) is not a sales question');
+  assert.equal(await ask('لە ماوەی ئەم مانگەدا'), K.ck('unknown'), 'during (ماوەی) is not a stock question');
   assert.equal(await ask('مرحبا', 'xx'), await ask('مرحبا'), 'an unknown lang is ignored');
 });
 
