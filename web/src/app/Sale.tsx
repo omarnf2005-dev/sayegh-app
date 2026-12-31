@@ -24,6 +24,7 @@ import { SaleTabs } from './SaleTabs.tsx';
 import { findByBarcode } from '../labels/scan.ts';
 import { useCur } from './currency.ts';
 import { t } from '../i18n/t.ts';
+import { vlabel } from '../i18n/values.ts'; // L.11.6: القيمة المخزّنة بتسميتها
 
 const TAG = 'inline-flex whitespace-nowrap rounded-full border px-3 py-1 text-[12px] font-bold';
 const IN = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3.5 text-ink';
@@ -113,7 +114,7 @@ export function Sale() {
                     <div className="text-[13px] text-muted num">{g(i.w)} {t('sale.16')}{mq(s, i.w)} {t('sale.17')} {i.k} · {i.origin} · {i.barcode}</div>
                     {p ? <div className="text-[13px] font-bold text-bad">{p.kind === 'mixed' ? t('sale.18') : t('sale.19') + ' ' + (i.note || i.status)}</div> : null}
                   </div>
-                  {p ? <span className={TAG + ' border-gold text-gold-ink'}>{i.status}</span> : (
+                  {p ? <span className={TAG + ' border-gold text-gold-ink'}>{vlabel(i.status)}</span> : (
                     <>
                       <div className="text-end"><div className="font-extrabold num">{price ? f(price.total) : <span className="text-warn">{t('sale.20')}</span>}</div><div className="text-[13px] text-muted">{inCart ? t('sale.21') : t('sale.22')}</div></div>
                       {inCart ? <span className={TAG + ' border-ok text-ok'}>{t('sale.23')}</span> : <Button tone="primary" className="min-h-[40px]" onClick={() => add(i)}>{t('sale.24')}</Button>}

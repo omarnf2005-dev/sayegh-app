@@ -41,7 +41,8 @@ test('a part catalogue: its own texts first, then the common catalogue; no key i
 
 test('every key is used, and every literal t() key is in the catalogue', () => {
   const src = files().map((p) => fs.readFileSync(p, 'utf8')).join('\n');
-  for (const [f, cat] of all) for (const k of Object.keys(cat)) assert.ok(src.includes(`'${k}'`), f + ' ' + k + ' is used in web/src');
+  // L.11.6: the val.* keys are reached through vlabel(), by the stored value they name
+  for (const [f, cat] of all) for (const k of Object.keys(cat)) if (!k.startsWith('val.')) assert.ok(src.includes(`'${k}'`), f + ' ' + k + ' is used in web/src');
   const used = [...src.matchAll(/\bt\('([\w.]+)'/g)].map((m) => m[1]);
   for (const k of used) assert.ok(all.some(([, cat]) => Object.hasOwn(cat, k)), k + ' is a catalogue key');
 });
@@ -58,3 +59,30 @@ test('the ratchet: Arabic text lines outside web/src/i18n/ are the fixture\'s co
 test('the counter ignores comments and keeps code', () => {
   assert.equal(arabicLines("// تعليق\nconst a = 'نص';\n/* تعليق\n طويل */\nconst b = 1; // تعليق\nconst u = 'https://x' + 'نص';"), 2);
 });
+
+test('L.11.6 stored values: every item status and every audit type the server writes has its val.* label, equal to the value, and vlabel() gives it', () => {
+  const { ar } = require('../web/src/i18n/ar.ts');
+  const { vlabel } = require('../web/src/i18n/values.ts');
+  const vals = new Set(Object.entries(ar).filter(([k]) => k.startsWith('val.')).map(([, v]) => v));
+  const E = require('../lib/domain/engine.ts');
+  const statuses = [...E.UNAVAILABLE, 'جديد', 'كسر', 'مباع'];
+  for (const st of statuses) assert.ok(vals.has(st), 'item status ' + st);
+  // the audit types: the fourth argument of every audit(…) call in the server code, a literal or the two sides of a ternary
+  const root = path.join(__dirname, '..');
+  const srcFiles = [];
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(ts|js)$/.test(e.name)) srcFiles.push(p); } };
+  walk(path.join(root, 'lib'));
+  const types = new Set();
+  for (const f of srcFiles) {
+    const text = fs.readFileSync(f, 'utf8');
+    for (const m of text.matchAll(/(?<!\bc\.)\baudit\((?:[^,()]|\([^()]*\))*,(?:[^,()]|\([^()]*\))*,(?:[^,()]|\([^()]*\))*,\s*((?:[^,()]|\([^()]*\))*)/g)) {
+      for (const lit of m[1].matchAll(/'([^']*[\u0600-\u06FF][^']*)'/g)) types.add(lit[1]);
+    }
+  }
+  assert.ok(types.size >= 40, 'audit types found: ' + types.size);
+  for (const ty of types) assert.ok(vals.has(ty), 'audit type ' + ty + ' has a val.* label');
+  for (const v of vals) assert.equal(vlabel(v), v, 'in Arabic the label is the value');
+  assert.equal(vlabel('منشأ سمّاه المحل'), 'منشأ سمّاه المحل', 'a value outside the table shows as it is');
+  assert.equal(vlabel(null), '');
+});
+

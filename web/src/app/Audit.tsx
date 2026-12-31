@@ -9,6 +9,7 @@ import { dt, tm } from './format.ts';
 import { auditRows, rangeMs, type Audit as Row, type Period } from './reports.ts';
 import { useStored } from './store-hook.ts';
 import { t } from '../i18n/ar-reports.ts';
+import { vlabel } from '../i18n/values.ts'; // L.11.6: القيمة المخزّنة بتسميتها
 
 export const AUDIT_LIMIT = 500;
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
@@ -42,7 +43,7 @@ export function Audit({ p, type = '' }: { p: Period; type?: string }) {
             {!x.rows.length ? <tr><td colSpan={4} className="px-2.5 py-2 text-muted">{t('audit.14')}</td></tr> : x.rows.map((a, i) => (
               <tr key={(a.pend ? 'p' : 's') + (a.seq ?? i) + '_' + i} data-seq={a.seq ?? ''}>
                 <td className="num border-b border-line px-2.5 py-2 whitespace-nowrap">{dt(a.t)} {tm(a.t)}</td>
-                <td className="border-b border-line px-2.5 py-2">{a.type}{a.pend ? <span className={TAG + 'ms-1 border-warn text-warn'}>{t('audit.15')}</span> : null}</td>
+                <td className="border-b border-line px-2.5 py-2">{vlabel(a.type)}{a.pend ? <span className={TAG + 'ms-1 border-warn text-warn'}>{t('audit.15')}</span> : null}</td>
                 <td className="border-b border-line px-2.5 py-2">{a.user}</td>
                 <td className="border-b border-line px-2.5 py-2">{a.det}</td>
               </tr>

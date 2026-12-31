@@ -22,6 +22,7 @@ import { pickProblem } from './sale.ts';
 import { changed, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
 import { t } from '../i18n/t.ts';
+import { vlabel } from '../i18n/values.ts'; // L.11.6: القيمة المخزّنة بتسميتها
 
 /** عدد المرات بالعربية: مرة واحدة، مرتين، ثلاث مرات … */
 export const times = (n: number): string => (n === 1 ? t('item.1') : n === 2 ? t('item.2') : n <= 10 ? t('item.3', { n }) : t('item.4', { n }));
@@ -79,7 +80,7 @@ export function ItemPanel({ item, onClose }: { item: Item; onClose: () => void }
           <button type="button" aria-label={t('common.close')} onClick={onClose} className="flex size-9 items-center justify-center rounded-ctl border border-line bg-card text-[18px]">×</button>
         </div>
         <p className="flex flex-wrap gap-1.5 text-[12px] font-bold">
-          <span className="rounded-full border border-line px-2.5">{item.status}{item.note ? ' · ' + item.note : ''}</span>
+          <span className="rounded-full border border-line px-2.5">{vlabel(item.status)}{item.note ? ' · ' + item.note : ''}</span>
           <span className={'rounded-full border px-2.5 ' + (item.stamped ? 'border-ok text-ok' : 'border-warn text-warn')}>{item.stamped ? t('item.11') : t('item.12')}</span>
         </p>
         <div className="border-t border-line pt-1.5">
