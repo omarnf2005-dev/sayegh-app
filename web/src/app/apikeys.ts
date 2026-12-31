@@ -2,16 +2,17 @@
 // القائمة طلب مباشر بصفحات (x-next-cursor) لا تُحفظ في التخزين المشترك، والمفتاح الجديد يعيده الخادم مرة واحدة فلا يمرّ هذا الملف به
 // إلى أي تخزين ولا سجل ولا رابط: يعيده لمن طلبه وحده.
 import { ApiError, type Api, type State } from '../client/index.ts';
+import { t } from '../i18n/t.ts';
 
 export type Key = { id: string; name: string; prefix: string; sandbox: boolean; scopes: string; created_at: number; last_used?: number | null; active: boolean };
 export const NAME_MAX = 60;
-export const SCOPES: [string, string][] = [['read', 'قراءة (مخزون، مبيعات، أسعار، تقارير)'], ['pos', 'إشعارات POS'], ['read,pos', 'الاثنان']];
+export const SCOPES: [string, string][] = [['read', t('keys_m.1')], ['pos', t('keys_m.2')], ['read,pos', t('keys_m.3')]];
 export const canSee = (s: State): boolean => s.auth?.user.role === 'owner';
-export const NET = 'يتطلب اتصالاً بالإنترنت';
+export const NET = t('keys_m.4');
 const err = (e: unknown): string => (e instanceof ApiError && !e.net ? e.message : NET);
 
 /** «اسم المفتاح مطلوب» كما akNew والخادم (فارغاً أو فوق 60 حرفاً بعد القص). */
-export const nameProblem = (name: string): string | null => { const n = name.trim(); return !n || n.length > NAME_MAX ? 'اسم المفتاح مطلوب' : null; };
+export const nameProblem = (name: string): string | null => { const n = name.trim(); return !n || n.length > NAME_MAX ? t('keys_m.5') : null; };
 export const keysUrl = (after?: string | null): string => (after ? '/apikeys?after=' + encodeURIComponent(after) : '/apikeys');
 
 /** صفحة من المفاتيح: الأحدث أولاً، 200 في الصفحة، والتالية في next. */

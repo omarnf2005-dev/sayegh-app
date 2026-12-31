@@ -5,6 +5,7 @@ import { customerOf, waLink } from './customers.ts';
 import { amSuggest } from './home.ts';
 import { groups, remind, type Amanah } from './amanat.ts';
 import type { Sent } from './customers.ts';
+import { t } from '../i18n/t.ts';
 
 export type Wa = { id: string; t: number; cust_id?: string | null; supplier_id?: string | null; workshop_id?: string | null; phone: string; text: string; kind: string; ref?: string; status: string; by?: string };
 const arr = (s: State): Wa[] => (Array.isArray(s.wa) ? (s.wa as Wa[]) : []);
@@ -36,13 +37,13 @@ export function openWa(storage: Storage, s: State, id: string): string | null {
   const w = arr(s).find((x) => x.id === id);
   if (!w) return null;
   if (w.status === 'pending') {
-    enqueue(storage, 'wa.mark', { id, status: 'opened' }, undefined, 'فُتح واتساب');
+    enqueue(storage, 'wa.mark', { id, status: 'opened' }, undefined, t('msgs_m.1'));
     update(storage, (x) => { const y = arr(x).find((v) => v.id === id); if (y) y.status = 'opened'; });
   }
   return waLink(w.phone, w.text);
 }
 /** «تم الإرسال ✓» و«إهمال» كما waMark. */
 export function markWa(storage: Storage, id: string, status: 'sent' | 'dismissed'): void {
-  enqueue(storage, 'wa.mark', { id, status }, undefined, status === 'sent' ? 'تم الإرسال' : 'أُهملت');
+  enqueue(storage, 'wa.mark', { id, status }, undefined, status === 'sent' ? t('msgs_m.2') : t('msgs_m.3'));
   update(storage, (x) => { const y = arr(x).find((v) => v.id === id); if (y) y.status = status; });
 }

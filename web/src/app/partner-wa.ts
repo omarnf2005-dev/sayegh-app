@@ -7,6 +7,7 @@ import { fillT, tpl, waLink, type Sent } from './customers.ts';
 import { g } from './items.ts';
 import type { Po, Supplier } from './suppliers.ts';
 import { late, type Order, type Workshop } from './workshop.ts';
+import { t } from '../i18n/t.ts';
 
 export type PartnerKind = 'po_order' | 'po_late' | 'wo_order' | 'wo_late';
 type Wa = { id: string; kind: string; ref?: string; status: string; phone: string; text: string };
@@ -16,14 +17,14 @@ const stName = (s: State): string => String((s.st && typeof s.st === 'object' ? 
 export const canSend = (s: State): boolean => s.auth?.user.role === 'owner';
 
 /** بنود أمر الشراء: سطر لكل بند بوزنه وعياره ومنشئه، بلا سعر. */
-export const poLines = (po: Pick<Po, 'lines'>): string => po.lines.map((l) => '\n- ' + g(l.w) + ' غ عيار ' + l.k + (l.origin ? ' ' + l.origin : '')).join('');
+export const poLines = (po: Pick<Po, 'lines'>): string => po.lines.map((l) => '\n- ' + g(l.w) + ' ' + t('pwa.1') + ' ' + l.k + (l.origin ? ' ' + l.origin : '')).join('');
 /** نص أمر الشراء أو تذكيره بقالب المتجر (أو الافتراضي). */
 export function poText(s: State, kind: 'po_order' | 'po_late', po: Po, sp: Pick<Supplier, 'name'>): string {
   return fillT(tpl(s, kind), { 'المورد': sp.name, 'المتجر': stName(s), 'الرقم': po.no, 'البنود': poLines(po), 'التاريخ': po.due });
 }
 /** نص أمر الشغل أو تذكيره. والوصف وصف الأمر، وإلا أسماء قطعه، وإلا «قطع ذهب». */
 export function woText(s: State, kind: 'wo_order' | 'wo_late', o: Order, ws: Pick<Workshop, 'name'>, pieces: string[] = []): string {
-  const descr = (o.descr || '').trim() || pieces.join('، ') || 'قطع ذهب';
+  const descr = (o.descr || '').trim() || pieces.join('، ') || t('pwa.2');
   return fillT(tpl(s, kind), { 'الورشة': ws.name, 'المتجر': stName(s), 'الرقم': o.no, 'الوصف': descr, 'الوزن': g(o.w_in), 'العيار': String(o.k), 'التاريخ': o.due });
 }
 
@@ -36,11 +37,11 @@ export function offered(s: State, kind: PartnerKind, o: Pick<Po | Order, 'no' | 
 /** ما يرفضه wa.queue في الخادم لهذه الرسالة، برسالته، وإلا null. */
 export function partnerProblem(s: State, kind: PartnerKind, o: Pick<Po | Order, 'status'>, phone: string, text: string): string | null {
   const supplier = kind.startsWith('po_');
-  if (!canSend(s)) return 'رسائل الموردين والورش للمالك وحده';
-  if (kind.endsWith('_late') && o.status === 'received') return (supplier ? 'أمر الشراء' : 'أمر الشغل') + ' مستلَم، فلا تذكير بتأخّره';
+  if (!canSend(s)) return t('pwa.3');
+  if (kind.endsWith('_late') && o.status === 'received') return (supplier ? t('pwa.4') : t('pwa.5')) + ' ' + t('pwa.6');
   const ph = digits(phone);
-  if (ph.length < 8 || ph.length > 15) return supplier ? 'لا رقم واتساب صالح للمورد' : 'لا رقم واتساب صالح للورشة';
-  if (!text.trim() || text.trim().length > TEXT_MAX) return 'نص الرسالة مطلوب (حتى 1500 حرف)';
+  if (ph.length < 8 || ph.length > 15) return supplier ? t('pwa.7') : t('pwa.8');
+  if (!text.trim() || text.trim().length > TEXT_MAX) return t('pwa.9');
   return null;
 }
 
@@ -51,14 +52,14 @@ export function sendPartner(storage: Storage, s: State, kind: PartnerKind, o: Po
   const live = (Array.isArray(s.wa) ? (s.wa as Wa[]) : []).find((w) => w.ref === o.id && w.kind === kind && (w.status === 'pending' || w.status === 'opened'));
   if (live) {
     if (live.status === 'pending') {
-      enqueue(storage, 'wa.mark', { id: live.id, status: 'opened' }, undefined, 'فُتح واتساب');
+      enqueue(storage, 'wa.mark', { id: live.id, status: 'opened' }, undefined, t('pwa.10'));
       update(storage, (x) => { const y = (x.wa as Wa[]).find((v) => v.id === live.id); if (y) y.status = 'opened'; });
     }
-    return { ok: true, message: 'فُتحت الرسالة المجهّزة من قبل — اضغط «إرسال» في واتساب، ثم «تم الإرسال» في رسائل واتساب', link: waLink(live.phone, live.text) };
+    return { ok: true, message: t('pwa.11'), link: waLink(live.phone, live.text) };
   }
   const id = uid(), phone = digits(party.phone), key = kind.startsWith('po_') ? 'supplier_id' : 'workshop_id';
-  enqueue(storage, 'wa.queue', { id, phone, text: text.trim(), kind, ref: o.id }, undefined, 'واتساب → ' + (o.no || ''));
-  enqueue(storage, 'wa.mark', { id, status: 'opened' }, undefined, 'فُتح واتساب');
+  enqueue(storage, 'wa.queue', { id, phone, text: text.trim(), kind, ref: o.id }, undefined, t('pwa.12') + ' ' + (o.no || ''));
+  enqueue(storage, 'wa.mark', { id, status: 'opened' }, undefined, t('pwa.10'));
   update(storage, (x) => { x.wa = [{ id, t: Date.now(), [key]: party.id, phone, text: text.trim(), kind, ref: o.id, status: 'opened', by: s.auth?.user.name || '' }, ...(Array.isArray(x.wa) ? x.wa : [])]; });
-  return { ok: true, message: 'فُتح واتساب والرسالة جاهزة — اضغط «إرسال» هناك، ثم «تم الإرسال» في رسائل واتساب', link: waLink(phone, text.trim()) };
+  return { ok: true, message: t('pwa.13'), link: waLink(phone, text.trim()) };
 }

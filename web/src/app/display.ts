@@ -21,12 +21,12 @@ export function themeOf(ss: Pick<Storage, 'getItem'>): Theme {
   try { v = ss.getItem(THEME_KEY); } catch { v = null; }
   return v === 'light' || v === 'dark' ? v : 'auto';
 }
-export function setTheme(t: Theme): void {
-  try { if (t === 'auto') sessionStorage.removeItem(THEME_KEY); else sessionStorage.setItem(THEME_KEY, t); } catch { /* تخزين الجلسة ممنوع: للصفحة وحدها */ }
-  applyTheme(document, t);
+export function setTheme(tv: Theme): void {
+  try { if (tv === 'auto') sessionStorage.removeItem(THEME_KEY); else sessionStorage.setItem(THEME_KEY, tv); } catch { /* تخزين الجلسة ممنوع: للصفحة وحدها */ }
+  applyTheme(document, tv);
 }
-function applyTheme(doc: Document, t: Theme): void {
-  if (t === 'auto') doc.documentElement.removeAttribute('data-theme'); else doc.documentElement.dataset.theme = t;
+function applyTheme(doc: Document, tv: Theme): void {
+  if (tv === 'auto') doc.documentElement.removeAttribute('data-theme'); else doc.documentElement.dataset.theme = tv;
 }
 
 const admin = (loc: Location): boolean => /^\/app\/admin(\/|$)/.test(loc.pathname);

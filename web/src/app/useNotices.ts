@@ -4,6 +4,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { api } from './session.ts';
 import { dismissNotice, fetchNotices, markRead, type Notice } from './notices.ts';
+import { t } from '../i18n/t.ts';
 
 export const READ_EVERY = 60_000;
 export const SYNCED_EV = 'dhahab:synced';
@@ -21,7 +22,7 @@ export function refreshNotices(sid: string, force = false): Promise<void> {
   if (!navigator.onLine) return Promise.resolve();
   busy = (async () => {
     try { const list = await fetchNotices(api); if (st.sid === sid) set({ list, at: Date.now(), read: true, err: '' }); }
-    catch (e) { if (st.sid === sid) set({ err: e instanceof Error ? e.message : 'تعذّرت القراءة' }); }
+    catch (e) { if (st.sid === sid) set({ err: e instanceof Error ? e.message : t('unot.1') }); }
     finally { busy = null; }
   })();
   return busy;

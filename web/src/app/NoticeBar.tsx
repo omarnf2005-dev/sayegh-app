@@ -9,9 +9,10 @@ import { MessageView } from '../msg/MessageView.tsx';
 import { bannerOf, unreadOf } from './notices.ts';
 import { dismissOne, useNotices } from './useNotices.ts';
 import { msg } from './session.ts';
+import { t } from '../i18n/t.ts';
 
-export const BELL = 'الإشعارات';
-export const bellLabel = (n: number): string => (n ? BELL + ': ' + n + ' غير مقروءة' : BELL);
+export const BELL = t('noticebar.1');
+export const bellLabel = (n: number): string => (n ? BELL + ': ' + n + ' ' + t('noticebar.2') : BELL);
 
 function BellIcon() {
   return (
@@ -33,7 +34,7 @@ export function Bell({ sid }: { sid: string }) {
 
 export function Close({ id, onErr }: { id: string; onErr: (s: string) => void }) {
   const [busy, setBusy] = useState(false);
-  return <Button disabled={busy} className="min-h-[36px] px-3 text-[13px]" onClick={async () => { setBusy(true); onErr(''); try { await dismissOne(id); } catch (e) { onErr(msg(e)); } finally { setBusy(false); } }}>إغلاق</Button>;
+  return <Button disabled={busy} className="min-h-[36px] px-3 text-[13px]" onClick={async () => { setBusy(true); onErr(''); try { await dismissOne(id); } catch (e) { onErr(msg(e)); } finally { setBusy(false); } }}>{t('common.close')}</Button>;
 }
 
 export function NoticeBanner({ sid }: { sid: string }) {
@@ -41,9 +42,9 @@ export function NoticeBanner({ sid }: { sid: string }) {
   const { shown, more } = bannerOf(list);
   if (!shown.length && !err) return null;
   return (
-    <section id="nb" aria-label="إشعارات مهمة" className="flex flex-col gap-2 border-b border-line px-4 py-2 md:px-6">
+    <section id="nb" aria-label={t('noticebar.3')} className="flex flex-col gap-2 border-b border-line px-4 py-2 md:px-6">
       {shown.map((m) => <MessageView key={m.id} m={m} compact actions={m.dismissible ? <Close id={m.id} onErr={setErr} /> : null} />)}
-      {more ? <Link to="/notices" className="text-[14px]">و{more} أخرى</Link> : null}
+      {more ? <Link to="/notices" className="text-[14px]">{t('common.and')}{more} {t('noticebar.4')}</Link> : null}
       {err ? <Alert tone="bad">{err}</Alert> : null}
     </section>
   );

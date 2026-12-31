@@ -7,6 +7,7 @@ import type { State } from '../client/index.ts';
 import { isT, REQ, ymd } from './format.ts';
 import { allInvoices } from './invoices.ts';
 import { expected, g, items, OWNED, type Item } from './items.ts';
+import { t } from '../i18n/t.ts';
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' ? (v as Obj) : {});
@@ -43,10 +44,10 @@ const day0 = (d: string) => new Date(d + 'T00:00:00').getTime();
 export type Due = { item_id: string; customer: string; name: string; w: number; late: number };
 /** الأمانات المستحقة اليوم أو قبله كما due في V.home، بأيام التأخّر كما amStage (صفر: اليوم). */
 export function dueAmanat(s: State, now = Date.now()): Due[] {
-  const t = ymd(now), all = Array.isArray(s.items) ? (s.items as Item[]) : [];
-  return arr(s.am).filter((a) => String(a.due) <= t).map((a) => {
+  const tv = ymd(now), all = Array.isArray(s.items) ? (s.items as Item[]) : [];
+  return arr(s.am).filter((a) => String(a.due) <= tv).map((a) => {
     const it = all.find((i) => i.id === a.item_id);
-    return { item_id: String(a.item_id), customer: String(a.customer ?? ''), name: it ? it.name : '', w: it ? it.w : 0, late: Math.round((day0(t) - day0(String(a.due))) / 864e5) };
+    return { item_id: String(a.item_id), customer: String(a.customer ?? ''), name: it ? it.name : '', w: it ? it.w : 0, late: Math.round((day0(tv) - day0(String(a.due))) / 864e5) };
   });
 }
 
@@ -74,26 +75,26 @@ export function priceAlert(s: State): 'missing' | 'stale' | null {
   return REQ.some((k) => !ptk[k] || !isT(ptk[k] as number)) ? 'stale' : null;
 }
 
-export const days = (n: number) => (n === 1 ? 'يوماً' : n === 2 ? 'يومين' : n <= 10 ? n + ' أيام' : n + ' يوماً');
-const pieces = (n: number) => (n === 1 ? 'قطعة واحدة' : n === 2 ? 'قطعتان' : n <= 10 ? n + ' قطع' : n + ' قطعة');
+export const days = (n: number) => (n === 1 ? t('home_m.1') : n === 2 ? t('home_m.2') : n <= 10 ? n + ' ' + t('home_m.3') : n + ' ' + t('home_m.1'));
+const pieces = (n: number) => (n === 1 ? t('home_m.4') : n === 2 ? t('home_m.5') : n <= 10 ? n + ' ' + t('home_m.6') : n + ' ' + t('home_m.7'));
 export type Need = { text: string; tag: string; tone: 'bad' | 'warn' | 'info'; to: string | null };
 /** «يحتاجك الآن» (القرار 4): ما في التصميم، ومعه homeExtra للمالك، كل بند برابطه (القديمة حيث لا شاشة جديدة بعد). */
 export function needs(s: State, now = Date.now()): Need[] {
   const role = s.auth?.user.role, owner = role === 'owner', acc = role === 'accountant', out: Need[] = [];
   const st = obj(s.st), si = obj(st.iqw_status);
-  if (owner && si.pending) out.push({ text: 'أسعار IQWealth الجديدة تغيّرت أكثر من 15% وتنتظر اعتمادك', tag: 'اعتماد', tone: 'bad', to: '/price-source' });
-  else if (owner && st.price_source === 'iqwealth' && si.ok === false && si.msg) out.push({ text: 'تعذّر الجلب التلقائي للأسعار: ' + String(si.msg) + ' — يُستخدم آخر سعر ناجح', tag: 'عرض', tone: 'warn', to: '/price-source' });
+  if (owner && si.pending) out.push({ text: t('home_m.8'), tag: t('home_m.9'), tone: 'bad', to: '/price-source' });
+  else if (owner && st.price_source === 'iqwealth' && si.ok === false && si.msg) out.push({ text: t('home_m.10') + ' ' + String(si.msg) + ' ' + t('home_m.11'), tag: t('home_m.12'), tone: 'warn', to: '/price-source' });
   for (const a of dueAmanat(s, now)) {
-    out.push({ text: 'أمانة ' + a.customer + (a.name ? ' · ' + a.name + ' ' + g(a.w) + ' غ' : ''), tag: a.late ? 'متأخرة ' + days(a.late) : 'مستحقة اليوم', tone: a.late ? 'bad' : 'warn', to: '/amanat' }); // M3.5.4: الشاشة الجديدة، والمحاسب يراها بلا كتابة
+    out.push({ text: t('home_m.13') + ' ' + a.customer + (a.name ? ' · ' + a.name + ' ' + g(a.w) + ' ' + t('home_m.14') : ''), tag: a.late ? t('home_m.15') + ' ' + days(a.late) : t('home_m.16'), tone: a.late ? 'bad' : 'warn', to: '/amanat' }); // M3.5.4: الشاشة الجديدة، والمحاسب يراها بلا كتابة
   }
   const rej = arr(s.rej).length;
-  if (rej) out.push({ text: rej + ' عملية رُفضت أو تعارضت عند المزامنة', tag: 'مراجعة', tone: 'bad', to: acc ? null : '/review' }); // M3.9.7: الشاشة الجديدة
+  if (rej) out.push({ text: rej + ' ' + t('home_m.17'), tag: t('home_m.18'), tone: 'bad', to: acc ? null : '/review' }); // M3.9.7: الشاشة الجديدة
   const un = unstamped(s);
-  if (un) out.push({ text: pieces(un) + ' بانتظار الوسم', tag: 'عرض', tone: 'warn', to: '/inventory?f=unstamped' });
+  if (un) out.push({ text: pieces(un) + ' ' + t('home_m.19'), tag: t('home_m.12'), tone: 'warn', to: '/inventory?f=unstamped' });
   if (owner) {
     const p = waPending(s), sg = amSuggestions(s, now);
-    if (p || sg) out.push({ text: [p ? p + ' رسالة واتساب جاهزة للإرسال' : '', sg ? sg + ' تذكير أمانة مقترح' : ''].filter(Boolean).join(' · '), tag: 'فتح', tone: 'warn', to: '/messages' }); // M3.9.7: الشاشة الجديدة
-    if (new Date(now).getDay() === 0) out.push({ text: 'اليوم الأحد: تقرير الشراء الأسبوعي جاهز — افتحه وأرسله إلى واتساب المدير', tag: 'فتح', tone: 'info', to: '/analytics' });
+    if (p || sg) out.push({ text: [p ? p + ' ' + t('home_m.20') : '', sg ? sg + ' ' + t('home_m.21') : ''].filter(Boolean).join(' · '), tag: t('home_m.22'), tone: 'warn', to: '/messages' }); // M3.9.7: الشاشة الجديدة
+    if (new Date(now).getDay() === 0) out.push({ text: t('home_m.23'), tag: t('home_m.22'), tone: 'info', to: '/analytics' });
   }
   return out;
 }

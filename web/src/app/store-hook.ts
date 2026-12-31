@@ -2,6 +2,7 @@
 // storage) أو هذا التبويب (changed())، لأن حدث storage لا يصل إلى التبويب الذي كتب.
 import { useEffect, useState } from 'react';
 import { load, type State } from '../client/index.ts';
+import { t } from '../i18n/t.ts';
 
 const EV = 'dhahab:store';
 export const changed = (): void => { dispatchEvent(new Event(EV)); };
@@ -9,7 +10,7 @@ export const changed = (): void => { dispatchEvent(new Event(EV)); };
  * نجاح كل القراءات، ولا يغيّره الدخول، فبعد الدخول إلى متجر آخر لا تُعدّ قراءة المتجر السابق. والقيم قبلها (defaults في store.ts، أو
  * ما بقي من متجر سابق) ليست إعدادات هذا المتجر، فشاشة إعدادات لا تحفظ قبلها (مراجعة المنسّق على #210 و#211). */
 export const hasRead = (s: State): boolean => !!s.auth && (s as { readSid?: unknown }).readSid === s.auth.store_id;
-export const NOT_READ = 'لم تُقرأ إعدادات المتجر على هذا الجهاز بعد: اتصل بالخادم مرة لتظهر وتُعدَّل.';
+export const NOT_READ = t('hook.1');
 
 export function useStored(): State {
   const [s, set] = useState<State>(() => load(localStorage));

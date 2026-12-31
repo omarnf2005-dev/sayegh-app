@@ -12,6 +12,7 @@ import { canSee, markWa, nameOf, openWa, prepare, SENT_SHOWN, suggestions, waGro
 import { changed, hasRead, useStored } from './store-hook.ts';
 import { TPL_LBL } from './templates.ts';
 import { requestSync } from './useSync.ts';
+import { t } from '../i18n/t.ts';
 
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
 const TAG = 'inline-flex whitespace-nowrap rounded-full border px-2.5 text-[12px] font-bold ';
@@ -29,7 +30,7 @@ const Kind = ({ k, tone = 'border-line text-muted' }: { k: string; tone?: string
 
 export function Messages() {
   const s = useStored(), write = hasRead(s), [note, setNote] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
-  if (!canSee(s)) return <AppShell section="cu"><h1 className="text-screen font-extrabold">رسائل واتساب</h1><Alert>رسائل واتساب للمالك.</Alert></AppShell>;
+  if (!canSee(s)) return <AppShell section="cu"><h1 className="text-screen font-extrabold">{t('msgs.1')}</h1><Alert>{t('msgs.2')}</Alert></AppShell>;
   const g = waGroups(s), sg = suggestions(s), mgr = String(((s.st || {}) as { manager_wa?: string }).manager_wa || '');
   const done = () => { changed(); requestSync(); };
   const go = (w: Wa) => { const link = openWa(localStorage, s, w.id); done(); if (link) open(link, '_blank', 'noopener'); };
@@ -39,50 +40,50 @@ export function Messages() {
   return (
     <AppShell section="cu">
       <div className="flex items-center gap-2.5">
-        <h1 className="flex-1 text-screen font-extrabold">رسائل واتساب</h1>
-        <Link to="/customers" className="font-bold">الزبائن</Link>
+        <h1 className="flex-1 text-screen font-extrabold">{t('msgs.1')}</h1>
+        <Link to="/customers" className="font-bold">{t('msgs.3')}</Link>
       </div>
       <Alert>
-        كيف يعمل: يضغط المدير «فتح واتساب» فيُفتح تطبيق واتساب على جهازه والرسالة مكتوبة وجاهزة، ويضغط هو زر الإرسال داخل واتساب فتصل الرسالة من رقمه الشخصي إلى رقم الزبون. لا يُرسل النظام شيئاً تلقائياً.
-        <span className="mt-1 block">{mgr ? <>رقم المدير المعتمد: <b className="num">{mgr}</b> (يجب أن يكون واتساب هذا الرقم هو المفعّل على جهاز المدير).</> : <b className="text-warn">لم يُضبط رقم واتساب المدير بعد — أضفه من <Link to="/store-settings">إعدادات المتجر</Link>.</b>}</span>
+        {t('msgs.4')}
+        <span className="mt-1 block">{mgr ? <>{t('msgs.5')} <b className="num">{mgr}</b> {t('msgs.6')}</> : <b className="text-warn">{t('msgs.7')} <Link to="/store-settings">{t('msgs.8')}</Link>.</b>}</span>
       </Alert>
-      {!write ? <Alert tone="warn">لم تُقرأ بيانات المتجر على هذا الجهاز بعد: اتصل بالخادم مرة لتظهر الرسائل.</Alert> : null}
+      {!write ? <Alert tone="warn">{t('msgs.9')}</Alert> : null}
       {note ? <Alert tone={note.tone}>{note.text}</Alert> : null}
-      <Card id="wa_q" title="جاهزة للإرسال" n={g.pending.length} empty="لا رسائل بانتظار الإرسال">
+      <Card id="wa_q" title={t('msgs.10')} n={g.pending.length} empty={t('msgs.11')}>
         {g.pending.map((w) => (
           <li key={w.id} data-wa={w.id} className={ROW}>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">{who(w)} <Kind k={w.kind} /></div>
               <p className="whitespace-pre-wrap text-[13px] text-muted">{w.text}</p>
-              <p className="num text-[12px] text-muted">جهّزها {w.by || ''} · {tm(w.t)}</p>
+              <p className="num text-[12px] text-muted">{t('msgs.12')} {w.by || ''} · {tm(w.t)}</p>
             </div>
-            {write ? <div className="grid grid-cols-2 gap-1.5 md:flex"><Button write tone="primary" className="min-h-[44px]" onClick={() => go(w)}>فتح واتساب</Button><Button write className="min-h-[44px]" onClick={() => mark(w, 'dismissed')}>إهمال</Button></div> : null}
+            {write ? <div className="grid grid-cols-2 gap-1.5 md:flex"><Button write tone="primary" className="min-h-[44px]" onClick={() => go(w)}>{t('msgs.13')}</Button><Button write className="min-h-[44px]" onClick={() => mark(w, 'dismissed')}>{t('msgs.14')}</Button></div> : null}
           </li>
         ))}
       </Card>
-      <Card id="wa_o" title="فُتحت وتنتظر تأكيد الإرسال" n={g.opened.length} empty="—">
+      <Card id="wa_o" title={t('msgs.15')} n={g.opened.length} empty="—">
         {g.opened.map((w) => (
           <li key={w.id} data-wa={w.id} className={ROW}>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{who(w)} <Kind k={w.kind} /></div>
-            {write ? <div className="grid grid-cols-2 gap-1.5 md:flex"><Button write className="min-h-[44px]" onClick={() => go(w)}>إعادة الفتح</Button><Button write tone="primary" className="min-h-[44px]" onClick={() => mark(w, 'sent')}>تم الإرسال ✓</Button></div> : null}
+            {write ? <div className="grid grid-cols-2 gap-1.5 md:flex"><Button write className="min-h-[44px]" onClick={() => go(w)}>{t('msgs.16')}</Button><Button write tone="primary" className="min-h-[44px]" onClick={() => mark(w, 'sent')}>{t('msgs.17')}</Button></div> : null}
           </li>
         ))}
       </Card>
-      <Card id="wa_s" title="تذكيرات أمانات مقترحة" n={sg.length} empty="لا تذكيرات مستحقة الآن (قبل 3 أيام · يوم الاستحقاق · بعد التأخير أسبوعاً)">
+      <Card id="wa_s" title={t('msgs.18')} n={sg.length} empty={t('msgs.19')}>
         {sg.map(({ a, k, ref }) => (
           <li key={ref} data-sg={a.item_id} className={ROW}>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2"><b>{a.customer}</b> <Kind k={k} tone={k === 'amanat_late' ? 'border-bad text-bad' : 'border-warn text-warn'} /></div>
-              <p className="num text-[13px] text-muted">{a.name ? a.name + ' · ' : ''}استحقاق {a.due}</p>
+              <p className="num text-[13px] text-muted">{a.name ? a.name + ' · ' : ''}{t('msgs.20')} {a.due}</p>
             </div>
             {write ? <Button write tone="primary" className="min-h-[44px]" onClick={() => {
               const r = prepare(localStorage, s, a); setNote({ tone: r.ok ? 'ok' : 'bad', text: r.message });
               if (r.ok) { done(); if (r.link) open(r.link, '_blank', 'noopener'); }
-            }}>تجهيز وفتح واتساب</Button> : null}
+            }}>{t('msgs.21')}</Button> : null}
           </li>
         ))}
       </Card>
-      <Card id="wa_l" title={'سجل الإرسال (آخر ' + SENT_SHOWN + ')'} empty="لا سجل بعد">
+      <Card id="wa_l" title={t('msgs.22') + ' ' + SENT_SHOWN + ')'} empty={t('msgs.23')}>
         {g.sent.map((w) => (
           <li key={w.id} data-wa={w.id} className="flex justify-between gap-2 border-b border-line py-2 text-[14px] last:border-0">
             <span>{nameOf(s, w)} · {TPL_LBL[w.kind] || w.kind}</span><span className="num text-[13px] text-muted">{dt(w.t)} {tm(w.t)}</span>
