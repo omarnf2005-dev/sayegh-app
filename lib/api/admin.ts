@@ -27,6 +27,8 @@ import { cross } from '../db/cross-store.ts';
 import { dbErrorKind } from '../db/errors.ts';
 import { AdminError, bad, need, jp, hashPw, pwOk, DUMMY_ADMIN, newTotpSecret, otpauth, createAdmin, paginate, csvCell, isoD, subscriberRows, filterSubs, validatePlan, writePrices, planView } from '../domain/admin.ts';
 import { decodeCursor, tuple, pageOf, withNext, nextHeaders } from './page.ts'; // M1.6.12 (PERF-6)
+import { srv, srvFields } from '../i18n/srv.ts';
+import { SRV } from '../i18n/srv-ar.ts';
 
 type Rec = Record<string, any>;
 
@@ -89,20 +91,20 @@ R('GET', '/analytics/actions', ALL, async (c?: any) => { // PERF-6: أول ACTIO
   return { at: L.at, counts: Object.fromEntries(LISTS.map((k) => [k, L[k].length])), ...Object.fromEntries(LISTS.map((k) => [k, L[k].slice(0, ACTION_LIMIT)])) };
 });
 R('GET', '/analytics/actions.csv', ALL, async (c?: any) => {
-  const list = String(c.query.list || ''); need((LISTS as readonly string[]).includes(list), 'القائمة: ' + LISTS.join(' أو '), 'BAD_LIST');
+  const list = String(c.query.list || ''); need((LISTS as readonly string[]).includes(list), srv('console.list_invalid', { lists: LISTS.join(' أو ') }), 'BAD_LIST');
   const rows = (await actionLists(c.db, c.now) as Rec)[list] as Rec[], cols = ACTION_COLS[list];
   return csvOut(list + '.csv', cols, rows.map((r) => cols.map((k: string) => cell(k, r[k]))));
 });
-R('GET', '/analytics/snapshots', ALL, async (c?: any) => { const day = String(c.query.day || today(c)); need(Number.isFinite(metrics.dayStart(day)), 'اليوم بصيغة YYYY-MM-DD', 'BAD_PERIOD'); return { day, ...paginate(await snapshots.snapshotsFor(c.db, day), c.query) }; });
+R('GET', '/analytics/snapshots', ALL, async (c?: any) => { const day = String(c.query.day || today(c)); need(Number.isFinite(metrics.dayStart(day)), srv('console.day_format'), 'BAD_PERIOD'); return { day, ...paginate(await snapshots.snapshotsFor(c.db, day), c.query) }; });
 R('POST', '/snapshots/correct', OWN, async (c?: any) => { // تصحيح اللقطة (P5-S1.2): مراجعة جديدة لا تعديل، والتدقيق snapshot.correct في معاملتها
   const day = c.body.day, store = c.body.store_id;
-  need(typeof day === 'string' && Number.isFinite(metrics.dayStart(day)), 'اليوم بصيغة YYYY-MM-DD', 'BAD_PERIOD');
-  need(typeof store === 'string' && store.length >= 1 && store.length <= 80, 'معرّف المتجر مطلوب', 'BAD_STORE');
+  need(typeof day === 'string' && Number.isFinite(metrics.dayStart(day)), srv('console.day_format'), 'BAD_PERIOD');
+  need(typeof store === 'string' && store.length >= 1 && store.length <= 80, srv('console.store_id_required'), 'BAD_STORE');
   return snapshots.correctSnapshot(c.db, { day, store_id: store, fields: c.body.fields, reason: c.body.reason, admin: c.admin, ip: c.ip }, c.now);
 });
 // الدفعة 4 PR 4.6: تفاصيل المشترك تُقرأ في سياق متجره؛ وصفّه في قائمة المشتركين (عابر للمتاجر، 4.8) يُحسب خارج السياق
 R('GET', '/subscribers/:id', ALL, async (c?: any) => withStore(c.params.id, async () => {
-  const id = c.params.id, store = await clientOf(c.db).one('SELECT id,name,created_at FROM stores WHERE id=?', [id]); if (!store) throw new AdminError(404, 'NOT_FOUND', 'المتجر غير موجود');
+  const id = c.params.id, store = await clientOf(c.db).one('SELECT id,name,created_at FROM stores WHERE id=?', [id]); if (!store) throw new AdminError(404, 'NOT_FOUND', srv('console.store_missing'));
   const sub = await billing.ensureSubscription(c.db, id, c.now), ent = await billing.entitlement(c.db, id, c.now), row = (await withoutStore(() => subscriberRows(c.db, c.now))).find((r?: any) => r.store_id === id)!, meta = (await clientOf(c.db).one('SELECT * FROM store_meta WHERE store_id=?', [id])) || {};
   const owner = (await clientOf(c.db).one("SELECT name,email FROM users WHERE store_id=? AND role='owner' AND active=1 ORDER BY rowid LIMIT 1", [id])) || {}, mw = (await clientOf(c.db).one('SELECT manager_wa FROM stores WHERE id=?', [id])) || {};
   return {
@@ -117,10 +119,10 @@ R('GET', '/subscribers/:id', ALL, async (c?: any) => withStore(c.params.id, asyn
 R('POST', '/subscribers/:id/extend', ['owner', 'support'], async (c?: any) => {
   const b = c.body;
   const { before, after } = await withStoreTx(c.db, c.params.id, null, async (t?: any) => { // 3b PR 11: before وحدّ الدعم والتمديد معاملة مقفلة واحدة
-    const before = await billing.getSubscription(c.db, c.params.id, t); if (!before) throw new AdminError(404, 'NOT_FOUND', 'المتجر غير موجود');
+    const before = await billing.getSubscription(c.db, c.params.id, t); if (!before) throw new AdminError(404, 'NOT_FOUND', srv('console.store_missing'));
     if (c.admin.role === 'support') { // الدعم: حتى 30 يوماً
       const cur = before.kind === 'trial' ? before.trial_ends_at : before.period_end;
-      need(b.days != null ? Number(b.days) <= 30 : (b.until != null && cur != null && Number(b.until) <= Math.max(cur, c.now) + 30 * DAY), 'صلاحية الدعم: تمديد حتى 30 يوماً فقط', 'SUPPORT_LIMIT');
+      need(b.days != null ? Number(b.days) <= 30 : (b.until != null && cur != null && Number(b.until) <= Math.max(cur, c.now) + 30 * DAY), srv('console.support_limit'), 'SUPPORT_LIMIT');
     }
     return { before, after: await billing.extend(c.db, c.params.id, { days: b.days == null ? undefined : Number(b.days), until: b.until == null ? undefined : Number(b.until), reason: b.reason, actor: c.admin.name, now: c.now, tx: t }) };
   });
@@ -136,7 +138,7 @@ R('POST', '/subscribers/:id/meta', ['owner', 'support'], async (c?: any) => {
   // R5: فحص المتجر وقراءة الوسوم والملاحظات الحالية ثم الكتابة معاملة واحدة (كانت متزامنة بلا await بينها)، فلا يضيع حقل كتبه طلب متوازٍ؛
   // ومقفلة أولاً منذ 3b PR 11
   const { cur, tags, notes, gov } = await withStoreTx(c.db, id, null, async (tx?: any) => {
-    if (!(await tx.one('SELECT 1 FROM stores WHERE id=?', [id]))) throw new AdminError(404, 'NOT_FOUND', 'المتجر غير موجود');
+    if (!(await tx.one('SELECT 1 FROM stores WHERE id=?', [id]))) throw new AdminError(404, 'NOT_FOUND', srv('console.store_missing'));
     const cur = (await tx.one('SELECT * FROM store_meta WHERE store_id=?', [id])) || { tags: '[]', notes: '', governorate: '' };
     const tags = 'tags' in b ? [...new Set((Array.isArray(b.tags) ? b.tags : []).map((t?: any) => String(t).trim().slice(0, 24)).filter(Boolean))].slice(0, 10) : jp(cur.tags, []);
     const notes = 'notes' in b ? String(b.notes).slice(0, 2000) : cur.notes, gov = 'governorate' in b ? String(b.governorate).trim().slice(0, 40) : cur.governorate;
@@ -160,15 +162,15 @@ R('POST', '/plans', OWN, async (c?: any) => {
       await writePrices(c.db, tx, id, v.prices, now);
     });
   } catch (e) { // 3b PR 11 (ح2-2): باقة بالرمز نفسه أُنشئت بعد فحص validatePlan ⇒ الرفض نفسه للفحص (409)، لا 500؛ المعاملة تراجعت كلها
-    if (dbErrorKind(e) === 'unique') throw new AdminError(409, 'EXISTS', 'رمز الباقة مستخدم');
+    if (dbErrorKind(e) === 'unique') throw new AdminError(409, 'EXISTS', srv('admin.plan_code_taken'));
     throw e;
   }
   const plan = await planView(c.db, await billing.getPlan(c.db, id)); await c.audit('plan.create', { target: v.code, after: plan }); return { plan };
 });
 R('POST', '/plans/:id', OWN, async (c?: any) => {
-  const cur = await billing.getPlan(c.db, c.params.id); if (!cur) throw new AdminError(404, 'NOT_FOUND', 'الباقة غير موجودة');
+  const cur = await billing.getPlan(c.db, c.params.id); if (!cur) throw new AdminError(404, 'NOT_FOUND', srv('console.plan_missing'));
   const v = await validatePlan(c.db, c.body, cur), S = await billing.getSettings(c.db);
-  if (!v.active && cur.code === S.trial_plan_code) throw bad('لا يمكن تعطيل باقة التجربة المعتمدة', 'TRIAL_PLAN');
+  if (!v.active && cur.code === S.trial_plan_code) throw bad(srv('console.trial_plan_locked'), 'TRIAL_PLAN');
   const before = await planView(c.db, cur);
   await clientOf(c.db).tx(async (tx?: any) => {
     await tx.run('UPDATE plans SET name=?,description=?,active=?,visible=?,sort=?,trial_eligible=?,max_branches=?,max_users=?,features=? WHERE id=?', [v.name, v.description, v.active, cur.internal ? 0 : v.visible, v.sort, v.trial_eligible, v.max_branches, v.max_users, JSON.stringify(v.features), cur.id]);
@@ -200,10 +202,10 @@ R('GET', '/legal', ALL, async (c?: any) => { // M1.6.12 (PERF-6): 200 مستند
   const pg = pageOf(got, 200, (r?: any) => [r.kind, r.version]);
   return withNext({ kinds: legal.KINDS.map((kk?: any) => ({ kind: kk, label: legal.KIND_LABEL[kk] })), docs: pg.rows }, pg.next);
 });
-R('GET', '/legal/:id', ALL, async (c?: any) => { const d = await clientOf(c.db).one('SELECT * FROM legal_documents WHERE id=?', [c.params.id]); if (!d) throw new AdminError(404, 'NOT_FOUND', 'المستند غير موجود'); return { doc: d, preview: await legal.render(c.db, d) }; });
+R('GET', '/legal/:id', ALL, async (c?: any) => { const d = await clientOf(c.db).one('SELECT * FROM legal_documents WHERE id=?', [c.params.id]); if (!d) throw new AdminError(404, 'NOT_FOUND', srv('console.legal_missing')); return { doc: d, preview: await legal.render(c.db, d) }; });
 R('POST', '/legal', OWN, async (c?: any) => {
-  const b = c.body; need(legal.KINDS.includes(b.kind), 'نوع المستند غير صالح', 'BAD_KIND'); const title = String(b.title || '').trim(), body = String(b.body || '');
-  need(title.length >= 2 && title.length <= 120, 'العنوان من 2 إلى 120 حرفاً', 'BAD_TITLE'); need(body.trim().length >= 20 && body.length <= 200000, 'النص قصير جداً أو طويل جداً', 'BAD_BODY');
+  const b = c.body; need(legal.KINDS.includes(b.kind), srv('console.legal_kind_invalid'), 'BAD_KIND'); const title = String(b.title || '').trim(), body = String(b.body || '');
+  need(title.length >= 2 && title.length <= 120, srv('console.legal_title_len'), 'BAD_TITLE'); need(body.trim().length >= 20 && body.length <= 200000, srv('console.legal_body_len'), 'BAD_BODY');
   const id = crypto.randomUUID();
   let ver;
   try {
@@ -214,32 +216,32 @@ R('POST', '/legal', OWN, async (c?: any) => {
       return ver;
     });
   } catch (e) { // نوع بلا صفوف لا يُقفل شيئاً: مسودتان أوليان متوازيتان تتصادمان على (kind, version) ⇒ 409 لا 500
-    if (dbErrorKind(e) === 'unique') throw new AdminError(409, 'EXISTS', 'أُنشئ إصدار آخر من هذا المستند للتو، أعد المحاولة');
+    if (dbErrorKind(e) === 'unique') throw new AdminError(409, 'EXISTS', srv('console.legal_version_race'));
     throw e;
   }
   await c.audit('legal.draft', { target: b.kind + ' v' + ver }); return { id, version: ver };
 });
 R('POST', '/legal/:id', OWN, async (c?: any) => {
   const d = await clientOf(c.db).tx(async (tx?: any) => { // R5: القراءة وفحص «مسودة» ثم التحديث معاملة واحدة (كانت متزامنة بلا await بينها)
-    const d = await tx.one('SELECT * FROM legal_documents WHERE id=?', [c.params.id]); if (!d) throw new AdminError(404, 'NOT_FOUND', 'المستند غير موجود');
-    need(d.status === 'draft', 'المستند المنشور لا يُعدَّل؛ أنشئ إصداراً جديداً', 'IMMUTABLE');
+    const d = await tx.one('SELECT * FROM legal_documents WHERE id=?', [c.params.id]); if (!d) throw new AdminError(404, 'NOT_FOUND', srv('console.legal_missing'));
+    need(d.status === 'draft', srv('console.legal_published_locked'), 'IMMUTABLE');
     const title = 'title' in c.body ? String(c.body.title).trim() : d.title, body = 'body' in c.body ? String(c.body.body) : d.body;
-    need(title.length >= 2 && title.length <= 120, 'العنوان من 2 إلى 120 حرفاً', 'BAD_TITLE'); need(body.trim().length >= 20 && body.length <= 200000, 'النص قصير جداً أو طويل جداً', 'BAD_BODY');
+    need(title.length >= 2 && title.length <= 120, srv('console.legal_title_len'), 'BAD_TITLE'); need(body.trim().length >= 20 && body.length <= 200000, srv('console.legal_body_len'), 'BAD_BODY');
     await tx.run('UPDATE legal_documents SET title=?,body=?,requires_reacceptance=? WHERE id=?', [title, body, ('requires_reacceptance' in c.body ? c.body.requires_reacceptance : d.requires_reacceptance) ? 1 : 0, d.id]);
     return d;
   });
   await c.audit('legal.edit', { target: d.kind + ' v' + d.version }); return { ok: true };
 });
 R('POST', '/legal/:id/publish', OWN, async (c?: any) => {
-  const d: any = await clientOf(c.db).one('SELECT * FROM legal_documents WHERE id=?', [c.params.id]); if (!d) throw new AdminError(404, 'NOT_FOUND', 'المستند غير موجود'); need(d.status === 'draft', 'المستند منشور بالفعل', 'IMMUTABLE');
+  const d: any = await clientOf(c.db).one('SELECT * FROM legal_documents WHERE id=?', [c.params.id]); if (!d) throw new AdminError(404, 'NOT_FOUND', srv('console.legal_missing')); need(d.status === 'draft', srv('console.legal_already_published'), 'IMMUTABLE');
   const unknown = []; // for...of بدل filter: getSettings غير متزامنة، وتُستدعى لكل متغير بالترتيب نفسه كما كانت
   for (const k of [...String(d.body).matchAll(/\{([a-z_]+)\}/g)].map((m?: any) => m[1])) if (!(k in await billing.getSettings(c.db)) && k !== 'last_updated') unknown.push(k);
-  need(!unknown.length, 'متغيرات غير معروفة في النص: ' + [...new Set(unknown)].join('، '), 'UNKNOWN_VARS');
+  need(!unknown.length, srv('console.legal_unknown_vars', { vars: [...new Set(unknown)].join('، ') }), 'UNKNOWN_VARS');
   await clientOf(c.db).tx(async (tx?: any) => { // 3b PR 11 (ح2-1): صفوف النوع مقفلة أولاً، والنشر محروس بـ status='draft'، فنشران متوازيان لمسودتين من النوع نفسه لا يتركان منشورَين
     await lockRows(tx, 'SELECT id FROM legal_documents WHERE kind=? ORDER BY id', [d.kind]);
     await tx.run("UPDATE legal_documents SET status='archived' WHERE kind=? AND status='published'", [d.kind]);
     const up = await tx.run("UPDATE legal_documents SET status='published',published_at=? WHERE id=? AND status='draft'", [c.now, d.id]);
-    need(Number(up.changes) === 1, 'المستند منشور بالفعل', 'IMMUTABLE'); // الحارس (L6): الرفض نفسه للفحص أعلاه، والمعاملة تتراجع كلها
+    need(Number(up.changes) === 1, srv('console.legal_already_published'), 'IMMUTABLE'); // الحارس (L6): الرفض نفسه للفحص أعلاه، والمعاملة تتراجع كلها
   });
   await c.audit('legal.publish', { target: d.kind + ' v' + d.version, after: { requires_reacceptance: !!d.requires_reacceptance } }); return { ok: true, version: d.version };
 });
@@ -256,16 +258,16 @@ R('POST', '/admins/:id', OWN, async (c?: any) => {
   // R5: القراءة وفحص «مالك فعّال واحد على الأقل» والتحديثات معاملة واحدة (كانت متزامنة بلا await بينها)؛
   // WEAK_PASSWORD يُرمى بعد التثبيت فيبقى إعادة تعيين TOTP المكتوبة قبله كما كانت
   const { a, role, active, out, weak, nm } = await clientOf(c.db).tx(async (tx?: any) => {
-    const a = await tx.one('SELECT * FROM platform_admins WHERE id=?', [c.params.id]); if (!a) throw new AdminError(404, 'NOT_FOUND', 'المدير غير موجود');
-    const role = 'role' in c.body ? c.body.role : a.role, active = 'active' in c.body ? !!c.body.active : !!a.active; need(['owner', 'support', 'finance'].includes(role), 'دور غير صالح', 'BAD_ROLE');
+    const a = await tx.one('SELECT * FROM platform_admins WHERE id=?', [c.params.id]); if (!a) throw new AdminError(404, 'NOT_FOUND', srv('console.admin_missing'));
+    const role = 'role' in c.body ? c.body.role : a.role, active = 'active' in c.body ? !!c.body.active : !!a.active; need(['owner', 'support', 'finance'].includes(role), srv('admin.role_invalid'), 'BAD_ROLE');
     const others = (await tx.one("SELECT COUNT(*) c FROM platform_admins WHERE role='owner' AND active=1 AND id!=?", [a.id])).c;
-    need(others > 0 || (role === 'owner' && active), 'يجب أن يبقى مالك واحد فعّال على الأقل', 'LAST_OWNER');
+    need(others > 0 || (role === 'owner' && active), srv('console.last_owner'), 'LAST_OWNER');
     // BM.5 (موافقة المالك الصريحة 2026-12-29): مالك المنصة وحده (OWN) يغيّر اسم مدير، بقواعد الاسم عند الإنشاء، فريداً بين المديرين
     let nm = a.name;
     if ('name' in c.body) {
-      const n = String(c.body.name || '').trim(); need(n.length >= 3 && n.length <= 40, 'اسم المدير من 3 إلى 40 حرفاً', 'BAD_NAME');
-      need(n !== a.name, 'الاسم الجديد مثل الحالي', 'SAME_NAME');
-      if (await tx.one('SELECT 1 FROM platform_admins WHERE name=? AND id!=?', [n, a.id])) throw new AdminError(409, 'EXISTS', 'الاسم مستخدم لمدير آخر');
+      const n = String(c.body.name || '').trim(); need(n.length >= 3 && n.length <= 40, srv('admin.admin_name_len'), 'BAD_NAME');
+      need(n !== a.name, srv('users.name_same'), 'SAME_NAME');
+      if (await tx.one('SELECT 1 FROM platform_admins WHERE name=? AND id!=?', [n, a.id])) throw new AdminError(409, 'EXISTS', srv('console.admin_name_taken'));
       await tx.run('UPDATE platform_admins SET name=? WHERE id=?', [n, a.id]); nm = n;
     }
     let out: Rec = {};
@@ -280,7 +282,7 @@ R('POST', '/admins/:id', OWN, async (c?: any) => {
     if (!bumped && (c.body.new_password || role !== a.role || (!active && !!a.active))) await bump();
     return { a, role, active, out, weak: false, nm };
   });
-  if (weak) throw bad('كلمة المرور 10 أحرف على الأقل', 'WEAK_PASSWORD');
+  if (weak) throw bad(srv('admin.weak_password'), 'WEAK_PASSWORD');
   await c.audit('admin.update', { target: a.name, before: { role: a.role, active: !!a.active }, after: { role, active, reset_totp: c.body.reset_totp === true, password_changed: !!c.body.new_password, ...(nm !== a.name ? { name: nm } : {}) } }); return { ok: true, ...out };
 });
 R('GET', '/audit', ['owner', 'finance'], async (c?: any) => {
@@ -305,7 +307,7 @@ R('GET', '/payments', PAY, async (c?: any) => {
   return { ...paginate(rows, q), counts };
 });
 R('GET', '/payments/:id', PAY, async (c?: any) => {
-  const r: any = await cross(clientOf(c.db), 'one', 'dhahab_admin_payment', [c.params.id], PAY_SQL + ' WHERE o.id=?', [c.params.id]); if (!r) throw new AdminError(404, 'NOT_FOUND', 'الطلب غير موجود'); // بالمعرّف عابر للمتاجر (4.8b)
+  const r: any = await cross(clientOf(c.db), 'one', 'dhahab_admin_payment', [c.params.id], PAY_SQL + ' WHERE o.id=?', [c.params.id]); if (!r) throw new AdminError(404, 'NOT_FOUND', srv('payments.order_missing')); // بالمعرّف عابر للمتاجر (4.8b)
   return withStore(r.store_id, async () => { // الدفعة 4 PR 4.6: بقية التفاصيل في سياق متجر الطلب
     const ent = await billing.entitlement(c.db, r.store_id, c.now), sb: any = await clientOf(c.db).one('SELECT proof_mime,proof_hash,policy_version,submitted_at FROM payment_submissions WHERE order_id=?', [r.id]);
     return { order: payRow(r), submission: sb || null, expected: { amount_iqd: r.amount_iqd, new_period_end: jp(r.price_snapshot, {}).new_period_end }, store: { id: r.store_id, name: r.store_name, status: ent.status, plan: ent.plan, period_end: ent.period_end, trial_ends_at: ent.trial_ends_at, usage: await billing.usage(c.db, r.store_id) },
@@ -314,9 +316,9 @@ R('GET', '/payments/:id', PAY, async (c?: any) => {
 });
 R('GET', '/payments/:id/proof', PAY, async (c?: any) => {
   // الدفعة 4 PR 4.6: متجر الطلب أولاً (قراءة بالمعرّف عابرة للمتاجر، 4.8)، ثم الإيصال في سياقه
-  const o = await payments.getOrder(c.db, c.params.id); if (!o) throw new AdminError(404, 'NOT_FOUND', 'لا يوجد إيصال مرفق');
-  const sb: any = await withStore(o.store_id, () => clientOf(c.db).one('SELECT proof_path,proof_mime FROM payment_submissions WHERE order_id=?', [c.params.id])); if (!sb) throw new AdminError(404, 'NOT_FOUND', 'لا يوجد إيصال مرفق');
-  const root = path.resolve(c.opts.uploadDir), file = path.resolve(root, sb.proof_path); if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) throw new AdminError(404, 'NOT_FOUND', 'ملف الإيصال غير موجود');
+  const o = await payments.getOrder(c.db, c.params.id); if (!o) throw new AdminError(404, 'NOT_FOUND', srv('console.proof_none'));
+  const sb: any = await withStore(o.store_id, () => clientOf(c.db).one('SELECT proof_path,proof_mime FROM payment_submissions WHERE order_id=?', [c.params.id])); if (!sb) throw new AdminError(404, 'NOT_FOUND', srv('console.proof_none'));
+  const root = path.resolve(c.opts.uploadDir), file = path.resolve(root, sb.proof_path); if (!file.startsWith(root + path.sep) || !fs.existsSync(file)) throw new AdminError(404, 'NOT_FOUND', srv('console.proof_file_missing'));
   return { __file: { path: file, mime: sb.proof_mime } };
 });
 R('POST', '/payments/:id/approve', PAY, async (c?: any) => {
@@ -329,7 +331,7 @@ R('GET', '/refunds', PAY, async (c?: any) => {
   const rows = await cross(clientOf(c.db), 'all', 'dhahab_admin_refunds', [st], "SELECT r.id,r.store_id,r.order_id,r.reason,r.status,r.created_at,r.refund_amount,s.name store_name,o.amount_iqd order_amount,o.receipt_no FROM refund_requests r JOIN stores s ON s.id=r.store_id JOIN payment_orders o ON o.id=r.order_id" + (st ? ' WHERE r.status=?' : '') + " ORDER BY (r.status='new') DESC, r.created_at DESC", st ? [st] : []);
   return paginate(rows, c.query);
 });
-R('GET', '/refunds/:id', PAY, async (c?: any) => { const r = await payments.refundView(c.db, c.params.id); if (!r) throw new AdminError(404, 'NOT_FOUND', 'الطلب غير موجود'); return { refund: r }; });
+R('GET', '/refunds/:id', PAY, async (c?: any) => { const r = await payments.refundView(c.db, c.params.id); if (!r) throw new AdminError(404, 'NOT_FOUND', srv('payments.order_missing')); return { refund: r }; });
 R('POST', '/refunds/:id/decide', PAY, async (c?: any) => {
   const r = await payments.decideRefund(c.db, c.params.id, { actor: c.admin.name, decision: c.body.decision, reason: c.body.reason, amount: c.body.amount, method: c.body.method, ref: c.body.ref, action: c.body.action || 'stop_renewal', now: c.now });
   await c.audit('refund.decide', { store: r.store_id, target: r.id.slice(0, 8), after: { status: r.status, refund_amount: r.refund_amount, subscription_action: r.subscription_action }, reason: c.body.reason }); return { refund: r };
@@ -347,7 +349,7 @@ const bdirOf = (c?: any) => c.opts.backupDir || process.env.BACKUP_DIR || './bac
 R('GET', '/backups', OWN, async (c?: any) => backupsView(bdirOf(c), clientOf(c.db).dialect));
 R('GET', '/backups/:name', OWN, async (c?: any) => {
   const f = backupPath(bdirOf(c), c.params.name);
-  if (!f) throw new AdminError(404, 'NOT_FOUND', 'النسخة غير موجودة');
+  if (!f) throw new AdminError(404, 'NOT_FOUND', srv('console.backup_missing'));
   await c.audit('backup.download', { target: c.params.name });
   return { __download: { path: f, name: c.params.name } };
 });
@@ -366,17 +368,17 @@ R('POST', '/backups/upload', OWN, async (c?: any) => {
 // BK.3: الاستعادة للمالك وحده، على SQLite وحدها، بكتابة «استعادة» ورمز التحقق الثنائي الحالي، ثم الفحص، ثم وضع الصيانة (ينتظر حتى لا يبقى
 // إلا هذا الطلب)، ثم النسخة من الحالة الحالية والاستعادة، ثم التدقيق في القاعدة المستعادة. والمدير وجلسته قد لا يكونان في النسخة.
 R('POST', '/backups/:name/restore', OWN, async (c?: any) => {
-  if (clientOf(c.db).dialect !== 'sqlite') throw new AdminError(409, 'NOT_SQLITE', 'الاستعادة من اللوحة على SQLite وحدها. على PostgreSQL تُستعاد النسخة من خارج التطبيق.');
+  if (clientOf(c.db).dialect !== 'sqlite') throw new AdminError(409, 'NOT_SQLITE', srv('console.not_sqlite'));
   const f = backupPath(bdirOf(c), c.params.name);
-  if (!f) throw new AdminError(404, 'NOT_FOUND', 'النسخة غير موجودة');
-  need(c.body.confirm === 'استعادة', 'اكتب «استعادة» للتأكيد.', 'CONFIRM');
+  if (!f) throw new AdminError(404, 'NOT_FOUND', srv('console.backup_missing'));
+  need(c.body.confirm === 'استعادة', srv('console.restore_confirm'), 'CONFIRM');
   const me = await clientOf(c.db).one('SELECT totp_secret FROM platform_admins WHERE id=?', [c.admin.id]);
-  if (!me || !seedOk(me.totp_secret, c.body.code)) throw new AdminError(400, 'BAD_TOTP', 'رمز التحقق غير صحيح');
+  if (!me || !seedOk(me.totp_secret, c.body.code)) throw new AdminError(400, 'BAD_TOTP', srv('auth.totp_wrong'));
   try { await checkBackup(f, c.db); } catch (e) { if (e instanceof BackupError) throw new AdminError(e.status, e.code, e.message); throw e; }
   let release: (() => void) | null = null;
   try { release = await quiesce({ keep: 1, timeout: c.opts.quiesceMs || 30e3 }); } catch (e: any) {
-    if (e.code === 'MAINTENANCE_BUSY') throw new AdminError(409, 'BUSY', 'استعادة أخرى جارية.');
-    throw new AdminError(503, 'BUSY', 'الخادم مشغول الآن، أعد المحاولة بعد قليل.');
+    if (e.code === 'MAINTENANCE_BUSY') throw new AdminError(409, 'BUSY', srv('console.restore_running'));
+    throw new AdminError(503, 'BUSY', srv('console.server_busy'));
   }
   let out: { safety: string };
   try { out = await restoreFrom(c.db, f, bdirOf(c), c.now); } catch (e) { if (e instanceof BackupError) throw new AdminError(e.status, e.code, e.message); throw e; } finally { release(); }
@@ -399,28 +401,28 @@ function handler(db?: any, opts: any = {}) {
       const sub = p.slice('/admin/api'.length), now = Date.now(), ip = req.socket.remoteAddress || '';
       let body: Rec = {};
       if (req.method === 'POST' && !RAW_BODY.has(sub)) {
-        const chunks = []; let n = 0; for await (const ch of req) { n += ch.length; if (n > MAX_BODY) throw new AdminError(413, 'TOO_LARGE', 'الطلب كبير جداً'); chunks.push(ch); }
-        try { body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}; } catch { throw bad('JSON غير صالح', 'BAD_JSON'); } if (body === null || typeof body !== 'object') body = {};
+        const chunks = []; let n = 0; for await (const ch of req) { n += ch.length; if (n > MAX_BODY) throw new AdminError(413, 'TOO_LARGE', srv('console.too_large')); chunks.push(ch); }
+        try { body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}; } catch { throw bad(srv('console.bad_json'), 'BAD_JSON'); } if (body === null || typeof body !== 'object') body = {};
       }
       if (sub === '/login' && req.method === 'POST') {
         const ipr = clientIp(req); // P8a.2: 300 محاولة دخول من العنوان في 10 دقائق، كدخول المتجر، قبل أي قراءة
         const wait = ipr ? await hitRate(db, '/admin/api/login|ip:' + ipr, { max: 300, win: 10 * 60e3 }, now) : 0;
-        if (wait) { send(429, { error: 'RATE_LIMITED', message: 'محاولات كثيرة، انتظر قليلاً' }, { 'retry-after': String(Math.ceil(wait / 1000)) }); return true; }
+        if (wait) { send(429, { error: 'RATE_LIMITED', message: SRV['http.rate'], key: 'http.rate' }, { 'retry-after': String(Math.ceil(wait / 1000)) }); return true; }
         const name = String(body.name || '').trim(), key = name.toLowerCase();
         const ak = [acctKey('admin:' + key)]; // FX.5c: عدّاد الحساب في القاعدة (كان في الـ Map)، بعنوان أو بلا عنوان
-        if (await isLocked(db, ak, now)) throw new AdminError(429, 'LOCKED', 'محاولات كثيرة، انتظر دقيقة'); // قبل كلفة scrypt
+        if (await isLocked(db, ak, now)) throw new AdminError(429, 'LOCKED', srv('console.locked')); // قبل كلفة scrypt
         const gk = guardKeys(clientIp(req), 'admin:' + key); // FX.5b: العنوان من clientIp (خلف الوسيط)، لا عنوان المقبس وحده
-        if (await isLocked(db, gk, now)) throw new AdminError(429, 'LOCKED', 'محاولات كثيرة، انتظر قليلاً');
+        if (await isLocked(db, gk, now)) throw new AdminError(429, 'LOCKED', srv('auth.locked'));
         const a: any = await clientOf(db).one('SELECT * FROM platform_admins WHERE name=? AND active=1', [name]);
         const pwGood = await pwOk(a || DUMMY_ADMIN, body.password); // FX.5a: scrypt غير المتزامن مع القراءات، قبل المقطع المتزامن
         // FX.5c: العدّ زيادة ذرّية في القاعدة، ويُفحص قفل الحساب ثانيةً بعد المطابقة، كما في users.login
-        if (await isLocked(db, ak, now)) throw new AdminError(429, 'LOCKED', 'محاولات كثيرة، انتظر دقيقة');
+        if (await isLocked(db, ak, now)) throw new AdminError(429, 'LOCKED', srv('console.locked'));
         const codeGood = seedOk(a ? a.totp_secret : 'JBSWY3DPEHPK3PXP', String(body.code || '')); // بلا short-circuit: نفس العمل لكل محاولة
         const good = !!a && pwGood && codeGood;
         if (!good) {
           await recordFail(db, [...ak, ...gk], now);
           await clientOf(db).run("INSERT INTO platform_audit(t,admin_id,admin_name,role,action,reason) VALUES(?,NULL,?,'','admin.login_failed','')", [now, name.slice(0, 80)]); // الاسم المُدخَل فقط، بلا كلمة مرور أو رمز
-          throw new AdminError(401, 'AUTH', 'بيانات الدخول أو رمز التحقق غير صحيحة'); }
+          throw new AdminError(401, 'AUTH', srv('console.auth')); }
         await clearPair(db, [...ak, ...gk]); await clientOf(db).run('UPDATE platform_admins SET last_login=? WHERE id=?', [now, a.id]);
         if (!isSealed(a.totp_secret)) await clientOf(db).run('UPDATE platform_admins SET totp_secret=? WHERE id=? AND totp_secret=?', [sealSeed(a.totp_secret), a.id, a.totp_secret]); // FX.7: البذرة الصريحة القديمة تُشفَّر عند أول دخول ناجح
         await clientOf(db).run("INSERT INTO platform_audit(t,admin_id,admin_name,role,action,reason,ip) VALUES(?,?,?,?,'admin.login','',?)", [now, a.id, a.name, a.role, ip]);
@@ -429,11 +431,11 @@ function handler(db?: any, opts: any = {}) {
       const tok = readToken((req.headers.authorization || '').replace(/^Bearer /, ''), now), row = tok && await clientOf(db).one('SELECT id,name,role,sess_ver,sess_keep FROM platform_admins WHERE id=? AND active=1', [tok.sub]);
       const adm = row && sessionLive(row, tok) ? { id: row.id, name: row.name, role: row.role } : null; // FX.6 (SEC-4): رمز أقدم من إصدار جلسة المدير مرفوض
       const sid = tok && typeof tok.sid === 'string' ? tok.sid : null;
-      if (!adm) throw new AdminError(401, 'UNAUTHENTICATED', 'سجّل الدخول من جديد');
+      if (!adm) throw new AdminError(401, 'UNAUTHENTICATED', srv('console.unauthenticated'));
       const q = Object.fromEntries(url.searchParams); let m = null, route = null;
       for (const r of ROUTES) { if (r.method !== req.method) continue; const mm = r.re.exec(sub); if (mm) { m = mm; route = r; break; } }
-      if (!route) throw new AdminError(404, 'NOT_FOUND', 'غير موجود');
-      if (!route.roles.includes(adm.role)) throw new AdminError(403, 'FORBIDDEN', 'لا تملك صلاحية هذا الإجراء');
+      if (!route) throw new AdminError(404, 'NOT_FOUND', srv('http.not_found'));
+      if (!route.roles.includes(adm.role)) throw new AdminError(403, 'FORBIDDEN', srv('console.forbidden'));
       const audit = async (action?: any, o: any = {}) => clientOf(db).run('INSERT INTO platform_audit(t,admin_id,admin_name,role,action,store_id,target,before,after,reason,ip) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
         [now, adm.id, adm.name, adm.role, action, o.store || null, o.target || null, o.before ? JSON.stringify(o.before) : null, o.after ? JSON.stringify(o.after) : null, String(o.reason || ''), ip]); // غير متزامن: كل مستدعٍ يكتب await c.audit
       const out = await route.fn({ db, opts, req, admin: adm, sid, body, query: q, params: Object.fromEntries(route.keys.map((k?: any, i?: any) => [k, decodeURIComponent(m[i + 1])])), now, ip, audit });
@@ -446,7 +448,7 @@ function handler(db?: any, opts: any = {}) {
       if (out && out.__file) { res.writeHead(200, { 'content-type': out.__file.mime, 'content-disposition': 'inline', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', 'content-security-policy': "default-src 'none'; sandbox" }); res.end(fs.readFileSync(out.__file.path)); return true; }
       send(200, out, nextHeaders(out)); return true; // M1.6.12 (PERF-6): مؤشّر الصفحة التالية في x-next-cursor
     } catch (e) {
-      if (e instanceof AdminError || e instanceof billing.BillingError) { send(e.status || 400, { error: e.code, message: e.message, details: e.details }); return true; }
+      if (e instanceof AdminError || e instanceof billing.BillingError) { send(e.status || 400, { error: e.code, message: e.message, details: e.details, ...srvFields(e) }); return true; } // L.11: رمز الرسالة
       console.error('[admin]', e); send(500, { error: 'SERVER', message: 'خطأ داخلي' }); return true;
     }
   };

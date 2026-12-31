@@ -107,7 +107,7 @@ test('two parallel plans with the same code from two servers: one is created, th
     slow.release();
     const rs = await Promise.all([first, second]);
     assert.deepEqual(rs.map((r) => r.status).sort(), [200, 409], JSON.stringify(rs.map((r) => r.body)));
-    assert.deepEqual(rs.find((r) => r.status === 409).body, { error: 'EXISTS', message: 'رمز الباقة مستخدم' });
+    assert.deepEqual(rs.find((r) => r.status === 409).body, { error: 'EXISTS', message: 'رمز الباقة مستخدم', key: 'admin.plan_code_taken' }); // L.11: with the message key
     assert.equal(await count(sql, "SELECT COUNT(*) n FROM plans WHERE code='gold-plus'"), 1);
   });
 });
