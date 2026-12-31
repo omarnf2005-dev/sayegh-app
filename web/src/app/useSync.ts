@@ -8,7 +8,8 @@ import { ApiError, expire, onSim, simulating, syncAll } from '../client/index.ts
 import { navigate } from './route.ts';
 import { api } from './session.ts';
 import { pullLabels } from '../labels/state.ts';
-import { pullInvoiceInfo } from '../invoice/info.ts';
+import { infoOf, pullInvoiceInfo } from '../invoice/info.ts';
+import { loadInvCkb } from '../invoice/lang.ts';
 import { changed } from './store-hook.ts';
 
 async function ping(): Promise<boolean> {
@@ -37,6 +38,7 @@ export function useSync(): { online: boolean; syncing: boolean; sim: boolean; no
     // ولا يُظهر خطأ، ويبقى آخر إعداد محفوظ (مراجعة المنسّق على #242).
     try { await pullLabels(localStorage, api); } catch { /* يبقى آخر ما قُرئ */ }
     try { await pullInvoiceInfo(localStorage, api); } catch { /* INV.5: يبقى آخر ما قُرئ */ }
+    try { if (infoOf(localStorage).kurdistan) void loadInvCkb(document); } catch { /* L.13.1: الفاتورة الكردية تُطبع دون اتصال بعد أول مزامنة، وفشل التحميل يبقيها عربية */ }
     dispatchEvent(new Event('dhahab:synced')); // P4-U.2: رسائل المنصة تُقرأ بعد المزامنة الناجحة (useNotices.ts)، ولا تؤخّرها
     busy.current = false; setSyncing(false); changed();
   }

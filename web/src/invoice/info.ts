@@ -5,6 +5,7 @@
 import type { Api, Op, State, Storage } from '../client/index.ts';
 import { load } from '../client/index.ts';
 import { t } from '../i18n/t.ts';
+import { it, invLangOf, type InvLang } from './lang.ts';
 
 export const IKEY = 'dhahab_invinfo_v1';
 export type ShowKey = 'address' | 'phone' | 'license' | 'tax_no' | 'policy' | 'stamp';
@@ -66,13 +67,13 @@ export function infoOf(storage: Storage): Info {
   return info;
 }
 
-/** ما يُطبع في رأس الفاتورة وذيلها: المكتوب والمُظهر وحده. */
-export function printed(info: Info): { lines: string[]; policy: string; stamp: string } {
+/** ما يُطبع في رأس الفاتورة وذيلها: المكتوب والمُظهر وحده، بلغة الفاتورة (L.13.1). */
+export function printed(info: Info, l: InvLang = invLangOf(info)): { lines: string[]; policy: string; stamp: string } {
   const lines: string[] = [];
   if (info.show.address && info.address) lines.push(info.address);
-  if (info.show.phone && info.phone) lines.push(t('info.p_phone', { v: info.phone }));
-  if (info.show.license && info.license) lines.push(t('info.p_license', { v: info.license }));
-  if (info.show.tax_no && info.tax_no) lines.push(t('info.p_tax', { v: info.tax_no }));
+  if (info.show.phone && info.phone) lines.push(it(l, 'info.p_phone', { v: info.phone }));
+  if (info.show.license && info.license) lines.push(it(l, 'info.p_license', { v: info.license }));
+  if (info.show.tax_no && info.tax_no) lines.push(it(l, 'info.p_tax', { v: info.tax_no }));
   return { lines, policy: info.show.policy ? info.policy : '', stamp: info.show.stamp ? info.stamp : '' };
 }
 

@@ -47,7 +47,7 @@ export function langOf(ls: Pick<Storage, 'getItem'>): Lang {
 // L.12.1: خط Tajawal بلا حروف السورانية (ە ڕ ڵ ێ ۆ گ چ ژ ی ک)، فالكردية بخط Noto Sans Arabic من مضيف Tajawal نفسه وبأوزانه المستعملة،
 // يُحمَّل حين تُختار الكردية وحدها فلا يحمّل مستعمل العربية شيئاً جديداً. ويطبّقه index.css على :root:lang(ckb)، وعامل الخدمة يخزّنه.
 export const CKB_FONT = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;700;800&display=swap';
-function ckbFont(doc: Document): void {
+export function ckbFont(doc: Document): void {
   if (doc.querySelector('link[data-ckb-font]')) return;
   const l = doc.createElement('link');
   l.rel = 'stylesheet'; l.href = CKB_FONT; l.dataset.ckbFont = '';

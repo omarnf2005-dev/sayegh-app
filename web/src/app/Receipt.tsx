@@ -19,6 +19,8 @@ import { changed, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
 import { useCur } from './currency.ts';
 import { t } from '../i18n/t.ts';
+import { it } from '../invoice/lang.ts';
+import { useInvLang } from './useInvLang.ts';
 
 type Line = { item: { id?: string; name: string; w: number; k: number; origin: string; note?: string }; gp: number; gp_t?: number; metal: number; wage: number; stamp: number; total: number };
 export type Invoice = {
@@ -44,47 +46,48 @@ export function Receipt({ inv, onClose, closeLabel = t('common.close') }: { inv:
     const r = waThanks(localStorage, s, inv, no); setSent(r);
     if (r.ok) { changed(); requestSync(); if (r.link) open(r.link, '_blank', 'noopener'); }
   };
-  const info = printed(infoOf(localStorage)), combined = !sc && inv.print_mode === 'combined';
+  const info0 = infoOf(localStorage), L = useInvLang(info0), T = (k: Parameters<typeof it>[1], v?: Parameters<typeof it>[2]) => it(L, k, v); // L.13.1: ما يُطبع بلغة الفاتورة
+  const info = printed(info0, L), combined = !sc && inv.print_mode === 'combined';
   const saved = inv.cust_id ? ((Array.isArray(s.cu) ? s.cu : []) as { id: string; name?: string; phone?: string }[]).find((x) => x.id === inv.cust_id) : undefined;
   const cuName = inv.customer?.name || saved?.name || '', cuPhone = saved?.phone || '', cuId = inv.customer?.id_no || '';
   const branch = inv.branch_id && branches(s).length > 1 ? brName(s, inv.branch_id) : '';
   const row = 'flex justify-between gap-3 text-[14px]';
   return (
-    <section aria-labelledby="rc_t" className="print-area flex flex-col gap-1.5 rounded-[14px] border border-line bg-card p-4">
+    <section aria-labelledby="rc_t" className={'print-area flex flex-col gap-1.5 rounded-[14px] border border-line bg-card p-4' + (L === 'ckb_ar' ? ' inv-ckb' : '')} data-inv-lang={L}>
       {info.stamp ? <img id="rc_stamp" src={info.stamp} alt={t('receipt.1')} className="mx-auto h-16 w-16 object-contain" /> : null}
-      <p className="text-center font-brand text-[30px] leading-none text-gold-ink">{st.name || t('receipt.2')}</p>
-      {branch ? <p id="rc_br" className="text-center text-[13px] text-muted">{t('receipt.3')} {branch}</p> : null}
+      <p className="text-center font-brand text-[30px] leading-none text-gold-ink">{st.name || T('receipt.2')}</p>
+      {branch ? <p id="rc_br" className="text-center text-[13px] text-muted">{T('receipt.3')} {branch}</p> : null}
       {info.lines.map((l, i) => <p key={i} data-head className="text-center text-[13px] text-muted">{l}</p>)}
-      <h2 id="rc_t" className="mt-1 text-center font-extrabold">{sc ? t('receipt.4') : t('receipt.5')}</h2>
-      <p id="rc_no" className="text-center font-bold num">{no ? t('receipt.6') + ' ' + no : t('receipt.7') + ' ' + tempNo(inv.op_id)}</p>
-      {no ? null : <p className="rounded-ctl border border-dashed border-gold px-2 py-1 text-center text-[14px] text-gold-ink">{queued ? t('receipt.8') : t('receipt.9')}</p>}
-      <p className="text-center text-[13px] text-muted num">{t('receipt.10')} {bdDate(inv.t)} · {bdTime(inv.t)} {t('receipt.11')} {inv.by}</p>
+      <h2 id="rc_t" className="mt-1 text-center font-extrabold">{sc ? T('receipt.4') : T('receipt.5')}</h2>
+      <p id="rc_no" className="text-center font-bold num">{no ? T('receipt.6') + ' ' + no : T('receipt.7') + ' ' + tempNo(inv.op_id, L)}</p>
+      {no ? null : <p className="whitespace-pre-line rounded-ctl border border-dashed border-gold px-2 py-1 text-center text-[14px] text-gold-ink">{queued ? T('receipt.8') : T('receipt.9')}</p>}
+      <p className="text-center text-[13px] text-muted num">{T('receipt.10')} {bdDate(inv.t)} · {bdTime(inv.t)} {T('receipt.11')} {inv.by}</p>
       {cuName || cuPhone || cuId ? (
         <div id="rc_cu" className="flex flex-col border-t border-dashed border-line pt-2 text-[14px]">
-          {cuName ? <span>{t('receipt.12')} {cuName}</span> : null}{cuPhone ? <span className="num">{t('receipt.13')} {cuPhone}</span> : null}{cuId ? <span className="num">{t('receipt.14')} {cuId}</span> : null}
+          {cuName ? <span>{T('receipt.12')} {cuName}</span> : null}{cuPhone ? <span className="num">{T('receipt.13')} {cuPhone}</span> : null}{cuId ? <span className="num">{T('receipt.14')} {cuId}</span> : null}
         </div>
       ) : null}
       {inv.lines.map((l, i) => (
         <div key={i} data-line className="flex flex-col gap-0.5 border-t border-dashed border-line pt-2">
-          <div className={row + ' font-bold'}><span>{sc ? t('receipt.15', { v0: g(l.item.w), k: l.item.k }) : t('receipt.16', { name: l.item.name, v1: g(l.item.w), k: l.item.k, origin: l.item.origin })}</span><span className="num">{sc ? null : f(l.total)}</span></div>
+          <div className={row + ' font-bold'}><span>{sc ? T('receipt.15', { v0: g(l.item.w), k: l.item.k }) : T('receipt.16', { name: l.item.name, v1: g(l.item.w), k: l.item.k, origin: l.item.origin })}</span><span className="num">{sc ? null : f(l.total)}</span></div>
           {!sc && l.item.note ? <p className="text-[13px] text-muted">{l.item.note}</p> : null}
-          {combined ? null : <div className={row + ' text-muted'}><span>{t('receipt.17')} {bdDate(l.gp_t || inv.t)})</span><span className="num">{f(l.gp)}</span></div>}
-          {sc ? <div className={row + ' text-muted'}><span>{t('receipt.18')}</span><span className="num">{f(l.total)}</span></div> : combined ? null : (
+          {combined ? null : <div className={row + ' text-muted'}><span>{T('receipt.17')} {bdDate(l.gp_t || inv.t)})</span><span className="num">{f(l.gp)}</span></div>}
+          {sc ? <div className={row + ' text-muted'}><span>{T('receipt.18')}</span><span className="num">{f(l.total)}</span></div> : combined ? null : (
             <>
-              <div className={row + ' text-muted'}><span>{t('receipt.19')}</span><span className="num">{f(l.metal)}</span></div>
-              <div className={row + ' text-muted'}><span>{t('receipt.20')}</span><span className="num">{f(l.wage)}</span></div>
-              <div className={row + ' text-muted'}><span>{t('receipt.21')}</span><span className="num">{f(l.stamp)}</span></div>
+              <div className={row + ' text-muted'}><span>{T('receipt.19')}</span><span className="num">{f(l.metal)}</span></div>
+              <div className={row + ' text-muted'}><span>{T('receipt.20')}</span><span className="num">{f(l.wage)}</span></div>
+              <div className={row + ' text-muted'}><span>{T('receipt.21')}</span><span className="num">{f(l.stamp)}</span></div>
             </>
           )}
         </div>
       ))}
-      <div className={row + ' border-t border-dashed border-line pt-2'}><span>{t('receipt.22')}</span><span id="rc_pay" className="num">{payLine(inv)}</span></div>
-      <div className="flex justify-between border-t border-dashed border-line pt-2 text-[22px] font-extrabold text-gold-ink"><span>{sc ? t('receipt.23') : t('receipt.24')}</span><span className="num">{f(inv.total)} {CUR}</span></div>
-      {sc ? <p id="rc_sign" className="pt-3 text-[14px]">{t('receipt.25')}</p> : null}
+      <div className={row + ' border-t border-dashed border-line pt-2'}><span>{T('receipt.22')}</span><span id="rc_pay" className="num">{payLine(inv, L)}</span></div>
+      <div className="flex justify-between border-t border-dashed border-line pt-2 text-[22px] font-extrabold text-gold-ink"><span>{sc ? T('receipt.23') : T('receipt.24')}</span><span className="num">{f(inv.total)} {CUR}</span></div>
+      {sc ? <p id="rc_sign" className="pt-3 text-[14px]">{T('receipt.25')}</p> : null}
       {info.policy ? <p id="rc_policy" className="text-[13px]">{info.policy}</p> : null}
-      {no ? null : <p className="text-[13px] text-muted">{t('receipt.26')}</p>}
-      <p className="text-[13px] text-muted">{t('receipt.27')}</p>
-      {st.price_source === 'iqwealth' ? <p className="text-[13px] text-muted">{t('receipt.28')}</p> : null}
+      {no ? null : <p className="whitespace-pre-line text-[13px] text-muted">{T('receipt.26')}</p>}
+      <p className="whitespace-pre-line text-[13px] text-muted">{T('receipt.27')}</p>
+      {st.price_source === 'iqwealth' ? <p className="text-[13px] text-muted">{T('receipt.28')}</p> : null}
       {sent ? <div className="no-print"><Alert tone={sent.ok ? 'ok' : 'bad'}>{sent.message}</Alert></div> : null}
       <div className="no-print mt-2 grid grid-cols-2 gap-2">
         <Button tone="primary" onClick={() => print()}>{t('receipt.29')}</Button>

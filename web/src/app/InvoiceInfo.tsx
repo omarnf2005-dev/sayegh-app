@@ -14,6 +14,8 @@ import { AppShell } from './AppShell.tsx';
 import { changed, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
 import { t } from '../i18n/t.ts';
+import { it } from '../invoice/lang.ts';
+import { useInvLang } from './useInvLang.ts';
 
 const NOT_READ_INFO = t('invinfo.1');
 
@@ -48,6 +50,7 @@ export function InvoiceInfo() {
   const [msg, setMsg] = useState<{ bad: boolean; text: string } | null>(null);
   const touched = useRef(false), key = JSON.stringify(cur);
   useEffect(() => { if (!touched.current) setV(cur); }, [key]);
+  const L = useInvLang(v); // L.13.1: المعاينة بلغة الفاتورة كما المربع الآن
   const set = (o: Partial<Info>) => { touched.current = true; setMsg(null); setV((x) => ({ ...x, ...o })); };
   const show = (k: ShowKey, on: boolean) => { touched.current = true; setMsg(null); setV((x) => ({ ...x, show: { ...x.show, [k]: on } })); };
 
@@ -72,7 +75,7 @@ export function InvoiceInfo() {
   const head = <><p><Link to="/settings">{t('invinfo.6')}</Link></p><h1 className="text-screen font-extrabold">{t('invinfo.4')}</h1></>;
   if (!owner) return <AppShell section="admin">{head}<p className="text-muted">{t('invinfo.7')}</p></AppShell>;
   const box = 'flex flex-col gap-3 rounded-[14px] border border-line bg-card p-4';
-  const pv = printed(v);
+  const pv = printed(v, L);
   return (
     <AppShell section="admin">
       {head}
@@ -104,11 +107,11 @@ export function InvoiceInfo() {
             <h2 id="ii_pv" className="text-title font-bold">{t('invinfo.18')}</h2>
             <div className="flex flex-col items-center gap-1 rounded-ctl border border-dashed border-line p-3 text-center">
               {pv.stamp ? <img src={pv.stamp} alt="" className="h-16 w-16 object-contain" /> : null}
-              <p className="font-brand text-[24px] leading-none text-gold-ink">{st.name || t('invinfo.19')}</p>
+              <p className="font-brand text-[24px] leading-none text-gold-ink">{st.name || it(L, 'invinfo.19')}</p>
               {pv.lines.map((l, i) => <p key={i} className="text-[13px] text-muted">{l}</p>)}
               <p className="text-[13px] text-muted">…</p>
               {pv.policy ? <p className="text-[13px]">{pv.policy}</p> : null}
-              <p className="text-[12px] text-muted">{t('invinfo.20')}</p>
+              <p className="whitespace-pre-line text-[12px] text-muted">{it(L, 'invinfo.20')}</p>
             </div>
           </section>
           {msg ? <Alert tone={msg.bad ? 'bad' : 'ok'}>{msg.text}</Alert> : null}
