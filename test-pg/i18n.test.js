@@ -126,3 +126,11 @@ test('L.12.5 the entry sets the language before any module that reads a text at 
   assert.ok(limps.every((m) => m[1]), 'lang.ts imports types only, so nothing reads a text before the language is set');
 });
 
+test('L.12.8 the import reader takes the Kurdish yes that the Kurdish file example shows', () => {
+  const M = require('../web/src/app/import.ts');
+  for (const v of ['بەڵێ', ' مۆرکراو ', 'نعم', 'yes']) assert.equal(M.yes(v), true, v);
+  for (const v of ['نەخێر', 'لا', '']) assert.equal(M.yes(v), false, v);
+  const { ckb } = require('../web/src/i18n/ckb.ts');
+  assert.equal(M.yes(ckb['import_m.3'].split(',')[4]), true, 'the stamp cell of the Kurdish example row reads as stamped');
+});
+

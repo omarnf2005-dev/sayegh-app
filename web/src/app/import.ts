@@ -33,7 +33,8 @@ export function csvParse(tv: string): string[][] {
   r.push(c); if (r.some((x) => x.trim())) rows.push(r);
   return rows;
 }
-export const yes = (s: unknown): boolean => /^(نعم|yes|y|1|true|موسوم)$/i.test(String(s || '').trim());
+// L.12.8: «بەڵێ» و«مۆرکراو» بالكردية أيضاً، لأن مثال الملف في الشاشة الكردية يكتبها (import_m.3)، وما سواها كما في public/ تماماً.
+export const yes = (s: unknown): boolean => /^(نعم|yes|y|1|true|موسوم|بەڵێ|مۆرکراو)$/i.test(String(s || '').trim());
 
 /** imRead بعد قراءة الملف: السطر الأول عناوين، ورقم السطر في الملف (من 2) في كل رسالة. */
 export function readRows(s: State, kind: Kind, text: string): Read {
