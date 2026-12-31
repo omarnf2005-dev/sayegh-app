@@ -136,8 +136,15 @@ test('INV.4b: the cash paid back, by return time and branch, in /returns', async
   const a = await piece(), m = await piece('b2'), s = await sale([a]), s2 = await sale([m]);
   const la = JSON.parse(db.prepare('SELECT lines FROM invoices WHERE store_id=? AND id=?').get(store, s.id).lines)[0].total;
   const lm = JSON.parse(db.prepare('SELECT lines FROM invoices WHERE store_id=? AND id=?').get(store, s2.id).lines)[0].total;
+  const d0 = await call('GET', '/reports/daily', O), m0 = await call('GET', '/reports/daily', Mg);
   const r = await ret(O, s.id, [a]), r2 = await ret(Mg, s2.id, [m]);
-  assert.deepEqual(Object.keys(await call('GET', '/reports/daily', O)).filter((k) => k !== 's').sort(), ['by_carat', 'by_origin', 'by_payment', 'date', 'grams', 'invoices', 'scrap', 'total'], '/reports/daily keeps its contract (test8.js)');
+  const d1 = await call('GET', '/reports/daily', O), m1 = await call('GET', '/reports/daily', Mg);
+  assert.deepEqual(Object.keys(d1).filter((k) => k !== 's').sort(), ['by_carat', 'by_origin', 'by_payment', 'date', 'grams', 'invoices', 'refunds', 'scrap', 'total'], '/reports/daily as test8.js has it, with refunds since the owner\'s «1أ» (2026-12-31)');
+  // the cash paid back today, by return time, in its own field: by_payment stays the sales, so cash + card is still total
+  assert.deepEqual([d1.refunds.count - d0.refunds.count, d1.refunds.total - d0.refunds.total], [2, la + lm], 'the owner: both returns, every branch');
+  assert.deepEqual([m1.refunds.count - m0.refunds.count, m1.refunds.total - m0.refunds.total], [1, lm], 'the branch manager: their branch only');
+  assert.deepEqual([d1.by_payment, d1.total], [d0.by_payment, d0.total], 'a return changes neither the sales nor their payment split');
+  assert.equal(d1.by_payment.cash + d1.by_payment.card, d1.total);
   const rows = (await call('GET', '/returns', O)).rows;
   assert.deepEqual(Object.keys(rows[0]).sort(), ['branch_id', 'by', 'invoice_no', 'items', 'no', 't', 'total'].sort());
   assert.deepEqual(rows.slice(0, 2).map((x) => [x.no, x.invoice_no, x.total, x.items, x.branch_id]), [[r2.return_no, s2.invoice_no, lm, [m], 'b2'], [r.return_no, s.invoice_no, la, [a], 'main']], 'newest first');

@@ -72,7 +72,10 @@ function registerCore(R?: any, { db, need }: any = {}) {
     const sales = inv.filter((i?: any) => i.type === 'sale'), by: any = { k: {}, origin: {}, pay: { cash: 0, card: 0 } };
     for (const i of sales) { by.pay[i.pay] += i.total; for (const l of JSON.parse(i.lines)) for (const [key, v] of [['k', l.item.k], ['origin', l.item.origin]]) { const x = (by[key][v] ||= { grams: 0, total: 0 }); x.grams += l.item.w; x.total += l.total; } }
     const sc = inv.filter((i?: any) => i.type === 'scrap');
-    return { date: day, invoices: sales.length, total: sales.reduce((s?: any, i?: any) => s + i.total, 0), grams: Object.values(by.k).reduce((s?: any, x?: any) => s + x.grams, 0), by_carat: by.k, by_origin: by.origin, by_payment: by.pay, scrap: { count: sc.length, paid: sc.reduce((s?: any, i?: any) => s + i.total, 0) } };
+    // المردود نقداً لمرتجعات البيع في اليوم نفسه بوقت المرتجع لا وقت الفاتورة، وبنطاق الفرع نفسه، كما يطرحه «مطابقة الصندوق» في الشاشة
+    // من GET /returns. حقل مستقل فيبقى by_payment للمبيعات ومجموعه مطابقاً لـ total (قرار المالك 2026-12-31: «1أ»)
+    const rf: any = await clientOf(db).one(`SELECT COUNT(*) AS n, COALESCE(SUM(total),0) AS s FROM sale_returns WHERE store_id=? AND t>=? AND t<?${br ? ' AND branch_id=?' : ''}`, [a.store_id, from, to, ...(br ? [br] : [])]);
+    return { date: day, invoices: sales.length, total: sales.reduce((s?: any, i?: any) => s + i.total, 0), grams: Object.values(by.k).reduce((s?: any, x?: any) => s + x.grams, 0), by_carat: by.k, by_origin: by.origin, by_payment: by.pay, scrap: { count: sc.length, paid: sc.reduce((s?: any, i?: any) => s + i.total, 0) }, refunds: { count: Number(rf.n), total: Number(rf.s) } };
   }, ['owner', 'accountant', 'manager']); // BM.4b: المدير تقرير فرعه
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js
   R('GET', '/reports/unstamped', async (q?: any, b?: any, a?: any) => { // M1.6.12 (PERF-6): 2000 في الصفحة بالترتيب نفسه (added_at وNULL أولاً، ثم المعرّف). العرض وحده: القطع وختمها كما هي
