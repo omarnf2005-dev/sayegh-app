@@ -4,6 +4,7 @@
 // من الفاتورة نفسها، فلا يُرسل)، ورسائل الرفض قبل الطابور هي رسائل الخادم حرفياً.
 import { ApiError, type Api, type State } from '../client/index.ts';
 import type { Invoice } from './Receipt.tsx';
+import { t } from '../i18n/t.ts';
 
 export type InvRet = { no: string; t: number; total: number; items: string[] };
 export const RETURN_OP = 'sale.return';
@@ -39,11 +40,11 @@ export const refundOf = (inv: Invoice, ids: readonly string[]): number =>
 
 /** رسالة الرفض قبل الطابور كما sale.return في ops.ts، أو ''. */
 export function returnProblem(inv: Invoice, ids: readonly string[]): string {
-  if (!ids.length) return 'اختر القطع المرتجعة';
-  if (new Set(ids).size !== ids.length) return 'القطعة مكررة في المرتجع';
+  if (!ids.length) return t('returns.1');
+  if (new Set(ids).size !== ids.length) return t('returns.2');
   const sold = new Set(lines(inv).map(lineId)), done = returned(inv);
-  if (ids.some((id) => !sold.has(id))) return 'هذه القطعة ليست في الفاتورة';
-  if (ids.some((id) => done.has(id))) return 'هذه القطعة أُرجعت من قبل';
+  if (ids.some((id) => !sold.has(id))) return t('returns.3');
+  if (ids.some((id) => done.has(id))) return t('returns.4');
   return '';
 }
 
@@ -52,7 +53,7 @@ export const returnPayload = (inv: Invoice, ids: readonly string[]) => ({ invoic
 // مرتجع لفاتورة أقدم (قرار المالك 2026-12-31: «2أ»): القائمة تعرض آخر 7 أيام، فيجد المالك أو مدير الفرع فاتورة بيع أقدم برقمها من الخادم
 // (/invoices?op=1&no=، حتى سنة، ومدير الفرع فرعه وحده) ثم يفتح شاشة المرتجع نفسها. يحتاج اتصالاً، ولا يُكتب شيء في التخزين.
 export const canFindOlder = (s: State): boolean => s.auth?.user.role === 'owner' || s.auth?.user.role === 'manager';
-export const OLDER_NONE = 'لا فاتورة بيع بهذا الرقم في آخر سنة';
+export const OLDER_NONE = t('returns.5');
 /** فاتورة البيع بهذا الرقم، أو رسالة: لا فاتورة، أو رسالة الخادم، أو الاتصال. */
 export async function findOlder(api: Api, no: string): Promise<Invoice | string> {
   const n = no.trim();
@@ -61,5 +62,5 @@ export async function findOlder(api: Api, no: string): Promise<Invoice | string>
     const r = await api('GET', '/invoices?op=1&no=' + encodeURIComponent(n));
     const inv = ((r.body.rows as Invoice[]) || []).find((x) => x.type === 'sale' && x.no === n && !!x.op_id);
     return inv || OLDER_NONE;
-  } catch (e) { return e instanceof ApiError && !e.net ? e.message : 'يتطلب اتصالاً بالإنترنت'; }
+  } catch (e) { return e instanceof ApiError && !e.net ? e.message : t('returns.6'); }
 }

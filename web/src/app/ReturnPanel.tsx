@@ -12,6 +12,7 @@ import { lineId, refundOf, RETURN_OP, returned, returnPayload, returnProblem } f
 import { changed } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
 import { useCur } from './currency.ts';
+import { t } from '../i18n/t.ts';
 
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
 const TAG = 'inline-flex whitespace-nowrap rounded-full border border-line bg-card px-2.5 text-[12px] font-bold text-muted';
@@ -24,20 +25,20 @@ export function ReturnPanel({ inv, onClose }: { inv: Invoice; onClose: () => voi
   const go = () => {
     const e = returnProblem(inv, ids);
     if (e) { setErr(e); return; }
-    if (!confirm('سيُردّ ' + f(total) + ' ' + CUR + ' نقداً، وتعود ' + ids.length + ' قطعة إلى المخزون. لا يُلغى المرتجع بعد اعتماده.')) return;
+    if (!confirm(t('retpanel.1') + ' ' + f(total) + ' ' + CUR + ' ' + t('retpanel.2') + ' ' + ids.length + ' ' + t('retpanel.3'))) return;
     try {
-      enqueue(localStorage, RETURN_OP, returnPayload(inv, ids), undefined, (inv.no || '') + ' · ' + ids.length + ' قطعة · ' + total);
+      enqueue(localStorage, RETURN_OP, returnPayload(inv, ids), undefined, (inv.no || '') + ' · ' + ids.length + ' ' + t('retpanel.4') + ' ' + total);
     } catch (x) { setErr(x instanceof Error ? x.message : String(x)); return; }
     setDone(true); changed(); requestSync();
   };
   return (
     <section aria-labelledby="rt_h" className={CARD + ' flex max-w-[640px] flex-col gap-3'}>
-      <h2 id="rt_h" className="text-[18px] font-extrabold">مرتجع من الفاتورة <span className="num">{inv.no}</span></h2>
+      <h2 id="rt_h" className="text-[18px] font-extrabold">{t('retpanel.5')} <span className="num">{inv.no}</span></h2>
       {done ? (
-        <Alert tone="ok">سُجّل المرتجع. يُعطى رقمه عند المزامنة، ويظهر في الفاتورة.</Alert>
+        <Alert tone="ok">{t('retpanel.6')}</Alert>
       ) : (
         <>
-          <p className="text-[14px] text-muted">اختر القطع التي يعيدها الزبون. يُردّ ما بيعت به نقداً، وتعود القطع إلى المخزون «جديد».</p>
+          <p className="text-[14px] text-muted">{t('retpanel.7')}</p>
           <ul className="flex flex-col">
             {list.map((l, i) => {
               const id = lineId(l), no = back.get(id);
@@ -45,20 +46,20 @@ export function ReturnPanel({ inv, onClose }: { inv: Invoice; onClose: () => voi
                 <li key={id || i} data-item={id} className="flex flex-wrap items-center gap-3 border-b border-line py-2 last:border-b-0">
                   <label className="flex min-w-0 flex-1 items-center gap-2">
                     <input type="checkbox" checked={ids.includes(id)} disabled={!!no || !id} onChange={() => toggle(id)} className="h-5 w-5" />
-                    <span className="min-w-0">{l.item.name} <span className="num text-[13px] text-muted">{g(l.item.w)} غ · عيار {l.item.k}</span></span>
+                    <span className="min-w-0">{l.item.name} <span className="num text-[13px] text-muted">{g(l.item.w)} {t('retpanel.8')} {l.item.k}</span></span>
                   </label>
-                  {no ? <span className={TAG}>أُرجعت (<span className="num">{no}</span>)</span> : null}
+                  {no ? <span className={TAG}>{t('retpanel.9')}<span className="num">{no}</span>)</span> : null}
                   <b className="num">{f(l.total)}</b>
                 </li>
               );
             })}
           </ul>
-          <div className="flex justify-between gap-3 border-t border-line pt-2 font-extrabold"><span>المبلغ المردود نقداً</span><span className="num">{f(total)} {CUR}</span></div>
+          <div className="flex justify-between gap-3 border-t border-line pt-2 font-extrabold"><span>{t('retpanel.10')}</span><span className="num">{f(total)} {CUR}</span></div>
           {err ? <Alert tone="bad">{err}</Alert> : null}
-          <div className="flex flex-wrap gap-2"><Button tone="primary" write onClick={go}>اعتماد المرتجع</Button></div>
+          <div className="flex flex-wrap gap-2"><Button tone="primary" write onClick={go}>{t('retpanel.11')}</Button></div>
         </>
       )}
-      <div><Button onClick={onClose}>رجوع إلى الفواتير</Button></div>
+      <div><Button onClick={onClose}>{t('retpanel.12')}</Button></div>
     </section>
   );
 }
