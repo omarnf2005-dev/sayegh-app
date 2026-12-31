@@ -21,6 +21,8 @@
   --text-body: 15px;
   --radius-ctl: 12px;
 }
+/* L.12.1: الكردية السورانية بخط فيه حروفها (web/src/i18n/lang.ts يحمّله حين تُختار) */
+:root:lang(ckb) { --font-sans: "Noto Sans Arabic", Tahoma, sans-serif; }
 
 /* M4.1.1b: الوضع الليلي يتبع الجهاز ما لم يُختر «فاتح» أو «داكن» في «حسابي» (data-theme على html، للجلسة)، كما :root:not([data-theme=light])
    و:root[data-theme=dark] في public/shell.html. */

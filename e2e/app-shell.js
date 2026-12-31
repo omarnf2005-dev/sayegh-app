@@ -19,12 +19,13 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  const h1=d=>d.window.document.querySelector('h1').textContent;
  // 1) البداية
  const home=await load('/app/');
- assert.equal(home.window.document.documentElement.lang,'ar');assert.equal(home.window.document.documentElement.dir,'rtl');
+ assert.equal(home.window.document.documentElement.lang,'ar');assert.ok(!home.window.document.querySelector('link[data-ckb-font]'),'Arabic loads no Kurdish font');assert.equal(home.window.document.documentElement.dir,'rtl');
  assert.ok(await until(()=>home.window.location.pathname==='/app/login'&&h1(home)==='تسجيل الدخول'),'the home needs a session: to the login (M3.4b.1)');home.window.close();
- // L.12.0: اللغة الكردية المحفوظة تحمّل قاموسها قبل أول رسم، والمفتاح بلا نص كردي يظهر بالعربية، والاتجاه من اليمين
+ // L.12.0 و L.12.1: اللغة الكردية المحفوظة تحمّل قاموسها وخطها قبل أول رسم، والاتجاه من اليمين
  const ku=await load('/app/login',w=>{w.localStorage.setItem('dhahab_lang','ckb')});
  assert.equal(ku.window.document.documentElement.lang,'ckb');assert.equal(ku.window.document.documentElement.dir,'rtl');
- assert.equal(h1(ku),'تسجيل الدخول','no Kurdish text yet: Arabic');ku.window.close();
+ assert.equal(h1(ku),'چوونەژوورەوە','the Kurdish sign-in title (L.12.1)');
+ assert.ok(ku.window.document.querySelector('link[data-ckb-font][href*="Noto+Sans+Arabic"]'),'the Kurdish font is loaded');ku.window.close();
  // 2) رابط مباشر إلى شاشة غير موجودة: الصفحة نفسها، والموجّه يعرض «غير موجودة»
  const nf=await load('/app/no-such/screen');const w=nf.window;
  assert.equal(h1(nf),'الصفحة غير موجودة');
