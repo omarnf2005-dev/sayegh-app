@@ -67,7 +67,7 @@ test('catalogue: RLS (ENABLE and FORCE) with the app and migrator policies on ex
     // PR 4.8 (0003 and 0004): the owner of the DEFINER functions reads the tables they read, through a SELECT policy of its own, and
     // inserts for the start-up partner assignment alone (definer_bootstrap)
     const DEFINER_READS = new Set(['api_keys', 'audit', 'branches', 'conflicts', 'customers', 'invoices', 'items', 'message_deliveries', 'message_reads', 'payment_orders', 'payment_submissions', 'receipts',
-      'refund_requests', 'store_meta', 'stores', 'subscription_events', 'subscriptions', 'users', 'workshops']); // P4-S.1: the message counts (dhahab_msg_stats)
+      'refund_requests', 'sale_returns', 'store_meta', 'stores', 'subscription_events', 'subscriptions', 'users', 'workshops']); // P4-S.1: the message counts (dhahab_msg_stats); L.13.3: sale_returns (0024, dhahab_receipt_by_token)
     const DEFINER_INSERTS = new Set(['subscription_events', 'subscriptions']);
     for (const t of TABLES) {
       const want = [['app_store', [APP], 'ALL', 'PERMISSIVE']];

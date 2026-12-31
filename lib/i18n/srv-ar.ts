@@ -83,6 +83,7 @@ export const SRV = {
   'ops.carat_price_required': 'سعر عيار {k} إلزامي',
   'ops.card_bank_invalid': 'المصرف أو الجهاز: سطر واحد حتى 40 حرفاً بلا HTML',
   'ops.card_last4': 'اكتب آخر 4 أرقام من البطاقة فقط',
+  'ops.verify_token_invalid': 'رمز التحقق من الإيصال غير صالح',
   'ops.card_only': 'بيانات البطاقة للدفع بالبطاقة وحده',
   'ops.display_invalid': 'الإظهار غير صالح',
   'ops.due_required': 'تاريخ الاستحقاق مطلوب',

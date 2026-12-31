@@ -24,6 +24,7 @@ export const CROSS_FUNCTIONS: Readonly<Record<string, string>> = Object.freeze({
   dhahab_api_key: 'routes.js keyAuth: المفتاح ببصمته',
   dhahab_customer_by_token: 'routes.js بوابة الزبون: الزبون برمزه',
   dhahab_workshop_by_token: 'routes.js بوابة الورشة: الورشة برمزها',
+  dhahab_receipt_by_token: 'public.ts receipt verification page (L.13.3): the document by its code',
   dhahab_stores_iqwealth: 'prices.js syncAll: المتاجر بمصدر IQWealth',
   // 4.8b
   dhahab_admin_branch_counts: 'admin.js subscriberRows: الفروع النشطة لكل متجر',

@@ -3,7 +3,7 @@
 // الاستيرادان الكسولان (billing في طلب المفتاح، وops في بوابة الورشة) يبقيان كسولين عبر createRequire.
 import { PUBLIC_CORS, isPublicApi } from './headers.ts';
 import { createRequire } from 'node:module';
-import { sha, jp, esc, dayRange } from './http.ts';
+import { sha, jp, esc, dayRange, clientIp } from './http.ts';
 import { itemOut } from '../domain/ops.ts';
 import { optInt } from '../../validate.js';
 import { clientOf } from '../db/client-of.ts';
@@ -37,8 +37,22 @@ const OPENAPI = { openapi: '3.0.3', info: { title: 'ذَهَب — API المف�
     '/pos/webhook': { post: { summary: 'إشعار دفع من مزوّد POS (مفتاح بصلاحية pos)', requestBody: { content: { 'application/json': { schema: { type: 'object', required: ['tx_id', 'amount'], properties: { tx_id: { type: 'string' }, amount: { type: 'integer' } } } } } }, responses: { 200: { description: 'OK' } } } } } };
 const SANDBOX = { prices: { 24: 108000, 21: 94500, 18: 81000 }, inventory: [{ id: 'sandbox-1', name: 'خاتم (تجريبي)', w: 5.3, k: 21, origin: 'عراقي محلي', status: 'جديد', stamped: true }], sales: [{ no: 'S-00001', type: 'sale', t: 1700000000000, total: 489500, pay: 'cash', lines: [{ item: { name: 'خاتم (تجريبي)', w: 5, k: 21 }, total: 489500 }] }] };
 
+// L.13.3 (docs/migration-plan.md «17. L»، 0024_verify_token.sql): صفحة التحقق من الإيصال. 30 طلباً في الدقيقة لكل عنوان، في خريطة محدودة
+// تُفرغ إن امتلأت، ورمز من 128 بتاً لا يُخمَّن، وجواب «لم يُعثر» واحد لرمز مجهول أو مشوّه أو لم يصل بعد. ولا تُعرض بيانات الزبون ولا البائع
+// ولا الدفع. والصفحة تبقى للمتجر المتأخر أو المغلق لأن الإيصال وثيقة تُحفظ سبع سنوات (قرار المنسّق 2026-12-31).
+const VERIFY_LIMIT = 30, VERIFY_MAP_MAX = 10000;
+const BG = 'Asia/Baghdad';
+const bdDate = (t: number) => new Date(t).toLocaleDateString('en-GB', { timeZone: BG });
+const bdTime = (t: number) => new Date(t).toLocaleTimeString('en-GB', { timeZone: BG, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const money = (n: any, cur: any) => Number(n).toLocaleString('en-US') + ' ' + cur;
+
 function publicHandler(db?: any) {
   const rate = new Map();
+  const vrate = new Map<string, { n: number; reset: number }>();
+  const vpage = (res?: any, s?: any, h?: any, l: PubLang = 'ar') => {
+    res.writeHead(s, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer' });
+    res.end(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>${esc(pt(l, 'pub.r.title'))}</title><style>body{font:16px/1.7 Tahoma${l === 'ckb_ar' ? ',"Noto Sans Arabic","Noto Naskh Arabic"' : ''},sans-serif;background:#0d0c09;color:#f4edda;margin:0;padding:18px}.c{max-width:560px;margin:auto}h1{color:#d8b440;font-size:22px}h2{color:#d8b440;font-size:16px}.card{background:#17140d;border:1px solid #2d2719;border-radius:14px;padding:14px;margin:12px 0}.k{color:#a89f87;font-size:13px}.ok{color:#5fc48a}.warn{color:#e0a23a}</style></head><body><div class="c">${h}</div></body></html>`);
+  };
   const readBody = async (req?: any) => { let raw = ''; for await (const c of req) { raw += c; if (raw.length > 1e5) throw new Error('big'); } return raw ? JSON.parse(raw) : {}; };
   const json = (res?: any, s?: any, o?: any) => { res.writeHead(s, { 'content-type': 'application/json; charset=utf-8', ...(res.__cors ? PUBLIC_CORS : {}) }); res.end(JSON.stringify(o)); }; // P8a.3: CORS على /api/v1/* وحدها
   const html = (res?: any, s?: any, h?: any, l: PubLang = 'ar') => { res.writeHead(s, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end(`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(pt(l, 'pub.brand'))}</title><style>body{font:16px/1.7 Tahoma,sans-serif;background:#0d0c09;color:#f4edda;margin:0;padding:18px}.c{max-width:560px;margin:auto}h1{color:#d8b440;font-size:22px}h2{color:#d8b440;font-size:16px}.card{background:#17140d;border:1px solid #2d2719;border-radius:14px;padding:14px;margin:12px 0}.k{color:#a89f87;font-size:13px}a.b,button{display:inline-block;background:#d8b440;color:#1c1912;border:0;border-radius:10px;padding:8px 14px;font:700 14px Tahoma;text-decoration:none;cursor:pointer}.t{border:1px solid #d8b440;color:#d8b440;border-radius:99px;padding:0 8px;font-size:12px}${l === 'ckb_ar' ? 'body,a.b,button{font-family:Tahoma,"Noto Sans Arabic","Noto Naskh Arabic",sans-serif}' : ''}</style></head><body><div class="c">${h}</div></body></html>`); };
@@ -129,6 +143,48 @@ function publicHandler(db?: any) {
       const os = osPage.rows; // M1.6.12 (PERF-6): 500 أمر في الصفحة بالترتيب نفسه (موعد التسليم ثم المعرّف)، ورابط «المزيد» للتالية
       html(res, 200, `<h1>${esc(w.name)}</h1><div class="k">${eh(pt(L, 'pub.w.from', { store: st.name }))}</div>${os.map((o?: any) => `<div class="card"><b>${esc(o.no)}</b> <span class="t">${STATUS[o.status] ? eh(pt(L, STATUS[o.status])) : 'undefined'}</span><div class="k">${eh(pt(L, 'pub.w.line', { w_in: o.w_in, k: o.k, w_exp: o.w_expected, due: o.due }))}</div><div>${esc(o.descr)}</div><button onclick="s('${esc(o.id)}','in_production')">${eh(pt(L, 'pub.w.b_production'))}</button> <button onclick="s('${esc(o.id)}','ready')">${eh(pt(L, 'pub.w.b_ready'))}</button></div>`).join('') || `<div class="card k">${eh(pt(L, 'pub.w.none'))}</div>`}${moreLink(osPage.next, L)}<script>function s(id,st){fetch(location.pathname+'/status',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:id,status:st})}).then(function(r){if(r.ok)location.reload()})}</script>`, L);
       return true;
+      });
+    }
+    // L.13.3: صفحة التحقق من الإيصال
+    m = /^\/r\/([^/]{1,64})$/.exec(p);
+    if (m && req.method === 'GET') {
+      const ip = clientIp(req) || '', now = Date.now();
+      if (vrate.size > VERIFY_MAP_MAX) vrate.clear();
+      const vr = vrate.get(ip) || { n: 0, reset: now + 60e3 }; if (now > vr.reset) { vr.n = 0; vr.reset = now + 60e3; } vr.n++; vrate.set(ip, vr);
+      if (vr.n > VERIFY_LIMIT) { vpage(res, 429, `<h1>${eh(pt('ar', 'pub.r.busy'))}</h1>`); return true; }
+      const none = () => { vpage(res, 404, `<h1>${eh(pt('ar', 'pub.r.title'))}</h1><div class="card">${eh(pt('ar', 'pub.r.none'))}</div>`); return true; };
+      if (!/^[0-9a-f]{32}$/.test(m[1])) return none();
+      const tok = m[1];
+      const doc: any = await cross(clientOf(db), 'one', 'dhahab_receipt_by_token', [tok],
+        "SELECT 'invoice' AS kind, store_id, id FROM invoices WHERE verify_token=? UNION ALL SELECT 'return' AS kind, store_id, id FROM sale_returns WHERE verify_token=?", [tok, tok]);
+      if (!doc) return none();
+      return withStore(doc.store_id, async () => { // الرمز يجد المستند (عابر)، وبقية الصفحة في سياق متجره
+        const q = clientOf(db);
+        const st: any = await q.one('SELECT name,currency,inv_kurdistan FROM stores WHERE id=?', [doc.store_id]), L = pubLangOf(st);
+        const brs: any[] = await q.all('SELECT id,name FROM branches WHERE store_id=? ORDER BY id', [doc.store_id]);
+        const head = (kind: string, no: any, t: any, br: any) => `<h1>${esc(st.name)}</h1>${brs.length > 1 && br ? `<div class="k">${eh(pt(L, 'pub.r.branch', { name: (brs.find((b) => b.id === br) || { name: br }).name }))}</div>` : ''}<h2>${eh(pt(L, kind as any))}</h2><div>${eh(pt(L, 'pub.r.no', { no }))}</div><div class="k">${eh(pt(L, 'pub.r.date', { d: bdDate(Number(t)), h: bdTime(Number(t)) }))}</div>`;
+        const item = (it: any) => `<div class="card">${eh(pt(L, 'pub.r.line', { name: it.name, w: it.w, k: it.k, origin: it.origin }))}</div>`;
+        const state = (ok: boolean, text: string) => `<div class="card ${ok ? 'ok' : 'warn'}">${eh(text)}</div>`;
+        if (doc.kind === 'invoice') {
+          const inv: any = await q.one('SELECT no,type,t,lines,total,branch_id FROM invoices WHERE store_id=? AND id=?', [doc.store_id, doc.id]);
+          const lines: any[] = jp(inv.lines, []);
+          if (inv.type === 'scrap') {
+            const ex: any = await q.one("SELECT no FROM invoices WHERE store_id=? AND type='sale' AND ex_ref=? ORDER BY t LIMIT 1", [doc.store_id, inv.no]);
+            const body = lines.map((l?: any) => `<div class="card">${eh(pt(L, 'pub.r.scrap_line', { w: l.item.w, k: l.item.k }))}</div>`).join('');
+            vpage(res, 200, head('pub.r.scrap', inv.no, inv.t, inv.branch_id) + body + `<div class="card"><b>${eh(pt(L, 'pub.r.paid', { v: money(inv.total, st.currency) }))}</b></div>` + (ex ? state(true, pt(L, 'pub.r.exchanged', { no: ex.no })) : state(true, pt(L, 'pub.r.valid'))), L);
+            return true;
+          }
+          const rets: any[] = await q.all('SELECT r.no, COUNT(l.item_id) AS n FROM sale_returns r JOIN sale_return_lines l ON l.store_id=r.store_id AND l.return_id=r.id WHERE r.store_id=? AND r.invoice_id=? GROUP BY r.no ORDER BY r.no', [doc.store_id, doc.id]);
+          const back = rets.reduce((a: number, r: any) => a + Number(r.n), 0), nos = rets.map((r: any) => r.no).join('\u060c ') // فاصلة عربية;
+          const stat = !rets.length ? state(true, pt(L, 'pub.r.valid')) : state(false, pt(L, back >= lines.length ? 'pub.r.full' : 'pub.r.part', { nos }));
+          vpage(res, 200, head('pub.r.sale', inv.no, inv.t, inv.branch_id) + lines.map((l?: any) => item(l.item)).join('') + `<div class="card"><b>${eh(pt(L, 'pub.r.total', { v: money(inv.total, st.currency) }))}</b></div>` + stat, L);
+          return true;
+        }
+        const ret: any = await q.one('SELECT r.no,r.t,r.total,r.branch_id,i.no AS inv_no,i.lines FROM sale_returns r JOIN invoices i ON i.store_id=r.store_id AND i.id=r.invoice_id WHERE r.store_id=? AND r.id=?', [doc.store_id, doc.id]);
+        const ids = new Set((await q.all('SELECT item_id FROM sale_return_lines WHERE store_id=? AND return_id=? ORDER BY line_no', [doc.store_id, doc.id])).map((x: any) => String(x.item_id)));
+        const back = (jp(ret.lines, []) as any[]).filter((l?: any) => ids.has(String(l.item && l.item.id)));
+        vpage(res, 200, head('pub.r.return', ret.no, ret.t, ret.branch_id) + `<div>${eh(pt(L, 'pub.r.for', { no: ret.inv_no }))}</div>` + back.map((l?: any) => item(l.item)).join('') + `<div class="card"><b>${eh(pt(L, 'pub.r.refund', { v: money(ret.total, st.currency) }))}</b></div>` + state(true, pt(L, 'pub.r.valid')), L);
+        return true;
       });
     }
     return false;

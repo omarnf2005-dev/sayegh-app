@@ -96,7 +96,7 @@ test('/invoices keeps its fields without ?op=1, and ?op=1 adds the three; the de
   const plain = (await call('GET', '/invoices', O)).rows[0];
   assert.deepEqual(Object.keys(plain).sort(), ['branch_id', 'by', 'card_no', 'cust_id', 'customer', 'ex_ref', 'lines', 'no', 'pay', 't', 'total', 'type'].sort(), 'the contract of test8.js');
   const withOp = (await call('GET', '/invoices?op=1', O)).rows[0];
-  assert.deepEqual(Object.keys(withOp).slice(-5), ['op_id', 'print_mode', 'card_bank', 'card_last4', 'returns']); // INV.4: and a sale's returns
+  assert.deepEqual(Object.keys(withOp).slice(-6), ['op_id', 'print_mode', 'card_bank', 'card_last4', 'verify_token', 'returns']); // INV.4: and a sale's returns; L.13.3: the verification code
   assert.equal(withOp.lines[0].item.note, 'خاتم بفص أزرق', 'the description travels in the line');
   for (const c of ['print_mode', 'card_bank', 'card_last4']) assert.ok(SPEC.invoices.cols.includes(c), 'exported: ' + c);
   assert.throws(() => db.prepare("UPDATE invoices SET print_mode='combined' WHERE no=?").run(plain.no), /immutable/);

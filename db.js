@@ -18,12 +18,12 @@ const EXTRA = {
     "inv_policy TEXT NOT NULL DEFAULT ''", "inv_stamp TEXT NOT NULL DEFAULT ''", "inv_show TEXT NOT NULL DEFAULT '{}'", 'inv_kurdistan INTEGER NOT NULL DEFAULT 0'],
   items: ['cost TEXT', 'added_at INTEGER', "branch_id TEXT NOT NULL DEFAULT 'main'", 'pub INTEGER NOT NULL DEFAULT 0'],
   invoices: ['cust_id TEXT', "branch_id TEXT NOT NULL DEFAULT 'main'", 'aml_flag TEXT',
-    "print_mode TEXT NOT NULL DEFAULT 'detailed'", 'card_bank TEXT', 'card_last4 TEXT', 'recorded_at INTEGER'], // INV.3 (0013_invoice_fields.sql): طريقة العرض والبطاقة؛ INV.8 (0018_recorded_at.sql): وقت تسجيل الخادم
+    "print_mode TEXT NOT NULL DEFAULT 'detailed'", 'card_bank TEXT', 'card_last4 TEXT', 'recorded_at INTEGER', 'verify_token TEXT'], // INV.3 (0013_invoice_fields.sql): طريقة العرض والبطاقة؛ INV.8 (0018_recorded_at.sql): وقت تسجيل الخادم
   users: ["branch_id TEXT NOT NULL DEFAULT 'main'", 'totp_secret TEXT', 'totp_on INTEGER NOT NULL DEFAULT 0', 'email TEXT', 'google_sub TEXT', 'has_pw INTEGER NOT NULL DEFAULT 1', 'last_login_at INTEGER',
     'sess_ver INTEGER NOT NULL DEFAULT 0', 'sess_keep TEXT'], // last_login_at: P5-S2.3 (0010_health.sql)؛ sess_ver وsess_keep: FX.6 (0020_session_ver.sql)
   platform_admins: ['sess_ver INTEGER NOT NULL DEFAULT 0', 'sess_keep TEXT'], // FX.6 (0020_session_ver.sql): إصدار جلسة المدير
   amanat: ['cust_id TEXT'],
-  sale_returns: ['recorded_at INTEGER'], // INV.8 (0018_recorded_at.sql)
+  sale_returns: ['recorded_at INTEGER', 'verify_token TEXT'], // INV.8 (0018_recorded_at.sql)؛ L.13.3 (0024_verify_token.sql): رمز التحقق
   wa_queue: ['supplier_id TEXT', 'workshop_id TEXT'], // P4-S.4 (0011_wa_partners.sql): رسائل واتساب للموردين والورش
   audit: ['branch_id TEXT'], conflicts: ['branch_id TEXT'], // BM.4 (0015_branch_scope.sql): فرع السجل والتعارض
   branches: ['no INTEGER'], // INV.2 (0016_doc_counters.sql): رقم الفرع في رقم الفاتورة، والرئيسي 1 بلا قيمة
@@ -334,7 +334,9 @@ async function open(file = ':memory:') {
   await addCols(raw);
   await widenRoles(raw);
   // ix_wa_supplier وix_wa_workshop: P4-S.4 (0011_wa_partners.sql)، بعد addCols لأن العمودين يُضافان فيها
-  raw.exec('CREATE INDEX IF NOT EXISTS ix_users_gsub ON users(google_sub); CREATE INDEX IF NOT EXISTS ix_wa_supplier ON wa_queue(store_id,supplier_id); CREATE INDEX IF NOT EXISTS ix_wa_workshop ON wa_queue(store_id,workshop_id)' +
+  // L.13.3 (0024_verify_token.sql): رمز التحقق فريد حين يُكتب، بعد addCols لأن العمودين يُضافان فيها
+  raw.exec('CREATE UNIQUE INDEX IF NOT EXISTS ux_inv_verify ON invoices(verify_token) WHERE verify_token IS NOT NULL; CREATE UNIQUE INDEX IF NOT EXISTS ux_ret_verify ON sale_returns(verify_token) WHERE verify_token IS NOT NULL; ' +
+    'CREATE INDEX IF NOT EXISTS ix_users_gsub ON users(google_sub); CREATE INDEX IF NOT EXISTS ix_wa_supplier ON wa_queue(store_id,supplier_id); CREATE INDEX IF NOT EXISTS ix_wa_workshop ON wa_queue(store_id,workshop_id)' +
     // BM.4 (0015_branch_scope.sql): قراءات الفرع للتدقيق والتعارضات، بعد addCols لأن العمودين يُضافان فيها
     '; CREATE INDEX IF NOT EXISTS ix_audit_branch ON audit(store_id,branch_id,seq); CREATE INDEX IF NOT EXISTS ix_conflicts_branch ON conflicts(store_id,branch_id,status,id)' +
     // INV.2 (0016_doc_counters.sql): رقم واحد لفرع واحد في المتجر، بعد addCols لأن العمود يُضاف فيها
