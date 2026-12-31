@@ -2,6 +2,7 @@
 // وخطأ بالحالة والرمز ورسالة الخادم، وانقطاع الشبكة خطأ net. ولا يحفظ شيئاً. ومنذ M3.9.6 محاكاة الانقطاع (sim.ts) خطأ net قبل الإرسال.
 import { simulating } from './sim.ts';
 import { t } from '../i18n/t.ts';
+import { srvText } from '../i18n/srv.ts';
 
 export class ApiError extends Error {
   status: number;
@@ -20,6 +21,7 @@ export class ApiError extends Error {
 const keyed = (e: ApiError, obj: Record<string, unknown>): ApiError => {
   if (typeof obj.key === 'string') e.key = obj.key;
   if (obj.vars && typeof obj.vars === 'object') e.vars = obj.vars as Readonly<Record<string, string | number>>;
+  e.message = srvText(e.message, e.key, e.vars); // L.12.17: بالكردية نص الرمز، وبالعربية الرسالة كما وصلت
   return e;
 };
 export type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: string }) => Promise<{

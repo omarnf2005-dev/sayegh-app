@@ -11,6 +11,7 @@ import { canSee, cfOf, seesCf, cfType, moreCf, rejOf, rejTag, resolve, reviewed,
 import { api } from './session.ts';
 import { changed, useStored } from './store-hook.ts';
 import { t } from '../i18n/t.ts';
+import { srvText } from '../i18n/srv.ts';
 
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
 const TAG = 'inline-block whitespace-nowrap rounded-full border px-2.5 align-middle text-[12px] font-bold leading-5 ';
@@ -34,7 +35,7 @@ export function Review() {
           <li key={i + ':' + r.t} data-rej={i} className={ROW}>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2"><b>{r.type}</b> <span className={TAG + tone(r.status)}>{rejTag(r)}</span></div>
-              <p className="text-[13px] text-muted">{r.msg || ''}</p>
+              <p className="text-[13px] text-muted">{srvText(r.msg || '', r.key, r.vars)}</p>
             </div>
             <Button className="min-h-[44px]" onClick={() => done(r, i)}>{t('review.4')}</Button>
           </li>
@@ -58,7 +59,7 @@ export function Review() {
         <h2 id="rv_s" className="text-[16px] font-extrabold">{t('review.13')} {Math.min(allSl, 25)})</h2>
         {sl.length ? <ul>{sl.map((x, i) => (
           <li key={i + ':' + x.t} data-sl={i} className="flex justify-between gap-2 border-b border-line py-2 text-[14px] last:border-0">
-            <span><span className={TAG + tone(x.status)}>{slTag(x)}</span> {x.type}{x.msg ? ' · ' + x.msg : ''}</span>
+            <span><span className={TAG + tone(x.status)}>{slTag(x)}</span> {x.type}{x.msg ? ' · ' + srvText(x.msg, x.key, x.vars) : ''}</span>
             <span className="num shrink-0 text-[13px] text-muted">{dt(x.t)} {tm(x.t)}</span>
           </li>
         ))}</ul> : <p className="py-2 text-[13px] text-muted">{t('review.14')}</p>}
