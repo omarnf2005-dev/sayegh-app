@@ -2,9 +2,10 @@
 // 401 على غير /login يمحو الجلسة ويرمي «انتهت الجلسة — سجّل الدخول من جديد» كالقديمة (إن كانت الجلسة ما زالت برمز الطلب نفسه). ولا عمل دون اتصال (القرار 3): انقطاع الشبكة
 // خطأ net برسالة واحدة. ولا يحفظ شيئاً من الأجوبة.
 import { clearSession, readSession, type SessionStorage } from './session.ts';
+import { t } from '../i18n/ar-admin.ts';
 
-export const EXPIRED = 'انتهت الجلسة — سجّل الدخول من جديد';
-export const OFFLINE = 'لوحة المنصة تحتاج اتصالاً بالخادم.';
+export const EXPIRED = t('adm_api_m.1');
+export const OFFLINE = t('adm_api_m.2');
 export const BASE = '/admin/api';
 
 export class AdminApiError extends Error {
@@ -48,7 +49,7 @@ export function createAdminApi(fetchFn: AdminFetch, storage: SessionStorage, onE
     try { j = await r.json(); } catch { j = {}; }
     const o = (j && typeof j === 'object' ? j : {}) as Record<string, unknown>;
     if (r.status === 401 && path !== '/login') expire(tok);
-    if (!r.ok) throw new AdminApiError(typeof o.message === 'string' ? o.message : 'خطأ', r.status, typeof o.error === 'string' ? o.error : '', false, o.details);
+    if (!r.ok) throw new AdminApiError(typeof o.message === 'string' ? o.message : t('common.error'), r.status, typeof o.error === 'string' ? o.error : '', false, o.details);
     return { body: o, next: r.headers.get('x-next-cursor') };
   };
   /** القوائم القصيرة كلها كـ apiAll في القديمة: تجمع الصفحات حتى 100 صفحة بعد الأولى. */

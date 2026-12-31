@@ -2,28 +2,29 @@
 // (PCOL) وحالة الاسترداد، وأعلام طلب الاسترداد بنصّها، وأثر الاسترداد على الاشتراك، وحمولة البحث، و«التالي» في المراجعة واحداً واحداً
 // (التصميم المعتمد على الهاتف: «قبول وتفعيل» و«رفض مع سبب» و«التالي»).
 import { money } from './subs.ts';
+import { t } from '../i18n/ar-admin.ts';
 
 export type PayTab = 'orders' | 'refunds' | 'methods';
-export const TABS: ReadonlyArray<readonly [PayTab, string]> = [['orders', 'طلبات الدفع'], ['refunds', 'الاسترداد'], ['methods', 'طرق الاستلام']];
+export const TABS: ReadonlyArray<readonly [PayTab, string]> = [['orders', t('adm_pay_m.1')], ['refunds', t('adm_pay_m.2')], ['methods', t('adm_pay_m.3')]];
 export const tabOf = (v: string | null): PayTab => (TABS.some(([k]) => k === v) ? (v as PayTab) : 'orders');
 
 /** لون حالة طلب الدفع بلغة وسم الحالة (StatusTag)، كـ PCOL في القديمة. */
 export const PCOL: Record<string, string> = { pending: 'trial', submitted: 'grace', approved: 'active', rejected: 'readonly', expired: 'readonly', cancelled: 'readonly' };
 /** حالة طلب الاسترداد ولونها كما في القديمة. */
-export const RS: Record<string, string> = { new: 'جديد', approved: 'معتمد', rejected: 'مرفوض' };
+export const RS: Record<string, string> = { new: 'جديد', approved: t('adm_pay_m.4'), rejected: t('adm_pay_m.5') };
 export const RCOL: Record<string, string> = { new: 'grace', approved: 'active', rejected: 'readonly' };
 /** أثر اعتماد الاسترداد على الاشتراك، بترتيب القديمة وأولها الافتراضي. */
 export const RX: ReadonlyArray<readonly [string, string]> = [
-  ['stop_renewal', 'إيقاف التجديد (يستمر حتى نهاية الفترة)'],
-  ['cancel_now', 'إلغاء فوري (قراءة فقط الآن)'],
-  ['none', 'بلا أثر'],
+  ['stop_renewal', t('adm_pay_m.6')],
+  ['cancel_now', t('adm_pay_m.7')],
+  ['none', t('adm_pay_m.8')],
 ];
 
 export type RefundFlag = { flag: string; orders?: unknown[]; claimed?: number; expected?: number };
 /** نص علم طلب الاسترداد كـ refundOpen. */
 export function refundFlag(f: RefundFlag): string {
-  if (f.flag === 'duplicate_candidate') return 'دفعة مطابقة لنفس الباقة والمدة خلال 7 أيام (' + (f.orders || []).length + ')';
-  if (f.flag === 'claimed_differs') return 'المبلغ المدفوع ' + money(f.claimed) + ' يختلف عن المطلوب ' + money(f.expected);
+  if (f.flag === 'duplicate_candidate') return t('adm_pay_m.9') + (f.orders || []).length + ')';
+  if (f.flag === 'claimed_differs') return t('adm_pay_m.10') + ' ' + money(f.claimed) + ' ' + t('adm_pay_m.11') + ' ' + money(f.expected);
   return f.flag;
 }
 
@@ -35,10 +36,10 @@ export const payQuery = (f: PayFilter): string => new URLSearchParams({ status: 
 /** طريقة عرض الإيصال المرفق من نوع رد الخادم (طلب المنسّق على #278): الصور الثلاث التي يقبلها الخادم وحدها صورةً، وPDF رابطاً يُبنى
  * دائماً بنوع application/pdf، وغيرهما (HTML أو SVG مثلاً) بلا رابط ولا صورة، حتى لا يُعرض ملف مرفوع كصفحة من أصل اللوحة. */
 export const PROOF_IMAGES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp'];
-export const UNSUPPORTED = 'نوع ملف غير مدعوم';
+export const UNSUPPORTED = t('adm_pay_m.12');
 export function proofKind(type: string): 'image' | 'pdf' | null {
-  const t = type.split(';')[0]!.trim().toLowerCase();
-  return PROOF_IMAGES.includes(t) ? 'image' : t === 'application/pdf' ? 'pdf' : null;
+  const tv = type.split(';')[0]!.trim().toLowerCase();
+  return PROOF_IMAGES.includes(tv) ? 'image' : tv === 'application/pdf' ? 'pdf' : null;
 }
 
 /** المبلغ المُدّعى مخالف للمطلوب (يُلوَّن كالقديمة). */

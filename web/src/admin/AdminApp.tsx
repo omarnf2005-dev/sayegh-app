@@ -19,8 +19,9 @@ import { Audit } from './Audit.tsx';
 import { Backups } from './Backups.tsx';
 import { Analytics } from './Analytics.tsx';
 import { Messages } from './Messages.tsx';
+import { t } from '../i18n/ar-admin.ts';
 
-export const NOT_YOURS = 'هذا القسم ليس لدورك.';
+export const NOT_YOURS = t('adm_adminapp.1');
 
 /** القسم من المسار: /admin الرئيسية، و/admin/<قسم>. وما ليس في NAV لا قسم له (الصفحة غير موجودة). */
 export function sectionOf(route: string): string {
@@ -38,7 +39,7 @@ export default function AdminApp() {
   return (
     <AdminShell admin={session.admin} section={key}>
       {!nav ? (
-        <main><h1 className="text-[24px] font-extrabold">الصفحة غير موجودة</h1></main>
+        <main><h1 className="text-[24px] font-extrabold">{t('adm_adminapp.2')}</h1></main>
       ) : !can(session.admin, ...nav[2]) ? (
         <main><h1 className="text-[24px] font-extrabold">{nav[1]}</h1><p className="mt-3" role="status">{NOT_YOURS}</p></main>
       ) : key === 'home' ? <AdminHome admin={session.admin} /> : key === 'subs' ? <Subscribers admin={session.admin} /> : key === 'analytics' ? <Analytics admin={session.admin} /> : key === 'messages' ? <Messages admin={session.admin} /> : key === 'payments' ? <Payments admin={session.admin} /> : key === 'plans' ? <Plans admin={session.admin} /> : key === 'settings' ? <Settings admin={session.admin} /> : key === 'legal' ? <Legal admin={session.admin} /> : key === 'admins' ? <Admins admin={session.admin} /> : key === 'backups' ? <Backups /> : <Audit />}

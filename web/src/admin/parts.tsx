@@ -6,6 +6,7 @@ import { Button } from '../ui/Button.tsx';
 import { SL } from './labels.ts';
 import { strip, type Queue } from './subs.ts';
 import { navigate } from '../app/route.ts';
+import { t } from '../i18n/ar-admin.ts';
 
 const TONE: Record<string, string> = {
   active: 'text-ok border-ok', trial: 'text-muted border-line', grace: 'text-warn border-warn', readonly: 'text-warn border-warn',
@@ -29,7 +30,7 @@ export function StatusStrip({ by, total, current, onPick }: { by: Record<string,
     <span className={'num block text-[20px] font-extrabold ' + (COUNT[x.status] || '')}>{x.count}</span>
   </>);
   return (
-    <nav aria-label="حالات الاشتراك" className="grid grid-cols-3 gap-2 md:grid-cols-7">
+    <nav aria-label={t('adm_parts.1')} className="grid grid-cols-3 gap-2 md:grid-cols-7">
       {strip(by, total).map((x) => onPick ? (
         <button key={x.status || 'all'} type="button" aria-pressed={current === x.status} onClick={() => onPick(x.status)} className={box(current === x.status)}>{body(x)}</button>
       ) : (
@@ -60,7 +61,7 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]): { data: T | n
   const run = useCallback(fn, deps);
   useEffect(() => {
     let live = true;
-    run().then((d) => { if (live) { setData(d); setError(''); } }, (e) => { if (live) setError(e instanceof Error ? e.message : 'خطأ'); });
+    run().then((d) => { if (live) { setData(d); setError(''); } }, (e) => { if (live) setError(e instanceof Error ? e.message : t('common.error')); });
     return () => { live = false; };
   }, [run, n]);
   return { data, error, reload: () => setN((x) => x + 1) };

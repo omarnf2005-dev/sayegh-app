@@ -3,6 +3,7 @@
 // الإعدادات كما يعيدها الخادم. والحمولات نفسها في bodies.ts (planBody وsettingsBody).
 import { FL } from './labels.ts';
 import { SF_ALL, type PlanForm } from './bodies.ts';
+import { t } from '../i18n/ar-admin.ts';
 
 export type Plan = {
   id: string; code: string; name: string; description: string; active: boolean | number; visible: boolean | number; internal?: boolean | number; sort: number;
@@ -27,7 +28,7 @@ export const featureText = (f: Record<string, boolean>): string => Object.keys(f
 export const LCOL: Record<string, string> = { published: 'active', draft: 'trial', archived: 'readonly' };
 /** المتغيرات التي يقبلها النص عند النشر، كما في القديمة. */
 export const LEGAL_VARS = '{trial_days} {outage_hours} {review_days_min} {review_days_max} {payout_days_min} {payout_days_max} {last_updated}';
-export const PUBLISH_CONFIRM = 'نشر هذا الإصدار؟ لن يمكن تعديله بعد النشر.';
+export const PUBLISH_CONFIRM = t('adm_catalog_m.1');
 
 export type Settings = Record<string, unknown> & { expiry_notice_days: number[]; trial_plan_code: string };
 /** قيم نموذج الإعدادات كما يعيدها الخادم: الحقول العددية نصاً، وأيام التنبيه مفصولة بفاصلة كالقديمة. */

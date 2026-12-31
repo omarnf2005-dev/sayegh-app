@@ -7,6 +7,7 @@ import type { Admin } from './labels.ts';
 import { adminApi } from './useAdmin.ts';
 import { CAP, CAPPED, dd, left, queues } from './subs.ts';
 import { Queues, StatusStrip, StatusTag, useLoad } from './parts.tsx';
+import { t } from '../i18n/ar-admin.ts';
 
 type Row = { store_id: string; name: string; plan_name?: string; status: string; days_left: number | null; access_ends_at: number | null };
 type Overview = { total: number; by_status: Record<string, number>; expiring_paid: Row[]; ending_trials: Row[]; recently_lapsed: Row[]; pending_payments: number; pending_refunds: number };
@@ -18,7 +19,7 @@ function List({ id, title, rows }: { id: string; title: string; rows: Row[] }) {
       {rows.length ? (
         <div className="overflow-x-auto">
           <table className="w-full text-[14px]">
-            <thead><tr className="text-muted"><th scope="col" className="p-2 text-start">المحل</th><th scope="col" className="p-2 text-start">الباقة</th><th scope="col" className="p-2 text-start">الحالة</th><th scope="col" className="p-2 text-start">المتبقي</th><th scope="col" className="p-2 text-start">ينتهي</th></tr></thead>
+            <thead><tr className="text-muted"><th scope="col" className="p-2 text-start">{t('adm_adminhome.1')}</th><th scope="col" className="p-2 text-start">{t('adm_adminhome.2')}</th><th scope="col" className="p-2 text-start">{t('adm_adminhome.3')}</th><th scope="col" className="p-2 text-start">{t('adm_adminhome.4')}</th><th scope="col" className="p-2 text-start">{t('adm_adminhome.5')}</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.store_id} className="border-t border-line">
@@ -31,7 +32,7 @@ function List({ id, title, rows }: { id: string; title: string; rows: Row[] }) {
           </table>
           {rows.length >= CAP ? <p className="mt-2 text-[13px] text-muted">{CAPPED}</p> : null}
         </div>
-      ) : <p className="text-[13px] text-muted">لا شيء</p>}
+      ) : <p className="text-[13px] text-muted">{t('adm_adminhome.6')}</p>}
     </section>
   );
 }
@@ -40,16 +41,16 @@ export function AdminHome({ admin }: { admin: Admin }) {
   const { data: o, error } = useLoad(async () => (await adminApi.call('GET', '/overview')).body as unknown as Overview, []);
   return (
     <main className="flex flex-col gap-3">
-      <div><h1 className="text-[24px] font-extrabold">الرئيسية</h1>{o ? <p className="text-[13px] text-muted"><span className="num">{o.total}</span> متجراً</p> : null}</div>
+      <div><h1 className="text-[24px] font-extrabold">{t('adm_adminhome.7')}</h1>{o ? <p className="text-[13px] text-muted"><span className="num">{o.total}</span> {t('adm_adminhome.8')}</p> : null}</div>
       {error ? <Alert tone="bad">{error}</Alert> : null}
-      {!o && !error ? <p>جارٍ التحميل…</p> : null}
+      {!o && !error ? <p>{t('common.loading')}</p> : null}
       {o ? (
         <>
           <StatusStrip by={o.by_status} total={o.total} />
           <Queues items={queues(o, admin)} />
-          <List id="h_exp" title="اشتراكات تنتهي خلال 7 أيام" rows={o.expiring_paid} />
-          <List id="h_trial" title="تجارب تنتهي خلال 3 أيام" rows={o.ending_trials} />
-          <List id="h_lapsed" title="انتهت مؤخراً (آخر 7 أيام)" rows={o.recently_lapsed} />
+          <List id="h_exp" title={t('adm_adminhome.9')} rows={o.expiring_paid} />
+          <List id="h_trial" title={t('adm_adminhome.10')} rows={o.ending_trials} />
+          <List id="h_lapsed" title={t('adm_adminhome.11')} rows={o.recently_lapsed} />
         </>
       ) : null}
     </main>

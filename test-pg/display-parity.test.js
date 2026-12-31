@@ -133,7 +133,7 @@ function literals(root) {
   const out = [];
   for (const f of walk(root)) {
     const rel = path.relative(root, f).split(path.sep).join('/');
-    if (!/\.(ts|tsx|js|jsx|css|html)$/.test(f) || rel.startsWith('admin/') || rel === 'app/currency.ts') continue;
+    if (!/\.(ts|tsx|js|jsx|css|html)$/.test(f) || rel.startsWith('admin/') || rel === 'i18n/ar-admin.ts' || rel === 'app/currency.ts') continue; // L.10: ar-admin.ts is the admin panel's own catalogue
     fs.readFileSync(f, 'utf8').split('\n').forEach((l, i) => { if (l.includes('د.ع')) out.push(rel + ':' + (i + 1)); });
   }
   return out;
@@ -152,6 +152,7 @@ test('the currency guard catches «د.ع» in a screen, a helper and a comment, 
   const put = (rel, body) => { fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true }); fs.writeFileSync(path.join(tmp, rel), body); };
   put('app/currency.ts', "export const IQD = 'د.ع';\n");
   put('admin/Plans.tsx', "<p>سعر (د.ع)</p>\n");
+  put('i18n/ar-admin.ts', "  'adm.price': 'سعر (د.ع)',\n");
   put('app/ok.tsx', "<p>{CUR}</p>\n");
   assert.deepEqual(literals(tmp), []);
   put('app/Screen.tsx', "x\n<p>{f(t)} د.ع</p>\n");
