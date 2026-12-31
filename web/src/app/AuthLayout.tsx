@@ -8,6 +8,7 @@ import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Link } from '../ui/Link.tsx';
 import { changed } from './store-hook.ts';
+import { t } from '../i18n/t.ts';
 
 const Check = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#d8b440" strokeWidth="2" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg>
@@ -23,46 +24,46 @@ export function AuthLayout({ tab, title, children }: { tab: 'in' | 'reg'; title:
   }, []);
   const discard = () => {
     const n = load(localStorage).outbox.length;
-    if (!n || !confirm('سيتم حذف ' + n + ' عملية معلّقة نهائياً ولن تُرسل للخادم. هل أنت متأكد؟')) return;
+    if (!n || !confirm(t('auth.discard_confirm', { n }))) return;
     update(localStorage, (x) => { x.outbox = []; x.invL = []; x.auL = []; });
     changed(); setPending(0); setGone(true);
   };
-  const item = (t: 'in' | 'reg', label: string, to: string) =>
-    tab === t
+  const item = (k: 'in' | 'reg', label: string, to: string) =>
+    tab === k
       ? <span aria-current="page" className={TAB + ' bg-gold text-[#1c1912]'}>{label}</span>
       : <Link to={to} className={TAB + ' text-ink no-underline'}>{label}</Link>;
   return (
     <div className="flex min-h-dvh">
       <aside className="hidden w-[520px] shrink-0 flex-col justify-between bg-[#17140d] p-14 text-[#f4edda] md:flex">
         <div>
-          <p className="font-brand text-[72px] leading-tight text-[#d8b440]">ذَهَب</p>
-          <p className="mt-2 text-[22px] font-bold">إدارة متاجر المصوغات الذهبية</p>
+          <p className="font-brand text-[72px] leading-tight text-[#d8b440]">{t('brand')}</p>
+          <p className="mt-2 text-[22px] font-bold">{t('auth.tagline')}</p>
         </div>
         <ul className="flex flex-col gap-[18px] text-[16px] text-[#d6cdb4]">
-          <li className="flex items-center gap-3"><Check />يعمل دون إنترنت ويرسل عند عودة الاتصال</li>
-          <li className="flex items-center gap-3"><Check />بيع بالتقابض فقط وفق الضوابط الشرعية</li>
-          <li className="flex items-center gap-3"><Check />فواتير مرقّمة لا تُعدَّل ولا تُحذف</li>
+          <li className="flex items-center gap-3"><Check />{t('auth.f_offline')}</li>
+          <li className="flex items-center gap-3"><Check />{t('auth.f_taqabud')}</li>
+          <li className="flex items-center gap-3"><Check />{t('auth.f_invoices')}</li>
         </ul>
         <span />
       </aside>
       <main className="flex flex-1 items-center justify-center px-[22px] py-10">
         <div className="flex w-full max-w-[420px] flex-col gap-3.5">
           <div className="text-center md:hidden">
-            <p className="font-brand text-[56px] leading-tight text-gold-ink">ذَهَب</p>
-            <p className="text-[14px] text-muted">إدارة متاجر المصوغات الذهبية</p>
+            <p className="font-brand text-[56px] leading-tight text-gold-ink">{t('brand')}</p>
+            <p className="text-[14px] text-muted">{t('auth.tagline')}</p>
           </div>
           <h1 className="sr-only">{title}</h1>
-          <nav aria-label="الدخول أو متجر جديد" className="flex rounded-[14px] bg-line/50 p-1">
-            {item('in', 'تسجيل الدخول', '/login')}
-            {item('reg', 'متجر جديد', '/register')}
+          <nav aria-label={t('auth.tabs')} className="flex rounded-[14px] bg-line/50 p-1">
+            {item('in', t('login.title'), '/login')}
+            {item('reg', t('reg.title'), '/register')}
           </nav>
           {children}
           {pending ? (
             <Alert tone="warn">
-              على هذا الجهاز <b className="num">{pending} عملية</b> لم تُرسل بعد. ستُرسل تلقائياً بعد دخولك لمتجرها.
-              <Button onClick={discard} className="mt-2 block">حذف العمليات المعلّقة</Button>
+              {t('auth.pending_a')}{' '}<b className="num">{t('auth.pending_n', { n: pending })}</b>{' '}{t('auth.pending_b')}
+              <Button onClick={discard} className="mt-2 block">{t('auth.discard')}</Button>
             </Alert>
-          ) : gone ? <Alert tone="ok">حُذفت العمليات المعلّقة</Alert> : null}
+          ) : gone ? <Alert tone="ok">{t('auth.discarded')}</Alert> : null}
         </div>
       </main>
     </div>

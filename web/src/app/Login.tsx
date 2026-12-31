@@ -12,6 +12,7 @@ import { googleButton } from './google.ts';
 import { AuthLayout } from './AuthLayout.tsx';
 import { api, finish, googleClientId, msg } from './session.ts';
 import { Link } from '../ui/Link.tsx';
+import { t } from '../i18n/t.ts';
 
 export function Login() {
   const first = load(localStorage);
@@ -42,7 +43,7 @@ export function Login() {
 
   function login(pick?: string) {
     const s = store.trim(), n = user.trim();
-    if (!s || !n || !pw) { setChanging(true); setErr('أكمل اسم المتجر واسم المستخدم وكلمة المرور'); return; }
+    if (!s || !n || !pw) { setChanging(true); setErr(t('login.fill')); return; }
     return run(async () => {
       const { body } = await api('POST', '/auth/login', { store_id: s, name: n, password: pw, code: code.trim() || undefined, pick });
       if (Array.isArray(body.choose)) { setChoose({ list: body.choose as StoreChoice[], pick: (id) => { setChoose(null); void login(id); } }); return; }
@@ -60,28 +61,28 @@ export function Login() {
 
   useEffect(() => {
     if (!gid || !gEl.current) return;
-    googleButton(gEl.current, gid, (c) => { void google(c); }).catch(() => setErr('تعذّر تحميل خدمة Google: تحقق من اتصال الإنترنت'));
+    googleButton(gEl.current, gid, (c) => { void google(c); }).catch(() => setErr(t('auth.google_fail')));
   }, [gid]);
 
   const submit = (e: FormEvent) => { e.preventDefault(); void login(); };
   const remembered = !changing;
 
   return (
-    <AuthLayout tab="in" title="تسجيل الدخول">
-          {first.expired ? <Alert tone="warn">انتهت جلستك، سجّل الدخول من جديد.</Alert> : null}
+    <AuthLayout tab="in" title={t('login.title')}>
+          {first.expired ? <Alert tone="warn">{t('login.expired')}</Alert> : null}
           {choose ? (
             <section aria-labelledby="ch" className="flex flex-col gap-2.5">
-              <h2 id="ch" className="text-title font-bold">اختر المتجر</h2>
-              <p className="text-muted">وُجد أكثر من متجر بالاسم وكلمة المرور نفسيهما:</p>
+              <h2 id="ch" className="text-title font-bold">{t('login.choose')}</h2>
+              <p className="text-muted">{t('login.choose_note')}</p>
               <ul className="flex flex-col gap-2">
                 {choose.list.map((c) => (
                   <li key={c.store_id} className="flex items-center gap-3 rounded-[14px] border border-line bg-card px-3.5 py-2.5">
                     <div className="flex-1"><b>{c.store_name}</b><div className="text-[13px] text-muted">{c.role ? ROLE[c.role] ?? '' : ''}</div></div>
-                    <Button tone="primary" aria-label={'دخول إلى ' + c.store_name} disabled={busy} onClick={() => choose.pick(c.store_id)}>دخول</Button>
+                    <Button tone="primary" aria-label={t('login.enter_store', { store: c.store_name })} disabled={busy} onClick={() => choose.pick(c.store_id)}>{t('login.enter')}</Button>
                   </li>
                 ))}
               </ul>
-              <Button onClick={() => setChoose(null)}>إلغاء</Button>
+              <Button onClick={() => setChoose(null)}>{t('common.cancel')}</Button>
             </section>
           ) : (
             <form noValidate onSubmit={submit} className="flex flex-col gap-3.5">
@@ -89,31 +90,31 @@ export function Login() {
                 <div className="flex items-center gap-3 rounded-[14px] border border-line bg-card px-3.5 py-2.5 md:hidden">
                   <div aria-hidden="true" className="flex size-10 items-center justify-center rounded-full bg-gold/20 text-[17px] font-extrabold text-gold-ink">{user.trim().slice(0, 1)}</div>
                   <div className="flex-1"><div className="font-bold">{user}</div><div className="text-[13px] text-muted">{store}</div></div>
-                  <button type="button" className="text-[13px] text-gold-ink underline" onClick={() => setChanging(true)}>تغيير</button>
+                  <button type="button" className="text-[13px] text-gold-ink underline" onClick={() => setChanging(true)}>{t('login.change')}</button>
                 </div>
               ) : null}
               {/* على الهاتف يكفي البطاقة حين يتذكّر الجهاز المتجر والمستخدم، وعلى الحاسوب الحقلان معبّآن كما في التصميم */}
               <div className={(remembered ? 'hidden md:flex' : 'flex') + ' flex-col gap-3.5'}>
-                <Field id="ls" label="المتجر (اسمه أو رمزه)" autoComplete="organization" value={store} onChange={(e) => setStore(e.target.value)} />
-                <Field id="ln" label="اسم المستخدم" autoComplete="username" value={user} onChange={(e) => setUser(e.target.value)} />
+                <Field id="ls" label={t('login.store')} autoComplete="organization" value={store} onChange={(e) => setStore(e.target.value)} />
+                <Field id="ln" label={t('login.user')} autoComplete="username" value={user} onChange={(e) => setUser(e.target.value)} />
               </div>
-              <PasswordField id="lp" label="كلمة المرور" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+              <PasswordField id="lp" label={t('login.password')} autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
               {needCode ? (
-                <Field ref={codeEl} id="lc" label="رمز التحقق الثنائي (6 أرقام من تطبيق المصادقة)" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+                <Field ref={codeEl} id="lc" label={t('login.code')} inputMode="numeric" autoComplete="one-time-code" maxLength={6}
                   value={code} onChange={(e) => setCode(e.target.value)} className="num" />
               ) : null}
               {info && !err ? <Alert tone="info">{info}</Alert> : null}
               {err ? <Alert tone="bad">{err}</Alert> : null}
-              <Button type="submit" tone="primary" disabled={busy} className="min-h-[52px] text-[17px]">دخول</Button>
+              <Button type="submit" tone="primary" disabled={busy} className="min-h-[52px] text-[17px]">{t('login.enter')}</Button>
             </form>
           )}
           {gid && !choose ? (
             <>
-              <p className="text-center text-[13px] text-muted">أو</p>
+              <p className="text-center text-[13px] text-muted">{t('common.or')}</p>
               <div ref={gEl} className="flex min-h-[46px] justify-center" />
             </>
           ) : null}
-          {noAcct ? <p className="text-center"><Link to="/register">إنشاء متجر جديد بحساب Google</Link></p> : null}
+          {noAcct ? <p className="text-center"><Link to="/register">{t('login.google_new')}</Link></p> : null}
     </AuthLayout>
   );
 }

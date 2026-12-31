@@ -10,6 +10,7 @@ import { PasswordField } from '../ui/PasswordField.tsx';
 import { AuthLayout } from './AuthLayout.tsx';
 import { googleButton } from './google.ts';
 import { api, enter, finish, googleClientId, msg, openApp } from './session.ts';
+import { t } from '../i18n/t.ts';
 
 type Doc = { kind: string; title: string; version: number; published_at: number; text: string };
 const KINDS = ['terms', 'privacy'];
@@ -25,7 +26,7 @@ export function pwScore(p: string): number {
   if (/[^\w\s]/.test(p)) s++;
   return Math.min(4, s);
 }
-const LABEL = ['ضعيفة جداً', 'ضعيفة', 'مقبولة', 'جيدة', 'قوية'];
+const LABEL = [t('reg.pw0'), t('reg.pw1'), t('reg.pw2'), t('reg.pw3'), t('reg.pw4')];
 const TONE = ['text-bad', 'text-bad', 'text-warn', 'text-ok', 'text-ok'];
 
 /** نص المستند كما mdLite في core.js: **غامق**، و«- » في أول السطر نقطة، وكل سطر سطر. */
@@ -67,7 +68,7 @@ export function Register() {
 
   const legalOk = (d: Doc[] | null, ok: boolean) => {
     if (!d || !d.length || ok) return true;
-    setErr('يجب الموافقة على ' + d.map((x) => x.title).join(' و') + ' للمتابعة');
+    setErr(t('reg.must_agree', { docs: d.map((x) => x.title).join(' ' + t('common.and')) }));
     return false;
   };
   async function run(fn: () => Promise<void>) {
@@ -81,11 +82,11 @@ export function Register() {
   function submit(e: FormEvent) {
     e.preventDefault();
     const st = store.trim(), nm = name.trim(), em = email.trim();
-    if (st.length < 2) return setErr('اكتب اسم المتجر (حرفان على الأقل)');
-    if (nm.length < 2) return setErr('اكتب اسم المستخدم (حرفان على الأقل)');
-    if (em && !EMAIL.test(em)) return setErr('البريد الإلكتروني غير صالح');
-    if (pw.length < 8) return setErr('كلمة المرور 8 أحرف على الأقل');
-    if (pw !== pw2) return setErr('تأكيد كلمة المرور لا يطابق كلمة المرور');
+    if (st.length < 2) return setErr(t('reg.store_min'));
+    if (nm.length < 2) return setErr(t('reg.name_min'));
+    if (em && !EMAIL.test(em)) return setErr(t('reg.email_bad'));
+    if (pw.length < 8) return setErr(t('reg.pw_min'));
+    if (pw !== pw2) return setErr(t('reg.pw_mismatch'));
     if (!legalOk(docs, agree)) return;
     setErr('');
     void run(async () => {
@@ -98,7 +99,7 @@ export function Register() {
 
   function google(credential: string) {
     const { store: s, docs: d, agree: ok } = now.current, st = s.trim();
-    if (st.length < 2) { setErr('اكتب اسم المتجر أولاً ثم اضغط زر Google'); return; }
+    if (st.length < 2) { setErr(t('reg.store_first')); return; }
     if (!legalOk(d, ok)) return;
     setErr('');
     void run(async () => {
@@ -110,56 +111,56 @@ export function Register() {
   }
   useEffect(() => {
     if (!gid || !gEl.current) return;
-    googleButton(gEl.current, gid, google, 'signup_with').catch(() => setErr('تعذّر تحميل خدمة Google: تحقق من اتصال الإنترنت'));
+    googleButton(gEl.current, gid, google, 'signup_with').catch(() => setErr(t('auth.google_fail')));
   }, [gid]);
 
   const score = pwScore(pw);
   if (gDone) return (
-    <AuthLayout tab="reg" title="متجر جديد">
-      <Alert tone="ok">أُنشئ متجرك بحساب Google. يمكنك تعيين كلمة مرور من الإعدادات لتدخل بها أيضاً.</Alert>
-      <Button ref={goEl} tone="primary" onClick={openApp} className="min-h-[52px] text-[17px]">متابعة</Button>
+    <AuthLayout tab="reg" title={t('reg.title')}>
+      <Alert tone="ok">{t('reg.google_done')}</Alert>
+      <Button ref={goEl} tone="primary" onClick={openApp} className="min-h-[52px] text-[17px]">{t('reg.continue')}</Button>
     </AuthLayout>
   );
   return (
-    <AuthLayout tab="reg" title="متجر جديد">
-      <p className="text-muted">أنشئ متجرك الجديد؛ ستكون أنت المالك ويمكنك إضافة البائعين والمحاسب لاحقاً.</p>
+    <AuthLayout tab="reg" title={t('reg.title')}>
+      <p className="text-muted">{t('reg.intro')}</p>
       <form noValidate onSubmit={submit} className="flex flex-col gap-3.5">
-        <Field id="rs" label="اسم المتجر" autoComplete="organization" placeholder="مثال: مجوهرات النور" value={store} onChange={(e) => setStore(e.target.value)} />
-        <Field id="rn" label="اسمك (اسم المستخدم للدخول)" autoComplete="username" value={name} onChange={(e) => setName(e.target.value)} />
-        <Field id="re" label="البريد الإلكتروني (اختياري)" type="email" dir="ltr" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Field id="rs" label={t('reg.store')} autoComplete="organization" placeholder={t('reg.store_ph')} value={store} onChange={(e) => setStore(e.target.value)} />
+        <Field id="rn" label={t('reg.name')} autoComplete="username" value={name} onChange={(e) => setName(e.target.value)} />
+        <Field id="re" label={t('reg.email')} type="email" dir="ltr" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         <div className="flex flex-col gap-1">
-          <PasswordField id="rp" label="كلمة المرور (8 أحرف على الأقل)" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+          <PasswordField id="rp" label={t('reg.pw')} autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
           {pw ? (
             <div aria-live="polite" id="rpm">
               <div className="h-1.5 rounded-full bg-line"><div className={'h-1.5 rounded-full bg-current ' + TONE[score]} style={{ width: (score + 1) * 20 + '%' }} /></div>
-              <span className={'text-[13px] ' + TONE[score]}>قوة كلمة المرور: {LABEL[score]}{pw.length < 8 ? '، 8 أحرف على الأقل' : ''}</span>
+              <span className={'text-[13px] ' + TONE[score]}>{t('reg.strength', { s: LABEL[score] ?? '' })}{pw.length < 8 ? t('reg.min8_suffix') : ''}</span>
             </div>
           ) : null}
         </div>
         <div className="flex flex-col gap-1">
-          <PasswordField id="rp2" label="تأكيد كلمة المرور" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
+          <PasswordField id="rp2" label={t('reg.pw2_label')} autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} />
           {pw2 ? (
             <span id="rpc" aria-live="polite" className={'text-[13px] ' + (pw === pw2 ? 'text-ok' : 'text-bad')}>
-              {pw === pw2 ? '✓ كلمتا المرور متطابقتان' : '✗ كلمتا المرور غير متطابقتين'}
+              {pw === pw2 ? t('reg.pw_same') : t('reg.pw_diff')}
             </span>
           ) : null}
         </div>
         {docs && docs.length ? (
           <div className="flex items-start gap-2">
             <input id="rlegal" type="checkbox" className="mt-1.5 size-5 shrink-0" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-            <label htmlFor="rlegal">أوافق على{' '}
+            <label htmlFor="rlegal">{t('reg.agree')}{' '}
               {docs.map((d, i) => (
-                <span key={d.kind}>{i ? ' و' : ''}<button type="button" className="text-gold-ink underline" onClick={() => setOpen(d)}>{d.title}</button></span>
+                <span key={d.kind}>{i ? ' ' + t('common.and') : ''}<button type="button" className="text-gold-ink underline" onClick={() => setOpen(d)}>{d.title}</button></span>
               ))}
             </label>
           </div>
         ) : null}
         {err ? <Alert tone="bad">{err}</Alert> : null}
-        <Button type="submit" tone="primary" disabled={busy} className="min-h-[52px] text-[17px]">إنشاء المتجر والحساب</Button>
+        <Button type="submit" tone="primary" disabled={busy} className="min-h-[52px] text-[17px]">{t('reg.create')}</Button>
       </form>
       {gid ? (
         <>
-          <p className="text-center text-[13px] text-muted">أو</p>
+          <p className="text-center text-[13px] text-muted">{t('common.or')}</p>
           <div ref={gEl} className="flex min-h-[46px] justify-center" />
         </>
       ) : null}
@@ -168,9 +169,9 @@ export function Register() {
           onKeyDown={(e) => { if (e.key === 'Escape') setOpen(null); }}>
           <div className="flex max-h-[85dvh] w-full max-w-xl flex-col gap-2 rounded-[14px] bg-card p-5">
             <h2 id="ldt" className="text-title font-bold">{open.title}</h2>
-            <p className="num text-[13px] text-muted">الإصدار {open.version} · {new Date(open.published_at).toLocaleDateString('en-GB')}</p>
+            <p className="num text-[13px] text-muted">{t('reg.version', { v: open.version, d: new Date(open.published_at).toLocaleDateString('en-GB') })}</p>
             <div className="overflow-auto leading-[1.9]">{md(open.text)}</div>
-            <Button ref={closeEl} onClick={() => setOpen(null)}>إغلاق</Button>
+            <Button ref={closeEl} onClick={() => setOpen(null)}>{t('common.close')}</Button>
           </div>
         </div>
       ) : null}

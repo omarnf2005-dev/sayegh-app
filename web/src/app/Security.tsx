@@ -11,6 +11,7 @@ import { PasswordField } from '../ui/PasswordField.tsx';
 import { api, msg } from './session.ts';
 import { AppShell } from './AppShell.tsx';
 import { changed } from './store-hook.ts';
+import { t } from '../i18n/t.ts';
 
 type Setup = { secret: string; uri: string };
 const remember = (on: boolean) => { update(localStorage, (s) => { s.totp = on; }); changed(); };
@@ -48,73 +49,73 @@ export function Security() {
     e.preventDefault();
     void run(async () => {
       await api('POST', '/auth/totp/enable', { code: code.trim() });
-      setOn(true); remember(true); setSetup(null); setDone('تم تفعيل التحقق الثنائي');
+      setOn(true); remember(true); setSetup(null); setDone(t('sec.enabled'));
     });
   };
   const disable = (e: FormEvent) => {
     e.preventDefault();
-    if (!pw) { setErr('أدخل كلمة المرور لإيقاف التحقق الثنائي'); return; }
-    if (!offCode.trim()) { setErr('أدخل رمز التحقق الثنائي الحالي لإيقافه'); return; }
+    if (!pw) { setErr(t('sec.need_pw')); return; }
+    if (!offCode.trim()) { setErr(t('sec.need_code')); return; }
     void run(async () => {
       await api('POST', '/auth/totp/disable', { password: pw, code: offCode.trim() });
-      setOn(false); remember(false); setOff(false); setPw(''); setOffCode(''); setDone('أُوقف التحقق الثنائي');
+      setOn(false); remember(false); setOff(false); setPw(''); setOffCode(''); setDone(t('sec.disabled'));
     });
   };
   const copy = async () => {
-    try { await navigator.clipboard.writeText(setup!.secret); setCopied(true); } catch { setErr('تعذّر النسخ: انسخ المفتاح يدوياً'); }
+    try { await navigator.clipboard.writeText(setup!.secret); setCopied(true); } catch { setErr(t('sec.copy_fail')); }
   };
 
   return (
     <AppShell section="admin">
-      <p><Link to="/settings">الإدارة</Link></p>
-      <h1 className="text-screen font-extrabold">التحقق الثنائي</h1>
+      <p><Link to="/settings">{t('nav.admin')}</Link></p>
+      <h1 className="text-screen font-extrabold">{t('sec.title')}</h1>
       {!auth ? (
         null
       ) : (
         <section aria-labelledby="t2" className="flex flex-col gap-3 rounded-[14px] border border-line bg-card p-5">
           <h2 id="t2" className="text-title font-bold">{auth.user.name}</h2>
-          {on === null && !err ? <p className="text-muted">جارٍ التحميل…</p> : null}
-          {on === true ? <p><b className="text-ok">مفعَّل ✓</b> يُطلب رمز من تطبيق المصادقة عند الدخول.</p> : null}
-          {on === false && !setup ? <p className="text-muted">غير مفعَّل. يُنصح به للمالك والمدير: يحمي الحساب حتى لو سُرّبت كلمة المرور.</p> : null}
+          {on === null && !err ? <p className="text-muted">{t('common.loading')}</p> : null}
+          {on === true ? <p><b className="text-ok">{t('sec.on')}</b>{' '}{t('sec.on_note')}</p> : null}
+          {on === false && !setup ? <p className="text-muted">{t('sec.off_note')}</p> : null}
           {done ? <Alert tone="ok">{done}</Alert> : null}
           {err ? <Alert tone="bad">{err}</Alert> : null}
 
-          {on === false && !setup ? <Button tone="primary" disabled={busy} onClick={() => void start()}>تفعيل</Button> : null}
+          {on === false && !setup ? <Button tone="primary" disabled={busy} onClick={() => void start()}>{t('sec.enable')}</Button> : null}
           {setup ? (
             <form noValidate onSubmit={enable} className="flex flex-col gap-3">
               <ol className="flex list-decimal flex-col gap-2 ps-5">
-                <li>افتح Google Authenticator أو Microsoft Authenticator واختر «إضافة حساب» ثم «إدخال مفتاح الإعداد».</li>
+                <li>{t('sec.step1')}</li>
                 <li>
-                  الصق المفتاح التالي (النوع: مبني على الوقت):
+                  {t('sec.step2')}
                   <code id="tsec" dir="ltr" className="num mt-1 block break-all rounded-ctl border border-line bg-bg p-3 text-start">{setup.secret}</code>
                   <span className="mt-2 flex flex-wrap gap-2">
-                    <Button onClick={() => void copy()}>{copied ? 'نُسخ ✓' : 'نسخ المفتاح'}</Button>
-                    <a href={setup.uri} className="flex min-h-[46px] items-center rounded-ctl border border-line px-5 font-bold text-gold-ink">فتح في تطبيق المصادقة</a>
+                    <Button onClick={() => void copy()}>{copied ? t('sec.copied') : t('sec.copy')}</Button>
+                    <a href={setup.uri} className="flex min-h-[46px] items-center rounded-ctl border border-line px-5 font-bold text-gold-ink">{t('sec.open_app')}</a>
                   </span>
                 </li>
-                <li>أدخل الرمز المكوَّن من 6 أرقام الظاهر في التطبيق للتأكيد:</li>
+                <li>{t('sec.step3')}</li>
               </ol>
-              <Field ref={codeEl} id="tcode" label="رمز التحقق (6 أرقام)" inputMode="numeric" autoComplete="one-time-code" maxLength={6} className="num"
+              <Field ref={codeEl} id="tcode" label={t('sec.code')} inputMode="numeric" autoComplete="one-time-code" maxLength={6} className="num"
                 value={code} onChange={(e) => setCode(e.target.value)} />
               <div className="flex gap-2">
-                <Button type="submit" tone="primary" disabled={busy}>تأكيد وتفعيل</Button>
-                <Button onClick={() => setSetup(null)}>إلغاء</Button>
+                <Button type="submit" tone="primary" disabled={busy}>{t('sec.confirm_enable')}</Button>
+                <Button onClick={() => setSetup(null)}>{t('common.cancel')}</Button>
               </div>
             </form>
           ) : null}
 
           {on === true && !hasPw ? (
-            <Alert tone="warn">حسابك بلا كلمة مرور (أُنشئ بحساب Google)، والإيقاف يطلب كلمة المرور: عيّن كلمة مرور أولاً من الإعدادات في التطبيق.</Alert>
+            <Alert tone="warn">{t('sec.no_pw')}</Alert>
           ) : null}
-          {on === true && hasPw && !off ? <Button disabled={busy} onClick={() => { setOff(true); setDone(''); }}>إيقاف</Button> : null}
+          {on === true && hasPw && !off ? <Button disabled={busy} onClick={() => { setOff(true); setDone(''); }}>{t('sec.disable')}</Button> : null}
           {on === true && hasPw && off ? (
             <form noValidate onSubmit={disable} className="flex flex-col gap-3">
-              <PasswordField id="tpw" label="كلمة المرور لإيقاف التحقق الثنائي" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
-              <Field id="toff" label="رمز التحقق الحالي (6 أرقام)" inputMode="numeric" autoComplete="one-time-code" maxLength={6} className="num"
+              <PasswordField id="tpw" label={t('sec.pw_off')} autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+              <Field id="toff" label={t('sec.code_now')} inputMode="numeric" autoComplete="one-time-code" maxLength={6} className="num"
                 value={offCode} onChange={(e) => setOffCode(e.target.value)} />
               <div className="flex gap-2">
-                <Button type="submit" tone="danger" disabled={busy}>تأكيد الإيقاف</Button>
-                <Button onClick={() => { setOff(false); setPw(''); setOffCode(''); setErr(''); }}>إلغاء</Button>
+                <Button type="submit" tone="danger" disabled={busy}>{t('sec.confirm_disable')}</Button>
+                <Button onClick={() => { setOff(false); setPw(''); setOffCode(''); setErr(''); }}>{t('common.cancel')}</Button>
               </div>
             </form>
           ) : null}
