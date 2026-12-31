@@ -121,7 +121,7 @@ test('أعلام المراجعة والمراجع المكررة وتنظيف �
 
 test('الاعتماد: الاشتراك والتجديد والترقية، إيصالات متسلسلة، وذرّية', async () => {
   const h = await harness(); const owner = await h.mkAdmin('own1', 'owner'), fin = await h.mkAdmin('fin1', 'finance'), sup = await h.mkAdmin('sup1', 'support'), m = await h.method(owner); const st = await h.store(), other = await h.store();
-  const year = new Date().getUTCFullYear(), act = (id, who = fin) => h.adm('POST', `/payments/${id}/approve`, who.token, { note: 'تمت المطابقة' });
+  const year = P.receiptYear(Date.now()) /* the receipt year is Baghdad's (3b PR 12): 21:00 to 24:00 UTC on 31 December it is already the next */, act = (id, who = fin) => h.adm('POST', `/payments/${id}/approve`, who.token, { note: 'تمت المطابقة' });
   const o1 = await h.paid(st, 'pro', 'month', undefined, m.id); assert.equal((await P.getOrder(h.db, o1.id)).status, 'submitted'); assert.equal((await act(o1.id, sup)).s, 403, 'support cannot approve'); assert.equal((await B.entitlement(h.db, st.id)).kind, 'trial', 'nothing changed');
   const r1 = await act(o1.id); assert.equal(r1.s, 200); assert.equal(r1.receipt_no, `SUB-${year}-0001`); const sub = await B.getSubscription(h.db, st.id); assert.equal(sub.kind, 'paid'); assert.equal(sub.plan_id, await h.pid('pro')); assert.ok(Math.abs(sub.period_end - B.addMonths(Date.now(), 1)) < 5000); assert.equal(sub.price_snapshot.price_iqd, 50000);
   assert.equal((await B.entitlement(h.db, st.id)).status, 'active'); assert.equal((await act(o1.id)).error, 'ALREADY_DECIDED'); assert.equal(h.db.prepare('SELECT COUNT(*) c FROM receipts').get().c, 1, 'no double activation / receipt');
