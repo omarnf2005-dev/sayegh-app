@@ -3,10 +3,11 @@
 // والحدّ هنا حالتان: «جارٍ تحميل الشاشة…» حتى يصل الجزء، ورسالة واضحة مع «إعادة المحاولة» إن تعذّر تحميله (دون اتصال قبل أن يُخزَّن).
 // بلا JSX (createElement)، فيختبره test-pg/lazy-screen.test.js في node مباشرة.
 import { Component, createElement, lazy, Suspense, type ComponentType, type ReactNode } from 'react';
+import { t } from '../i18n/t.ts';
 
-export const LOADING = 'جارٍ تحميل الشاشة…';
-export const FAILED = 'تعذّر تحميل هذه الشاشة. يحتاج فتحها أول مرة على هذا الجهاز اتصالاً بالإنترنت.';
-export const RETRY = 'إعادة المحاولة';
+export const LOADING = t('lazy.1');
+export const FAILED = t('lazy.2');
+export const RETRY = t('lazy.3');
 
 /** شاشة مصدَّرة باسمها من وحدة تُحمَّل عند الطلب. */
 export function screen<K extends string>(load: () => Promise<Record<K, () => ReactNode>>, name: K): ComponentType {

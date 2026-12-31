@@ -8,6 +8,7 @@ import { storeStatus, subscriptionMessage } from '../client/index.ts';
 import { barOf, type Tone } from './subbar.ts';
 import { requestSync } from './useSync.ts';
 import { Link } from '../ui/Link.tsx';
+import { t } from '../i18n/t.ts';
 
 const TONE: Record<Tone, string> = { info: 'text-info border-info/40', warn: 'text-warn border-warn/50', bad: 'text-bad border-bad/50' };
 function Icon({ tone }: { tone: Tone }) {
@@ -19,7 +20,7 @@ function Icon({ tone }: { tone: Tone }) {
 /** يُعاد حسابه مع كل رسم للهيكل (وهو يُرسم مع كل تغيّر في التخزين) وكل دقيقة، لأن الأيام الباقية تتغيّر بالوقت. */
 export function SubBar({ sid, role }: { sid: string; role: string }) {
   const [tick, setTick] = useState(0);
-  useEffect(() => { const t = setInterval(() => setTick((n) => n + 1), 60000); return () => clearInterval(t); }, []);
+  useEffect(() => { const tv = setInterval(() => setTick((n) => n + 1), 60000); return () => clearInterval(tv); }, []);
   void tick;
   const bar = barOf(storeStatus(localStorage, sid), role);
   if (!bar) return null;
@@ -29,7 +30,7 @@ export function SubBar({ sid, role }: { sid: string; role: string }) {
       <span className="font-bold">{bar.text}</span>
       {bar.hint ? <span className="text-ink">{bar.hint}</span> : null}
       {bar.stale ? <span className="text-muted">{bar.stale}</span> : null}
-      {role === 'owner' ? <Link to="/subscription" className="ms-auto font-bold">الاشتراك</Link> : null}
+      {role === 'owner' ? <Link to="/subscription" className="ms-auto font-bold">{t('subbar.1')}</Link> : null}
     </div>
   );
 }
@@ -47,7 +48,7 @@ export function Refusal() {
   return (
     <div id="subref" role="alert" className="flex flex-wrap items-center gap-3 border-b border-bad/50 bg-card px-4 py-2 text-[14px] text-bad md:px-6">
       <span className="flex-1 font-bold">{msg}</span>
-      <button type="button" onClick={() => setMsg('')} className="min-h-[44px] rounded-ctl border border-line px-3 text-ink">حسناً</button>
+      <button type="button" onClick={() => setMsg('')} className="min-h-[44px] rounded-ctl border border-line px-3 text-ink">{t('subbar.2')}</button>
     </div>
   );
 }

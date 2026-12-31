@@ -9,6 +9,7 @@ import { AppShell } from './AppShell.tsx';
 import { Close } from './NoticeBar.tsx';
 import { load } from '../client/index.ts';
 import { msg } from './session.ts';
+import { t } from '../i18n/t.ts';
 
 export function Notices() {
   const sid = load(localStorage).auth?.store_id || '';
@@ -24,18 +25,18 @@ export function Notices() {
   const f = fresh.current, list = listOrder(f ? s.list.map((m) => (f.has(m.id) ? { ...m, read: false } : m)) : s.list);
   return (
     <AppShell section="admin">
-      <h1 className="text-[22px] font-extrabold">إشعارات المنصة</h1>
-      <p className="text-muted">رسائل إدارة المنصة إلى متجرك. ويمكنك إغلاق التنبيهات منها هنا أو من اللافتة.</p>
-      {!s.read ? <p className="text-muted">{s.err ? 'لا اتصال بالخادم: الإشعارات تحتاج الاتصال' : 'جارٍ التحميل…'}</p>
-        : !list.length ? <p id="nt_empty" className="text-muted">لا إشعارات الآن.</p>
+      <h1 className="text-[22px] font-extrabold">{t('notices.1')}</h1>
+      <p className="text-muted">{t('notices.2')}</p>
+      {!s.read ? <p className="text-muted">{s.err ? t('notices.3') : t('common.loading')}</p>
+        : !list.length ? <p id="nt_empty" className="text-muted">{t('notices.4')}</p>
         : (
           <ul id="nt_list" className="flex flex-col gap-2">
             {list.map((m) => (
               <li key={m.id}>
                 <MessageView m={m} actions={
                   <>
-                    {fresh.current && fresh.current.has(m.id) ? <span className="rounded-full bg-gold/20 px-2 text-[12px] font-bold text-gold-ink">جديدة</span> : null}
-                    {m.dismissible && !m.dismissed ? <Close id={m.id} onErr={setErr} /> : m.dismissed ? <span className="text-[12px] text-muted">مغلقة</span> : null}
+                    {fresh.current && fresh.current.has(m.id) ? <span className="rounded-full bg-gold/20 px-2 text-[12px] font-bold text-gold-ink">{t('notices.5')}</span> : null}
+                    {m.dismissible && !m.dismissed ? <Close id={m.id} onErr={setErr} /> : m.dismissed ? <span className="text-[12px] text-muted">{t('notices.6')}</span> : null}
                   </>
                 } />
               </li>

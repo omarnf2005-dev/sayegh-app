@@ -9,6 +9,7 @@ import { Button } from '../ui/Button.tsx';
 import { api, msg } from './session.ts';
 import { bgdt } from './subbar.ts';
 import { RA_ACK, RA_DONE, RA_LEAD, RA_LEAD_SOFT, RA_OTHER, RA_TITLE, RA_TITLE_SOFT, acceptBody, blocking, type LegalDoc } from './reaccept.ts';
+import { t } from '../i18n/t.ts';
 
 const READ_EVERY = 60_000;
 let cache: { sid: string; at: number; docs: LegalDoc[] } | null = null;
@@ -56,7 +57,7 @@ export function Reaccept({ sid, role }: { sid: string; role: string }) {
       {!open ? (
         <div id="ra_line" role="status" className={'flex flex-wrap items-center gap-3 border-b bg-card px-4 py-2 text-[14px] md:px-6 ' + (hard ? 'border-warn/50 text-warn' : 'border-line text-ink')}>
           <span className="flex-1 font-bold">{hard ? RA_TITLE : RA_TITLE_SOFT}</span>
-          <Button onClick={() => { setOpen(true); setAck(false); setErr(''); }}>مراجعة والموافقة</Button>
+          <Button onClick={() => { setOpen(true); setAck(false); setErr(''); }}>{t('reaccept.1')}</Button>
         </div>
       ) : null}
       {open ? (
@@ -68,7 +69,7 @@ export function Reaccept({ sid, role }: { sid: string; role: string }) {
             {docs.map((d) => (
               <article key={d.kind} data-doc={d.kind} aria-labelledby={'ra_d_' + d.kind} className="flex flex-col gap-1 rounded-ctl border border-line p-3">
                 <h3 id={'ra_d_' + d.kind} className="font-bold">{d.title}</h3>
-                <p className="num text-[13px] text-muted">الإصدار {d.version}{d.published_at ? ' · نُشر ' + bgdt(d.published_at) : ''}</p>
+                <p className="num text-[13px] text-muted">{t('reaccept.2')} {d.version}{d.published_at ? ' ' + t('reaccept.3') + ' ' + bgdt(d.published_at) : ''}</p>
                 <div className="max-h-[40dvh] overflow-y-auto whitespace-pre-wrap leading-[1.9]">{d.text}</div>
               </article>
             ))}
@@ -78,8 +79,8 @@ export function Reaccept({ sid, role }: { sid: string; role: string }) {
             </div>
             {err ? <Alert tone="bad">{err}</Alert> : null}
             <div className="flex flex-wrap gap-2">
-              <Button tone="primary" disabled={!ack || busy} onClick={() => void accept()}>موافقة</Button>
-              <Button onClick={close}>لاحقاً</Button>
+              <Button tone="primary" disabled={!ack || busy} onClick={() => void accept()}>{t('reaccept.4')}</Button>
+              <Button onClick={close}>{t('reaccept.5')}</Button>
             </div>
           </div>
         </div>
