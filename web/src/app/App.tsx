@@ -30,12 +30,13 @@ import { Review } from './Review.tsx';
 import { ApiKeys } from './ApiKeys.tsx';
 import { ImportData } from './Import.tsx';
 import { screen, ScreenBoundary } from './lazy.ts';
+import { t } from '../i18n/t.ts';
 
 function NotFound() {
   return (
     <main className="mx-auto max-w-xl p-4">
-      <h1 className="text-screen font-extrabold">الصفحة غير موجودة</h1>
-      <p className="mt-4"><Link to="/">الذهاب إلى البداية</Link></p>
+      <h1 className="text-screen font-extrabold">{t('app.not_found')}</h1>
+      <p className="mt-4"><Link to="/">{t('app.go_home')}</Link></p>
     </main>
   );
 }
@@ -54,7 +55,7 @@ export const isAdmin = (route: string): boolean => route === '/admin' || route.s
 
 export function App() {
   const route = useRoute();
-  if (isAdmin(route)) return <Suspense fallback={<p className="p-4">جارٍ التحميل…</p>}><AdminApp /></Suspense>;
+  if (isAdmin(route)) return <Suspense fallback={<p className="p-4">{t('common.loading')}</p>}><AdminApp /></Suspense>;
   const Screen = ROUTES[route] ?? NotFound;
   return <ScreenBoundary key={route}><Screen /></ScreenBoundary>;
 }

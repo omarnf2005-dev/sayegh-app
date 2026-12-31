@@ -20,6 +20,7 @@ import { useCur } from './currency.ts';
 import { Refusal, SubBar } from './SubBar.tsx';
 import { Reaccept } from './Reaccept.tsx';
 import { Bell, NoticeBanner } from './NoticeBar.tsx';
+import { t } from '../i18n/t.ts';
 
 /** M3.2.5: قفل التطبيق كما lockScreen وunlockApp وbump في mods1.js: بعد خمس دقائق بلا نقر ولا كتابة ولا لمس، إن كان للجهاز رمز (pinh)
  * والجلسة قائمة، تغطّي الشاشةَ نافذةٌ تطلب الرمز. والقفل لا يُحفظ (كما القديمة: إعادة التحميل تفتحه)، فهو لراحة صاحب الجهاز لا للحماية. */
@@ -38,13 +39,13 @@ function Lock({ pinh }: { pinh: string }) {
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="lk_t" className="fixed inset-0 z-50 flex items-center justify-center bg-bg/95 p-4">
       <div className="flex w-full max-w-[320px] flex-col items-center gap-3 rounded-[14px] border border-line bg-card p-5 text-center">
-        <p className="font-brand text-[36px] leading-none text-gold-ink">ذَهَب</p>
-        <p id="lk_t" className="text-muted">التطبيق مقفل</p>
-        <input id="lkp" type="password" inputMode="numeric" autoComplete="off" autoFocus aria-label="الرمز" placeholder="الرمز" value={pin}
+        <p className="font-brand text-[36px] leading-none text-gold-ink">{t('brand')}</p>
+        <p id="lk_t" className="text-muted">{t('lock.title')}</p>
+        <input id="lkp" type="password" inputMode="numeric" autoComplete="off" autoFocus aria-label={t('lock.pin')} placeholder={t('lock.pin')} value={pin}
           onChange={(e) => setPin(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') open(); }}
           className="min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3.5 text-center" />
-        {bad ? <p role="alert" className="text-[13px] text-bad">رمز خاطئ</p> : null}
-        <Button type="button" tone="primary" onClick={open} className="w-full">فتح</Button>
+        {bad ? <p role="alert" className="text-[13px] text-bad">{t('lock.bad')}</p> : null}
+        <Button type="button" tone="primary" onClick={open} className="w-full">{t('lock.open')}</Button>
       </div>
     </div>
   );
@@ -53,21 +54,21 @@ function Lock({ pinh }: { pinh: string }) {
 type Section = { key: string; label: string; to?: string; old?: string; roles?: string[]; feature?: string };
 /** الأقسام كما في التصميم. ما له to شاشة جديدة، والباقي في الواجهة القديمة حتى تُبنى شاشته. */
 export const SECTIONS: Section[] = [
-  { key: 'home', label: 'الرئيسية', to: '/' },
-  { key: 'sale', label: 'البيع والاستبدال', to: '/sale' },
-  { key: 'inv', label: 'المخزون', to: '/inventory' },
-  { key: 'am', label: 'الأمانات', to: '/amanat', feature: 'amanat' },
-  { key: 'cu', label: 'الزبائن', to: '/customers', roles: ['owner', 'seller', 'manager'], feature: 'customers' }, // M3.9.0: كمجموعة «الزبائن» في NAV، والمحاسب بلا قسم (ومدير الفرع كالبائع، BM.7)
-  { key: 'rp', label: 'التقارير', to: '/reports', roles: ['owner', 'accountant', 'manager'] }, // BM.7: ومدير الفرع تقارير فرعه // M3.7.4: والبائع بلا قسم كما القديمة (V.rp ليس في أقسامه)
-  { key: 'an', label: 'التحليلات', to: '/analytics', roles: ['owner', 'accountant'], feature: 'analytics' }, // M3.7b.4: كمجموعة «التحليلات» في NAV، والبائع بلا قسم
-  { key: 'admin', label: 'الإدارة', to: '/settings' },
+  { key: 'home', label: t('nav.home'), to: '/' },
+  { key: 'sale', label: t('nav.sale'), to: '/sale' },
+  { key: 'inv', label: t('nav.inv'), to: '/inventory' },
+  { key: 'am', label: t('nav.am'), to: '/amanat', feature: 'amanat' },
+  { key: 'cu', label: t('nav.cu'), to: '/customers', roles: ['owner', 'seller', 'manager'], feature: 'customers' }, // M3.9.0: كمجموعة «الزبائن» في NAV، والمحاسب بلا قسم (ومدير الفرع كالبائع، BM.7)
+  { key: 'rp', label: t('nav.rp'), to: '/reports', roles: ['owner', 'accountant', 'manager'] }, // BM.7: ومدير الفرع تقارير فرعه // M3.7.4: والبائع بلا قسم كما القديمة (V.rp ليس في أقسامه)
+  { key: 'an', label: t('nav.an'), to: '/analytics', roles: ['owner', 'accountant'], feature: 'analytics' }, // M3.7b.4: كمجموعة «التحليلات» في NAV، والبائع بلا قسم
+  { key: 'admin', label: t('nav.admin'), to: '/settings' },
 ];
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 const NAV = 'flex min-h-[44px] items-center gap-3 rounded-ctl px-3.5 font-bold no-underline';
 
-const Badge = ({ n }: { n: number }) => (n ? <span aria-label={n + ' مستحقة'} className="ms-auto rounded-full bg-warn px-2 text-[12px] text-bg">{n}</span> : null);
+const Badge = ({ n }: { n: number }) => (n ? <span aria-label={t('nav.due', { n })} className="ms-auto rounded-full bg-warn px-2 text-[12px] text-bg">{n}</span> : null);
 /** P3-U.5: شارة القسم الذي ليست ميزته في الباقة. */
-export const NOT_IN_PLAN = 'ليست في باقتك';
+export const NOT_IN_PLAN = t('shell.not_in_plan');
 const Locked = ({ on }: { on: boolean }) => (on ? <span data-locked-feature="true" className="ms-auto rounded-full border border-line px-2 text-[11px] text-muted">{NOT_IN_PLAN}</span> : null);
 function Item({ s, active, badge = 0, locked = false, className = '' }: { s: Section; active: boolean; badge?: number; locked?: boolean; className?: string }) {
   const cls = NAV + ' ' + (active ? 'bg-gold text-[#1c1912] ' : 'text-ink ') + className;
@@ -77,12 +78,12 @@ function Item({ s, active, badge = 0, locked = false, className = '' }: { s: Sec
 }
 /** P3-U.5: ميزة الشاشة بمسارها، كما ROUTE_FEATURES وOP_FEATURES في billing.ts. */
 export const SCREEN_FEATURE: Record<string, string> = { '/amanat': 'amanat', '/customers': 'customers', '/analytics': 'analytics', '/workshop': 'workshop', '/suppliers': 'suppliers', '/api-keys': 'api' };
-export const FEATURE_NOTE = 'هذه الميزة ليست في باقتك الحالية، فلا تُضاف فيها عمليات جديدة. ما سُجّل قبلُ محفوظ.';
+export const FEATURE_NOTE = t('shell.feature_note');
 function FeatureNote({ owner }: { owner: boolean }) {
   return (
     <div id="feat_note" role="note" className="flex flex-wrap items-center gap-2 rounded-ctl border border-warn/50 bg-card p-3 text-[14px] text-warn">
       <span className="font-bold">{FEATURE_NOTE}</span>
-      {owner ? <Link to="/subscription" className="font-bold">الاشتراك</Link> : <span className="text-ink">تواصل مع مالك المتجر.</span>}
+      {owner ? <Link to="/subscription" className="font-bold">{t('shell.subscription')}</Link> : <span className="text-ink">{t('shell.contact_owner')}</span>}
     </div>
   );
 }
@@ -107,35 +108,35 @@ export function AppShell({ section, children }: { section: string; children: Rea
   const shown = SECTIONS.filter((x) => !x.roles || x.roles.includes(auth.user.role));
   const logout = () => {
     const n = mine(s).length;
-    if (n && !confirm('توجد ' + n + ' عملية لم تُزامَن بعد. ستبقى محفوظة على الجهاز وتُرسل عند عودة الاتصال. متابعة الخروج؟')) return;
+    if (n && !confirm(t('shell.logout_confirm', { n }))) return;
     update(localStorage, (x) => { x.auth = null; }); changed();
   };
   // M3.9.6: والضغط في المحاكاة يوقفها ثم يفحص ويزامن، كـ netClick في core.js
-  const net = <button type="button" onClick={() => { if (sim) setSim(false); else now(); }} title={sim ? 'اضغط لإيقاف محاكاة الانقطاع' : 'اضغط لفحص الاتصال بالخادم ومزامنة العمليات الآن'} className="rounded-full">
+  const net = <button type="button" onClick={() => { if (sim) setSim(false); else now(); }} title={sim ? t('shell.net_sim') : t('shell.net_check')} className="rounded-full">
     <NetStatus state={sim ? 'sim' : online ? (syncing || pending ? 'pending' : 'online') : 'offline'} pending={pending} />
   </button>;
 
   return (
     <div className="flex min-h-dvh">
       <Lock pinh={String(s.pinh || '')} />
-      <nav aria-label="الأقسام" className="hidden w-[220px] shrink-0 flex-col gap-1 border-e border-line bg-card px-3 py-[18px] md:flex">
-        <p className="px-3.5 pb-3 font-brand text-[36px] leading-none text-gold-ink">ذَهَب</p>
+      <nav aria-label={t('nav.sections')} className="hidden w-[220px] shrink-0 flex-col gap-1 border-e border-line bg-card px-3 py-[18px] md:flex">
+        <p className="px-3.5 pb-3 font-brand text-[36px] leading-none text-gold-ink">{t('brand')}</p>
         {shown.map((x) => <Item key={x.key} s={x} active={x.key === section} badge={badge(x)} locked={locked(x)} />)}
         <div className="flex-1" />
         <div className="flex items-center gap-2.5 border-t border-line p-2.5">
           <div aria-hidden="true" className="flex size-9 items-center justify-center rounded-full bg-gold/20 font-extrabold text-gold-ink">{auth.user.name.slice(0, 1)}</div>
           <div className="flex-1"><div className="font-bold">{auth.user.name}</div><div className="text-[13px] text-muted">{ROLE[auth.user.role] ?? ''}</div></div>
-          <button type="button" onClick={logout} className="text-[13px] text-gold-ink underline">خروج</button>
+          <button type="button" onClick={logout} className="text-[13px] text-gold-ink underline">{t('shell.logout')}</button>
         </div>
       </nav>
       <div className="flex min-w-0 flex-1 flex-col pb-[76px] md:pb-0">
         <header className="flex min-h-16 flex-wrap items-center gap-3.5 border-b border-line px-4 py-2 md:px-6">
-          <p className="font-brand text-[30px] leading-none text-gold-ink md:hidden">ذَهَب</p>
+          <p className="font-brand text-[30px] leading-none text-gold-ink md:hidden">{t('brand')}</p>
           <div className="min-w-0"><b className="text-title">{st.name || ''}</b>{myBr ? <span className="text-[13px] text-muted"> · {myBr.name}</span> : null}</div>
           <div className="flex-1" />
           {p21 ? (
             <Link to="/prices" className="inline-flex items-center gap-2 rounded-full border border-line bg-card px-3.5 py-1 text-[14px] text-ink no-underline">
-              <span className="text-muted">عيار 21</span><b className="num">{fmt(p21)}</b><span className="text-muted">{CUR}/غ</span>
+              <span className="text-muted">{t('shell.k21')}</span><b className="num">{fmt(p21)}</b><span className="text-muted">{CUR}{t('shell.per_g')}</span>
             </Link>
           ) : null}
           <Bell sid={auth.store_id} />
@@ -147,17 +148,17 @@ export function AppShell({ section, children }: { section: string; children: Rea
         <NoticeBanner sid={auth.store_id} />
         <main className="flex flex-col gap-4 p-4 md:px-6 md:py-[22px]">{featOff ? <FeatureNote owner={auth.user.role === 'owner'} /> : null}<WriteCtx.Provider value={why}>{children}</WriteCtx.Provider></main>
       </div>
-      <nav aria-label="الأقسام" className="fixed inset-x-0 bottom-0 grid h-[76px] grid-cols-5 items-center border-t border-line bg-card text-center text-[12px] font-bold md:hidden">
-        <Link to="/" current={section === 'home'} className={'no-underline ' + (section === 'home' ? 'text-gold-ink' : 'text-muted')}>الرئيسية</Link>
-        <Link to="/inventory" current={section === 'inv'} className={'no-underline ' + (section === 'inv' ? 'text-gold-ink' : 'text-muted')}>المخزون</Link>
-        <Link to="/sale" aria-label="بيع جديد" current={section === 'sale'} className="flex justify-center no-underline"><span className="-mt-6 flex size-[58px] items-center justify-center rounded-full bg-gold text-[30px] font-extrabold text-[#1c1912]">+</span></Link>
-        <Link to="/amanat" current={section === 'am'} className={'relative no-underline ' + (section === 'am' ? 'text-gold-ink' : 'text-muted')}>الأمانات{due ? <span aria-label={due + ' مستحقة'} className="absolute -top-1 ms-1 rounded-full bg-warn px-1.5 text-[11px] text-bg">{due}</span> : null}</Link>
-        <button type="button" aria-expanded={more} aria-controls="more" onClick={() => setMore(!more)} className="font-bold text-muted">المزيد</button>
+      <nav aria-label={t('nav.sections')} className="fixed inset-x-0 bottom-0 grid h-[76px] grid-cols-5 items-center border-t border-line bg-card text-center text-[12px] font-bold md:hidden">
+        <Link to="/" current={section === 'home'} className={'no-underline ' + (section === 'home' ? 'text-gold-ink' : 'text-muted')}>{t('nav.home')}</Link>
+        <Link to="/inventory" current={section === 'inv'} className={'no-underline ' + (section === 'inv' ? 'text-gold-ink' : 'text-muted')}>{t('nav.inv')}</Link>
+        <Link to="/sale" aria-label={t('nav.new_sale')} current={section === 'sale'} className="flex justify-center no-underline"><span className="-mt-6 flex size-[58px] items-center justify-center rounded-full bg-gold text-[30px] font-extrabold text-[#1c1912]">+</span></Link>
+        <Link to="/amanat" current={section === 'am'} className={'relative no-underline ' + (section === 'am' ? 'text-gold-ink' : 'text-muted')}>{t('nav.am')}{due ? <span aria-label={t('nav.due', { n: due })} className="absolute -top-1 ms-1 rounded-full bg-warn px-1.5 text-[11px] text-bg">{due}</span> : null}</Link>
+        <button type="button" aria-expanded={more} aria-controls="more" onClick={() => setMore(!more)} className="font-bold text-muted">{t('nav.more')}</button>
       </nav>
       {more ? (
         <div id="more" className="fixed inset-x-0 bottom-[76px] flex flex-col gap-1 border-t border-line bg-card p-3 md:hidden">
           {shown.map((x) => <Item key={x.key} s={x} active={x.key === section} badge={badge(x)} locked={locked(x)} />)}
-          <button type="button" onClick={logout} className={NAV + ' text-bad'}>خروج ({auth.user.name})</button>
+          <button type="button" onClick={logout} className={NAV + ' text-bad'}>{t('shell.logout_as', { name: auth.user.name })}</button>
         </div>
       ) : null}
     </div>

@@ -3,10 +3,11 @@
 import { ApiError, applyLogin, createApi, load, pushAll, type LoginResult } from '../client/index.ts';
 import { navigate } from './route.ts';
 import { changed } from './store-hook.ts';
+import { t } from '../i18n/t.ts';
 
 export const api = createApi((u, i) => fetch(u, i), () => load(localStorage).auth?.token ?? null);
-export const NET = 'لا اتصال بالخادم: تأكد أنه يعمل ثم حاول مرة أخرى';
-export const msg = (x: unknown): string => (x instanceof ApiError ? (x.net ? NET : x.message) : 'حدث خطأ غير متوقع، حاول مرة أخرى');
+export const NET = t('session.net');
+export const msg = (x: unknown): string => (x instanceof ApiError ? (x.net ? NET : x.message) : t('session.unexpected'));
 
 /** يكتب الدخول ويرسل الطابور، بلا انتقال (لمن يعرض رسالة قبل فتح التطبيق). */
 export async function enter(r: LoginResult): Promise<void> {
