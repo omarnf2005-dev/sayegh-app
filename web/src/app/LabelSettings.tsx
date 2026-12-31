@@ -13,16 +13,17 @@ import { changed, useStored } from './store-hook.ts';
 import { setJob } from '../labels/job.ts';
 import { navigate } from './route.ts';
 import { requestSync } from './useSync.ts';
+import { t } from '../i18n/t.ts';
 
-const CODE_NAME: Record<CodeChoice, string> = { auto: 'تلقائي (Code128 حيث يتّسع، وإلا QR)', code128: 'Code128 (خطي)', qr: 'QR (مربّع)' };
+const CODE_NAME: Record<CodeChoice, string> = { auto: t('lblset.1'), code128: t('lblset.2'), qr: t('lblset.3') };
 /** أي رمز يُطبع لباركود القطعة العادي (GD وثمانية أحرف) بالاختيار، بجملة للمالك. */
 export function symbolNote(x: Settings): string {
   const z = sizeOf(x.size);
   if (!z) return '';
   const r = fit('GD3f2a1b9c', z, x.dpi, x.code), mm1 = (n: number) => n.toFixed(1);
-  if (r.kind === 'code128') return `يُطبع باركود القطعة العادي Code128 خطياً بعرض ${mm1(r.widthMm)} ملم.`;
-  if (r.kind === 'qr') return `يُطبع باركود القطعة العادي رمز QR مربّعاً بضلع ${mm1(r.sideMm)} ملم${r.why === 'too_wide' ? '، لأن Code128 لا يتّسع في هذا المقاس' : ''}.`;
-  return 'لا يتّسع رمز باركود القطعة العادي في هذا المقاس.';
+  if (r.kind === 'code128') return t('lblset.4', { v0: mm1(r.widthMm) });
+  if (r.kind === 'qr') return t('lblset.qr', { mm: mm1(r.sideMm), why: r.why === 'too_wide' ? t('lblset.qr_why') : '' });
+  return t('lblset.5');
 }
 const mm = (dx: number) => (dx / 10).toFixed(1);
 
@@ -39,38 +40,38 @@ export function LabelSettings() {
   function save(e: FormEvent) {
     e.preventDefault(); setMsg(null);
     const raw = v.dxs.trim();
-    if (!/^-?\d(\.\d)?$/.test(raw) || Math.abs(Number(raw)) > 3) { setMsg({ bad: true, text: 'الإزاحة من −3.0 إلى 3.0 ملم، برقم عشري واحد على الأكثر' }); return; }
+    if (!/^-?\d(\.\d)?$/.test(raw) || Math.abs(Number(raw)) > 3) { setMsg({ bad: true, text: t('lblset.6') }); return; }
     const dx = Math.round(Number(raw) * 10); // raw برقم عشري واحد على الأكثر، فالضرب في 10 عدد صحيح ولا تقريب
     const p = { on: v.on, size: v.size, code: v.code, dpi: v.dpi, dx };
-    enqueue(localStorage, 'labels.set', p, undefined, (v.on ? 'تفعيل' : 'تعطيل') + ' ملصقات الباركود');
-    touched.current = false; changed(); requestSync(); setMsg({ bad: false, text: 'حُفظ إعداد الملصقات' });
+    enqueue(localStorage, 'labels.set', p, undefined, (v.on ? t('lblset.7') : t('lblset.8')) + ' ' + t('lblset.9'));
+    touched.current = false; changed(); requestSync(); setMsg({ bad: false, text: t('lblset.10') });
   }
 
   const box = 'flex flex-col gap-3 rounded-[14px] border border-line bg-card p-4', sel = 'min-h-[44px] rounded-ctl border border-line bg-bg px-3 text-ink';
   return (
     <section aria-labelledby="h_lb" className={box}>
-      <h2 id="h_lb" className="text-title font-bold">ملصقات الباركود</h2>
-      <p className="text-[13px] text-muted">اختيارية: فعّلها إن كانت لديك طابعة ملصقات. وهي معطّلة يعمل التطبيق كما هو، والباركود يُمسح بالقارئ كالعادة.</p>
-      {!read ? <Alert tone="warn">لم يُقرأ إعداد الملصقات على هذا الجهاز بعد: اتصل بالخادم مرة ليظهر ويُعدَّل.</Alert> : (
+      <h2 id="h_lb" className="text-title font-bold">{t('lblset.9')}</h2>
+      <p className="text-[13px] text-muted">{t('lblset.11')}</p>
+      {!read ? <Alert tone="warn">{t('lblset.12')}</Alert> : (
         <form noValidate onSubmit={save} className="flex flex-col gap-3">
-          <label className="flex items-start gap-2"><input id="lb_on" type="checkbox" className="mt-1" checked={v.on} onChange={(e) => set({ on: e.target.checked })} /> تفعيل طباعة ملصقات الباركود</label>
+          <label className="flex items-start gap-2"><input id="lb_on" type="checkbox" className="mt-1" checked={v.on} onChange={(e) => set({ on: e.target.checked })} /> {t('lblset.13')}</label>
           <div className="grid gap-3 md:grid-cols-2">
-            <label className="flex flex-col gap-1 text-[13px] text-muted">مقاس الملصق
+            <label className="flex flex-col gap-1 text-[13px] text-muted">{t('lblset.14')}
               <select id="lb_size" className={sel} value={v.size} onChange={(e) => set({ size: e.target.value })}>{SIZES.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</select></label>
-            <label className="flex flex-col gap-1 text-[13px] text-muted">نوع الرمز
+            <label className="flex flex-col gap-1 text-[13px] text-muted">{t('lblset.15')}
               <select id="lb_code" className={sel} value={v.code} onChange={(e) => set({ code: e.target.value as CodeChoice })}>{CODES.map((c) => <option key={c} value={c}>{CODE_NAME[c]}</option>)}</select></label>
-            <label className="flex flex-col gap-1 text-[13px] text-muted">دقة الطابعة
-              <select id="lb_dpi" className={sel} value={v.dpi} onChange={(e) => set({ dpi: Number(e.target.value) })}>{DPIS.map((d) => <option key={d} value={d}>{d} نقطة في البوصة</option>)}</select></label>
-            <label className="flex flex-col gap-1 text-[13px] text-muted">إزاحة أفقية للمعايرة (ملم)
+            <label className="flex flex-col gap-1 text-[13px] text-muted">{t('lblset.16')}
+              <select id="lb_dpi" className={sel} value={v.dpi} onChange={(e) => set({ dpi: Number(e.target.value) })}>{DPIS.map((d) => <option key={d} value={d}>{d} {t('lblset.17')}</option>)}</select></label>
+            <label className="flex flex-col gap-1 text-[13px] text-muted">{t('lblset.18')}
               <input id="lb_dx" inputMode="decimal" dir="ltr" className={sel + ' num'} value={v.dxs} onChange={(e) => set({ dxs: e.target.value })} /></label>
           </div>
           <p id="lb_sym" className="text-[13px] text-ink">{symbolNote(v)}</p>
           {msg ? <Alert tone={msg.bad ? 'bad' : 'ok'}>{msg.text}</Alert> : null}
           <div className="flex flex-wrap gap-2">
-            <Button write type="submit" tone="primary">حفظ إعداد الملصقات</Button>
-            <Button id="lb_test" onClick={test}>ملصق تجريبي بالإعداد المحفوظ</Button>
+            <Button write type="submit" tone="primary">{t('lblset.19')}</Button>
+            <Button id="lb_test" onClick={test}>{t('lblset.20')}</Button>
           </div>
-          <p className="text-[13px] text-muted">على الملصق: الرمز ونص الباركود والوزن والعيار واسم المتجر. والطباعة من المتصفح على طابعة الملصقات المعرّفة في الجهاز. كل تعديل يُسجَّل في التدقيق.</p>
+          <p className="text-[13px] text-muted">{t('lblset.21')}</p>
         </form>
       )}
     </section>

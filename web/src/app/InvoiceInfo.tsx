@@ -13,14 +13,15 @@ import { Link } from '../ui/Link.tsx';
 import { AppShell } from './AppShell.tsx';
 import { changed, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
+import { t } from '../i18n/t.ts';
 
-const NOT_READ_INFO = 'لم تُقرأ معلومات الفاتورة على هذا الجهاز بعد: اتصل بالخادم مرة لتظهر وتُعدَّل.';
+const NOT_READ_INFO = t('invinfo.1');
 
 /** صورة الختم: أطول ضلع 400 بكسل، PNG فتبقى الخلفية الشفافة. */
 function shrink(file: File): Promise<string> {
   return new Promise((ok, bad) => {
-    const fail = () => bad(new Error('تعذّرت قراءة الصورة'));
-    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { bad(new Error('ختم المحل: صورة PNG أو JPEG أو WebP صغيرة')); return; }
+    const fail = () => bad(new Error(t('invinfo.2')));
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { bad(new Error(t('invinfo.3'))); return; }
     const r = new FileReader();
     r.onerror = fail;
     r.onload = () => {
@@ -54,7 +55,7 @@ export function InvoiceInfo() {
     if (!file) return;
     try {
       const d = await shrink(file);
-      if (d.length > STAMP_MAX) { setMsg({ bad: true, text: 'ختم المحل: صورة PNG أو JPEG أو WebP صغيرة' }); return; }
+      if (d.length > STAMP_MAX) { setMsg({ bad: true, text: t('invinfo.3') }); return; }
       set({ stamp: d, show: { ...v.show, stamp: true } });
     } catch (e) { setMsg({ bad: true, text: (e as Error).message }); }
   }
@@ -64,54 +65,54 @@ export function InvoiceInfo() {
     for (const [k] of TEXTS) p[k] = v[k].trim();
     const bad = infoProblem(p);
     if (bad) { setMsg({ bad: true, text: bad }); return; }
-    enqueue(localStorage, 'invoice_info.set', p, undefined, 'معلومات الفاتورة');
-    setV(p); touched.current = false; changed(); requestSync(); setMsg({ bad: false, text: 'تم الحفظ' });
+    enqueue(localStorage, 'invoice_info.set', p, undefined, t('invinfo.4'));
+    setV(p); touched.current = false; changed(); requestSync(); setMsg({ bad: false, text: t('invinfo.5') });
   }
 
-  const head = <><p><Link to="/settings">الإدارة</Link></p><h1 className="text-screen font-extrabold">معلومات الفاتورة</h1></>;
-  if (!owner) return <AppShell section="admin">{head}<p className="text-muted">المالك وحده يعدّل معلومات الفاتورة.</p></AppShell>;
+  const head = <><p><Link to="/settings">{t('invinfo.6')}</Link></p><h1 className="text-screen font-extrabold">{t('invinfo.4')}</h1></>;
+  if (!owner) return <AppShell section="admin">{head}<p className="text-muted">{t('invinfo.7')}</p></AppShell>;
   const box = 'flex flex-col gap-3 rounded-[14px] border border-line bg-card p-4';
   const pv = printed(v);
   return (
     <AppShell section="admin">
       {head}
-      <p className="text-muted">ما تكتبه هنا يظهر في رأس الفاتورة وذيلها. كل حقل اختياري، ولا يُطبع إن تركته فارغاً أو أطفأت إظهاره.</p>
+      <p className="text-muted">{t('invinfo.8')}</p>
       {!read ? <Alert tone="warn">{NOT_READ_INFO}</Alert> : (
         <form noValidate onSubmit={save} className="flex flex-col gap-4">
           <section aria-labelledby="ii_h" className={box}>
-            <h2 id="ii_h" className="text-title font-bold">ما يُطبع على الفاتورة</h2>
+            <h2 id="ii_h" className="text-title font-bold">{t('invinfo.9')}</h2>
             {TEXTS.map(([k, label]) => (
               <div key={k} className="flex flex-col gap-1.5">
-                <Field id={'ii_' + k} label={k === 'policy' ? label + ' (سطر واحد)' : label} dir={k === 'phone' ? 'ltr' : undefined} inputMode={k === 'phone' ? 'tel' : undefined} value={v[k]} onChange={(e) => set({ [k]: e.target.value } as Partial<Info>)} />
-                <label className="flex items-center gap-2 text-[14px]"><input id={'ii_show_' + k} type="checkbox" checked={v.show[k]} onChange={(e) => show(k, e.target.checked)} /> إظهار في الفاتورة</label>
+                <Field id={'ii_' + k} label={k === 'policy' ? label + ' ' + t('invinfo.10') : label} dir={k === 'phone' ? 'ltr' : undefined} inputMode={k === 'phone' ? 'tel' : undefined} value={v[k]} onChange={(e) => set({ [k]: e.target.value } as Partial<Info>)} />
+                <label className="flex items-center gap-2 text-[14px]"><input id={'ii_show_' + k} type="checkbox" checked={v.show[k]} onChange={(e) => show(k, e.target.checked)} /> {t('invinfo.11')}</label>
               </div>
             ))}
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="ii_stamp" className="text-[13px] text-muted">ختم المحل (صورة)</label>
-              {v.stamp ? <img id="ii_stamp_img" src={v.stamp} alt="ختم المحل" className="h-24 w-24 self-start rounded-ctl border border-line bg-bg object-contain" /> : null}
+              <label htmlFor="ii_stamp" className="text-[13px] text-muted">{t('invinfo.12')}</label>
+              {v.stamp ? <img id="ii_stamp_img" src={v.stamp} alt={t('invinfo.13')} className="h-24 w-24 self-start rounded-ctl border border-line bg-bg object-contain" /> : null}
               <input id="ii_stamp" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => void pick(e.target.files?.[0])} />
-              {v.stamp ? <Button className="self-start" onClick={() => set({ stamp: '' })}>حذف الختم</Button> : null}
-              <label className="flex items-center gap-2 text-[14px]"><input id="ii_show_stamp" type="checkbox" checked={v.show.stamp} onChange={(e) => show('stamp', e.target.checked)} /> إظهار في الفاتورة</label>
+              {v.stamp ? <Button className="self-start" onClick={() => set({ stamp: '' })}>{t('invinfo.14')}</Button> : null}
+              <label className="flex items-center gap-2 text-[14px]"><input id="ii_show_stamp" type="checkbox" checked={v.show.stamp} onChange={(e) => show('stamp', e.target.checked)} /> {t('invinfo.11')}</label>
             </div>
           </section>
           <section aria-labelledby="ii_k" className={box}>
-            <h2 id="ii_k" className="text-title font-bold">اللغة</h2>
-            <label className="flex items-start gap-2"><input id="ii_kurd" type="checkbox" className="mt-1" checked={v.kurdistan} onChange={(e) => set({ kurdistan: e.target.checked })} /> المحل في إقليم كوردستان (الفاتورة بالكوردية والعربية)</label>
-            <p className="text-[13px] text-muted">يُحفظ الآن، وتُطبع الفاتورة باللغتين حين تكتمل نصوصها الكوردية.</p>
+            <h2 id="ii_k" className="text-title font-bold">{t('invinfo.15')}</h2>
+            <label className="flex items-start gap-2"><input id="ii_kurd" type="checkbox" className="mt-1" checked={v.kurdistan} onChange={(e) => set({ kurdistan: e.target.checked })} /> {t('invinfo.16')}</label>
+            <p className="text-[13px] text-muted">{t('invinfo.17')}</p>
           </section>
           <section aria-labelledby="ii_pv" id="ii_preview" className={box}>
-            <h2 id="ii_pv" className="text-title font-bold">معاينة رأس الفاتورة وذيلها</h2>
+            <h2 id="ii_pv" className="text-title font-bold">{t('invinfo.18')}</h2>
             <div className="flex flex-col items-center gap-1 rounded-ctl border border-dashed border-line p-3 text-center">
               {pv.stamp ? <img src={pv.stamp} alt="" className="h-16 w-16 object-contain" /> : null}
-              <p className="font-brand text-[24px] leading-none text-gold-ink">{st.name || 'ذَهَب'}</p>
+              <p className="font-brand text-[24px] leading-none text-gold-ink">{st.name || t('invinfo.19')}</p>
               {pv.lines.map((l, i) => <p key={i} className="text-[13px] text-muted">{l}</p>)}
               <p className="text-[13px] text-muted">…</p>
               {pv.policy ? <p className="text-[13px]">{pv.policy}</p> : null}
-              <p className="text-[12px] text-muted">نسخة رقمية غير قابلة للتعديل.</p>
+              <p className="text-[12px] text-muted">{t('invinfo.20')}</p>
             </div>
           </section>
           {msg ? <Alert tone={msg.bad ? 'bad' : 'ok'}>{msg.text}</Alert> : null}
-          <Button write type="submit" tone="primary" className="self-start">حفظ معلومات الفاتورة</Button>
+          <Button write type="submit" tone="primary" className="self-start">{t('invinfo.21')}</Button>
         </form>
       )}
     </AppShell>

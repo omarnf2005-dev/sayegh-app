@@ -19,25 +19,26 @@ import { changed, hasRead, NOT_READ, useStored } from './store-hook.ts';
 import { TPL_DEF, TPL_KEYS, TPL_LBL } from './templates.ts';
 import { requestSync } from './useSync.ts';
 import { cur } from './currency.ts';
+import { t } from '../i18n/t.ts';
 
 type St = Record<string, unknown> & { name?: string; tpl?: string; dial_code?: string; aml_usd?: number; usd_rate?: number; currency?: string; aml_enforce?: number };
 // الحقول العددية بحدود الخادم (settings.set في lib/domain/ext.ts) وافتراضيات القديمة (0: بلا افتراضي)؛ int: عدد صحيح
 const NUM: [key: string, label: string, lo: number, hi: number, int: boolean, def: number][] = [
-  ['stamp_fee', 'رسم الوسم لكل قطعة', 0, 1e7, true, 0],
-  ['scrap_pct', 'سعر شراء الكسر (% من سعر اليوم)', 50, 100, true, 93],
-  ['mithqal_g', 'وزن المثقال (غرام)', 1, 20, false, 5],
-  ['aml_usd', 'حد طلب هوية الزبون (دولار)', 1, 1e7, true, 0],
-  ['usd_rate', 'سعر صرف الدولار', 100, 1e5, true, 0],
-  ['waste_max_pct', 'أقصى هدر مقبول في الورشة (%)', 0.1, 50, false, 3],
-  ['po_tol_pct', 'سماح فرق وزن المورد (%)', 0, 20, false, 0.5],
-  ['lead_days', 'مدة التوريد الافتراضية (يوم)', 1, 120, true, 7],
-  ['conc_pct', 'حد تنبيه التركّز (%)', 10, 100, true, 50],
+  ['stamp_fee', t('store.1'), 0, 1e7, true, 0],
+  ['scrap_pct', t('store.2'), 50, 100, true, 93],
+  ['mithqal_g', t('store.3'), 1, 20, false, 5],
+  ['aml_usd', t('store.4'), 1, 1e7, true, 0],
+  ['usd_rate', t('store.5'), 100, 1e5, true, 0],
+  ['waste_max_pct', t('store.6'), 0.1, 50, false, 3],
+  ['po_tol_pct', t('store.7'), 0, 20, false, 0.5],
+  ['lead_days', t('store.8'), 1, 120, true, 7],
+  ['conc_pct', t('store.9'), 10, 100, true, 50],
 ];
 const N = (n: number) => n.toLocaleString('en-US');
-const AML_WARN = 'تعطيل هذه القاعدة مسؤوليتك. فعّلها إن كانت الجهات الرقابية تلزمك بتسجيل بيانات الزبائن عند بلوغ الحد.';
+const AML_WARN = t('store.10');
 // إيقاف شرط هوية الزبون يطلب تأكيداً صريحاً بنص تنبيه القديمة، وتشغيله لا يطلب (مراجعة المنسّق على #212)
-export const AML_OFF_CONFIRM = AML_WARN + '\n\nإيقاف شرط هوية الزبون عند بلوغ الحد القانوني؟';
-const tplOf = (st: St, k: string): string => { try { const t = JSON.parse(st.tpl || '{}') as Record<string, string>; return t[k] || TPL_DEF[k]!; } catch { return TPL_DEF[k]!; } };
+export const AML_OFF_CONFIRM = AML_WARN + '\n\n' + t('store.11');
+const tplOf = (st: St, k: string): string => { try { const o = JSON.parse(st.tpl || '{}') as Record<string, string>; return o[k] || TPL_DEF[k]!; } catch { return TPL_DEF[k]!; } };
 /** waNum في mods1.js: الأرقام وحدها، و00 في البداية يُحذف، و0 في البداية أو رقم قصير يأخذ مفتاح الدولة. */
 const waNum = (p: string, dc: string): string => {
   let d = String(p || '').replace(/\D/g, ''); if (!d) return ''; d = d.replace(/^00/, '');
@@ -71,61 +72,61 @@ export function StoreSettings() {
     for (const [k, label, lo, hi, int] of NUM) {
       const raw = str(k).trim(), n = Number(raw);
       if (raw === '' || !Number.isFinite(n) || (int && !Number.isSafeInteger(n)) || n < lo || n > hi) {
-        setMsg({ bad: true, text: `${label}: ${int ? 'عدد صحيح' : 'رقم'} من ${N(lo)} إلى ${N(hi)}` }); return;
+        setMsg({ bad: true, text: t('store.range', { label, kind: int ? t('store.int') : t('store.num'), lo: N(lo), hi: N(hi) }) }); return;
       }
       v[k] = n;
     }
     const currency = str('currency').trim(), dial = str('dial_code').replace(/\D/g, ''), mwa = str('manager_wa').trim();
-    if (!currency || currency.length > 10) { setMsg({ bad: true, text: 'رمز العملة مطلوب، وعشرة أحرف على الأكثر' }); return; }
-    if (!/^\d{1,4}$/.test(dial)) { setMsg({ bad: true, text: 'مفتاح الدولة من رقم إلى أربعة أرقام' }); return; }
+    if (!currency || currency.length > 10) { setMsg({ bad: true, text: t('store.12') }); return; }
+    if (!/^\d{1,4}$/.test(dial)) { setMsg({ bad: true, text: t('store.13') }); return; }
     const wa = mwa ? waNum(mwa, String(st.dial_code || '964')) : '';
-    if (wa && (wa.length < 8 || wa.length > 15)) { setMsg({ bad: true, text: 'رقم واتساب المدير غير صالح' }); return; }
+    if (wa && (wa.length < 8 || wa.length > 15)) { setMsg({ bad: true, text: t('store.14') }); return; }
     Object.assign(v, { currency, dial_code: dial, manager_wa: wa, pos_verify: vals.pos_verify ? 1 : 0 });
     if (owner) v.aml_enforce = vals.aml_enforce ? 1 : 0;
-    if (st.aml_enforce && v.aml_enforce === 0 && !confirm(AML_OFF_CONFIRM)) { setMsg({ bad: true, text: 'لم يُحفظ شيء: شرط هوية الزبون ما زال مفعّلاً' }); return; }
-    const t: Record<string, string> = {};
-    for (const k of TPL_KEYS) { const x = str('tp_' + k).trim(); if (x && x !== TPL_DEF[k]) t[k] = x; }
-    v.tpl = Object.keys(t).length ? JSON.stringify(t) : '';
-    enqueue(localStorage, 'settings.set', v, undefined, 'إعدادات المتجر');
+    if (st.aml_enforce && v.aml_enforce === 0 && !confirm(AML_OFF_CONFIRM)) { setMsg({ bad: true, text: t('store.15') }); return; }
+    const tp: Record<string, string> = {};
+    for (const k of TPL_KEYS) { const x = str('tp_' + k).trim(); if (x && x !== TPL_DEF[k]) tp[k] = x; }
+    v.tpl = Object.keys(tp).length ? JSON.stringify(tp) : '';
+    enqueue(localStorage, 'settings.set', v, undefined, t('store.16'));
     update(localStorage, (x) => { Object.assign(x.st as object, v); });
-    touched.current = false; changed(); requestSync(); setMsg({ bad: false, text: 'حُفظت الإعدادات' });
+    touched.current = false; changed(); requestSync(); setMsg({ bad: false, text: t('store.17') });
   }
 
-  const head = <><p><Link to="/settings">الإدارة</Link></p><h1 className="text-screen font-extrabold">إعدادات المتجر</h1></>;
-  if (!owner) return <AppShell section="admin">{head}<p className="text-muted">المالك وحده يعدّل إعدادات المتجر.</p></AppShell>;
+  const head = <><p><Link to="/settings">{t('store.18')}</Link></p><h1 className="text-screen font-extrabold">{t('store.16')}</h1></>;
+  if (!owner) return <AppShell section="admin">{head}<p className="text-muted">{t('store.19')}</p></AppShell>;
   if (!hasRead(s)) return <AppShell section="admin">{head}<Alert tone="warn">{NOT_READ}</Alert></AppShell>;
   const box = 'flex flex-col gap-3 rounded-[14px] border border-line bg-card p-4', grid = 'grid gap-3 md:grid-cols-2';
   const num = (k: string) => { const d = NUM.find((x) => x[0] === k)!; return <Field key={k} id={'st_' + k} type="number" inputMode="decimal" className="num" label={d[1]} value={str(k)} onChange={(e) => set(k, e.target.value)} />; };
   return (
     <AppShell section="admin">
       {head}
-      <p className="text-muted">اسم المتجر (يظهر على الفواتير): <b className="text-ink">{st.name}</b></p>
+      <p className="text-muted">{t('store.20')} <b className="text-ink">{st.name}</b></p>
       <form noValidate onSubmit={save} className="flex flex-col gap-4">
         <section aria-labelledby="h_wa" className={box}>
-          <h2 id="h_wa" className="text-title font-bold">واتساب والتواصل</h2>
+          <h2 id="h_wa" className="text-title font-bold">{t('store.21')}</h2>
           <div className={grid}>
-            <Field id="st_mwa" inputMode="tel" dir="ltr" placeholder="07701234567" label="رقم واتساب مدير المشروع" value={str('manager_wa')} onChange={(e) => set('manager_wa', e.target.value)} />
-            <Field id="st_dial" inputMode="numeric" dir="ltr" label="مفتاح الدولة" value={str('dial_code')} onChange={(e) => set('dial_code', e.target.value)} />
+            <Field id="st_mwa" inputMode="tel" dir="ltr" placeholder="07701234567" label={t('store.22')} value={str('manager_wa')} onChange={(e) => set('manager_wa', e.target.value)} />
+            <Field id="st_dial" inputMode="numeric" dir="ltr" label={t('store.23')} value={str('dial_code')} onChange={(e) => set('dial_code', e.target.value)} />
           </div>
-          <p className="text-[13px] text-muted">الرسائل تُفتح على واتساب الجهاز الذي يضغط عليه المدير وتُرسل من رقمه الشخصي إلى رقم الزبون. رقم المدير يُستخدم لإرسال التقرير الأسبوعي إليه ولزر «تواصل» في بوابة الزبون.</p>
+          <p className="text-[13px] text-muted">{t('store.24')}</p>
         </section>
         <section aria-labelledby="h_pr" className={box}>
-          <h2 id="h_pr" className="text-title font-bold">الأسعار والعملة</h2>
+          <h2 id="h_pr" className="text-title font-bold">{t('store.25')}</h2>
           <div className={grid}>
             {num('stamp_fee')}{num('scrap_pct')}{num('mithqal_g')}
-            <Field id="st_cur" label="رمز العملة" value={str('currency')} onChange={(e) => set('currency', e.target.value)} />
+            <Field id="st_cur" label={t('store.26')} value={str('currency')} onChange={(e) => set('currency', e.target.value)} />
           </div>
         </section>
         <section aria-labelledby="h_aml" className={box}>
-          <h2 id="h_aml" className="text-title font-bold">الامتثال والتنبيهات</h2>
+          <h2 id="h_aml" className="text-title font-bold">{t('store.27')}</h2>
           <div className={grid}>{num('aml_usd')}{num('usd_rate')}{num('waste_max_pct')}{num('po_tol_pct')}{num('lead_days')}{num('conc_pct')}</div>
-          <label className="flex items-start gap-2"><input id="st_aml_on" type="checkbox" className="mt-1" checked={!!vals.aml_enforce} onChange={(e) => set('aml_enforce', e.target.checked)} /> تفعيل شرط هوية الزبون (اسم ورقم هوية) عند بلوغ الحد القانوني</label>
+          <label className="flex items-start gap-2"><input id="st_aml_on" type="checkbox" className="mt-1" checked={!!vals.aml_enforce} onChange={(e) => set('aml_enforce', e.target.checked)} /> {t('store.28')}</label>
           <Alert tone="warn">{AML_WARN}</Alert>
-          <label className="flex items-start gap-2"><input id="st_pos" type="checkbox" className="mt-1" checked={!!vals.pos_verify} onChange={(e) => set('pos_verify', e.target.checked)} /> تحقق من دفع POS عبر إشعار المزوّد (يسجّل «قبض غير مؤكد» إذا لم يصل إشعار مطابق؛ لا يمنع البيع)</label>
+          <label className="flex items-start gap-2"><input id="st_pos" type="checkbox" className="mt-1" checked={!!vals.pos_verify} onChange={(e) => set('pos_verify', e.target.checked)} /> {t('store.29')}</label>
         </section>
         <section aria-labelledby="h_tp" className={box}>
-          <h2 id="h_tp" className="text-title font-bold">قوالب رسائل واتساب</h2>
-          <p className="text-[13px] text-muted">المتغيرات: {'{الاسم} {المتجر} {القطعة} {التاريخ} {الرقم} {المبلغ}'}</p>
+          <h2 id="h_tp" className="text-title font-bold">{t('store.30')}</h2>
+          <p className="text-[13px] text-muted">{t('store.31')} {t('store.32')}</p>
           {TPL_KEYS.map((k) => (
             <div key={k} className="flex flex-col gap-1">
               <label htmlFor={'tp_' + k} className="text-[13px] text-muted">{TPL_LBL[k]}</label>
@@ -134,8 +135,8 @@ export function StoreSettings() {
           ))}
         </section>
         {msg ? <Alert tone={msg.bad ? 'bad' : 'ok'}>{msg.text}</Alert> : null}
-        <Button write type="submit" tone="primary" className="self-start">حفظ الإعدادات</Button>
-        <p className="text-[13px] text-muted">الحد القانوني الحالي: <span className="num">{f((st.aml_usd || 0) * (st.usd_rate || 0))}</span> {cur({ st })}. كل تعديل يُسجَّل في التدقيق.</p>
+        <Button write type="submit" tone="primary" className="self-start">{t('store.33')}</Button>
+        <p className="text-[13px] text-muted">{t('store.34')} <span className="num">{f((st.aml_usd || 0) * (st.usd_rate || 0))}</span> {cur({ st })}{t('store.35')}</p>
       </form>
       <LabelSettings />
     </AppShell>
