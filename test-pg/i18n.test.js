@@ -141,7 +141,7 @@ test('L.12.11 every Kurdish part catalogue is loaded with the main one, and a pa
   const W = require('../web/src/i18n/ar-workshop.ts'), K = require('../web/src/i18n/ckb-workshop.ts').ckb;
   await L.useLang('ckb');
   const P = require('../web/src/i18n/ar-reports.ts'), KR = require('../web/src/i18n/ckb-reports.ts').ckb;
-  try { assert.equal(W.t('workshop.2'), K['workshop.2'], 'a workshop text in Kurdish'); assert.equal(P.t('reports.46'), KR['reports.46'], 'a reports text in Kurdish'); assert.equal(require('../web/src/i18n/ar-analytics.ts').t('analytics.161'), require('../web/src/i18n/ckb-analytics.ts').ckb['analytics.161'], 'an analytics text in Kurdish'); assert.equal(require('../web/src/i18n/ar-admin.ts').t('adm_adminhome.7'), require('../web/src/i18n/ckb-admin.ts').ckb['adm_adminhome.7'], 'a platform text in Kurdish'); } finally { await L.useLang('ar'); }
+  try { assert.equal(W.t('workshop.2'), K['workshop.2'], 'a workshop text in Kurdish'); assert.equal(P.t('reports.46'), KR['reports.46'], 'a reports text in Kurdish'); assert.equal(require('../web/src/i18n/ar-analytics.ts').t('analytics.161'), require('../web/src/i18n/ckb-analytics.ts').ckb['analytics.161'], 'an analytics text in Kurdish'); assert.equal(require('../web/src/i18n/ar-admin.ts').t('adm_adminhome.7'), require('../web/src/i18n/ckb-admin.ts').ckb['adm_adminhome.7'], 'a platform text in Kurdish'); assert.equal(require('../web/src/i18n/ar-admin.ts').t('adm_messages.43'), require('../web/src/i18n/ckb-admin.ts').ckb['adm_messages.43'], 'a platform messages text in Kurdish'); } finally { await L.useLang('ar'); }
   assert.equal(W.t('workshop.2'), W.ar['workshop.2'], 'back in Arabic');
 });
 
