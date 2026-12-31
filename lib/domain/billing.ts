@@ -10,6 +10,7 @@ import { withStore } from '../db/store-context.ts';
 import { cross, crossDo } from '../db/cross-store.ts';
 import { capabilities, assertCan } from './capabilities.ts'; // P3-S.1: حراس الإجراءات من دالة واحدة
 import { carry, srv, keyedResult } from '../i18n/srv.ts';
+import { LIFE_TEXTS_CKB } from '../i18n/life-ckb.ts';
 
 type Rec = Record<string, any>;
 
@@ -35,6 +36,8 @@ const DEFAULTS: Rec = {
     pay_no: 'لم نقبل إيصال الدفع: {السبب}. أرسل إيصالاً صحيحاً من صفحة الاشتراك.',
     refund: 'قرّرنا طلب الاسترداد: {القرار}.',
   },
+  // L.12.19: النصوص نفسها بالكوردية لمتجر يستعمل الكوردية (lib/i18n/life-ckb.ts)، تُعدَّل من اللوحة كالعربية
+  lifecycle_texts_ckb: { ...LIFE_TEXTS_CKB },
 };
 const LIFECYCLE_MAX = 500;
 const RANGES: Rec = { trial_days: [0, 365], grace_days: [0, 60], readonly_retention_days: [0, 3650], usd_rate: [1, 100000], max_offline_days: [1, 30], entitlement_ttl_days: [1, 30], order_ttl_hours: [1, 720],
@@ -63,6 +66,7 @@ async function getSettings(db?: any, tx?: any) {
   const out = { ...DEFAULTS };
   for (const r of await (tx || clientOf(db)).all('SELECT key,value FROM platform_settings')) if (r.key in DEFAULTS) out[r.key] = jp(r.value, DEFAULTS[r.key]);
   out.lifecycle_texts = { ...DEFAULTS.lifecycle_texts, ...(out.lifecycle_texts || {}) }; // P4-S.3: نص أُضيف بعد حفظ الإعداد يأخذ افتراضه
+  out.lifecycle_texts_ckb = { ...DEFAULTS.lifecycle_texts_ckb, ...(out.lifecycle_texts_ckb || {}) }; // L.12.19: كذلك
   return out;
 }
 async function setSettings(db?: any, patch?: any, now: any = Date.now()) {
@@ -85,11 +89,11 @@ async function setSettings(db?: any, patch?: any, now: any = Date.now()) {
         }
         if (keys.reduce((s, hk) => s + next[hk], 0) !== 100) throw new BillingError('BAD_SETTING', srv('billing.health_weights_sum'));
         await tx.run(UP, [k, JSON.stringify(next), now]);
-      } else if (k === 'lifecycle_texts') { // P4-S.3: نصوص معروفة المفاتيح، كل نص من 1 إلى 500 حرف، بلا HTML، ويُدمج مع الحالي
+      } else if (k === 'lifecycle_texts' || k === 'lifecycle_texts_ckb') { // P4-S.3: نصوص معروفة المفاتيح، كل نص من 1 إلى 500 حرف، بلا HTML، ويُدمج مع الحالي؛ والكوردية مثلها (L.12.19)
         if (!v || typeof v !== 'object' || Array.isArray(v)) throw new BillingError('BAD_SETTING', srv('billing.lifecycle_texts_object'));
-        const cur = (await getSettings(db, tx)).lifecycle_texts, next: Rec = { ...cur };
+        const cur = (await getSettings(db, tx))[k], next: Rec = { ...cur };
         for (const [tk, tv] of Object.entries(v as Rec)) {
-          if (!(tk in DEFAULTS.lifecycle_texts)) throw new BillingError('BAD_SETTING', srv('billing.unknown_text', { k: tk }));
+          if (!(tk in DEFAULTS[k])) throw new BillingError('BAD_SETTING', srv('billing.unknown_text', { k: tk }));
           const s = typeof tv === 'string' ? tv.trim() : '';
           if (!s || s.length > LIFECYCLE_MAX || /<\s*[a-zA-Z!/?]/.test(s) || /[\u0000-\u001f\u007f]/.test(s)) throw new BillingError('BAD_SETTING', srv('billing.text_len', { k: tk, max: LIFECYCLE_MAX }));
           next[tk] = s;

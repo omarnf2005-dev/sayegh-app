@@ -152,6 +152,13 @@ const local=t=>{const d=new Date(t+3*3600e3),p=n=>String(n).padStart(2,'0');retu
  assert.ok(await until(async()=>(await B.getSettings(db)).lifecycle_texts.trial_3d==='بقيت ثلاثة أيام على تجربتك.'),'saved');
  assert.equal((await B.getSettings(db)).lifecycle_texts.pay_ok,S.lifecycle_texts.pay_ok,'the others as they were');
  assert.equal((await db.prepare('SELECT body FROM platform_messages WHERE id=?').get(life.id)).body,life.body,'a message already written keeps its text');
+ // L.12.19: النصوص بالكردية تحت العربية، تُفحص قبل الطلب بتسميتها، وتُحفظ معها
+ assert.equal(s.$('#lk_trial_3d').value,S.lifecycle_texts_ckb.trial_3d);assert.ok(s.$('section[aria-labelledby=lt_h]').textContent.includes('بالكردية'));
+ s.setVal('#lk_pay_ok','');s.click(s.btn('حفظ النصوص'));
+ assert.ok(await until(()=>s.$('section[aria-labelledby=lt_h]').textContent.includes('نص الرسالة «قبول الدفع · بالكردية»: من 1 إلى 500 حرف')),'refused before the request: '+s.$('section[aria-labelledby=lt_h]').textContent.slice(0,400));
+ s.setVal('#lk_pay_ok','پارەکەت گەیشت.');s.click(s.btn('حفظ النصوص'));
+ assert.ok(await until(async()=>(await B.getSettings(db)).lifecycle_texts_ckb.pay_ok==='پارەکەت گەیشت.'),'the Kurdish saved');
+ assert.equal((await B.getSettings(db)).lifecycle_texts.trial_3d,'بقيت ثلاثة أيام على تجربتك.','the Arabic kept');
  s.csp('settings');s.w.close();
  s=await screen('/app/admin/settings',sf);assert.ok(await until(()=>s.$('#lt_trial_3d')));assert.ok(s.$('#lt_trial_3d').disabled&&!s.btn('حفظ النصوص'),'finance reads only');s.w.close();
  srv.close();console.log('app-admin-messages OK');process.exit(0);

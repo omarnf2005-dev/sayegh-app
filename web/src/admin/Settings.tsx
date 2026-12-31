@@ -27,15 +27,18 @@ export function Settings({ admin }: { admin: Admin }) {
   const [wf, setWf] = useState<Record<string, string> | null>(null), [wmsg, setWmsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
   useEffect(() => { if (r && (only.current ?? 'w') === 'w') setWf(weightsForm(r.settings.health_weights as Record<string, unknown>)); }, [r]);
   const [lf, setLf] = useState<Record<string, string> | null>(null), [lmsg, setLmsg] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
-  useEffect(() => { if (r && (only.current ?? 'l') === 'l') setLf({ ...(r.settings.lifecycle_texts as Record<string, string>) }); }, [r]);
+  // L.12.19: النصوص بالكردية (lifecycle_texts_ckb) مع العربية، تُحفظ معاً
+  const [lk, setLk] = useState<Record<string, string> | null>(null);
+  useEffect(() => { if (r && (only.current ?? 'l') === 'l') { setLf({ ...(r.settings.lifecycle_texts as Record<string, string>) }); setLk({ ...(r.settings.lifecycle_texts_ckb as Record<string, string>) }); } }, [r]);
+  const LIFE_CKB = Object.fromEntries(Object.entries(LIFE).map(([k, l]) => [k, l + ' · ' + t('adm_settings.17')]));
   useEffect(() => { if (r) only.current = null; }, [r]);
   const ed = can(admin, 'owner');
   const saveL = async () => { // P4-U.3: نصوص الرسائل التلقائية (lifecycle_texts)، تغيّر ما يُكتب بعدها وحده
-    if (!lf) return;
-    const p = lifeProblem(lf);
+    if (!lf || !lk) return;
+    const p = lifeProblem(lf) || lifeProblem(lk, LIFE_CKB);
     if (p) { setLmsg({ tone: 'bad', text: p }); return; }
     setBusy(true); setLmsg(null);
-    try { await adminApi.call('POST', '/settings', { settings: { lifecycle_texts: Object.fromEntries(Object.keys(LIFE).map((k) => [k, (lf[k] ?? '').trim()])) } }); setLmsg({ tone: 'ok', text: t('adm_settings.1') }); reloadOnly('l'); }
+    try { await adminApi.call('POST', '/settings', { settings: { lifecycle_texts: Object.fromEntries(Object.keys(LIFE).map((k) => [k, (lf[k] ?? '').trim()])), lifecycle_texts_ckb: Object.fromEntries(Object.keys(LIFE).map((k) => [k, (lk[k] ?? '').trim()])) } }); setLmsg({ tone: 'ok', text: t('adm_settings.1') }); reloadOnly('l'); }
     catch (e) { setLmsg({ tone: 'bad', text: e instanceof Error ? e.message : t('common.error') }); }
     setBusy(false);
   };
@@ -103,6 +106,15 @@ export function Settings({ admin }: { admin: Admin }) {
           <div className="grid gap-2.5 md:grid-cols-2">
             {Object.entries(LIFE).map(([k, l]) => <Field key={k} id={'lt_' + k} label={l} disabled={!ed} value={lf[k] ?? ''} onChange={(e) => setLf({ ...lf, [k]: e.target.value })} />)}
           </div>
+          {lk ? (
+            <>
+              <h3 id="lk_h" className="text-[16px] font-extrabold">{t('adm_settings.17')}</h3>
+              <p className="text-[13px] text-muted">{t('adm_settings.18')}</p>
+              <div className="grid gap-2.5 md:grid-cols-2" lang="ckb">
+                {Object.entries(LIFE_CKB).map(([k, l]) => <Field key={k} id={'lk_' + k} label={l} disabled={!ed} value={lk[k] ?? ''} onChange={(e) => setLk({ ...lk, [k]: e.target.value })} />)}
+              </div>
+            </>
+          ) : null}
           {ed ? <div><Button tone="primary" disabled={busy} onClick={saveL}>{t('adm_settings.16')}</Button></div> : null}
         </section>
       ) : null}
