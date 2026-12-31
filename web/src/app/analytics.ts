@@ -46,7 +46,8 @@ export type An = {
 // ---------- القراءة ----------
 /** الفرع المختار كما D.brSel. */
 export const branchOf = (s: State): string => (typeof s.brSel === 'string' ? s.brSel : '');
-export const analyticsUrl = (br: string): string => '/analytics' + (br ? '?branch=' + encodeURIComponent(br) : '');
+/** L.12.21: والواجهة الكوردية تضيف lang=ckb فيبني الخادم جمل التحليلات بالكوردية، والعربية كما كانت. */
+export const analyticsUrl = (br: string, l: string = lang()): string => { const q = [br ? 'branch=' + encodeURIComponent(br) : '', l === 'ckb' ? 'lang=ckb' : ''].filter(Boolean); return '/analytics' + (q.length ? '?' + q.join('&') : ''); };
 /** للمالك والمحاسب وحدهما (PRIV في الخادم، وNAV في القديمة). */
 export const canRead = (s: State): boolean => roleOf(s) === 'owner' || roleOf(s) === 'accountant';
 /** التبويبات كـ NAV: للمالك الستة، وللمحاسب an وfc وvz، والبائع بلا أيّها. */

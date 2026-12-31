@@ -164,6 +164,11 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  s.set('#ai_q','21');await s.press(s.btn('بپرسە'));
  assert.ok(await until(()=>s.d.querySelectorAll('#ai_l li').length===3),'asked');
  assert.equal(s.d.querySelectorAll('#ai_l li')[2].textContent,'یاریدەدەر:'+kuDirect,'the Kurdish answer');
+ s.w.close();
+ // L.12.21: the Kurdish screen asks for the analytics with lang=ckb and shows the server's sentences in Kurdish
+ s=await screen(seedFor(r),'/app/analytics',false,'ckb');assert.ok(await until(()=>s.$('#an_wkt')&&s.$('#an_wkt').textContent.startsWith('📊 ڕاپۆرتی')),'the weekly report: '+(s.$('#an_wkt')?.textContent||'').slice(0,60));
+ assert.ok(s.w.__calls.some(u=>u.includes('/analytics')&&u.includes('lang=ckb')),'asked in Kurdish: '+s.w.__calls.join(' '));
+ assert.ok(s.$('#an_wkt').textContent.startsWith('📊 ڕاپۆرتی هەفتانەی کڕین — '),s.$('#an_wkt').textContent.slice(0,60));
  s.w.close();s=await screen(seeded());assert.ok(await until(()=>s.$('#an_wkt')));
 
  // 3) the weekly report: no number, then the manager's number; wa.queue then wa.mark, the link, the server
