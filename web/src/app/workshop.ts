@@ -8,8 +8,9 @@ import { emptyOps, enqueue, mine, uid, update, withQueued, type Op, type Ops, ty
 import { waNum } from './customers.ts';
 import { CAR, ymd } from './format.ts';
 import { activeOrigins, items, SCRAP, type Item } from './items.ts';
+import { t } from '../i18n/t.ts';
 
-export const OST: Record<string, string> = { open: 'جديد', in_production: 'قيد التصنيع', ready: 'جاهز للاستلام', received: 'مُستلَم', partial: 'مستلم جزئياً' };
+export const OST: Record<string, string> = { open: 'جديد', in_production: t('workshop_m.1'), ready: t('workshop_m.2'), received: t('workshop_m.3'), partial: t('workshop_m.4') };
 export const DEFAULT_DAYS = 7;
 export const MAX_IDS = 100;
 
@@ -69,8 +70,8 @@ export const wasteMax = (s: State): number => Number(st(s).waste_max_pct) || 3;
 /** ما يرفضه workshop.set، برسائل الخادم، وأولها رسالة wsSave. null: مقبول. */
 export function workshopProblem(s: State, name: string, phone: string): string | null {
   const n = name.trim(), ph = waNum(s, phone);
-  if (!n || n.length > 80) return 'اسم الورشة مطلوب';
-  if (ph && (ph.length < 8 || ph.length > 15)) return 'رقم الهاتف غير صالح';
+  if (!n || n.length > 80) return t('workshop_m.5');
+  if (ph && (ph.length < 8 || ph.length > 15)) return t('workshop_m.6');
   return null;
 }
 /** ورشة جديدة كما wsSave: workshop.set في الطابور بالاسم والرقم بمفتاح الدولة. */
@@ -98,23 +99,23 @@ export function inOf(s: State, f: OrderForm): { w_in: number; k: number; picked:
 /** ما يرفضه workorder.create، برسائل الخادم، وأولها رسائل woCreate. null: مقبول. */
 export function orderProblem(s: State, f: OrderForm): string | null {
   const ex = num(f.w_expected), v = opsOf(s);
-  if (!f.workshop_id) return 'أضف ورشة أولاً';
-  if (!(ex > 0)) return 'أدخل الوزن المتوقع';
-  if (!f.due) return 'حدد تاريخ التسليم';
-  if (!v.workshops.some((w) => w.id === f.workshop_id && w.active)) return 'الورشة غير موجودة أو معطَّلة';
-  if (!isDate(f.due)) return 'تاريخ التسليم المتوقع مطلوب';
+  if (!f.workshop_id) return t('workshop_m.7');
+  if (!(ex > 0)) return t('workshop_m.8');
+  if (!f.due) return t('workshop_m.9');
+  if (!v.workshops.some((w) => w.id === f.workshop_id && w.active)) return t('workshop_m.10');
+  if (!isDate(f.due)) return t('workshop_m.11');
   const { w_in, k, picked } = inOf(s, f);
   if (f.item_ids.length) {
-    if (new Set(f.item_ids).size !== f.item_ids.length || f.item_ids.length > MAX_IDS) return 'قائمة القطع غير صالحة';
-    if (picked.length !== f.item_ids.length) return 'قطعة غير موجودة';
-    if (new Set(picked.map((i) => i.k)).size > 1) return 'القطع المرسلة بعيارات مختلفة — أرسلها بأمرين';
-    if (picked.some((i) => i.status !== 'جديد' && i.status !== SCRAP)) return 'تُرسل القطع الجديدة والكسر فقط';
-  } else if (!(w_in > 0)) return 'أدخل الوزن الداخل أو اختر قطعاً';
-  if (!CAR.includes(k)) return 'عيار غير صالح';
-  if (!(w_in <= 1e6)) return 'الوزن الداخل غير صالح';
-  if (!(ex <= 1e6)) return 'الوزن المتوقع غير صالح';
-  if (ex > w_in * 1.001) return 'الوزن المتوقع أكبر من الداخل';
-  if (!(Number(obj(s.prices)[k]) > 0)) return 'سعر الغرام لهذا العيار غير مُدخل.';
+    if (new Set(f.item_ids).size !== f.item_ids.length || f.item_ids.length > MAX_IDS) return t('workshop_m.12');
+    if (picked.length !== f.item_ids.length) return t('workshop_m.13');
+    if (new Set(picked.map((i) => i.k)).size > 1) return t('workshop_m.14');
+    if (picked.some((i) => i.status !== 'جديد' && i.status !== SCRAP)) return t('workshop_m.15');
+  } else if (!(w_in > 0)) return t('workshop_m.16');
+  if (!CAR.includes(k)) return t('workshop_m.17');
+  if (!(w_in <= 1e6)) return t('workshop_m.18');
+  if (!(ex <= 1e6)) return t('workshop_m.19');
+  if (ex > w_in * 1.001) return t('workshop_m.20');
+  if (!(Number(obj(s.prices)[k]) > 0)) return t('workshop_m.21');
   return null;
 }
 export type OrderPayload = { id: string; workshop_id: string; due: string; w_expected: number; descr: string; item_ids?: string[]; w_in?: number; k?: number };
@@ -128,14 +129,14 @@ export function orderPayload(f: OrderForm, id = uid()): OrderPayload {
 export function createOrder(storage: Storage, s: State, f: OrderForm): OrderPayload {
   const bad = orderProblem(s, f);
   if (bad) throw new Error(bad);
-  const p = orderPayload(f), op = enqueue(storage, 'workorder.create', p, undefined, 'أمر شغل جديد');
+  const p = orderPayload(f), op = enqueue(storage, 'workorder.create', p, undefined, t('workshop_m.22'));
   update(storage, (x) => { x.items = withQueued(x.items, [op]); });
   return p;
 }
 /** «قيد التصنيع» أو «جاهز» كما woStatus، لأمر لم يُستلَم. */
 export function setOrderStatus(storage: Storage, o: Pick<Order, 'id' | 'status'>, status: 'in_production' | 'ready'): void {
-  if (status !== 'in_production' && status !== 'ready') throw new Error('حالة غير صالحة');
-  if (o.status === 'received') throw new Error('أمر الشغل غير موجود أو مُستلَم');
+  if (status !== 'in_production' && status !== 'ready') throw new Error(t('workshop_m.23'));
+  if (o.status === 'received') throw new Error(t('workshop_m.24'));
   enqueue(storage, 'workorder.status', { id: o.id, status }, undefined, status);
 }
 
@@ -157,15 +158,15 @@ export function calc(s: State, o: Pick<Order, 'w_in' | 'gp_in'>, rows: readonly 
 /** ما يرفضه workorder.receive، برسائل الخادم، وأولها رسائل rvSubmit. null: مقبول. */
 export function receiveProblem(s: State, o: Pick<Order, 'w_in' | 'gp_in' | 'status'>, rows: readonly Row[], fee: string): string | null {
   const rs = filled(rows), orgs = activeOrigins(s.orgs, s.wages);
-  if (o.status === 'received') return 'أمر الشغل غير موجود أو مُستلَم سابقاً';
-  if (!rs.length) return 'أدخل قطعة واحدة على الأقل';
-  if (rs.some((r) => !r.name.trim())) return 'اسم كل قطعة مطلوب';
-  if (rs.reduce((a, r) => a + Number(r.w), 0) > o.w_in * 1.001) return 'الوزن الخارج أكبر من الداخل';
-  if (rs.length > 200) return 'أدخل القطع المستلمة (1–200)';
-  if (rs.some((r) => Number(r.w) > 1e5)) return 'وزن القطعة غير صالح';
-  if (rs.some((r) => r.origin === SCRAP || !orgs.includes(r.origin))) return 'منشأ غير معرَّف أو معطَّل';
-  if (Number.isNaN(feeOf(fee))) return 'أجرة الورشة غير صالحة';
-  if (!Number.isSafeInteger(calc(s, o, rows, fee).total)) return 'الإجمالي يتجاوز الحد المسموح';
+  if (o.status === 'received') return t('workshop_m.25');
+  if (!rs.length) return t('workshop_m.26');
+  if (rs.some((r) => !r.name.trim())) return t('workshop_m.27');
+  if (rs.reduce((a, r) => a + Number(r.w), 0) > o.w_in * 1.001) return t('workshop_m.28');
+  if (rs.length > 200) return t('workshop_m.29');
+  if (rs.some((r) => Number(r.w) > 1e5)) return t('workshop_m.30');
+  if (rs.some((r) => r.origin === SCRAP || !orgs.includes(r.origin))) return t('workshop_m.31');
+  if (Number.isNaN(feeOf(fee))) return t('workshop_m.32');
+  if (!Number.isSafeInteger(calc(s, o, rows, fee).total)) return t('workshop_m.33');
   return null;
 }
 export type ReceivePayload = { id: string; items: { id: string; name: string; w: number; k: number; origin: string; stamped: boolean }[]; fee: number };
@@ -177,6 +178,6 @@ export function receiveOrder(storage: Storage, s: State, o: Order, rows: readonl
   const bad = receiveProblem(s, o, rows, fee);
   if (bad) throw new Error(bad);
   const p = receivePayload(o, rows, fee);
-  enqueue(storage, 'workorder.receive', p, undefined, 'استلام ' + o.no);
+  enqueue(storage, 'workorder.receive', p, undefined, t('workshop_m.34') + ' ' + o.no);
   return p;
 }
