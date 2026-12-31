@@ -16,6 +16,7 @@ import { PIN_RE, pinHash } from './lock.ts';
 import { api, googleClientId, msg } from './session.ts';
 import { changed, useStored } from './store-hook.ts';
 import { t } from '../i18n/t.ts';
+import { chooseLang, lang, type Lang } from '../i18n/lang.ts';
 
 type Me = { name?: string; email?: string; google?: boolean; has_pw?: boolean };
 type Note = { bad: boolean; text: string } | null;
@@ -72,6 +73,8 @@ export function Account() {
 
   const flag = (k: 'dig' | 'hc', v: boolean) => { update(localStorage, (x) => { x[k] = v ? 1 : 0; }); changed(); };
   const pickTheme = (x: Theme) => { setTheme(x); setTh(x); };
+  // L.12.22: اللغة لهذا الجهاز، ويُعاد فتح الصفحة لتُحمَّل قواميسها وخطها قبل أول رسم
+  const pickLang = (x: Lang) => { if (x === lang()) return; chooseLang(localStorage, x); window.location.reload(); };
 
   return (
     <AppShell section="admin">
@@ -123,6 +126,13 @@ export function Account() {
           ))}
         </fieldset>
         <p className="text-[13px] text-muted">{t('account.44')}</p>
+        <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <legend className="mb-1">{t('account.45')}</legend>
+          {([['ar', t('account.46')], ['ckb', t('account.47')]] as const).map(([v, l]) => (
+            <label key={v} className="flex items-center gap-2"><input type="radio" name="v_lang" value={v} checked={lang() === v} onChange={() => pickLang(v)} /> <span lang={v}>{l}</span></label>
+          ))}
+        </fieldset>
+        <p className="text-[13px] text-muted">{t('account.48')}</p>
       </section>
     </AppShell>
   );

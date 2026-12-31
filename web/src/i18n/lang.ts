@@ -1,6 +1,6 @@
 // L.12.0 (docs/migration-plan.md «17. L»): لغة الشاشات. العربية هي الأصل، والكردية السورانية (ckb) قاموس جزئي في ckb.ts يُحمَّل عند
-// الطلب قبل أول رسم، فلا يدخل الجزء الرئيسي ولا يثقل على من يستعمل العربية. ومفتاح بلا نص كردي يظهر بالعربية. ومنتقي اللغة مخفي
-// حتى تُراجع كل النصوص الكردية (قرار المالك 2026-12-31)، فلا يضبط اللغة اليوم إلا dhahab_lang في التخزين المحلي (للاختبار).
+// الطلب قبل أول رسم، فلا يدخل الجزء الرئيسي ولا يثقل على من يستعمل العربية. ومفتاح بلا نص كردي يظهر بالعربية. وكان منتقي اللغة مخفياً
+// حتى تُراجع كل النصوص الكردية (قرار المالك 2026-12-31)، وظهر في «حسابي» (L.12.22) بعد مراجعتها: يحفظ dhahab_lang لهذا الجهاز ويُعاد الفتح.
 // والاتجاه من اليمين إلى اليسار في اللغتين، فلا يتغيّر dir.
 import type { Key } from './ar.ts';
 
@@ -37,6 +37,9 @@ export function local(key: Key | string, part?: Catalogue): string | undefined {
   if (own !== undefined) return own;
   return Object.prototype.hasOwnProperty.call(ckbMain, key) ? ckbMain[key] : undefined;
 }
+
+/** L.12.22: يحفظ اختيار اللغة لهذا الجهاز؛ وتظهر عند الفتح التالي (startLang). */
+export function chooseLang(ls: Pick<Storage, 'setItem'>, l: Lang): void { try { ls.setItem(LANG_KEY, l); } catch { /* تخزين ممنوع: تبقى اللغة كما هي */ } }
 
 export function langOf(ls: Pick<Storage, 'getItem'>): Lang {
   let v: string | null = null;
