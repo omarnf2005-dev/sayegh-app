@@ -133,7 +133,7 @@ function literals(root) {
   const out = [];
   for (const f of walk(root)) {
     const rel = path.relative(root, f).split(path.sep).join('/');
-    if (!/\.(ts|tsx|js|jsx|css|html)$/.test(f) || rel.startsWith('admin/') || rel === 'i18n/ar-admin.ts' || rel === 'app/currency.ts') continue; // L.10: ar-admin.ts is the admin panel's own catalogue
+    if (!/\.(ts|tsx|js|jsx|css|html)$/.test(f) || rel.startsWith('admin/') || rel === 'i18n/ar-admin.ts' || rel === 'i18n/ckb-admin.ts' || rel === 'app/currency.ts') continue; // L.10: ar-admin.ts is the admin panel's own catalogue; L.12.14: so is its Kurdish ckb-admin.ts
     fs.readFileSync(f, 'utf8').split('\n').forEach((l, i) => { if (l.includes('د.ع')) out.push(rel + ':' + (i + 1)); });
   }
   return out;
@@ -147,17 +147,19 @@ test('currency: no «د.ع» written in web/src outside web/src/app/currency.ts 
   assert.match(OLD.read('core.js'), /cur=\(\)=>D\.st\.currency\|\|'د\.ع'/, 'the old app\'s cur()');
 });
 
-test('the currency guard catches «د.ع» in a screen, a helper and a comment, and leaves currency.ts and the admin panel alone', () => {
+test('the currency guard catches «د.ع» in a screen, a helper, a comment and the main Kurdish catalogue, and leaves currency.ts and the admin panel (both languages) alone', () => {
   const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'cur-'));
   const put = (rel, body) => { fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true }); fs.writeFileSync(path.join(tmp, rel), body); };
   put('app/currency.ts', "export const IQD = 'د.ع';\n");
   put('admin/Plans.tsx', "<p>سعر (د.ع)</p>\n");
   put('i18n/ar-admin.ts', "  'adm.price': 'سعر (د.ع)',\n");
+  put('i18n/ckb-admin.ts', "  'adm.price': 'نرخ (د.ع)',\n");
   put('app/ok.tsx', "<p>{CUR}</p>\n");
   assert.deepEqual(literals(tmp), []);
   put('app/Screen.tsx', "x\n<p>{f(t)} د.ع</p>\n");
   put('client/x.ts', "// السعر بالـ د.ع\n");
   put('labels/y.ts', "const c = 'د.ع';\n");
-  assert.deepEqual(literals(tmp).sort(), ['app/Screen.tsx:2', 'client/x.ts:1', 'labels/y.ts:1']);
+  put('i18n/ckb.ts', "  'x': 'نرخ (د.ع)',\n");
+  assert.deepEqual(literals(tmp).sort(), ['app/Screen.tsx:2', 'client/x.ts:1', 'i18n/ckb.ts:1', 'labels/y.ts:1']);
   fs.rmSync(tmp, { recursive: true, force: true });
 });
