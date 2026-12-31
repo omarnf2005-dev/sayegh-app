@@ -125,7 +125,7 @@ const ROUTES = [
   // --- المحاسب والمالك ---
   { name: 'سجل التدقيق', m: 'GET', p: '/audit', roles: PRIV, shape: { rows: [{ seq: 'number', t: 'number', type: 'string', user: 'string', det: 'string', reviewed: 'boolean' }] } },
   { name: 'التحقق من سلسلة التدقيق', m: 'GET', p: '/audit/verify', roles: PRIV, shape: { ok: 'boolean', count: 'number' } },
-  { name: 'تقرير اليوم', m: 'GET', p: '/reports/daily', roles: PRIV, shape: { date: 'string', invoices: 'number', total: 'number', grams: 'number', by_carat: 'object', by_origin: 'object', by_payment: { cash: 'number', card: 'number' }, scrap: { count: 'number', paid: 'number' } } },
+  { name: 'تقرير اليوم', m: 'GET', p: '/reports/daily', roles: PRIV, shape: { date: 'string', invoices: 'number', total: 'number', grams: 'number', by_carat: 'object', by_origin: 'object', by_payment: { cash: 'number', card: 'number' }, scrap: { count: 'number', paid: 'number' }, refunds: { count: 'number', total: 'number' } } },
   { name: 'قطع غير مدموغة', m: 'GET', p: '/reports/unstamped', roles: PRIV, shape: { items: 'array' } },
   { name: 'محاولات منع المخالفة', m: 'GET', p: '/reports/attempts', roles: PRIV, shape: { rows: 'array' } },
   { name: 'نظرة التشغيل', m: 'GET', p: '/ops/overview', roles: PRIV, shape: { workshops: 'array', orders: 'array', suppliers: 'array', pos: 'array', receipts: 'array', payments: 'array', eval: { suppliers: 'array', workshops: 'array' }, eval_error: 'null', server_time: 'number' } },
