@@ -1573,7 +1573,7 @@ export const ckb: Readonly<Partial<Record<Key, string>>> = {
   'retnote.7': 'بۆ پسوولەی',
   'retnote.8': 'بەروار',
   'retnote.9': 'گ · عەیار',
-  'retnote.10': 'بڕی گەڕێندراوە بە نەختینە',
+  'retnote.10': 'بڕی گەڕێندراو بە نەختینە',
   'retnote.11': 'کۆپییەکی دیجیتاڵی کە ناگۆڕدرێت.',
   'retnote.12': 'چاپکردن',
   'retnote.13': 'گەڕانەوە بۆ پسوولەکان',
