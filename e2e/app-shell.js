@@ -21,6 +21,10 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  const home=await load('/app/');
  assert.equal(home.window.document.documentElement.lang,'ar');assert.equal(home.window.document.documentElement.dir,'rtl');
  assert.ok(await until(()=>home.window.location.pathname==='/app/login'&&h1(home)==='تسجيل الدخول'),'the home needs a session: to the login (M3.4b.1)');home.window.close();
+ // L.12.0: اللغة الكردية المحفوظة تحمّل قاموسها قبل أول رسم، والمفتاح بلا نص كردي يظهر بالعربية، والاتجاه من اليمين
+ const ku=await load('/app/login',w=>{w.localStorage.setItem('dhahab_lang','ckb')});
+ assert.equal(ku.window.document.documentElement.lang,'ckb');assert.equal(ku.window.document.documentElement.dir,'rtl');
+ assert.equal(h1(ku),'تسجيل الدخول','no Kurdish text yet: Arabic');ku.window.close();
  // 2) رابط مباشر إلى شاشة غير موجودة: الصفحة نفسها، والموجّه يعرض «غير موجودة»
  const nf=await load('/app/no-such/screen');const w=nf.window;
  assert.equal(h1(nf),'الصفحة غير موجودة');

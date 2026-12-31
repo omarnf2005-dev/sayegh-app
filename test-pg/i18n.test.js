@@ -53,7 +53,6 @@ test('the ratchet: Arabic text lines outside web/src/i18n/ are the fixture\'s co
   assert.deepEqual(grew, [], 'Arabic text outside the catalogue grew (put new texts in web/src/i18n/ar.ts)');
   const fell = Object.keys(want).filter((f) => (got[f] || 0) < want[f]).map((f) => `${f}: ${want[f]} → ${got[f] || 0}`);
   assert.deepEqual(fell, [], 'texts moved to the catalogue: lower the fixture (node test-pg/lib/i18n-count.cjs --write)');
-  assert.ok(!fs.existsSync(path.join(ROOT, 'web', 'src', 'i18n', 'ckb.ts')), 'no Kurdish catalogue before the owner\'s answers (L.12)');
 });
 
 test('the counter ignores comments and keeps code', () => {
@@ -84,5 +83,36 @@ test('L.11.6 stored values: every item status and every audit type the server wr
   for (const v of vals) assert.equal(vlabel(v), v, 'in Arabic the label is the value');
   assert.equal(vlabel('منشأ سمّاه المحل'), 'منشأ سمّاه المحل', 'a value outside the table shows as it is');
   assert.equal(vlabel(null), '');
+});
+
+// L.12.0: the Kurdish (Sorani) catalogues web/src/i18n/ckb.ts and ckb-<part>.ts, filled screen by screen (owner's answers 2026-12-31)
+test('L.12.0 Kurdish catalogue: every key is an Arabic key with the same {slots}, and t() falls back to Arabic', async () => {
+  const slots = (v) => [...String(v).matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort().join(',');
+  const kfiles = fs.readdirSync(I18N).filter((f) => /^ckb(-[\w-]+)?\.ts$/.test(f));
+  assert.ok(kfiles.includes('ckb.ts'), 'the main Kurdish catalogue exists');
+  for (const f of kfiles) {
+    const cat = require(path.join(I18N, f)).ckb;
+    const base = (all.find(([n]) => n === f.replace(/^ckb/, 'ar')) || [f, {}])[1]; // ckb-<part>.ts goes with ar-<part>.ts
+    for (const [k, v] of Object.entries(cat)) {
+      assert.ok(Object.hasOwn(base, k), f + ' ' + k + ' is a key of its Arabic catalogue');
+      assert.ok(typeof v === 'string' && v.length > 0 && v === v.trim(), f + ' ' + k + ': a trimmed, non-empty text');
+      assert.equal(slots(v), slots(base[k]), f + ' ' + k + ': the same {slots} as the Arabic');
+    }
+  }
+  const L = require('../web/src/i18n/lang.ts');
+  assert.equal(L.langOf({ getItem: () => null }), 'ar');
+  assert.equal(L.langOf({ getItem: () => 'ckb' }), 'ckb');
+  assert.equal(L.langOf({ getItem: () => 'en' }), 'ar', 'an unknown language is Arabic');
+  assert.equal(L.langOf({ getItem: () => { throw new Error('blocked'); } }), 'ar');
+  await L.useLang('ckb');
+  try {
+    assert.equal(L.lang(), 'ckb');
+    assert.equal(t('net.pending', { n: 3 }), require('../web/src/i18n/ckb.ts').ckb['net.pending']?.replace('{n}', '3') ?? '3 بانتظار الإرسال', 'Kurdish if the key has a text, else Arabic');
+    const pt = partT({ 'x.one': 'نص {n}' }, { 'x.one': 'دەق {n}' });
+    assert.equal(pt('x.one', { n: 2 }), 'دەق 2', 'a part\'s Kurdish text');
+    assert.equal(partT({ 'x.one': 'نص {n}' }, {})('x.one', { n: 2 }), 'نص 2', 'no Kurdish text: the Arabic');
+  } finally { await L.useLang('ar'); }
+  assert.equal(t('net.online'), 'متصل · كل شيء محفوظ', 'back in Arabic');
+  assert.equal(partT({ 'x.one': 'نص' }, { 'x.one': 'دەق' })('x.one'), 'نص', 'in Arabic the Kurdish part text is not used');
 });
 
