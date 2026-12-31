@@ -152,3 +152,37 @@ test('L.12.16 every Kurdish part catalogue has a text for every key of its Arabi
   }
 });
 
+
+test('L.12.17 the Kurdish server messages: one text for every server key, with the same slots', () => {
+  const { SRV } = require('../lib/i18n/srv-ar.ts'), { ckb } = require('../web/src/i18n/srv-ckb.ts');
+  assert.deepEqual(Object.keys(ckb).sort(), Object.keys(SRV).sort(), 'srv-ckb.ts has exactly the keys of lib/i18n/srv-ar.ts');
+  const slots = (s) => (s.match(/\{\w+\}/g) || []).sort();
+  for (const k of Object.keys(SRV)) {
+    assert.deepEqual(slots(ckb[k]), slots(SRV[k]), k + ': the same {slots}');
+    assert.ok(ckb[k] === ckb[k].trim() && ckb[k].length > 0, k + ': trimmed and not empty');
+  }
+  assert.match(fs.readFileSync(path.join(I18N, 'lang.ts'), 'utf8'), /import\('\.\/srv-ckb\.ts'\)/, 'lang.ts loads it with Kurdish');
+});
+
+test('L.12.17 a server message shows in Kurdish by its key, with stored values labelled, and stays Arabic otherwise', async () => {
+  const L = require('../web/src/i18n/lang.ts'), { srvText } = require('../web/src/i18n/srv.ts'), { ckb } = require('../web/src/i18n/srv-ckb.ts');
+  const { createApi, ApiError } = require('../web/src/client/api.ts');
+  const msg = 'هذه القطعة غير متاحة للبيع: مباع';
+  const fail = (body) => createApi(async () => ({ ok: false, status: 409, headers: { get: () => null }, json: async () => body }), () => null);
+  const err = async (api) => { try { await api('POST', '/x'); } catch (e) { return e; } assert.fail('no error'); };
+  assert.equal(srvText(msg, 'engine.item_unavailable', { status: 'مباع' }), msg, 'Arabic: the message as it came');
+  await L.useLang('ckb');
+  try {
+    const sold = require('../web/src/i18n/values.ts').vlabel('مباع');
+    assert.notEqual(sold, 'مباع', 'the status has a Kurdish label');
+    assert.equal(srvText(msg, 'engine.item_unavailable', { status: 'مباع' }), ckb['engine.item_unavailable'].replace('{status}', sold), 'Kurdish text, status by its label');
+    assert.equal(srvText('رسالة بلا رمز'), 'رسالة بلا رمز', 'no key: Arabic');
+    assert.equal(srvText('نص', 'no.such_key'), 'نص', 'unknown key: Arabic');
+    const e = await err(fail({ error: 'X', message: 'غير موجود', key: 'http.not_found' }));
+    assert.ok(e instanceof ApiError);
+    assert.equal(e.message, ckb['http.not_found'], 'a store API error in Kurdish');
+    assert.equal(e.key, 'http.not_found');
+    assert.equal((await err(fail({ error: 'X', message: 'غير موجود' }))).message, 'غير موجود', 'no key from the server: Arabic');
+  } finally { await L.useLang('ar'); }
+  assert.equal((await err(fail({ error: 'X', message: 'غير موجود', key: 'http.not_found' }))).message, 'غير موجود', 'back in Arabic');
+});

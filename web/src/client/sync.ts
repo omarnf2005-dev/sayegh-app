@@ -8,6 +8,8 @@ import { t } from '../i18n/t.ts';
 
 // L.11: key وvars رمز رسالة الرفض وخاناتها إن كانت لها (lib/i18n/srv.ts)، وmessage النص العربي كما كان
 export type OpResult = { status: string; message?: string; code?: string; key?: string; vars?: Readonly<Record<string, string | number>>; invoice_no?: string | number };
+// L.12.17: رمز رسالة الرفض وخاناتها يُحفظان مع السطر، فيعرض «المراجعة» نصها بلغة الشاشة يوم تُفتح (srvText)، وmsg العربي كما كان.
+const srvOf = (x: OpResult): { key?: string; vars?: OpResult['vars'] } => (x.message && typeof x.key === 'string' ? { key: x.key, ...(x.vars ? { vars: x.vars } : {}) } : {});
 export type PushSummary = { sent: number; applied: number; rejected: OpResult[] };
 
 const BATCH = 50;
@@ -25,12 +27,12 @@ export async function pushAll(storage: Storage, api: Api, label: (type: string) 
       const done = new Set(batch.map((o) => o.op_id));
       results.forEach((x, i) => {
         const op = batch[i]!, ix = st.invL.findIndex((v) => v.op_id === op.op_id);
-        st.sl.unshift({ t: Date.now(), type: label(op.type), status: x.status, msg: x.message || x.code || '' });
+        st.sl.unshift({ t: Date.now(), type: label(op.type), status: x.status, msg: x.message || x.code || '', ...srvOf(x) });
         if (x.status === 'applied') {
           if (ix >= 0) { const e = st.invL.splice(ix, 1)[0]!; e.no = x.invoice_no; st.invS.unshift(e); }
         } else {
           if (ix >= 0) st.invL.splice(ix, 1);
-          st.rej.unshift({ t: Date.now(), type: label(op.type), status: x.status, msg: x.message || x.code });
+          st.rej.unshift({ t: Date.now(), type: label(op.type), status: x.status, msg: x.message || x.code, ...srvOf(x) });
         }
       });
       st.sl.length = Math.min(st.sl.length, 100);

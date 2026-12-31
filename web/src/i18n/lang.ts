@@ -19,8 +19,16 @@ const CKB_PARTS: ReadonlyArray<() => Promise<{ ckb: Catalogue }>> = [
 
 let cur: Lang = 'ar';
 let ckbMain: Catalogue = {};
+// L.12.17: رسائل الخادم بالكردية، برموز lib/i18n/srv-ar.ts (srv-ckb.ts)، في قاموس منفصل لأن رموزها قد تشبه مفاتيح الشاشات.
+let ckbSrv: Catalogue = {};
 
 export const lang = (): Lang => cur;
+
+/** L.12.17: قالب رسالة الخادم بالكردية لرمزها إن كانت اللغة كردية وله نص؛ وإلا undefined فتبقى رسالة الخادم العربية. */
+export function srvLocal(key: string): string | undefined {
+  if (cur !== 'ckb') return undefined;
+  return Object.prototype.hasOwnProperty.call(ckbSrv, key) ? ckbSrv[key] : undefined;
+}
 
 /** النص الكردي للمفتاح إن كانت اللغة كردية وللمفتاح نص فيها؛ وإلا undefined فيُستعمل العربي. */
 export function local(key: Key | string, part?: Catalogue): string | undefined {
@@ -50,8 +58,9 @@ function ckbFont(doc: Document): void {
 export async function useLang(l: Lang, doc?: Document): Promise<void> {
   if (l === 'ckb') {
     // L.12.11: قواميس الأجزاء الكردية (ckb-<الجزء>.ts) تُحمَّل مع الرئيسي، ومفاتيحها لا تتكرر بين القواميس (يثبته الحارس)، فتُجمع في واحد
-    const all = await Promise.all([import('./ckb.ts'), ...CKB_PARTS.map((f) => f())]);
+    const [srvM, ...all] = await Promise.all([import('./srv-ckb.ts'), import('./ckb.ts'), ...CKB_PARTS.map((f) => f())]);
     ckbMain = Object.assign({}, ...all.map((m) => m.ckb));
+    ckbSrv = srvM.ckb;
   }
   cur = l;
   if (doc) { doc.documentElement.lang = l; if (l === 'ckb') ckbFont(doc); }

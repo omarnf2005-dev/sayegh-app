@@ -3,8 +3,8 @@
 import { ApiError, label, load, pullState, update, type Api, type State, type Storage } from '../client/index.ts';
 import { t } from '../i18n/t.ts';
 
-export type Rej = { t: number; type: string; status: string; msg?: string };
-export type Sl = { t: number; type: string; status: string; msg?: string };
+export type Rej = { t: number; type: string; status: string; msg?: string; key?: string; vars?: Readonly<Record<string, string | number>> };
+export type Sl = { t: number; type: string; status: string; msg?: string; key?: string; vars?: Readonly<Record<string, string | number>> };
 export type Cf = { id: number; op_id?: string; reason: string; op: { type?: string }; t: number; status?: string };
 export const SL_SHOWN = 25;
 /** للمالك والبائع كما NAV في القديمة (القرار 9)، ومدير الفرع (BM.7). */
