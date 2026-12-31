@@ -9,13 +9,13 @@ import { it, invLangOf, type InvLang } from './lang.ts';
 
 export const IKEY = 'dhahab_invinfo_v1';
 export type ShowKey = 'address' | 'phone' | 'license' | 'tax_no' | 'policy' | 'stamp';
-export type Info = { address: string; phone: string; license: string; tax_no: string; policy: string; stamp: string; show: Record<ShowKey, boolean>; kurdistan: boolean };
+export type Info = { address: string; phone: string; license: string; tax_no: string; policy: string; stamp: string; show: Record<ShowKey, boolean>; kurdistan: boolean; qr: boolean };
 export const SHOW_KEYS: ShowKey[] = ['address', 'phone', 'license', 'tax_no', 'policy', 'stamp'];
 /** [المفتاح، التسمية كما في الخادم، أقصى طول]. */
 export const TEXTS: [Exclude<ShowKey, 'stamp'>, string, number][] = [['address', t('info.address'), 200], ['phone', t('info.phone'), 30], ['license', t('info.license'), 60], ['tax_no', t('info.tax_no'), 60], ['policy', t('info.policy'), 200]];
 export const STAMP_MAX = 400000, STAMP_SIDE = 400;
 const NONE: Record<ShowKey, boolean> = { address: false, phone: false, license: false, tax_no: false, policy: false, stamp: false };
-export const DEFAULT: Info = { address: '', phone: '', license: '', tax_no: '', policy: '', stamp: '', show: NONE, kurdistan: false };
+export const DEFAULT: Info = { address: '', phone: '', license: '', tax_no: '', policy: '', stamp: '', show: NONE, kurdistan: false, qr: true }; // qr (0025): يظهر ما لم يُخفه المالك
 const STAMP_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/, MARKUP = /<\s*[a-zA-Z!/?]/, CONTROL = /[\u0000-\u001f\u007f]/; // eslint-disable-line no-control-regex
 const PHONE_RE = /^\+?[0-9][0-9 -]{4,29}$/;
 
@@ -50,6 +50,7 @@ function apply(base: Info, p: Record<string, unknown>): Info {
   if (typeof p.stamp === 'string') out.stamp = p.stamp;
   if (p.show && typeof p.show === 'object') for (const k of SHOW_KEYS) { const v = (p.show as Record<string, unknown>)[k]; if (typeof v === 'boolean') out.show[k] = v; }
   if (typeof p.kurdistan === 'boolean') out.kurdistan = p.kurdistan;
+  if (typeof p.qr === 'boolean') out.qr = p.qr;
   return out;
 }
 
@@ -59,7 +60,8 @@ export const infoRead = (storage: Storage): boolean => { const s = load(storage)
 /** معلومات الفاتورة لمتجر الجلسة: ما قُرئ (أو الافتراضي)، وفوقه عمليات الطابور لهذا المتجر بترتيبها. */
 export function infoOf(storage: Storage): Info {
   const s = load(storage), sid = sidOf(s);
-  let info = stored(storage, sid) || DEFAULT;
+  const got = stored(storage, sid);
+  let info: Info = got ? { ...got, qr: got.qr !== false } : DEFAULT; // ما حُفظ قبل 0025 بلا qr: يظهر
   for (const op of s.outbox as Op[]) {
     if (op.sid && op.sid !== sid) continue;
     if (op.type === 'invoice_info.set') info = apply(info, (op.payload || {}) as Record<string, unknown>);

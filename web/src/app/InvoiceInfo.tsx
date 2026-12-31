@@ -103,6 +103,11 @@ export function InvoiceInfo() {
             <label className="flex items-start gap-2"><input id="ii_kurd" type="checkbox" className="mt-1" checked={v.kurdistan} onChange={(e) => set({ kurdistan: e.target.checked })} /> {t('invinfo.16')}</label>
             <p className="text-[13px] text-muted">{t('invinfo.17')}</p>
           </section>
+          <section aria-labelledby="ii_q" className={box}>
+            <h2 id="ii_q" className="text-title font-bold">{t('invinfo.22')}</h2>
+            <label className="flex items-start gap-2"><input id="ii_qr" type="checkbox" className="mt-1" checked={v.qr} onChange={(e) => set({ qr: e.target.checked })} /> {t('invinfo.23')}</label>
+            <p className="text-[13px] text-muted">{t('invinfo.24')}</p>
+          </section>
           <section aria-labelledby="ii_pv" id="ii_preview" className={box}>
             <h2 id="ii_pv" className="text-title font-bold">{t('invinfo.18')}</h2>
             <div className="flex flex-col items-center gap-1 rounded-ctl border border-dashed border-line p-3 text-center">

@@ -47,7 +47,7 @@ const refused = async (payload, message, code = 'INVALID', t = O) => {
 const info = async (t = O) => { const r = await call('GET', '/invoice-info', t); assert.equal(r.s, 200); delete r.s; return r; };
 const auditOf = async () => (await call('GET', '/audit?type=' + encodeURIComponent('معلومات الفاتورة'), O)).rows.map((r) => r.det);
 const NONE = { address: false, phone: false, license: false, tax_no: false, policy: false, stamp: false };
-const DEF = { address: '', phone: '', license: '', tax_no: '', policy: '', stamp: '', show: NONE, kurdistan: false };
+const DEF = { address: '', phone: '', license: '', tax_no: '', policy: '', stamp: '', show: NONE, kurdistan: false, qr: true };
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 before(async () => {
