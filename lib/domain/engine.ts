@@ -15,6 +15,9 @@ const PAYMENTS: ReadonlySet<unknown> = new Set(['cash', 'card']);
 const NETTING_KEYS = ['diff', 'difference', 'net', 'balance', 'الفرق'] as const;
 
 // L.11: رمز الرسالة وخاناتها من نص srv() (lib/i18n/srv.ts) بلا استيراد، فالوحدة نقية تبقى (test-pg/domain-ts.test.js)
+// النص العربي نفسه مع رمزه في lib/i18n/srv-ar.ts وخاناته، بلا استيراد (يقارنهما test-pg/srv-i18n.test.js)
+const keyed = (key: string, text: string, vars?: Readonly<Record<string, string | number>>): String =>
+  Object.assign(new String(text), { key, ...(vars ? { vars } : {}) });
 const carryKey = (err: Error, m: unknown): void => {
   const x = m as { key?: unknown; vars?: unknown } | null;
   if (x instanceof String && typeof x.key === 'string') Object.assign(err, { key: x.key, ...(x.vars ? { vars: x.vars } : {}) });
@@ -43,13 +46,13 @@ export const MSG = {
 export interface PaymentInput { pay?: unknown; received?: unknown; card?: unknown }
 
 export function checkPayment({ pay, received, card }: PaymentInput): void {
-  if (!PAYMENTS.has(pay)) throw new Reject('RIBA_DEFERRED', MSG.DEFERRED);
-  if (received !== true) throw new Reject('NOT_RECEIVED', MSG.NOT_RECEIVED);
-  if (pay === 'card' && !String(card || '').trim()) throw new Reject('CARD_REF', MSG.CARD_REF);
+  if (!PAYMENTS.has(pay)) throw new Reject('RIBA_DEFERRED', keyed('engine.riba_deferred', MSG.DEFERRED));
+  if (received !== true) throw new Reject('NOT_RECEIVED', keyed('engine.not_received', MSG.NOT_RECEIVED));
+  if (pay === 'card' && !String(card || '').trim()) throw new Reject('CARD_REF', keyed('engine.card_ref', MSG.CARD_REF));
 }
 
 export function checkNoNetting(payload: object): void {
-  for (const k of NETTING_KEYS) if (k in payload) throw new Reject('NETTING', MSG.NETTING);
+  for (const k of NETTING_KEYS) if (k in payload) throw new Reject('NETTING', keyed('engine.netting', MSG.NETTING));
 }
 
 /** قطعة كما تُقرأ للبيع: الحالة والمنشأ وملاحظة اختيارية. */
@@ -59,8 +62,9 @@ export interface SaleItem { status?: unknown; origin?: unknown; note?: unknown }
 export function checkSaleItems(items: Iterable<SaleItem>): void {
   for (const it of items) {
     if ((UNAVAILABLE as readonly unknown[]).includes(it.status))
-      throw new Reject('ITEM_UNAVAILABLE', `${MSG.UNAVAILABLE}: ${it.status}${it.note ? ' — ' + it.note : ''}`);
-    if (it.status === SCRAP || it.origin === SCRAP) throw new Reject('SCRAP_IN_SALE', MSG.MIXED);
+      throw new Reject('ITEM_UNAVAILABLE', it.note ? keyed('engine.item_unavailable_note', `${MSG.UNAVAILABLE}: ${it.status} — ${it.note}`, { status: String(it.status), note: String(it.note) })
+        : keyed('engine.item_unavailable', `${MSG.UNAVAILABLE}: ${it.status}`, { status: String(it.status) }));
+    if (it.status === SCRAP || it.origin === SCRAP) throw new Reject('SCRAP_IN_SALE', keyed('engine.gold_for_gold', MSG.MIXED));
   }
 }
 
@@ -82,10 +86,10 @@ export function checkAml(total: unknown, { amlUsd, usdRate, enforce }: AmlSettin
   const usd = Number(amlUsd), rate = Number(usdRate), threshold = usd * rate;
   const thrOk = Number.isFinite(usd) && usd > 0 && Number.isFinite(rate) && rate > 0 && Number.isFinite(threshold);
   if (enforce !== false) {
-    if (!totalOk) throw new Reject('TOTAL_INVALID', MSG.TOTAL);
-    if (!thrOk) throw new Reject('THRESHOLD_INVALID', MSG.THRESHOLD);
+    if (!totalOk) throw new Reject('TOTAL_INVALID', keyed('engine.total_invalid', MSG.TOTAL));
+    if (!thrOk) throw new Reject('THRESHOLD_INVALID', keyed('engine.threshold_invalid', MSG.THRESHOLD));
     // المقارنة على القيمة كما وصلت (لا على Number(total))، وفي موضعها كما كانت: `>=` يحوّلها ضمنياً.
-    if ((total as number) >= threshold && !hasId) throw new Reject('AML_ID_REQUIRED', MSG.AML);
+    if ((total as number) >= threshold && !hasId) throw new Reject('AML_ID_REQUIRED', keyed('engine.aml_id_required', MSG.AML));
     return { flagged: false, reason: null };
   }
   const reason = !totalOk ? 'TOTAL_INVALID' : !thrOk ? 'THRESHOLD_INVALID' : (total as number) >= threshold ? 'AML_ID_MISSING' : null;
@@ -99,7 +103,7 @@ export interface ItemPrice { metal: number; wage: number; stamp: number; total: 
 
 // سعر القطعة = (الوزن × سعر الغرام) + (أجرة المثقال × الوزن ÷ 5) + الوسم. الكسر خام بلا مصنعية ولا وسم.
 export function priceItem(item: PricedItem, gramPrice: number, wagePerMithqal: number | null | undefined, stampFee: number, mithqal: number = 5): ItemPrice {
-  if (!(gramPrice > 0)) throw new Reject('PRICE_NOT_SET', MSG.PRICE);
+  if (!(gramPrice > 0)) throw new Reject('PRICE_NOT_SET', keyed('engine.price_not_set', MSG.PRICE));
   const scrap = item.origin === SCRAP;
   const metal = Math.round(item.w * gramPrice);
   const wage = scrap ? 0 : Math.round((wagePerMithqal || 0) * item.w / (mithqal || 5));

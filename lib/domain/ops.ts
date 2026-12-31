@@ -11,7 +11,7 @@ import { dbErrorKind } from '../db/errors.ts';
 import { optInt } from '../../validate.js';
 import registerExt from './ext.ts';
 import { pricesAt } from './latest-price.ts';
-import { srvFields } from '../i18n/srv.ts';
+import { srv, srvFields } from '../i18n/srv.ts'; // L.11: رسائل هذا الملف في lib/i18n/srv-ar.ts
 const { Reject } = E;
 const require = createRequire(import.meta.url);
 
@@ -149,22 +149,22 @@ async function writeLines(tx?: any, store?: any, invoiceId?: any, lines?: any) {
     await tx.run(LINE_SQL, [...row, JSON.stringify(detail)]);
   }
 }
-function needPos(v?: any, name?: any, max: any = 1e9) { if (!(typeof v === 'number' && v > 0 && v <= max)) throw bad(`${name} غير صالح`); return v; }
+function needPos(v?: any, name?: any, max: any = 1e9) { if (!(typeof v === 'number' && v > 0 && v <= max)) throw bad(srv('ops.field_invalid', { name })); return v; }
 // M1.2b-H1b: عدد منتهٍ لكنه ليس عدداً صحيحاً آمناً. غير المنتهي (NaN/Infinity/نص من إعداد تالف) يبقى لـ checkAml (فشل مغلق، test11) فلا يُرفض هنا.
 const unsafeNum = (v?: any) => Number.isFinite(v) && !Number.isSafeInteger(v);
-function needCarat(k?: any) { if (!E.CARATS.includes(k)) throw bad('عيار غير صالح'); return k; }
+function needCarat(k?: any) { if (!E.CARATS.includes(k)) throw bad(srv('ops.carat_invalid')); return k; }
 
 const H: Rec = {
   async 'item.add'(c?: any, p?: any) {
     const it = p.item || p;
-    if (!ID_RE.test(it.id || '')) throw bad('معرّف القطعة غير صالح');
-    const name = String(it.name || '').trim(); if (!name || name.length > 80) throw bad('اسم القطعة مطلوب');
+    if (!ID_RE.test(it.id || '')) throw bad(srv('ops.item_id_invalid'));
+    const name = String(it.name || '').trim(); if (!name || name.length > 80) throw bad(srv('common.item_name_required'));
     needPos(it.w, 'الوزن', 100000); needCarat(it.k);
-    if (it.origin === E.SCRAP || !(await c.tx.one('SELECT 1 FROM origins WHERE store_id=? AND name=? AND active=1', [c.store, it.origin]))) throw bad('منشأ غير معرَّف أو معطَّل');
+    if (it.origin === E.SCRAP || !(await c.tx.one('SELECT 1 FROM origins WHERE store_id=? AND name=? AND active=1', [c.store, it.origin]))) throw bad(srv('common.origin_unknown'));
     const status = it.status || 'جديد';
-    if (!E.HOLD_STATUSES.includes(status)) throw bad('حالة غير صالحة عند الإضافة');
+    if (!E.HOLD_STATUSES.includes(status)) throw bad(srv('ops.add_status_invalid'));
     const ex = await c.tx.one('SELECT store_id FROM items WHERE id=? AND store_id=?', [it.id, c.store]);
-    if (ex) { if (ex.store_id !== c.store) throw bad('المعرّف مستخدم'); return { status: 'applied', note: 'exists' }; }
+    if (ex) { if (ex.store_id !== c.store) throw bad(srv('ops.id_used')); return { status: 'applied', note: 'exists' }; }
     await insertScoped(c.tx, 'INSERT INTO items(id,store_id,name,w,k,origin,status,stamped,stamp_no,barcode,note,updated_at,added_at,branch_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       [it.id, c.store, name, it.w, it.k, it.origin, status, it.stamped ? 1 : 0, it.stamp_no || null, it.barcode || 'GD' + it.id.slice(0, 8), String(it.note || '').slice(0, 120), c.t, c.t, await pickBranch(c, p)]);
     await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, it.id, c.tx)), c.tx);
@@ -172,8 +172,8 @@ const H: Rec = {
     return { status: 'applied' };
   },
   async 'item.stamp'(c?: any, p?: any) {
-    const it = await getItem(c.db, c.store, p.item_id, c.tx); if (!it) throw new Reject('NOT_FOUND', 'القطعة غير موجودة');
-    if (!String(p.stamp_no || '').trim()) throw bad('رقم الوسمة مطلوب');
+    const it = await getItem(c.db, c.store, p.item_id, c.tx); if (!it) throw new Reject('NOT_FOUND', srv('common.item_not_found'));
+    if (!String(p.stamp_no || '').trim()) throw bad(srv('ops.tag_required'));
     await c.tx.run('UPDATE items SET stamped=1,stamp_no=?,ver=ver+1,updated_at=? WHERE id=? AND store_id=?', [String(p.stamp_no).trim(), c.t, it.id, c.store]);
     await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, it.id, c.tx)), c.tx);
     await audit(c.db, c.store, c.user, 'وسم قطعة', `${it.name} · وسمة ${p.stamp_no}`, c.t, c.tx);
@@ -181,9 +181,9 @@ const H: Rec = {
   },
   async 'price.set'(c?: any, p?: any) {
     const pr = p.prices || {}, ok = (v?: any) => Number.isSafeInteger(v) && v > 0; // سقف تقني (H1): عدد صحيح آمن لعمود BIGINT
-    for (const k of E.REQUIRED_CARATS) if (!ok(pr[k])) throw bad(`سعر عيار ${k} إلزامي`);
+    for (const k of E.REQUIRED_CARATS) if (!ok(pr[k])) throw bad(srv('ops.carat_price_required', { k }));
     const given = E.CARATS.filter((k?: any) => pr[k] !== undefined && pr[k] !== null);
-    for (const k of given) if (!ok(pr[k])) throw bad(`سعر عيار ${k} غير صالح`);
+    for (const k of given) if (!ok(pr[k])) throw bad(srv('ops.carat_price_invalid', { k }));
     for (const k of given) await c.tx.run('INSERT INTO price_history(store_id,t,k,price,by,source) VALUES(?,?,?,?,?,?)', [c.store, c.t, k, pr[k], c.user, p.source === 'api' ? 'api' : 'manual']);
     await chg(c.db, c.store, 'prices', { t: c.t, prices: Object.fromEntries(given.map((k?: any) => [k, pr[k]])), by: c.user }, c.tx);
     if (p.source !== 'api') { // تعديل يدوي يوقف الجلب التلقائي مؤقتاً (Override) حتى لا يستبدله المصدر
@@ -199,8 +199,8 @@ const H: Rec = {
   async 'wage.set'(c?: any, p?: any) {
     needCarat(p.k);
     const origin = String(p.origin || '').trim();
-    if (!origin || origin === E.SCRAP) throw bad('منشأ غير صالح');
-    if (!(Number.isSafeInteger(p.fee) && p.fee >= 0)) throw bad('أجرة غير صالحة');
+    if (!origin || origin === E.SCRAP) throw bad(srv('ops.origin_invalid'));
+    if (!(Number.isSafeInteger(p.fee) && p.fee >= 0)) throw bad(srv('ops.wage_invalid'));
     const old = await c.tx.one('SELECT fee FROM wages WHERE store_id=? AND origin=? AND k=?', [c.store, origin, p.k]);
     await c.tx.run('INSERT INTO origins(store_id,name,active) VALUES(?,?,1) ON CONFLICT DO NOTHING', [c.store, origin]);
     await c.tx.run('INSERT INTO wages(store_id,origin,k,fee) VALUES(?,?,?,?) ON CONFLICT(store_id,origin,k) DO UPDATE SET fee=excluded.fee', [c.store, origin, p.k, p.fee]);
@@ -212,29 +212,29 @@ const H: Rec = {
     // unstamped (موافقة المالك الصريحة 2026-12-24): بيع قطعة غير موسومة أكّده البائع بعد التنبيه. ليس محاولة منع، فنوعه في التدقيق «تنبيه وسم»،
     // ولا يغيّر شيئاً في البيع نفسه (الخادم لا يرفض بيع غير الموسومة).
     const L: Rec = { later: 'بيع آجل/تقسيط', blocked_item: 'قطعة غير متاحة', mixed: 'كسر مع جديد', abandoned: 'قبض غير مؤكد', unstamped: 'بيع قطعة غير موسومة' };
-    if (!L[p.kind]) throw bad('نوع المحاولة غير معروف');
+    if (!L[p.kind]) throw bad(srv('ops.attempt_kind_unknown'));
     await audit(c.db, c.store, c.user, p.kind === 'abandoned' ? 'قبض غير مؤكد' : p.kind === 'unstamped' ? 'تنبيه وسم' : 'محاولة منع', `${L[p.kind]} · ${String(p.detail || '').slice(0, 200)}`, c.t, c.tx);
     return { status: 'applied' };
   },
   async 'item.setstatus'(c?: any, p?: any) {
-    const it = await getItem(c.db, c.store, p.item_id, c.tx); if (!it) throw new Reject('NOT_FOUND', 'القطعة غير موجودة');
-    if (!E.HOLD_STATUSES.includes(p.status)) throw bad('حالة غير صالحة');
-    if (!E.HOLD_STATUSES.includes(it.status)) throw new Reject('ITEM_UNAVAILABLE', 'لا يمكن تغيير حالة هذه القطعة');
+    const it = await getItem(c.db, c.store, p.item_id, c.tx); if (!it) throw new Reject('NOT_FOUND', srv('common.item_not_found'));
+    if (!E.HOLD_STATUSES.includes(p.status)) throw bad(srv('common.status_invalid'));
+    if (!E.HOLD_STATUSES.includes(it.status)) throw new Reject('ITEM_UNAVAILABLE', srv('ops.status_locked'));
     const note = p.status === 'جديد' ? '' : String(p.note || '').slice(0, 120);
     // 3b PR 3 (القرار 31-ب، L6): الحارس يكرّر الفحص السابق (الحالة الحالية من حالات الحجز)، والصفر يعطي الرفض نفسه
     const up = await c.tx.run('UPDATE items SET status=?,note=?,ver=ver+1,updated_at=? WHERE id=? AND store_id=? AND status IN (?,?,?)', [p.status, note, c.t, it.id, c.store, ...E.HOLD_STATUSES]);
-    if (Number(up.changes) !== 1) throw new Reject('ITEM_UNAVAILABLE', 'لا يمكن تغيير حالة هذه القطعة');
+    if (Number(up.changes) !== 1) throw new Reject('ITEM_UNAVAILABLE', srv('ops.status_locked'));
     await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, it.id, c.tx)), c.tx);
     await audit(c.db, c.store, c.user, 'تغيير حالة', `${it.name}: ${it.status} ← ${p.status}${note ? ' · ' + note : ''}`, c.t, c.tx);
     return { status: 'applied' };
   },
   async 'amanah.add'(c?: any, p?: any) {
-    const customer = String(p.customer || '').trim(); if (!customer || customer.length > 80) throw bad('اسم الزبون مطلوب');
+    const customer = String(p.customer || '').trim(); if (!customer || customer.length > 80) throw bad(srv('common.customer_name_required'));
     needPos(p.w, 'الوزن', 100000); needCarat(p.k);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(p.due || '')) throw bad('تاريخ الاستحقاق مطلوب');
-    if (!['فحص', 'إصلاح', 'ضمان', 'أخرى'].includes(p.reason)) throw bad('سبب الأمانة غير صالح');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(p.due || '')) throw bad(srv('ops.due_required'));
+    if (!['فحص', 'إصلاح', 'ضمان', 'أخرى'].includes(p.reason)) throw bad(srv('ops.amanah_reason_invalid'));
     const sig = p.signature ? String(p.signature) : null;
-    if (sig && (!sig.startsWith('data:image/') || sig.length > 150000)) throw bad('التوقيع غير صالح');
+    if (sig && (!sig.startsWith('data:image/') || sig.length > 150000)) throw bad(srv('ops.signature_invalid'));
     const id = ID_RE.test(p.item_id || '') ? p.item_id : 'am-' + c.op.op_id;
     if (await c.tx.one('SELECT 1 FROM items WHERE id=? AND store_id=?', [id, c.store])) return { status: 'applied', note: 'exists' };
     await insertScoped(c.tx, "INSERT INTO items(id,store_id,name,w,k,origin,status,stamped,barcode,note,updated_at,added_at,branch_id) VALUES(?,?,?,?,?,?,'أمانة',1,?,?,?,?,?)",
@@ -248,9 +248,9 @@ const H: Rec = {
   },
   async 'amanah.return'(c?: any, p?: any) {
     const a = await c.tx.one('SELECT * FROM amanat WHERE store_id=? AND item_id=? AND returned_at IS NULL', [c.store, p.item_id]);
-    if (!a) throw new Reject('NOT_FOUND', 'الأمانة غير موجودة أو سُلِّمت سابقاً');
+    if (!a) throw new Reject('NOT_FOUND', srv('ops.amanah_missing'));
     const up = await c.tx.run('UPDATE amanat SET returned_at=?,returned_by=? WHERE item_id=? AND store_id=? AND returned_at IS NULL', [c.t, c.user, a.item_id, c.store]);
-    if (Number(up.changes) !== 1) throw new Reject('NOT_FOUND', 'الأمانة غير موجودة أو سُلِّمت سابقاً'); // 3b PR 3 (L6): الرفض نفسه للفحص السابق
+    if (Number(up.changes) !== 1) throw new Reject('NOT_FOUND', srv('ops.amanah_missing')); // 3b PR 3 (L6): الرفض نفسه للفحص السابق
     await c.tx.run("UPDATE items SET status='مُسلَّمة',note=?,ver=ver+1,updated_at=? WHERE id=? AND store_id=?", ['سُلِّمت للزبون ' + a.customer, c.t, a.item_id, c.store]);
     await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, a.item_id, c.tx)), c.tx);
     await audit(c.db, c.store, c.user, 'تسليم أمانة', `${a.customer} · ${p.item_id}`, c.t, c.tx);
@@ -260,7 +260,7 @@ const H: Rec = {
     const cur = await c.tx.one('SELECT stamp_fee,aml_usd,usd_rate,scrap_pct FROM stores WHERE id=?', [c.store]);
     const lim: Rec = { stamp_fee: [0, 1e7], aml_usd: [1, 1e7], usd_rate: [100, 1e5], scrap_pct: [50, 100] }, next = { ...cur }, diff = [];
     for (const k of Object.keys(lim)) if (p[k] !== undefined) {
-      if (!Number.isInteger(p[k]) || p[k] < lim[k][0] || p[k] > lim[k][1]) throw bad(`قيمة ${k} غير صالحة`);
+      if (!Number.isInteger(p[k]) || p[k] < lim[k][0] || p[k] > lim[k][1]) throw bad(srv('common.field_value_invalid', { k }));
       if (p[k] !== cur[k]) diff.push(`${k}: ${cur[k]} ← ${p[k]}`); next[k] = p[k];
     }
     await c.tx.run('UPDATE stores SET stamp_fee=?,aml_usd=?,usd_rate=?,scrap_pct=? WHERE id=?', [next.stamp_fee, next.aml_usd, next.usd_rate, next.scrap_pct, c.store]);
@@ -270,8 +270,8 @@ const H: Rec = {
   },
   async 'origin.set'(c?: any, p?: any) {
     const row = await c.tx.one('SELECT active FROM origins WHERE store_id=? AND name=?', [c.store, String(p.name || '')]);
-    if (!row) throw new Reject('NOT_FOUND', 'المنشأ غير موجود');
-    if (typeof p.active !== 'boolean') throw bad('قيمة غير صالحة');
+    if (!row) throw new Reject('NOT_FOUND', srv('ops.origin_missing'));
+    if (typeof p.active !== 'boolean') throw bad(srv('common.value_invalid'));
     await c.tx.run('UPDATE origins SET active=? WHERE store_id=? AND name=?', [p.active ? 1 : 0, c.store, p.name]);
     await chg(c.db, c.store, 'origin', { name: p.name, active: p.active }, c.tx);
     await audit(c.db, c.store, c.user, 'تعديل منشأ', `${p.name}: ${p.active ? 'تفعيل' : 'تعطيل'}`, c.t, c.tx);
@@ -302,20 +302,20 @@ const H: Rec = {
       if (v === undefined) continue;
       if (typeof v !== 'string') throw bad(label + ': نص');
       const t = v.trim();
-      if (t.length > max) throw bad(`${label}: حتى ${max} حرف`);
+      if (t.length > max) throw bad(srv('ops.field_too_long', { label, max }));
       if (MARKUP.test(t)) throw bad(label + ': لا يُقبل HTML، اكتب نصاً عادياً');
       if (CONTROL.test(t)) throw bad(label + ': سطر واحد بلا محارف خاصة');
-      if (key === 'phone' && t && !/^\+?[0-9][0-9 -]{4,29}$/.test(t)) throw bad('الهاتف: أرقام ومسافات وشرطة، و+ في أوله إن شئت');
+      if (key === 'phone' && t && !/^\+?[0-9][0-9 -]{4,29}$/.test(t)) throw bad(srv('ops.phone_invalid'));
       if (t !== cur[col]) diff.push(label);
       next[col] = t;
     }
     if (p.stamp !== undefined) {
-      if (typeof p.stamp !== 'string' || (p.stamp && (p.stamp.length > STAMP_MAX || !STAMP_RE.test(p.stamp)))) throw bad('ختم المحل: صورة PNG أو JPEG أو WebP صغيرة');
+      if (typeof p.stamp !== 'string' || (p.stamp && (p.stamp.length > STAMP_MAX || !STAMP_RE.test(p.stamp)))) throw bad(srv('ops.stamp_invalid'));
       if (p.stamp !== cur.inv_stamp) diff.push(p.stamp ? 'ختم المحل' : 'حذف ختم المحل');
       next.inv_stamp = p.stamp;
     }
     if (p.show !== undefined) {
-      if (!p.show || typeof p.show !== 'object' || Array.isArray(p.show) || Object.entries(p.show).some(([k, v]) => !INV_SHOW.includes(k) || typeof v !== 'boolean')) throw bad('الإظهار غير صالح');
+      if (!p.show || typeof p.show !== 'object' || Array.isArray(p.show) || Object.entries(p.show).some(([k, v]) => !INV_SHOW.includes(k) || typeof v !== 'boolean')) throw bad(srv('ops.display_invalid'));
       const was = jparse(cur.inv_show) || {}, show: Record<string, boolean> = {};
       for (const k of INV_SHOW) show[k] = p.show[k] === undefined ? !!was[k] : p.show[k];
       const s = JSON.stringify(show);
@@ -323,7 +323,7 @@ const H: Rec = {
       next.inv_show = s;
     }
     if (p.kurdistan !== undefined) {
-      if (typeof p.kurdistan !== 'boolean') throw bad('إقليم كوردستان: نعم أو لا');
+      if (typeof p.kurdistan !== 'boolean') throw bad(srv('ops.kurdistan_yes_no'));
       if (+p.kurdistan !== cur.inv_kurdistan) diff.push('إقليم كوردستان: ' + (p.kurdistan ? 'نعم' : 'لا'));
       next.inv_kurdistan = +p.kurdistan;
     }
@@ -336,10 +336,10 @@ const H: Rec = {
   // (طباعة أُرسلت دون اتصال قبل التعطيل حقيقة تُسجَّل، لا خطأ).
   async 'label.printed'(c?: any, p?: any) {
     const ids = Array.isArray(p.item_ids) ? [...new Set(p.item_ids)] : [];
-    if (!ids.length || ids.length > 500 || !ids.every((x) => typeof x === 'string' && x.length > 0 && x.length <= 80)) throw bad('قائمة القطع غير صالحة (1 إلى 500 معرّف)');
+    if (!ids.length || ids.length > 500 || !ids.every((x) => typeof x === 'string' && x.length > 0 && x.length <= 80)) throw bad(srv('ops.items_1_500'));
     const names = [];
     for (const id of ids) {
-      const it = await getItem(c.db, c.store, id, c.tx); if (!it) throw new Reject('NOT_FOUND', 'القطعة غير موجودة');
+      const it = await getItem(c.db, c.store, id, c.tx); if (!it) throw new Reject('NOT_FOUND', srv('common.item_not_found'));
       await c.tx.run('INSERT INTO item_labels(store_id,item_id,t,by,n) VALUES(?,?,?,?,1) ON CONFLICT(store_id,item_id) DO UPDATE SET t=excluded.t,by=excluded.by,n=item_labels.n+1', [c.store, id, c.t, c.user]);
       names.push(it.name);
     }
@@ -349,7 +349,7 @@ const H: Rec = {
   async 'review.mark'(c?: any, p?: any) {
     // BM.4b: غير المالك (مدير الفرع) يراجع سجلات فرعه وحدها، وغيرها «غير موجود» كما يراه في القائمة
     const own = c.role !== 'owner';
-    if (!Number.isSafeInteger(p.seq) || !(await c.tx.one(`SELECT 1 FROM audit WHERE store_id=? AND seq=?${own ? ' AND branch_id=?' : ''}`, [c.store, p.seq, ...(own ? [c.branch] : [])]))) throw new Reject('NOT_FOUND', 'السجل غير موجود'); // H1: كسر seq يصل إلى BIGINT فيعطي 22P02
+    if (!Number.isSafeInteger(p.seq) || !(await c.tx.one(`SELECT 1 FROM audit WHERE store_id=? AND seq=?${own ? ' AND branch_id=?' : ''}`, [c.store, p.seq, ...(own ? [c.branch] : [])]))) throw new Reject('NOT_FOUND', srv('ops.record_missing')); // H1: كسر seq يصل إلى BIGINT فيعطي 22P02
     await c.tx.run('INSERT INTO reviews(store_id,seq,by,t) VALUES(?,?,?,?) ON CONFLICT DO NOTHING', [c.store, p.seq, c.user, c.t]);
     await audit(c.db, c.store, c.user, 'مراجعة', `تمت مراجعة السجل #${p.seq}`, c.t, c.tx);
     return { status: 'applied' };
@@ -357,31 +357,31 @@ const H: Rec = {
   async sale(c?: any, p?: any) {
     E.checkNoNetting(p);
     const ids = p.item_ids || [p.item_id];
-    if (!Array.isArray(ids) || !ids.length || ids.length > 20 || new Set(ids).size !== ids.length) throw bad('قائمة القطع غير صالحة');
+    if (!Array.isArray(ids) || !ids.length || ids.length > 20 || new Set(ids).size !== ids.length) throw bad(srv('common.items_invalid'));
     const rows: any[] = [];
     for (const id of ids) rows.push(await getItem(c.db, c.store, id, c.tx));
-    if (rows.some((r?: any) => !r)) throw new Reject('NOT_FOUND', 'قطعة غير موجودة');
+    if (rows.some((r?: any) => !r)) throw new Reject('NOT_FOUND', srv('common.item_missing'));
     E.checkSaleItems(rows);
     E.checkPayment({ pay: p.pay, received: p.received, card: p.card_no });
     // INV.3 (أجوبة المالك 7 و16): طريقة العرض تُحفظ مع الفاتورة، والمصرف أو الجهاز وآخر 4 أرقام للدفع بالبطاقة وحده، بلا رقم بطاقة
     const mode = p.print_mode === undefined ? 'detailed' : p.print_mode;
-    if (!PRINT_MODES.includes(mode)) throw bad('طريقة عرض الفاتورة غير معروفة');
+    if (!PRINT_MODES.includes(mode)) throw bad(srv('ops.print_mode_unknown'));
     const cardBank = p.card_bank === undefined || p.card_bank === '' ? null : p.card_bank, last4 = p.card_last4 === undefined || p.card_last4 === '' ? null : p.card_last4;
-    if ((cardBank !== null || last4 !== null) && p.pay !== 'card') throw bad('بيانات البطاقة للدفع بالبطاقة وحده');
-    if (cardBank !== null && (typeof cardBank !== 'string' || !cardBank.trim() || cardBank.trim().length > 40 || MARKUP.test(cardBank) || CONTROL.test(cardBank))) throw bad('المصرف أو الجهاز: سطر واحد حتى 40 حرفاً بلا HTML');
-    if (last4 !== null && !(typeof last4 === 'string' && /^[0-9]{4}$/.test(last4))) throw bad('اكتب آخر 4 أرقام من البطاقة فقط');
-    if (new Set(rows.map((r?: any) => r.branch_id)).size > 1) throw new Reject('MIXED_BRANCH', 'لا يمكن جمع قطع من فروع مختلفة في فاتورة واحدة');
+    if ((cardBank !== null || last4 !== null) && p.pay !== 'card') throw bad(srv('ops.card_only'));
+    if (cardBank !== null && (typeof cardBank !== 'string' || !cardBank.trim() || cardBank.trim().length > 40 || MARKUP.test(cardBank) || CONTROL.test(cardBank))) throw bad(srv('ops.card_bank_invalid'));
+    if (last4 !== null && !(typeof last4 === 'string' && /^[0-9]{4}$/.test(last4))) throw bad(srv('ops.card_last4'));
+    if (new Set(rows.map((r?: any) => r.branch_id)).size > 1) throw new Reject('MIXED_BRANCH', srv('ops.mixed_branches'));
     const branch = rows[0].branch_id;
-    if (c.role !== 'owner' && branch !== c.branch) throw new Reject('WRONG_BRANCH', 'هذه القطعة في فرع آخر');
+    if (c.role !== 'owner' && branch !== c.branch) throw new Reject('WRONG_BRANCH', srv('ops.item_other_branch'));
     let exNo = null;
     if (p.ex_ref || p.ex_op) { // ex_op: معرّف عملية شراء الكسر (للعمل أوفلاين قبل ترقيم الفاتورة)
       exNo = p.ex_op
         ? await c.tx.one("SELECT no FROM invoices WHERE store_id=? AND id=? AND type='scrap'", [c.store, 'inv-' + p.ex_op])
         : await c.tx.one("SELECT no FROM invoices WHERE store_id=? AND no=? AND type='scrap'", [c.store, p.ex_ref]);
-      if (!exNo) throw new Reject('EXCHANGE_REF', E.MSG.EXCHANGE_REF);
+      if (!exNo) throw new Reject('EXCHANGE_REF', srv('engine.exchange_ref'));
     }
     const sold = rows.filter((r?: any) => r.status === 'مباع');
-    if (sold.length) return { status: 'conflict', reason: 'ITEM_ALREADY_SOLD', message: `بيعت مسبقاً: ${sold.map((r) => r.name).join('، ')}` };
+    if (sold.length) { const m = srv('ops.sold_already', { names: sold.map((r) => r.name).join('، ') }); return { status: 'conflict', reason: 'ITEM_ALREADY_SOLD', message: String(m), ...srvFields(m) }; }
     const st = await c.tx.one('SELECT * FROM stores WHERE id=?', [c.store]), ov = p.wage_overrides || {};
     const lines = [];
     // PERF-3 (M1.4.10): جلب مسبق في المعاملة المقفلة نفسها بدل عبارتين لكل بند: السعر لكل عيار في وقت البيع أو قبله، وإلا آخر سعر (رجوع priceRow
@@ -391,12 +391,12 @@ const H: Rec = {
     for (const r of rows) {
       const pr = at[r.k] || { price: 0, t: 0 }, gp = pr.price;
       const o = ov[r.id] !== undefined;
-      if (o && !(Number.isSafeInteger(ov[r.id]) && ov[r.id] >= 0)) throw bad('أجرة معدّلة غير صالحة');
+      if (o && !(Number.isSafeInteger(ov[r.id]) && ov[r.id] >= 0)) throw bad(srv('ops.wage_adjusted_invalid'));
       const fee = o ? ov[r.id] : fees.get(r.origin + '|' + r.k) || 0, cost = jparse(r.cost);
       lines.push({ item: itemOut(r), gp, gp_t: pr.t, wage_override: o, fee, cost: cost ? cost.total : null, ...E.priceItem(r, gp, fee, st.stamp_fee, st.mithqal_g) });
     }
     const total = lines.reduce((a?: any, l?: any) => a + l.total, 0);
-    if (unsafeNum(total)) throw bad('الإجمالي يتجاوز الحد المسموح'); // M1.2b-H1b: سقف تقني على BIGINT. البنود غير سالبة فالمجموع ≥ أي بند، وهو يغطي البند الواحد غير الآمن (وزن×سعر) كما يغطي مجموع بنود آمنة منفردة؛ يتراجع كل شيء مع النطاق المتداخل
+    if (unsafeNum(total)) throw bad(srv('common.total_over_limit')); // M1.2b-H1b: سقف تقني على BIGINT. البنود غير سالبة فالمجموع ≥ أي بند، وهو يغطي البند الواحد غير الآمن (وزن×سعر) كما يغطي مجموع بنود آمنة منفردة؛ يتراجع كل شيء مع النطاق المتداخل
     const aml = E.checkAml(total, { amlUsd: st.aml_usd, usdRate: st.usd_rate, enforce: !!st.aml_enforce }, p.customer);
     const cid = p.cust_id && (await c.tx.one('SELECT 1 FROM customers WHERE id=? AND store_id=?', [p.cust_id, c.store])) ? p.cust_id : null;
     // 3b PR 3 (القرار 31-ب، L6): تعليم القطع مباعةً بحارس يكرّر فحص «بيعت مسبقاً» أعلاه، قبل الترقيم وإدراج الفاتورة. التحديثات في نطاق
@@ -411,7 +411,7 @@ const H: Rec = {
         }
       });
     } catch (e) { if (e !== SOLD_RACE) throw e; }
-    if (lost) return { status: 'conflict', reason: 'ITEM_ALREADY_SOLD', message: `بيعت مسبقاً: ${lost.name}` };
+    if (lost) { const m = srv('ops.sold_already', { names: lost.name }); return { status: 'conflict', reason: 'ITEM_ALREADY_SOLD', message: String(m), ...srvFields(m) }; }
     const no = await docNo(c, 'S', branch);
     await c.tx.run('INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,card_no,received,customer,ex_ref,device,cust_id,branch_id,aml_flag,print_mode,card_bank,card_last4,recorded_at) VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?)',
       ['inv-' + c.op.op_id, c.store, no, 'sale', c.t, c.user, JSON.stringify(lines), total, p.pay, p.card_no || null, p.customer ? JSON.stringify(p.customer) : null, exNo ? exNo.no : null, c.op.device || null, cid, branch, aml.reason, mode, cardBank && cardBank.trim(), last4, c.now]);
@@ -434,7 +434,7 @@ const H: Rec = {
   async 'scrap.buy'(c?: any, p?: any) {
     E.checkNoNetting(p);
     needPos(p.w, 'الوزن', 100000); needCarat(p.k); needPos(p.price, 'سعر الغرام');
-    if (p.pay && p.pay !== 'cash') throw new Reject('RIBA_DEFERRED', E.MSG.DEFERRED);
+    if (p.pay && p.pay !== 'cash') throw new Reject('RIBA_DEFERRED', srv('engine.riba_deferred'));
     E.checkPayment({ pay: 'cash', received: p.received });
     // M1.2b-H1b: total محدود دائماً بـ needPos (الوزن ≤ 1e5 والسعر ≤ 1e9 ⇒ ≤ 1e14 < 2^53) فلا حاجة لفحص سلامة إضافي؛ سعر الغرام الكسري (N22) قرار مالك معلّق
     const id = 'ks-' + c.op.op_id, total = Math.round(p.w * p.price), br = await pickBranch(c, p), no = await docNo(c, 'KS', br);
@@ -458,25 +458,25 @@ const H: Rec = {
   // للمالك، ولمدير الفرع في فرع الفاتورة وحده.
   async 'sale.return'(c?: any, p?: any) {
     const inv = await c.tx.one('SELECT id,no,type,branch_id,lines FROM invoices WHERE store_id=? AND id=?', [c.store, String(p.invoice_id || '')]);
-    if (!inv || inv.type !== 'sale') throw bad('فاتورة البيع غير موجودة');
+    if (!inv || inv.type !== 'sale') throw bad(srv('ops.sale_missing'));
     const br = inv.branch_id || 'main';
-    if (c.role !== 'owner' && br !== c.branch) throw new Reject('WRONG_BRANCH', 'هذه الفاتورة في فرع آخر');
+    if (c.role !== 'owner' && br !== c.branch) throw new Reject('WRONG_BRANCH', srv('ops.invoice_other_branch'));
     const ids = Array.isArray(p.item_ids) ? p.item_ids.map((x?: any) => String(x)) : [];
-    if (!ids.length) throw bad('اختر القطع المرتجعة');
-    if (new Set(ids).size !== ids.length) throw bad('القطعة مكررة في المرتجع');
+    if (!ids.length) throw bad(srv('ops.return_pick_items'));
+    if (new Set(ids).size !== ids.length) throw bad(srv('ops.return_item_twice'));
     const sold = new Map((jparse(inv.lines, []) as any[]).map((l?: any) => [String(l.item && l.item.id), l]));
-    for (const id of ids) if (!sold.has(id)) throw bad('هذه القطعة ليست في الفاتورة');
+    for (const id of ids) if (!sold.has(id)) throw bad(srv('ops.item_not_in_invoice'));
     for (const id of ids) {
-      if (await c.tx.one('SELECT 1 FROM sale_return_lines WHERE store_id=? AND invoice_id=? AND item_id=?', [c.store, inv.id, id])) throw new Reject('RETURNED', 'هذه القطعة أُرجعت من قبل');
+      if (await c.tx.one('SELECT 1 FROM sale_return_lines WHERE store_id=? AND invoice_id=? AND item_id=?', [c.store, inv.id, id])) throw new Reject('RETURNED', srv('ops.item_returned'));
     }
     const total = ids.reduce((s: number, id: string) => s + Number(sold.get(id).total), 0);
-    if (!Number.isSafeInteger(total) || total < 0) throw bad('مبلغ المرتجع غير صالح');
+    if (!Number.isSafeInteger(total) || total < 0) throw bad(srv('ops.return_amount_invalid'));
     const id = 'ret-' + c.op.op_id, no = await docNo(c, 'R', br), cur = (await c.tx.one('SELECT currency FROM stores WHERE id=?', [c.store])).currency;
     await c.tx.run('INSERT INTO sale_returns(id,store_id,no,invoice_id,t,by,total,branch_id,device,recorded_at) VALUES(?,?,?,?,?,?,?,?,?,?)', [id, c.store, no, inv.id, c.t, c.user, total, br, c.op.device || null, c.now]);
     for (const [i, it] of ids.entries()) {
       await c.tx.run('INSERT INTO sale_return_lines(return_id,line_no,store_id,invoice_id,item_id,total) VALUES(?,?,?,?,?,?)', [id, i + 1, c.store, inv.id, it, Number(sold.get(it).total)]);
       const up = await c.tx.run("UPDATE items SET ver=ver+1,status='جديد',updated_at=? WHERE id=? AND store_id=? AND status='مباع'", [c.t, it, c.store]);
-      if (Number(up.changes) !== 1) throw new Reject('ITEM_STATE', 'هذه القطعة ليست مباعة الآن');
+      if (Number(up.changes) !== 1) throw new Reject('ITEM_STATE', srv('ops.item_not_sold'));
       await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, it, c.tx)), c.tx);
     }
     await audit(c.db, c.store, c.user, 'مرتجع بيع', `${no} · عن ${inv.no} · ${total} ${cur} · ${ids.length} قطعة نقداً`, c.t, c.tx);
@@ -503,10 +503,10 @@ async function applyOp(db?: any, ctx?: any, op?: any, parent?: any) {
     const c = { db, store: ctx.store, user: ctx.user.name, role: ctx.user.role, branch: ctx.user.branch_id || 'main', t, now, op }; // INV.8: now وقت الخادم لـ recorded_at
     let res;
     try {
-      if (!ID_RE.test(op.op_id || '')) throw bad('معرّف العملية غير صالح');
-      if (!ROLE_OPS[ctx.user.role] || !ROLE_OPS[ctx.user.role].has(op.type)) throw new Reject('FORBIDDEN', 'لا تملك صلاحية هذه العملية');
-      if (!H[op.type]) throw bad('نوع عملية غير معروف');
-      if (badT) throw bad('وقت العملية غير صالح'); // M1.2b-H1b: بعد فحص الصلاحية ونوع العملية (غير المخوَّل يتلقى FORBIDDEN لا رسالة الوقت) وقبل guardOp
+      if (!ID_RE.test(op.op_id || '')) throw bad(srv('ops.op_id_invalid'));
+      if (!ROLE_OPS[ctx.user.role] || !ROLE_OPS[ctx.user.role].has(op.type)) throw new Reject('FORBIDDEN', srv('ops.forbidden'));
+      if (!H[op.type]) throw bad(srv('ops.op_type_unknown'));
+      if (badT) throw bad(srv('ops.op_time_invalid')); // M1.2b-H1b: بعد فحص الصلاحية ونوع العملية (غير المخوَّل يتلقى FORBIDDEN لا رسالة الوقت) وقبل guardOp
       const gd = await require('./billing.ts').guardOp(db, ctx.store, op, t, now, tx); // الاشتراك: قراءة فقط/ميزة/حد الفروع
       if (gd) throw new Reject(gd.code, gd.message);
       res = await tx.tx(async (h?: any) => H[op.type]({ ...c, tx: h }, op.payload || {}));
