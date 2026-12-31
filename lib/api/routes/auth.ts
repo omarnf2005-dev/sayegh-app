@@ -3,6 +3,7 @@
 import { createRequire } from 'node:module';
 import * as users from '../../domain/users.ts';
 import { makeToken } from '../../auth/token.ts';
+import { srv } from '../../i18n/srv.ts';
 
 const require = createRequire(import.meta.url); // google.ts يُحمَّل داخل register كما كان يُحمَّل داخل createApp
 
@@ -12,9 +13,9 @@ function register(R?: any, { db, HttpErr, opts, fails }: any = {}) {
   const issue = async (u?: any, storeName?: any) => ({ token: makeToken({ ...u, sess_ver: await users.sessVerOf(db, u) }), user: { name: u.name, role: u.role }, store_id: u.store_id, store_name: storeName });
   const gclient = () => (opts.googleClientId !== undefined ? opts.googleClientId : process.env.GOOGLE_CLIENT_ID || '');
   const gverify = async (cred?: any) => {
-    if (!gclient()) throw new HttpErr(503, 'تسجيل Google غير مُفعَّل على الخادم (اضبط GOOGLE_CLIENT_ID)', 'GOOGLE_OFF');
+    if (!gclient()) throw new HttpErr(503, srv('auth.google_off'), 'GOOGLE_OFF');
     try { return await google.verifyIdToken(cred, { clientId: gclient(), fetchImpl: opts.googleFetch || fetch }); }
-    catch (e: any) { throw new HttpErr(401, 'تعذّر التحقق من حساب Google: ' + e.message, 'GOOGLE'); }
+    catch (e: any) { throw new HttpErr(401, srv('auth.google_failed', { reason: String(e.message), ...(typeof e.key === 'string' ? { reason_key: e.key } : {}) }), 'GOOGLE'); } // L.11: سبب الرفض ورمزه
   };
 
   R('GET', '/health', async () => ({ ok: true, t: Date.now() }));

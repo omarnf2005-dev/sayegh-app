@@ -19,7 +19,7 @@ const { SRV } = require('../lib/i18n/srv-ar.ts');
 const S = require('../lib/i18n/srv.ts');
 const { counts, files, FIXTURE, ROOT } = require('./lib/srv-i18n-count.cjs');
 
-const USE = /\bsrv\(\s*'([\w.]+)'|\bSRV\[\s*'([\w.]+)'\s*\]/g;
+const USE = /\b(?:srv|gerr)\(\s*'([\w.]+)'|\bSRV\[\s*'([\w.]+)'\s*\]/g;
 const used = () => {
   const out = new Map();
   for (const p of files()) {
