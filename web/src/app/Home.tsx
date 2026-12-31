@@ -50,7 +50,7 @@ export function Home() {
       <section aria-label={t('home.12')} className="flex flex-col rounded-[14px] border border-line bg-card md:flex-row">
         <div className="flex flex-col gap-0.5 border-line p-3.5 md:w-[190px] md:border-e">
           <b>{t('home.12')}</b>
-          <span className="text-[13px] text-muted">{pt ? (ph[0]?.by ? t('home.11') + ' ' + ph[0].by + ' ' : t('home.13') + ' ') + tm(pt) : t('home.14')}</span>
+          <span className="text-[13px] text-muted">{pt ? (ph[0]?.by ? t('home.11b') + ' ' + ph[0].by + ' ' : t('home.13') + ' ') + tm(pt) : t('home.14')}</span>
           {owner ? <Link to="/prices" className="text-[13px] font-bold">{t('home.15')}</Link> : null}
         </div>
         <div className="grid flex-1 grid-cols-2 md:grid-cols-4">
