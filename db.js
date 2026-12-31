@@ -27,6 +27,7 @@ const EXTRA = {
   wa_queue: ['supplier_id TEXT', 'workshop_id TEXT'], // P4-S.4 (0011_wa_partners.sql): رسائل واتساب للموردين والورش
   audit: ['branch_id TEXT'], conflicts: ['branch_id TEXT'], // BM.4 (0015_branch_scope.sql): فرع السجل والتعارض
   branches: ['no INTEGER'], // INV.2 (0016_doc_counters.sql): رقم الفرع في رقم الفاتورة، والرئيسي 1 بلا قيمة
+  platform_messages: ['title_ckb TEXT', 'body_ckb TEXT'], // L.12.18 (0023_message_ckb.sql): العنوان والنص بالكردية، اختياريان معاً
 };
 const cols = (t) => EXTRA[t].map((c) => ', ' + c).join('');
 
@@ -190,7 +191,7 @@ CREATE TABLE IF NOT EXISTS platform_messages(
   target TEXT NOT NULL DEFAULT '{"all":true}', starts_at INTEGER NOT NULL, ends_at INTEGER, dismissible INTEGER NOT NULL DEFAULT 1,
   status TEXT NOT NULL CHECK(status IN ('draft','scheduled','active','expired','cancelled')),
   source TEXT NOT NULL DEFAULT 'admin' CHECK(source IN ('admin','lifecycle')), lifecycle_key TEXT UNIQUE,
-  created_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+  created_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL${cols('platform_messages')},
   CHECK(ends_at IS NULL OR ends_at > starts_at), CHECK((source = 'lifecycle') = (lifecycle_key IS NOT NULL)));
 CREATE INDEX IF NOT EXISTS ix_pmsg_status ON platform_messages(status, starts_at);
 CREATE TABLE IF NOT EXISTS message_deliveries(

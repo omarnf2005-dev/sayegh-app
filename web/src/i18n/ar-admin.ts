@@ -270,6 +270,10 @@ export const ar = {
   'adm_messages.46': 'الرسائل',
   'adm_messages.47': 'لا رسائل بعد.',
   'adm_messages.48': 'عرض المزيد',
+  'adm_messages.49': 'العنوان بالكردية (اختياري، سطر واحد)',
+  'adm_messages.50': 'النص بالكردية (اختياري)',
+  'adm_messages.51': 'تظهر بالكردية للمتاجر التي تستعمل الكردية. اكتب العنوان والنص معاً، أو اتركهما فارغين فتظهر لها العربية.',
+  'adm_messages.52': 'بالكردية:',
   // web/src/admin/MethodForm.tsx
   'adm_methodform.1': 'تم الحفظ',
   'adm_methodform.2': 'تعديل طريقة استلام',
@@ -716,6 +720,9 @@ export const ar = {
   'adm_messages_m.33': 'الحالات:',
   'adm_messages_m.34': 'متاجر:',
   'adm_messages_m.35': 'نص الرسالة «{l}»: من 1 إلى {LIFE_MAX} حرف، سطر واحد بلا HTML',
+  'adm_messages_m.36': 'العنوان والنص بالكردية: اكتبهما معاً أو اتركهما فارغين',
+  'adm_messages_m.37': 'العنوان بالكردية',
+  'adm_messages_m.38': 'النص بالكردية',
   // web/src/admin/parts.tsx
   'adm_parts.1': 'حالات الاشتراك',
   // web/src/admin/pay.ts

@@ -100,6 +100,17 @@ const local=t=>{const d=new Date(t+3*3600e3),p=n=>String(n).padStart(2,'0');retu
  s.w.close();s=await screen('/app/admin/messages',so);
  assert.ok(await until(()=>s.row('عرض الشهر')&&/نشطة/.test(s.row('عرض الشهر').textContent)),'active');
  assert.ok(/المستهدف الآن 3 · سُلِّمت 1 · قُرئت 1 · أُغلقت 0/.test(s.row('عرض الشهر').textContent),'the counts: '+s.row('عرض الشهر').textContent);
+ // L.12.18: العنوان والنص بالكردية، اختياريان معاً، ومعاينتهما بالكردية
+ s.click(s.btn('+ رسالة جديدة'));assert.ok(await until(()=>s.$('#mg_title_ckb')&&s.$('#mg_body_ckb')),'the two Kurdish fields');
+ s.setVal('#mg_title','تحديث');s.setVal('#mg_body','نص عربي');s.setVal('#mg_title_ckb','نوێکردنەوە');
+ assert.ok(await until(()=>pv().length===2&&pv()[1].closest('[lang="ckb"]')&&pv()[1].querySelector('h3').textContent==='نوێکردنەوە'),'the Kurdish preview');
+ const before=posts();s.click(s.btn('حفظ مسودة'));
+ assert.ok(await until(()=>s.note()==='العنوان والنص بالكردية: اكتبهما معاً أو اتركهما فارغين'),'both or neither, before the request: '+s.note());assert.equal(posts(),before);
+ s.setVal('#mg_body_ckb','دەقی کوردی');s.click(s.btn('حفظ مسودة'));
+ assert.ok(await until(()=>s.note()==='حُفظت المسودة.'&&s.row('تحديث')),'saved with Kurdish');
+ const mck=await db.prepare("SELECT title_ckb, body_ckb FROM platform_messages WHERE title='تحديث'").get();
+ assert.equal(mck.title_ckb,'نوێکردنەوە');assert.equal(mck.body_ckb,'دەقی کوردی');
+ s.click(s.btn('تعديل',s.row('تحديث')));assert.ok(await until(()=>s.$('#mg_title_ckb').value==='نوێکردنەوە'),'an edit opens with them');
  // نسخ وإلغاء
  s.click(s.btn('نسخ',s.row('عرض الشهر')));assert.ok(await until(()=>s.note()==='نُسخت الرسالة مسودةً جديدة.'));
  assert.ok(await until(()=>[...s.d.querySelectorAll('#mg_list li')].filter(l=>l.querySelector('b').textContent==='عرض الشهر').length===2),'the copy listed');

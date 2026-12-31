@@ -44,6 +44,16 @@ function checkText(v: unknown, label: string, max: number, lines: boolean): stri
   return s;
 }
 
+/** L.12.18: العنوان والنص بالكردية، اختياريان معاً: كلاهما أو لا شيء (الفارغ غائب)، وبفحص العربي نفسه. لا شيء = {}، فيبقى الجواب كما كان. */
+function ckbPair(b: Rec): Rec {
+  const has = (v: unknown) => v !== undefined && v !== null && !(typeof v === 'string' && v.trim() === '');
+  const ht = has(b.title_ckb), hb = has(b.body_ckb);
+  need(ht === hb, 'BAD_TEXT', srv('messages.ckb_pair'));
+  if (!ht) return {};
+  return { title_ckb: checkText(b.title_ckb, String(srv('messages.label_title_ckb')), TITLE_MAX, false), body_ckb: checkText(b.body_ckb, String(srv('messages.label_body_ckb')), BODY_MAX, true) };
+}
+const ckbOf = (m: Rec): Rec => (m.title_ckb != null && m.body_ckb != null ? { title_ckb: m.title_ckb, body_ckb: m.body_ckb } : {});
+
 /** الاستهداف المخزّن: مفتاح واحد بقائمة غير فارغة، أو all. */
 export function parseTarget(v: unknown): Rec {
   need(v && typeof v === 'object' && !Array.isArray(v), 'BAD_TARGET', srv('messages.target_invalid'));
@@ -79,6 +89,7 @@ export function effectiveStatus(m: Rec, now: number): string {
 export function validate(b: Rec, now: number): Rec {
   need(b && typeof b === 'object', 'BAD_REQUEST', srv('messages.request_invalid'));
   const title = checkText(b.title, 'العنوان', TITLE_MAX, false), body = checkText(b.body, 'النص', BODY_MAX, true);
+  const ckb = ckbPair(b);
   need(KINDS.includes(b.kind), 'BAD_KIND', srv('ext.message_kind_invalid'));
   const target = parseTarget(b.target === undefined ? { all: true } : b.target);
   const starts_at = b.starts_at === undefined || b.starts_at === null ? now : b.starts_at;
@@ -87,11 +98,11 @@ export function validate(b: Rec, now: number): Rec {
   need(ends_at === null || (safeInt(ends_at) && ends_at > starts_at), 'BAD_TIME', srv('messages.end_after_start'));
   need(b.dismissible === undefined || typeof b.dismissible === 'boolean', 'BAD_REQUEST', srv('messages.dismissible_yes_no'));
   const dismissible = b.dismissible !== false; // يختارها مالك المنصة؛ والافتراض قابلة للإغلاق
-  return { title, body, kind: b.kind, target, starts_at, ends_at, dismissible };
+  return { title, body, ...ckb, kind: b.kind, target, starts_at, ends_at, dismissible };
 }
 
 const out = (m: Rec, now: number, stats?: Rec) => ({
-  id: m.id, title: m.title, body: m.body, kind: m.kind, target: jp(m.target, {}), starts_at: m.starts_at, ends_at: m.ends_at,
+  id: m.id, title: m.title, body: m.body, ...ckbOf(m), kind: m.kind, target: jp(m.target, {}), starts_at: m.starts_at, ends_at: m.ends_at,
   dismissible: !!m.dismissible, status: effectiveStatus(m, now), source: m.source, created_by: m.created_by, created_at: m.created_at, updated_at: m.updated_at,
   ...(stats ? { stats } : {}),
 });
@@ -106,16 +117,16 @@ async function getRow(db: any, id: unknown, tx?: any) {
 /** رسالة جديدة: مسودة، أو منشورة (scheduled) إن طُلب النشر. */
 export async function create(db: any, b: Rec, admin: string, now: number) {
   const v = validate(b, now), id = crypto.randomUUID(), status = b.publish === true ? 'scheduled' : 'draft';
-  await clientOf(db).run('INSERT INTO platform_messages(id,title,body,kind,target,starts_at,ends_at,dismissible,status,source,lifecycle_key,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-    [id, v.title, v.body, v.kind, JSON.stringify(v.target), v.starts_at, v.ends_at, v.dismissible ? 1 : 0, status, 'admin', null, admin, now, now]);
+  await clientOf(db).run('INSERT INTO platform_messages(id,title,body,title_ckb,body_ckb,kind,target,starts_at,ends_at,dismissible,status,source,lifecycle_key,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    [id, v.title, v.body, v.title_ckb ?? null, v.body_ckb ?? null, v.kind, JSON.stringify(v.target), v.starts_at, v.ends_at, v.dismissible ? 1 : 0, status, 'admin', null, admin, now, now]);
   return out(await getRow(db, id), now);
 }
 
 /** تعديل المسودة وحدها؛ المنشورة تُلغى وتُنسخ. */
 export async function update(db: any, id: unknown, b: Rec, now: number) {
   const v = validate(b, now);
-  const r = await clientOf(db).run("UPDATE platform_messages SET title=?,body=?,kind=?,target=?,starts_at=?,ends_at=?,dismissible=?,updated_at=? WHERE id=? AND status='draft' AND source='admin'",
-    [v.title, v.body, v.kind, JSON.stringify(v.target), v.starts_at, v.ends_at, v.dismissible ? 1 : 0, now, String(id ?? '')]);
+  const r = await clientOf(db).run("UPDATE platform_messages SET title=?,body=?,title_ckb=?,body_ckb=?,kind=?,target=?,starts_at=?,ends_at=?,dismissible=?,updated_at=? WHERE id=? AND status='draft' AND source='admin'",
+    [v.title, v.body, v.title_ckb ?? null, v.body_ckb ?? null, v.kind, JSON.stringify(v.target), v.starts_at, v.ends_at, v.dismissible ? 1 : 0, now, String(id ?? '')]);
   if (Number(r.changes) !== 1) { await getRow(db, id); throw err('NOT_DRAFT', srv('messages.edit_draft_only')); }
   return out(await getRow(db, id), now);
 }
@@ -137,7 +148,7 @@ export async function cancel(db: any, id: unknown, now: number) {
 /** نسخة مسودة من رسالة (لمالك المنصة، ولو كانت رسالة دورة). */
 export async function duplicate(db: any, id: unknown, admin: string, now: number) {
   const m = await getRow(db, id);
-  return create(db, { title: m.title, body: m.body, kind: m.kind, target: jp(m.target, { all: true }), starts_at: Math.max(now, m.starts_at), ends_at: m.ends_at != null && m.ends_at > Math.max(now, m.starts_at) ? m.ends_at : null, dismissible: !!m.dismissible }, admin, now);
+  return create(db, { title: m.title, body: m.body, ...ckbOf(m), kind: m.kind, target: jp(m.target, { all: true }), starts_at: Math.max(now, m.starts_at), ends_at: m.ends_at != null && m.ends_at > Math.max(now, m.starts_at) ? m.ends_at : null, dismissible: !!m.dismissible }, admin, now);
 }
 
 /** عدد المتاجر التي يطابقها الاستهداف الآن (لعدّ اللوحة الحي). */
@@ -198,7 +209,7 @@ export async function storeMessages(db: any, store: string, userId: string, now:
     }
     const list = shown.map((m) => {
       const a = acts.get(m.id) || new Set();
-      return { id: m.id, title: m.title, body: m.body, kind: m.kind, starts_at: m.starts_at, ends_at: m.ends_at, dismissible: !!m.dismissible,
+      return { id: m.id, title: m.title, body: m.body, ...ckbOf(m), kind: m.kind, starts_at: m.starts_at, ends_at: m.ends_at, dismissible: !!m.dismissible,
         delivered_at: delivered.get(m.id), read: a.has('read') || a.has('dismissed'), dismissed: a.has('dismissed'), banner: BANNER.has(m.kind) && !a.has('dismissed') };
     }).reverse(); // الأحدث أولاً
     return { messages: list, unread: list.filter((m) => !m.read).length };

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert } from '../ui/Alert.tsx';
 import { MessageView } from '../msg/MessageView.tsx';
-import { listOrder } from './notices.ts';
+import { listOrder, shownOf } from './notices.ts';
 import { readShown, refreshNotices, useNotices } from './useNotices.ts';
 import { AppShell } from './AppShell.tsx';
 import { Close } from './NoticeBar.tsx';
@@ -33,7 +33,7 @@ export function Notices() {
           <ul id="nt_list" className="flex flex-col gap-2">
             {list.map((m) => (
               <li key={m.id}>
-                <MessageView m={m} actions={
+                <MessageView m={shownOf(m)} actions={
                   <>
                     {fresh.current && fresh.current.has(m.id) ? <span className="rounded-full bg-gold/20 px-2 text-[12px] font-bold text-gold-ink">{t('notices.5')}</span> : null}
                     {m.dismissible && !m.dismissed ? <Close id={m.id} onErr={setErr} /> : m.dismissed ? <span className="text-[12px] text-muted">{t('notices.6')}</span> : null}

@@ -8,9 +8,10 @@ export type Stats = { targeted: number; delivered: number; read: number; dismiss
 export type AdminMsg = Shown & {
   id: string; target: Target; starts_at: number; ends_at: number | null; dismissible: boolean;
   status: string; source: string; created_by: string; created_at: number; stats?: Stats;
+  title_ckb?: string; body_ckb?: string; // L.12.18: بالكردية، اختياريان معاً
 };
 export type Mode = 'all' | 'plans' | 'states' | 'stores';
-export type Form = { title: string; body: string; kind: string; mode: Mode; plans: string[]; states: string[]; stores: string; starts: string; ends: string; dismissible: boolean };
+export type Form = { title: string; body: string; title_ckb: string; body_ckb: string; kind: string; mode: Mode; plans: string[]; states: string[]; stores: string; starts: string; ends: string; dismissible: boolean };
 
 export const TITLE_MAX = 120, BODY_MAX = 2000, TARGET_MAX = 500;
 export const STATUS: Record<string, string> = { draft: t('adm_messages_m.1'), scheduled: t('adm_messages_m.2'), active: t('adm_messages_m.3'), expired: t('adm_messages_m.4'), cancelled: t('adm_messages_m.5') };
@@ -43,11 +44,11 @@ const BGDT = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baghdad', day: '
 export const bgdt = (tv: number): string => BGDT.format(new Date(tv)).replace(',', '');
 
 // ===== النموذج =====
-export const emptyForm = (now: number): Form => ({ title: '', body: '', kind: 'info', mode: 'all', plans: [], states: [], stores: '', starts: toLocal(now), ends: '', dismissible: true });
+export const emptyForm = (now: number): Form => ({ title: '', body: '', title_ckb: '', body_ckb: '', kind: 'info', mode: 'all', plans: [], states: [], stores: '', starts: toLocal(now), ends: '', dismissible: true });
 export function formOf(m: AdminMsg): Form {
   const tv = m.target as Record<string, unknown>, mode = (['plans', 'states', 'stores'].find((k) => k in tv) || 'all') as Mode;
   return {
-    title: m.title, body: m.body, kind: m.kind, mode, plans: mode === 'plans' ? [...(tv.plans as string[])] : [], states: mode === 'states' ? [...(tv.states as string[])] : [],
+    title: m.title, body: m.body, title_ckb: m.title_ckb || '', body_ckb: m.body_ckb || '', kind: m.kind, mode, plans: mode === 'plans' ? [...(tv.plans as string[])] : [], states: mode === 'states' ? [...(tv.states as string[])] : [],
     stores: mode === 'stores' ? (tv.stores as string[]).join('\n') : '', starts: toLocal(m.starts_at), ends: m.ends_at == null ? '' : toLocal(m.ends_at), dismissible: m.dismissible,
   };
 }
@@ -71,20 +72,28 @@ export function textProblem(v: string, label: string, max: number, lines: boolea
   if (CONTROL.test(s) || (!lines && s.includes('\n'))) return t('adm_messages_m.25', { label });
   return '';
 }
-export type Body = { title: string; body: string; kind: string; target: Target; starts_at: number; ends_at: number | null; dismissible: boolean };
+export type Body = { title: string; body: string; title_ckb?: string; body_ckb?: string; kind: string; target: Target; starts_at: number; ends_at: number | null; dismissible: boolean };
 /** حمولة الإنشاء والتعديل، أو أول رسالة رفض كرسالة الخادم، قبل أي طلب. */
 export function bodyOf(f: Form): { body: Body } | { error: string } {
   const p = textProblem(f.title, t('adm_messages_m.26'), TITLE_MAX, false) || textProblem(f.body, t('adm_messages_m.27'), BODY_MAX, true);
   if (p) return { error: p };
+  // L.12.18: العنوان والنص بالكردية، كـ ckbPair في الخادم: كلاهما أو لا شيء، وبفحص العربي نفسه
+  const tk = f.title_ckb.trim(), bk = f.body_ckb.trim();
+  if (!tk !== !bk) return { error: t('adm_messages_m.36') };
+  const pk = tk ? textProblem(f.title_ckb, t('adm_messages_m.37'), TITLE_MAX, false) || textProblem(f.body_ckb, t('adm_messages_m.38'), BODY_MAX, true) : '';
+  if (pk) return { error: pk };
   const tv = targetOf(f);
   if ('error' in tv) return tv;
   const starts = fromLocal(f.starts);
   if (starts == null) return { error: t('adm_messages_m.28') };
   const ends = f.ends.trim() ? fromLocal(f.ends) : null;
   if (f.ends.trim() && (ends == null || ends <= starts)) return { error: t('adm_messages_m.29') };
-  return { body: { title: f.title.replace(/\r\n?/g, '\n').trim(), body: f.body.replace(/\r\n?/g, '\n').trim(), kind: f.kind, target: tv.target, starts_at: starts, ends_at: ends, dismissible: f.dismissible } };
+  const ckb = tk ? { title_ckb: f.title_ckb.replace(/\r\n?/g, '\n').trim(), body_ckb: f.body_ckb.replace(/\r\n?/g, '\n').trim() } : {};
+  return { body: { title: f.title.replace(/\r\n?/g, '\n').trim(), body: f.body.replace(/\r\n?/g, '\n').trim(), ...ckb, kind: f.kind, target: tv.target, starts_at: starts, ends_at: ends, dismissible: f.dismissible } };
 }
 /** الرسالة كما يراها المتجر، للمعاينة. */
+/** L.12.18: المعاينة بالكردية حين كُتب العنوان أو النص بالكردية، وإلا null. */
+export const previewCkbOf = (f: Form): Shown | null => (f.title_ckb.trim() || f.body_ckb.trim() ? { title: f.title_ckb.trim() || t('adm_messages_m.30'), body: f.body_ckb.trim() || t('adm_messages_m.31'), kind: f.kind, starts_at: fromLocal(f.starts) } : null);
 export const previewOf = (f: Form): Shown => ({ title: f.title.trim() || t('adm_messages_m.30'), body: f.body.trim() || t('adm_messages_m.31'), kind: f.kind, starts_at: fromLocal(f.starts) });
 /** هل تظهر في الشريط (التحذير والحرجة، كـ BANNER في الخادم). */
 export const inBanner = (kind: string): boolean => kind === 'warning' || kind === 'critical';
