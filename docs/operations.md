@@ -55,10 +55,11 @@
 ## 4) مالك المنصة ومديروها
 
 - **أول مالك:** في طرفية تفاعلية: `npm run admin:create -- <اسم المدير>`. كلمة المرور تُطلب بلا صدى، ولا تُمرَّر وسيطاً ولا متغير بيئة. ويقرأ القاعدة من `DB_FILE`.
-- **في Docker:** صورة التشغيل لا تحمل مجلد `bin/` اليوم (`deploy/Dockerfile` ينسخ `*.js` و`lib` و`public` وحدها؛ بند مفتوح في `docs/launch-checklist.md`)، فيُركَّب من المستودع للأمر وحده، من مجلد المشروع:
+- **في Docker:** صورة التشغيل تحمل `bin/` منذ R2 (#403)، فمن مجلد المشروع والحاوية تعمل:
   ```
-  docker compose -f deploy/docker-compose.yml run --rm -v "$PWD/bin:/app/bin:ro" dhahab node --disable-warning=ExperimentalWarning bin/admin-create.js <اسم المدير>
+  docker compose -f deploy/docker-compose.yml exec dhahab npm run admin:create -- <اسم المدير>
   ```
+  و`exec` يفتح طرفية افتراضياً؛ وبلا طرفية (مع `-T` أو من سكربت) يرفض الأمر ولا ينشئ شيئاً.
 - ثم ادخل `https://<نطاقك>/app/admin/login` وفعّل التحقق الثنائي من «المديرون». وبقية المديرين يُضافون من «المديرون» في اللوحة.
 - مالك فقد جهاز التحقق: مالك آخر يعيد ضبطه من «المديرون»، أو يُنشأ مالك جديد بالأمر أعلاه.
 
