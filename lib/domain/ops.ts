@@ -88,6 +88,9 @@ async function pickBranch(c?: any, p?: any) { // c.tx: عميل المعالج (
   return c.branch;
 }
 async function getItem(db?: any, store?: any, id?: any, tx?: any) {
+  // R3 (docs/security-review.md): معرّف ليس نصاً غير فارغ لا يسمّي قطعة، فلا صف، ويرفض المستدعي بـ NOT_FOUND كما لقطعة غائبة.
+  // وكان undefined يُمرَّر إلى SQLite فيرمي، فيجيب /sync/push 500 للدفعة كلها.
+  if (typeof id !== 'string' || !id) return undefined;
   const x = tx || clientOf(db);
   return x.one('SELECT * FROM items WHERE id=? AND store_id=?', [id, store]);
 }
