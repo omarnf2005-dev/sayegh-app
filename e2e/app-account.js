@@ -23,10 +23,10 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  const r=await call('POST','/auth/login',{store_id:A,name:'أحمد',password:'owner-pass-1'});
  const seedFor=(x,fn)=>{const s=mem();C.applyLogin(s,x);if(fn)C.update(s,fn);return s.getItem(C.KEY)};
  class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
- const screen=async(seed,at='/app/account',idle)=>{
+ const screen=async(seed,at='/app/account',idle,lang)=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
-   if(idle)w.DHAHAB_IDLE_MS=idle;
+   if(idle)w.DHAHAB_IDLE_MS=idle;if(lang)w.localStorage.setItem('dhahab_lang',lang);
    w.__pw=[];w.fetch=(u,o)=>{if(String(u).endsWith('/auth/password'))w.__pw.push(JSON.parse(o.body));return fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};w.localStorage.setItem(C.KEY,seed);
    w.google={accounts:{id:{initialize(o){w.__gcb=o.callback},renderButton(el,o){w.__gtext=o.text;const b=w.document.createElement('button');b.type='button';b.id='gfake';b.textContent='Google';b.onclick=()=>w.__gcb({credential:w.__cred});el.appendChild(b)}}}}}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
@@ -103,7 +103,14 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  s.click(radio('dark'));assert.ok(await until(()=>s.d.documentElement.dataset.theme==='dark'),'dark');assert.equal(s.w.sessionStorage.getItem('dhahab_theme'),'dark','for the session');
  assert.equal('theme' in s.stored(),false,'not in the shared storage');
  s.click(radio('light'));assert.ok(await until(()=>s.d.documentElement.dataset.theme==='light'));
- s.click(radio('auto'));assert.ok(await until(()=>!s.d.documentElement.hasAttribute('data-theme')));assert.equal(s.w.sessionStorage.getItem('dhahab_theme'),null);s.w.close();
+ s.click(radio('auto'));assert.ok(await until(()=>!s.d.documentElement.hasAttribute('data-theme')));assert.equal(s.w.sessionStorage.getItem('dhahab_theme'),null);
+ // L.12.22: «لغة الشاشات» لهذا الجهاز: العربية افتراضياً، واختيار الكوردية يحفظه، والفتح التالي بالكوردية
+ const lr=v=>s.$('input[name=v_lang][value='+v+']');assert.equal(lr('ar').checked,true,'Arabic by default');assert.equal(s.w.localStorage.getItem('dhahab_lang'),null);
+ assert.ok(s.text().includes('لغة الشاشات')&&s.text().includes('کوردی'));assert.equal(lr('ckb').parentElement.querySelector('span').getAttribute('lang'),'ckb');
+ s.click(lr('ar'));await wait(60);assert.equal(s.w.localStorage.getItem('dhahab_lang'),null,'the same language: nothing saved');
+ s.click(lr('ckb'));assert.ok(await until(()=>s.w.localStorage.getItem('dhahab_lang')==='ckb'),'saved for this device');s.w.close();
+ s=await screen(seedFor(r),'/app/account',undefined,'ckb');assert.ok(await until(()=>s.d.documentElement.lang==='ckb'&&s.text().includes('زمانی شاشەکان')),'opened in Kurdish');
+ assert.equal(s.$('input[name=v_lang][value=ckb]').checked,true);s.click(s.$('input[name=v_lang][value=ar]'));assert.ok(await until(()=>s.w.localStorage.getItem('dhahab_lang')==='ar'),'back to Arabic');s.w.close();
  // dig الذي كتبته القديمة يقرؤه أي شاشة من أول رسم، ولوحة المنصة لا تتأثر
  s=await screen(seedFor(r,x=>{x.dig=1;x.hc=1}));assert.ok(await until(()=>/٤–٨ أرقام/.test(s.text())&&!/[0-9]/.test(s.text())),'Arabic-Indic digits from the first render: '+s.text().slice(0,200));
  assert.ok(s.d.documentElement.classList.contains('hc'));
