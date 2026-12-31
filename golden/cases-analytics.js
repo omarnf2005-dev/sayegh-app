@@ -249,5 +249,7 @@ module.exports = {
   module: 'analytics',
   source: 'analytics.js',
   cases,
+  // L.12.20: قاعدة مجموعة بيانات بعد prepare، لاختبار الأسئلة الكوردية على البيانات نفسها (test-pg/assistant-ckb.test.js)؛ لا تمسّ الحالات
+  dataset: (name) => store(name).db,
   prepare: async () => { for (const name of Object.keys(SPECS)) { const e = store(name); e.db = await materialize(e); } },
 };
