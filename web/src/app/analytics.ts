@@ -13,6 +13,7 @@ import { ymd } from './format.ts';
 import { waLink } from './customers.ts';
 import { poPayload, poProblem, type PoForm, type PoPayload } from './suppliers.ts';
 import { t } from '../i18n/ar-analytics.ts';
+import { lang } from '../i18n/lang.ts';
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' ? (v as Obj) : {});
@@ -228,9 +229,9 @@ export const anomalies = (a: An): Anomaly[] => arr<Anomaly>(a.anomalies).slice(0
 export const AI_HELLO = t('analytics_m.33');
 /** ما يرفضه /assistant قبل الطلب برسالة الخادم: فارغ، أو 300 حرف فأكثر. يعيد السؤال مقصوص الأطراف، كما aiAsk يرسله. */
 export function askProblem(q: string): string | null { const tv = String(q || '').trim(); return tv && tv.length < 300 ? null : t('analytics_m.34'); }
-/** يسأل المساعد ويعيد نصه، أو «يتطلب اتصالاً بالإنترنت» دون اتصال، أو رسالة الخادم، كما aiAsk. */
+/** يسأل المساعد ويعيد نصه (L.12.20: والواجهة الكوردية ترسل lang 'ckb'، فيجيب بالكوردية عن سؤال بلا لغة ظاهرة)، أو «يتطلب اتصالاً بالإنترنت» دون اتصال، أو رسالة الخادم، كما aiAsk. */
 export async function ask(api: Api, q: string): Promise<string> {
   const bad = askProblem(q);
   if (bad) return bad;
-  try { return String(obj((await api('POST', '/assistant', { q: q.trim() })).body).text || ''); } catch (e) { return e instanceof ApiError && e.net ? t('analytics_m.35') : e instanceof Error ? e.message : String(e); }
+  try { return String(obj((await api('POST', '/assistant', { q: q.trim(), ...(lang() === 'ckb' ? { lang: 'ckb' } : {}) })).body).text || ''); } catch (e) { return e instanceof ApiError && e.net ? t('analytics_m.35') : e instanceof Error ? e.message : String(e); }
 }

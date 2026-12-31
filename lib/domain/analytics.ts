@@ -4,6 +4,7 @@
 import { clientOf } from '../db/client-of.ts';
 import { withStore } from '../db/store-context.ts';
 import { latestPrices } from './latest-price.ts';
+import { SORANI_ONLY, AR_WORDS, foldCkb, CKB_RULES as KR, CKB_PERIOD, ck } from '../i18n/assistant-ckb.ts';
 import type { SqliteHandle } from '../db/adapters/sqlite.ts';
 
 type Rec = Record<string, any>;
@@ -228,11 +229,29 @@ function period(q: string, now: number): Rec {
   if (/السنه|العام/.test(q)) return { from: new Date(d0.getFullYear(), 0, 1).getTime(), to: day + DAY, label: 'هذه السنة' };
   return { from: new Date(d0.getFullYear(), d0.getMonth(), 1).getTime(), to: day + DAY, label: 'هذا الشهر' };
 }
+// L.12.20: ما يقرؤه المساعد بلغتيه: أسماء المنشأ بترتيبها، والقطع التي في المخزون (للمحاسب في فرعه). الحالات المخزّنة (IN_STOCK) مكتوبة
+// بالرموز لعدّاد النص العربي وتُمرَّر وسائط، وهي كما كانت حرفاً بحرف: 'جديد' و'كسر' و'محجوزة' و'عند الورشه'.
+const originNames = async (db: Db, store: string): Promise<string[]> => (await clientOf(db).all('SELECT name FROM origins WHERE store_id=? ORDER BY rowid', [store])).map((o: any) => o.name);
+const IN_STOCK = ['\u062C\u062F\u064A\u062F', '\u0643\u0633\u0631', '\u0645\u062D\u062C\u0648\u0632\u0629', '\u0639\u0646\u062F \u0627\u0644\u0648\u0631\u0634\u0647'];
+// L.12.20: المدة من سؤال كوردي (بعد foldCkb)، بحدود period() العربية نفسها وأسمائها الكوردية
+function periodCkb(q: string, now: number): Rec {
+  const d0 = new Date(now); d0.setHours(0, 0, 0, 0); const day = d0.getTime(), P = (from: number, to: number, key: string) => ({ from, to, label: CKB_PERIOD[key] });
+  if (KR.yesterday.test(q)) return P(day - DAY, day, 'yesterday');
+  if (KR.today.test(q)) return P(day, day + DAY, 'today');
+  if (KR.last_week.test(q)) return P(day - 14 * DAY, day - 7 * DAY, 'last_week');
+  if (KR.week.test(q)) return P(day - 6 * DAY, day + DAY, 'week');
+  if (KR.last_month.test(q)) return P(new Date(d0.getFullYear(), d0.getMonth() - 1, 1).getTime(), new Date(d0.getFullYear(), d0.getMonth(), 1).getTime(), 'last_month');
+  if (KR.year.test(q)) return P(new Date(d0.getFullYear(), 0, 1).getTime(), day + DAY, 'year');
+  return P(new Date(d0.getFullYear(), d0.getMonth(), 1).getTime(), day + DAY, 'month');
+}
+/** L.12.20: لغة الجواب: كوردي إن كان في السؤال حرف سوراني خاص، أو جاءت الشاشة بـ 'ckb' ولا كلمة عربية فيه؛ وإلا فالعربية. */
+const askLang = (question: unknown, lang: unknown): 'ar' | 'ckb' => (SORANI_ONLY.test(String(question || '')) || (lang === 'ckb' && !AR_WORDS.test(norm(question))) ? 'ckb' : 'ar');
 // BM.4: branch (للمحاسب في فرعه، جواب المالك ب1) يقصر الفواتير والقطع والأمانات على الفرع، وبلا فرع كما كان
-async function answer(db: Db, store: string, question: unknown, now = Date.now(), branch: string | null = null): Promise<Rec> {
+async function answer(db: Db, store: string, question: unknown, now = Date.now(), branch: string | null = null, lang: unknown = null): Promise<Rec> {
+  if (askLang(question, lang) === 'ckb') return answerCkb(db, store, question, now, branch);
   const bp = branch ? [branch] : [], ap = branch ? [store, branch] : [];
   const q = norm(question), P = period(q, now), f = (n: any) => Math.round(n).toLocaleString('en-US');
-  const origins = (await clientOf(db).all('SELECT name FROM origins WHERE store_id=? ORDER BY rowid', [store])).map((o: any) => o.name), org = origins.find((o: any) => q.includes(norm(o).split(' ')[0]!) && norm(o).split(' ')[0]!.length > 2);
+  const origins = await originNames(db, store), org = origins.find((o: any) => q.includes(norm(o).split(' ')[0]!) && norm(o).split(' ')[0]!.length > 2);
   const km = q.match(/عيار\s*(\d+)/) || q.match(/\b(9|14|18|21|22|24)\b/), k = km ? +km[1]! : null;
   const filt = (item: any) => (!org || item.origin === org) && (!k || item.k === k), tag = `${org ? ' ' + org : ''}${k ? ' عيار ' + k : ''}`;
   const st = (await clientOf(db).one('SELECT currency FROM stores WHERE id=?', [store]) as Rec).currency;
@@ -245,10 +264,34 @@ async function answer(db: Db, store: string, question: unknown, now = Date.now()
     if (/زبائن|عملاء|زبون/.test(q)) { const n = (await clientOf(db).one('SELECT COUNT(*) c FROM customers WHERE store_id=? AND active=1', [store]) as Rec).c; return { text: `لديك ${n} زبوناً مسجَّلاً.` }; }
     if (/فواتير|فاتوره/.test(q)) { const s = await inv('sale'); return { text: `${P.label}: ${s.length} فاتورة بيع بإجمالي ${f(sum(s, (x: any) => x.total))} ${st}.` }; }
     if (/اشتريت|شراء|كسر/.test(q) && !/مخزون/.test(q)) { const s = await inv('scrap'); const g = sum(s, (x: any) => sum(x.lines.filter((l: any) => filt(l.item) || true), (l: any) => l.item.w)); return { text: `${P.label}: اشتريت كسراً ${r1(g)} غرام في ${s.length} عملية بمبلغ ${f(sum(s, (x: any) => x.total))} ${st}.` }; }
-    if (/مخزون|عندي|لدي|متوفر|متبقي/.test(q)) { const items = (await clientOf(db).all(`SELECT * FROM items WHERE store_id=? AND status IN('جديد','كسر','محجوزة','عند الورشه')${branch ? ' AND branch_id=?' : ''} ORDER BY added_at NULLS FIRST, id`, [store, ...bp])).filter(filt); return { text: `المخزون${tag}: ${items.length} قطعة بوزن ${r1(sum(items, (i: any) => i.w))} غرام.` }; }
+    if (/مخزون|عندي|لدي|متوفر|متبقي/.test(q)) { const items = (await clientOf(db).all(`SELECT * FROM items WHERE store_id=? AND status IN(?,?,?,?)${branch ? ' AND branch_id=?' : ''} ORDER BY added_at NULLS FIRST, id`, [store, ...IN_STOCK, ...bp])).filter(filt); return { text: `المخزون${tag}: ${items.length} قطعة بوزن ${r1(sum(items, (i: any) => i.w))} غرام.` }; }
     if (/بعت|مبيعات|بيع|بعنا|مبيع/.test(q) || org || k) { const ls = (await inv('sale')).flatMap((i: any) => i.lines).filter((l: any) => filt(l.item)); return { text: `${P.label}${tag ? ' —' + tag : ''}: بعت ${r1(sum(ls, (l: any) => l.item.w))} غرام (${ls.length} قطعة) بقيمة ${f(sum(ls, (l: any) => l.total))} ${st}.` }; }
   }
   return { text: 'لم أفهم السؤال. جرّب مثلاً: «كم بعت من الإماراتي هذا الشهر؟» أو «كم يكفي مخزون عيار 21؟» أو «كم أمانة مفتوحة؟» أو «ما هامش الربح؟».' };
+}
+
+// L.12.20: السؤال الكوردي: القواعد نفسها بترتيبها والأرقام نفسها، والكلمات والأجوبة من lib/i18n/assistant-ckb.ts. واسم المنشأ يُطابَق
+// بهيكله بعد foldCkb: بلا «ال» في أوله وبلا حروف العلة (ا و ي ه)، وكلمة من السؤال تبدأ به، فيُكتب كما يُلفظ («ئیماراتی» و«تورکی»
+// لـ «الإماراتي» و«التركي»، و«ئیماراتییەکە» أيضاً)، ويُكتب في الجواب كما سجّله المتجر.
+async function answerCkb(db: Db, store: string, question: unknown, now: number, branch: string | null): Promise<Rec> {
+  const bp = branch ? [branch] : [], ap = branch ? [store, branch] : [];
+  const q = foldCkb(question), P = periodCkb(q, now), f = (n: any) => Math.round(n).toLocaleString('en-US');
+  const skel = (w: string) => (w.startsWith('\u0627\u0644') && w.length > 4 ? w.slice(2) : w).replace(/[\u0627\u0648\u064A\u0647]/g, ''), qs = q.split(/[\s\u061F?\u060C,.!\u00AB\u00BB]+/).map(skel);
+  const origins = await originNames(db, store), org = origins.find((o: any) => { const w = skel(foldCkb(o).split(' ')[0]!); return w.length > 2 && qs.some((x) => x.startsWith(w)); });
+  const km = q.match(KR.karat) || q.match(/\b(9|14|18|21|22|24)\b/), k = km ? +(km[1] || km[2])! : null;
+  const filt = (item: any) => (!org || item.origin === org) && (!k || item.k === k), tag = `${org ? ' ' + org : ''}${k ? ' ' + ck('karat', { k }) : ''}`;
+  const st = (await clientOf(db).one('SELECT currency FROM stores WHERE id=?', [store]) as Rec | undefined)?.currency;
+  const inv = async (type: any) => (await clientOf(db).all(`SELECT * FROM invoices WHERE store_id=? AND type=? AND t>=? AND t<?${branch ? ' AND branch_id=?' : ''} ORDER BY t, no`, [store, type, P.from, P.to, ...bp])).map((r: any) => ({ ...r, lines: jp(r.lines, []) }));
+  if (KR.cover.test(q)) { const a = (await compute(db, store, { now, branch })).turnover.filter((t: any) => (!org || t.origin === org) && (!k || t.k === k)); return { text: a.length ? a.slice(0, 6).map((t: any) => ck('cover_line', { origin: t.origin, k: t.k, cover: t.cover_days === null ? ck('cover_none_sold') : ck('cover_days', { n: t.cover_days }), g: t.stock_g })).join('\n') : ck('cover_none') }; }
+  if (KR.margin.test(q)) { const a = (await compute(db, store, { now, branch })).margins.filter((m: any) => !org || m.origin === org); return { text: a.length ? a.map((m: any) => ck('margin_line', { origin: m.origin, net: f(m.net_g), cur: st, pct: m.margin_pct, est: m.est ? ck('margin_est') : '' })).join('\n') : ck('margin_none') }; }
+  if (KR.amanat.test(q)) { const n = (await clientOf(db).one(`SELECT COUNT(*) c FROM amanat WHERE store_id=? AND returned_at IS NULL${branch ? ' AND item_id IN (SELECT id FROM items WHERE store_id=? AND branch_id=?)' : ''}`, [store, ...ap]) as Rec).c, due = (await clientOf(db).one(`SELECT COUNT(*) c FROM amanat WHERE store_id=? AND returned_at IS NULL AND due<=?${branch ? ' AND item_id IN (SELECT id FROM items WHERE store_id=? AND branch_id=?)' : ''}`, [store, new Date(now).toISOString().slice(0, 10), ...ap]) as Rec).c; return { text: ck('amanat', { n, due }) }; }
+  if (KR.price.test(q)) { const kk: any[] = [], latest = await latestPrices(clientOf(db), store); for (const c of [24, 21, 18, 22, 14, 9]) { if (k && c !== k) continue; const r = latest[c]; if (r) kk.push([c, r.price]); } return { text: kk.length ? kk.map(([c, p]: any) => ck('price_line', { k: c, p: f(p), cur: st })).join('\n') : ck('price_none') }; }
+  if (KR.customers.test(q)) { const n = (await clientOf(db).one('SELECT COUNT(*) c FROM customers WHERE store_id=? AND active=1', [store]) as Rec).c; return { text: ck('customers', { n }) }; }
+  if (KR.invoices.test(q)) { const s = await inv('sale'); return { text: ck('invoices', { label: P.label, n: s.length, total: f(sum(s, (x: any) => x.total)), cur: st }) }; }
+  if (KR.scrap.test(q) && !KR.stock.test(q)) { const s = await inv('scrap'); const g = sum(s, (x: any) => sum(x.lines, (l: any) => l.item.w)); return { text: ck('scrap', { label: P.label, g: r1(g), n: s.length, total: f(sum(s, (x: any) => x.total)), cur: st }) }; }
+  if (KR.stock.test(q)) { const items = (await clientOf(db).all(`SELECT * FROM items WHERE store_id=? AND status IN(?,?,?,?)${branch ? ' AND branch_id=?' : ''} ORDER BY added_at NULLS FIRST, id`, [store, ...IN_STOCK, ...bp])).filter(filt); return { text: ck('stock', { tag, n: items.length, g: r1(sum(items, (i: any) => i.w)) }) }; }
+  if (KR.sales.test(q) || org || k) { const ls = (await inv('sale')).flatMap((i: any) => i.lines).filter((l: any) => filt(l.item)); return { text: ck('sales', { label: P.label, tag: tag ? ' —' + tag : '', g: r1(sum(ls, (l: any) => l.item.w)), n: ls.length, total: f(sum(ls, (l: any) => l.total)), cur: st }) }; }
+  return { text: ck('unknown') };
 }
 
 // إحصاءات الزبائن (تفضيل المنشأ والعيار وإجمالي الإنفاق) من كل الفواتير

@@ -31,14 +31,14 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  an.dead=Array.from({length:10},(_,i)=>({...golden.dead[0],id:'d'+i,name:'قطعة راكدة '+i}));
  const need=AN.needs(an);
  class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
- const screen=async(seed,at='/app/analytics',off=false)=>{
+ const screen=async(seed,at='/app/analytics',off=false,lang=null)=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=off;w.__anFail=false;w.__calls=[];w.__printed=0;w.__opened=[];w.__copied=[];w.print=()=>{w.__printed++};w.open=(u)=>{w.__opened.push(u);return null};
    Object.defineProperty(w.navigator,'clipboard',{value:{writeText:async t=>{w.__copied.push(t)}}});
    w.fetch=(u,o)=>{w.__calls.push(String(u));if(w.__off)return Promise.reject(new TypeError('offline'));
     if(w.__anFail&&String(u).includes('/analytics'))return Promise.resolve(new Response(JSON.stringify({error:'X',message:'خطأ تجريبي'}),{status:500,headers:{'content-type':'application/json'}}));
-    return fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};w.localStorage.setItem(C.KEY,seed)}});
+    return fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};w.localStorage.setItem(C.KEY,seed);if(lang)w.localStorage.setItem('dhahab_lang',lang)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const set=(q,v)=>{const el=$(q),P=el.tagName==='SELECT'?w.HTMLSelectElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(P,'value').set.call(el,v);el.dispatchEvent(new w.Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}))};
   const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));
@@ -155,6 +155,15 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  s.w.__off=true;s.set('#ai_q','كم بعت اليوم؟');await s.press(s.btn('اسأل'));
  assert.ok(await until(()=>s.d.querySelectorAll('#ai_l li').length===5&&s.d.querySelectorAll('#ai_l li')[4].textContent==='المساعد:يتطلب اتصالاً بالإنترنت'),'offline');
  assert.equal(s.stored().outbox.length,0,'nothing written');
+ s.w.close();
+ // L.12.20: the Kurdish screen: Kurdish examples, and a question with no language («21») sent with lang ckb gets the Kurdish answer
+ s=await screen(seedFor(r),'/app/analytics?tab=ai',false,'ckb');assert.ok(await until(()=>s.$('#ai_l')),'the Kurdish assistant');
+ assert.ok(s.$('#ai_l li').textContent.startsWith('یاریدەدەر:دەربارەی فرۆشگاکەت پرسیارم لێ بکە: «چەندم'),s.$('#ai_l li').textContent);
+ const kuDirect=(await call('POST','/assistant',{q:'21',lang:'ckb'},r.token)).text,arDirect=(await call('POST','/assistant',{q:'21'},r.token)).text;
+ assert.ok(/[ەڕڵێۆ]/.test(kuDirect)&&kuDirect!==arDirect,kuDirect);
+ s.set('#ai_q','21');await s.press(s.btn('بپرسە'));
+ assert.ok(await until(()=>s.d.querySelectorAll('#ai_l li').length===3),'asked');
+ assert.equal(s.d.querySelectorAll('#ai_l li')[2].textContent,'یاریدەدەر:'+kuDirect,'the Kurdish answer');
  s.w.close();s=await screen(seeded());assert.ok(await until(()=>s.$('#an_wkt')));
 
  // 3) the weekly report: no number, then the manager's number; wa.queue then wa.mark, the link, the server

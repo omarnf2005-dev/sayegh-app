@@ -15,7 +15,7 @@ function register(R?: any, { db, need, jp, PRIV }: any = {}) {
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في routes.js (لا تغيير في النقل)
   R('GET', '/analytics', async (q?: any, b?: any, a?: any) => A.compute(db, a.store_id, { branch: branchScope(a) || q.branch || null }), PRIV); // BM.4: المحاسب فرعه وحده
   // @ts-expect-error TS6133: q غير مستعمل في المعالج، كما كان في routes.js (لا تغيير في النقل)
-  R('POST', '/assistant', async (q?: any, body?: any, a?: any) => { need(typeof body.q === 'string' && body.q.trim() && body.q.length < 300, 'اكتب سؤالاً قصيراً'); return A.answer(db, a.store_id, body.q, undefined, branchScope(a)); }, PRIV); // BM.4
+  R('POST', '/assistant', async (q?: any, body?: any, a?: any) => { need(typeof body.q === 'string' && body.q.trim() && body.q.length < 300, 'اكتب سؤالاً قصيراً'); return A.answer(db, a.store_id, body.q, undefined, branchScope(a), body.lang); }, PRIV); // BM.4؛ L.12.20 lang اختياري ('ckb' لسؤال بلا لغة ظاهرة)
 
   // ----- الامتثال: سجل العمليات الكبيرة وGoAML والأرشيف -----
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في routes.js (لا تغيير في النقل)
