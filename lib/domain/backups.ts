@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { clientOf } from '../db/client-of.ts';
 import { unseal } from './payments.ts';
 import { dec } from './prices.ts';
+import { carry, type SrvText } from '../i18n/srv.ts';
 
 const dbjs = createRequire(import.meta.url)('../../db.js'); // openReadOnly وcopyInto (node:sqlite في db.js وحده)
 
@@ -59,7 +60,7 @@ export function backupsView(dir: string, dialect: unknown): { backups: Backup[];
 // ---------- الاستعادة (BK.3، «15. BK»): على SQLite وحدها، والمستدعي يضع الخادم في وضع الصيانة قبلها ----------
 export class BackupError extends Error {
   code: string; status: number;
-  constructor(status: number, code: string, message: string) { super(message); this.status = status; this.code = code; }
+  constructor(status: number, code: string, message: string | SrvText) { super(message as string); this.status = status; this.code = code; carry(this, message); } // L.11
 }
 export const BK_MSG = {
   BAD_FILE: 'الملف ليس نسخة قاعدة بيانات صالحة.',

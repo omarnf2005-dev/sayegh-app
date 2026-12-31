@@ -18,12 +18,13 @@ import '../db/errors.ts'; // M1.6.8: dbErrorKind تستعمله المسارات
 import { strictNum } from '../../validate.js';
 // M1.6.8: رمز جلسة المدير في lib/auth/admin-token.ts، ويُعاد تصديره من هنا بالاسمين نفسيهما (جدول الصادرات)
 import { makeToken, readToken } from '../auth/admin-token.ts';
+import { carry } from '../i18n/srv.ts';
 
 type Rec = Record<string, any>;
 
 
 const { DAY, PERIODS, FEATURES } = billing;
-class AdminError extends Error { declare status: any; declare code: any; declare details: any; constructor(status?: any, code?: any, message?: any, details?: any) { super(message); this.status = status; this.code = code; this.details = details; } }
+class AdminError extends Error { declare status: any; declare code: any; declare details: any; constructor(status?: any, code?: any, message?: any, details?: any) { super(message); this.status = status; this.code = code; this.details = details; carry(this, message); } } // L.11
 const bad = (msg?: any, code: any = 'BAD_REQUEST', details?: any) => new AdminError(400, code, msg, details);
 const need = (c?: any, msg?: any, code?: any) => { if (!c) throw bad(msg, code); };
 const jp = (s?: any, d?: any) => { try { const v = JSON.parse(s); return v == null ? d : v; } catch { return d; } };

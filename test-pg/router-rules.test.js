@@ -70,12 +70,12 @@ test('store router: the app page is served at / and /index.html (GET only), the 
     assert.equal(r.s, 200, p); assert.equal(r.h['content-type'], type, p); assert.equal(r.h['cache-control'], 'no-cache', p);
     assert.equal(r.text, fs.readFileSync(path.join(__dirname, '..', 'public', p.slice(1)), 'utf8'), p);
   }
-  for (const p of ['/', '/index.html', '/sw.js', '/icon.svg']) assert.deepEqual((await call('POST', p, { body: {} })).j, { error: 'NOT_FOUND', message: 'غير موجود' }, 'POST ' + p);
+  for (const p of ['/', '/index.html', '/sw.js', '/icon.svg']) assert.deepEqual((await call('POST', p, { body: {} })).j, { error: 'NOT_FOUND', message: 'غير موجود', key: 'http.not_found' }, 'POST ' + p);
 });
-test('store router: an unknown route is 404 NOT_FOUND, and an error body is exactly { error, message }', async () => {
+test('store router: an unknown route is 404 NOT_FOUND, and an error body is exactly { error, message, key } (L.11: the message key)', async () => {
   const r = await call('GET', '/nothing');
   assert.equal(r.s, 404);
-  assert.deepEqual(r.j, { error: 'NOT_FOUND', message: 'غير موجود' });
+  assert.deepEqual(r.j, { error: 'NOT_FOUND', message: 'غير موجود', key: 'http.not_found' });
   assert.deepEqual((await call('POST', '/sync/push', { token: owner.token, raw: '{' })).j, { error: 'INVALID', message: 'JSON غير صالح' });
 });
 test('store router: a session token without a store (st) is refused, even with a valid signature and an active user', async () => {
@@ -93,7 +93,7 @@ test('store router: an unexpected error is 500 { error: SERVER, message } (a JSO
   try {
     const r = await call('POST', '/auth/register', { raw: 'null' });
     assert.equal(r.s, 500);
-    assert.deepEqual(r.j, { error: 'SERVER', message: 'خطأ داخلي' });
+    assert.deepEqual(r.j, { error: 'SERVER', message: 'خطأ داخلي', key: 'http.internal' });
   } finally { console.error = log; }
 });
 
@@ -154,7 +154,7 @@ test('public handler: the customer portal answers GET only; the workshop portal 
   await db.prepare('INSERT INTO workshops(id,store_id,name,phone,token,active) VALUES(?,?,?,?,?,1)').run('w-portal', owner.store_id, 'ورشة', '', wtok);
   const c = await call('GET', '/c/' + ctok);
   assert.equal(c.s, 200); assert.equal(c.h['content-type'], 'text/html; charset=utf-8'); assert.equal(c.h['cache-control'], 'no-store');
-  assert.deepEqual((await call('POST', '/c/' + ctok, { body: {} })).j, { error: 'NOT_FOUND', message: 'غير موجود' }, 'POST on the customer portal falls through to the store router');
+  assert.deepEqual((await call('POST', '/c/' + ctok, { body: {} })).j, { error: 'NOT_FOUND', message: 'غير موجود', key: 'http.not_found' }, 'POST on the customer portal falls through to the store router');
   const w = await call('GET', '/w/' + wtok);
   assert.equal(w.s, 200);
   const ws = await call('GET', '/w/' + wtok + '/status');
@@ -179,7 +179,7 @@ test('console: /admin and /admin/ redirect to /app/admin, with DENY framing, no 
   for (const p of ['/old/admin', '/old/admin/', '/old/admin/x', '/admin/x', '/admin.html']) assert.equal((await call('GET', p)).s, 404, p);
 });
 test('console: /admin/api/ is its own prefix; /admin/apix is a store route (404 of the store router)', async () => {
-  assert.deepEqual((await call('GET', '/admin/apix')).j, { error: 'NOT_FOUND', message: 'غير موجود' });
+  assert.deepEqual((await call('GET', '/admin/apix')).j, { error: 'NOT_FOUND', message: 'غير موجود', key: 'http.not_found' });
   const r = await call('GET', '/admin/api/me');
   assert.equal(r.s, 401); assert.equal(r.j.error, 'UNAUTHENTICATED');
   assert.equal(r.h['x-frame-options'], 'DENY'); assert.equal(r.h['cache-control'], 'no-store'); assert.equal(r.h['content-type'], 'application/json; charset=utf-8');

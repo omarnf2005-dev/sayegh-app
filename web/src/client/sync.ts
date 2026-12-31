@@ -6,7 +6,8 @@ import { type Op, type Storage, load, update } from './store.ts';
 import { mine } from './outbox.ts';
 import { t } from '../i18n/t.ts';
 
-export type OpResult = { status: string; message?: string; code?: string; invoice_no?: string | number };
+// L.11: key وvars رمز رسالة الرفض وخاناتها إن كانت لها (lib/i18n/srv.ts)، وmessage النص العربي كما كان
+export type OpResult = { status: string; message?: string; code?: string; key?: string; vars?: Readonly<Record<string, string | number>>; invoice_no?: string | number };
 export type PushSummary = { sent: number; applied: number; rejected: OpResult[] };
 
 const BATCH = 50;

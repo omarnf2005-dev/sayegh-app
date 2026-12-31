@@ -16,7 +16,7 @@ const http = require('node:http');
 const dbjs = require('../db.js');
 const { createApp } = require('../server.js');
 
-const NOT_FOUND = { error: 'NOT_FOUND', message: 'غير موجود' };
+const NOT_FOUND = { error: 'NOT_FOUND', message: 'غير موجود', key: 'http.not_found' }; // L.11: with the message's key
 const INDEX = '<!doctype html><html lang="ar" dir="rtl"><body><div id="root"></div><script type="module" src="/app/assets/index-AbC123.js"></script></body></html>';
 const JS = 'console.log("app");', CSS = '.p-4{padding:1rem}';
 

@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 
 class Reject extends Error {
   declare code: any;
-  constructor(code?: any, message?: any) { super(message); this.code = code; }
+  constructor(code?: any, message?: any) { super(message); this.code = code; carry(this, message); } // L.11: رمز الرسالة
 }
 const need = (c?: any, m?: any) => { if (!c) throw new Reject('INVALID', m); };
 
@@ -33,6 +33,7 @@ import { withStoreTx, lockStore } from '../db/store-lock.ts';
 import { withStore } from '../db/store-context.ts';
 import { cross, sqliteOnlyCross } from '../db/cross-store.ts';
 import { pageOf } from './cursor.ts';
+import { carry } from '../i18n/srv.ts';
 
 const normName = (x?: any) => String(x || '').trim().replace(/\s+/g, ' ');
 // حد التسجيل الأعلى (60 حرفاً بعد قصّ الفراغين) في إضافة المستخدم وتغيير اسمه أيضاً، وكانا بلا حد، بنص التسجيل نفسه.

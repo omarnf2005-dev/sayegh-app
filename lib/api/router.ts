@@ -2,7 +2,7 @@
 // منطق ولا حذف سطر؛ الأنواع وحدها مضافة وتُمحى عند التجريد. server.js يستورد createApp ويعيد تصديرها، وroutes.js غلاف يعيد تصدير register.
 // ترتيب الاستيرادات أدناه ترتيب تحميل الوحدات نفسه: ما كان routes.js يحمّله، ثم ما كان server.js يحمّله بعده. ومعالج /admin/api يبقى
 // كسولاً عبر createRequire كما كان يُحمَّل داخل createApp.
-import { track, inMaintenance, MAINTENANCE_MSG } from './maintenance.ts';
+import { track, inMaintenance } from './maintenance.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,7 +29,7 @@ import * as apiKeys from './routes/apikeys.ts';
 import * as apiLabels from './routes/labels.ts'; // M3.4c.0: ملصقات الباركود
 import * as apiInvoiceInfo from './routes/invoice-info.ts'; // INV.1: معلومات الفاتورة
 import { publicHandler } from './public.ts';
-import { secure } from './headers.ts'; // P8a.3
+import { secure, isPublicApi } from './headers.ts'; // P8a.3; L.11: isPublicApi
 import * as billing from '../domain/billing.ts';
 import * as legal from '../domain/legal.ts';
 import '../domain/payments.ts';
@@ -43,6 +43,8 @@ import * as apiMessages from './routes/messages.ts'; // P4-S.2: رسائل ال�
 import * as apiAuth from './routes/auth.ts';
 import * as apiUsers from './routes/users.ts';
 import * as apiSync from './routes/sync.ts';
+import { srv, srvFields } from '../i18n/srv.ts';
+import { SRV } from '../i18n/srv-ar.ts';
 
 const require = createRequire(import.meta.url);
 const __dirname = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'); // جذر المستودع، كما كان __dirname لـ server.js
@@ -138,7 +140,6 @@ function swBody(webDir: string): Buffer {
 // و/sync/push لا يُرفض بسبب الشروط في أي حال، حتى لا تضيع عمليات تمت دون اتصال. ويُحسب pendingFor لطلب كتابة المالك غير المستثنى
 // وحده، فلا كلفة على غيره، ولا يُخزَّن، فنشر مستند أو موافقة يظهر أثرهما في الطلب التالي من أي نسخة.
 const REACCEPT_ALLOW = ['/auth/', '/legal/', '/subscription', '/payments', '/refunds', '/export/', '/sync/push', '/messages']; // P4-S.2: قراءة رسائل المنصة وإغلاقها
-const REACCEPT_MSG = 'نُشرت شروط جديدة تنتظر موافقتك — راجعها ووافق عليها لمتابعة التعديل. البيع والمزامنة مستمرّان';
 async function mustReaccept(db?: any, a?: any, method?: any, p?: any) {
   if (!a || a.role !== 'owner' || method === 'GET' || REACCEPT_ALLOW.some((x) => p.startsWith(x))) return false;
   return (await legal.pendingFor(db, a.store_id)).some((d: any) => d.requires_reacceptance);
@@ -182,7 +183,6 @@ const RATE: Record<string, { by: 'ip' | 'user' | 'store'; max: number; win: numb
   'POST /payments/orders/cancel': { by: 'store', max: 60, win: 60 * MIN },
   'POST /refunds': { by: 'store', max: 30, win: 60 * MIN },
 };
-const RATE_MSG = 'محاولات كثيرة، انتظر قليلاً';
 // P8a.2: حدّ الجسم لكل مسار: 64 KB لكل مسار POST في المتجر (أجسامها نماذج صغيرة)، إلا المزامنة (2 MB: دفعة عمليات قد تحمل صور هوية
 // واستيراد Excel) وإرسال إثبات الدفع (3.2 MB: صورة الإيصال). كان 2 MB لكل مسار.
 const BODY_MAX: Record<string, number> = { '/sync/push': 2e6, '/payments/orders/submit': 3.2e6 };
@@ -219,7 +219,7 @@ function createApp(db?: any, opts: any = {}) {
     try {
       const url = new URL(req.url, 'http://x');
       // BK.1: أثناء الاستعادة يُرفض كل طلب يمسّ القاعدة، وتبقى ملفات الواجهة (/app/ و/ والملفات الثابتة) تُخدم
-      if (inMaintenance() && !((req.method === 'GET' || req.method === 'HEAD') && (STATIC[url.pathname] || url.pathname === '/' || url.pathname === '/index.html' || url.pathname === '/app' || url.pathname.startsWith('/app/')))) throw new HttpErr(503, MAINTENANCE_MSG, 'MAINTENANCE');
+      if (inMaintenance() && !((req.method === 'GET' || req.method === 'HEAD') && (STATIC[url.pathname] || url.pathname === '/' || url.pathname === '/index.html' || url.pathname === '/app' || url.pathname.startsWith('/app/')))) throw new HttpErr(503, srv('http.maintenance'), 'MAINTENANCE');
       if (await adm(req, res, url)) return;
       if (await pub(req, res, url)) return;
       // M4.0.1 ثم M4.1.2 (docs/migration-plan.md «M4.1: PR plan»، القرار 2): / يخدم الواجهة الجديدة، وبلا بناء صفحة قصيرة تقول إن الواجهة
@@ -247,7 +247,7 @@ function createApp(db?: any, opts: any = {}) {
         return res.end(NO_BUILD);
       }
       const r = route[req.method + ' ' + url.pathname];
-      if (!r) throw new HttpErr(404, 'غير موجود', 'NOT_FOUND');
+      if (!r) throw new HttpErr(404, srv('http.not_found'), 'NOT_FOUND');
       let a: any = null;
       if (!open_.has(url.pathname)) {
         const t = readToken((req.headers.authorization || '').replace(/^Bearer /, ''));
@@ -261,18 +261,18 @@ function createApp(db?: any, opts: any = {}) {
         if (rl) {
           const who = rl.by === 'ip' ? clientIp(req) : rl.by === 'user' ? a && a.id : a && a.store_id;
           const wait = who ? await hitRate(db, url.pathname + '|' + rl.by + ':' + who, rl, Date.now()) : 0;
-          if (wait) { const e: any = new HttpErr(429, RATE_MSG, 'RATE_LIMITED'); e.headers = { 'retry-after': String(Math.ceil(wait / 1000)) }; throw e; }
+          if (wait) { const e: any = new HttpErr(429, srv('http.rate'), 'RATE_LIMITED'); e.headers = { 'retry-after': String(Math.ceil(wait / 1000)) }; throw e; }
         }
         if (a) {
           const gr = await billing.guardRoute(db, a.store_id, req.method, url.pathname);
           if (gr) throw new HttpErr(gr.status, gr.message, gr.code);
           // P3-S.4، د6 (موافقة المالك الصريحة 2026-12-25): مستند قانوني ينتظر موافقة المتجر يمنع المالك وحده من الكتابة حتى يوافق
-          if (await mustReaccept(db, a, req.method, url.pathname)) throw new HttpErr(403, REACCEPT_MSG, 'LEGAL_REACCEPT_REQUIRED');
+          if (await mustReaccept(db, a, req.method, url.pathname)) throw new HttpErr(403, srv('http.reaccept'), 'LEGAL_REACCEPT_REQUIRED');
         }
         let body: any = {};
         if (req.method === 'POST') {
-          let raw = ''; for await (const c of req) { raw += c; if (raw.length > (BODY_MAX[url.pathname] || BODY_DEFAULT)) throw new HttpErr(413, 'الطلب كبير', 'TOO_BIG'); }
-          try { body = raw ? JSON.parse(raw) : {}; } catch { throw new HttpErr(400, 'JSON غير صالح', 'INVALID'); }
+          let raw = ''; for await (const c of req) { raw += c; if (raw.length > (BODY_MAX[url.pathname] || BODY_DEFAULT)) throw new HttpErr(413, srv('http.too_big'), 'TOO_BIG'); }
+          try { body = raw ? JSON.parse(raw) : {}; } catch { throw new HttpErr(400, 'JSON غير صالح', 'INVALID'); } // بلا رمز: الواجهة لا ترسل JSON غير صالح، وجوابه كله يثبته test8.js
         }
         const out = await r.fn(Object.fromEntries(url.searchParams), body, a, { ip: clientIp(req) });
         if (out && out[STREAM]) return pipeOut(res, out[STREAM]); // P3-S.3: التصدير مجرىً، في سياق المتجر نفسه
@@ -281,10 +281,12 @@ function createApp(db?: any, opts: any = {}) {
       await (a ? withStore(a.store_id, rest) : rest());
     } catch (err: any) {
       // رموز Reject من users.js تُحوَّل هنا إلى الحالة نفسها التي كانت تُرسل قبل النقل
-      const e = err instanceof users.Reject ? new HttpErr(REJECT_STATUS[err.code] || 500, err.message, err.code) : err;
-      if (e instanceof HttpErr) return send(e.s, { error: e.code, message: e.message }, (e as any).headers || {}); // P8a.2: Retry-After مع 429
-      if (e instanceof billing.BillingError) return send(e.status, { error: e.code, message: e.message, details: e.details });
-      console.error(e); send(500, { error: 'SERVER', message: 'خطأ داخلي' });
+      const e = err instanceof users.Reject ? Object.assign(new HttpErr(REJECT_STATUS[err.code] || 500, err.message, err.code), srvFields(err)) : err;
+      // L.11: رمز الرسالة وخاناتها مع message العربية، إلا في واجهة API العامة (/api/v1/) فجوابها كما هو لمن يبرمج عليها
+      const k = (x: any) => (isPublicApi(String(req.url || '').split('?')[0] ?? '') ? {} : srvFields(x));
+      if (e instanceof HttpErr) return send(e.s, { error: e.code, message: e.message, ...k(e) }, (e as any).headers || {}); // P8a.2: Retry-After مع 429
+      if (e instanceof billing.BillingError) return send(e.status, { error: e.code, message: e.message, details: e.details, ...k(e) });
+      console.error(e); send(500, { error: 'SERVER', message: SRV['http.internal'], ...k(srv('http.internal')) });
     }
   });
 }

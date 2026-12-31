@@ -50,7 +50,7 @@ test('BK.1 the router: 503 MAINTENANCE for what reaches the database, the app fi
   const sw = (await get('/sw.js')).s;
   const release = await M.quiesce({ timeout: 1000 });
   try {
-    for (const p of paths) { const r = await get(p); assert.equal(r.s, 503, p); assert.deepEqual(r.j, { error: 'MAINTENANCE', message: 'الخادم في صيانة قصيرة. أعد المحاولة بعد دقيقة.' }, p); }
+    for (const p of paths) { const r = await get(p); assert.equal(r.s, 503, p); assert.deepEqual(r.j, { error: 'MAINTENANCE', message: 'الخادم في صيانة قصيرة. أعد المحاولة بعد دقيقة.', ...(p.startsWith('/api/v1/') ? {} : { key: 'http.maintenance' }) }, p); } // L.11: the message key, but on the public API
     const post = await fetch(base + '/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }); assert.equal(post.status, 503);
     assert.equal((await get('/sw.js')).s, sw, 'the service worker is still served');
     for (const p of ['/', '/index.html', '/app/', '/app/login']) assert.notEqual((await get(p)).s, 503, p);

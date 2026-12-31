@@ -11,6 +11,7 @@ import { dbErrorKind } from '../db/errors.ts';
 import { optInt } from '../../validate.js';
 import registerExt from './ext.ts';
 import { pricesAt } from './latest-price.ts';
+import { srvFields } from '../i18n/srv.ts';
 const { Reject } = E;
 const require = createRequire(import.meta.url);
 
@@ -511,7 +512,7 @@ async function applyOp(db?: any, ctx?: any, op?: any, parent?: any) {
       res = await tx.tx(async (h?: any) => H[op.type]({ ...c, tx: h }, op.payload || {}));
     } catch (e) {
       if (!(e instanceof Reject)) throw e;
-      res = { status: 'rejected', code: e.code, message: e.message };
+      res = { status: 'rejected', code: e.code, message: e.message, ...srvFields(e) }; // L.11: رمز الرسالة وخاناتها إن كانت لها
       await audit(db, ctx.store, c.user, COMPLIANCE.has(e.code) ? 'محاولة منع' : 'عملية مرفوضة', `${op.type} · ${e.code}: ${e.message}`, t, tx);
     }
     if (res.status === 'conflict') {
