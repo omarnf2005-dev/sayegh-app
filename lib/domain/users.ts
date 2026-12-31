@@ -35,6 +35,10 @@ import { cross, sqliteOnlyCross } from '../db/cross-store.ts';
 import { pageOf } from './cursor.ts';
 
 const normName = (x?: any) => String(x || '').trim().replace(/\s+/g, ' ');
+// حد التسجيل الأعلى (60 حرفاً بعد قصّ الفراغين) في إضافة المستخدم وتغيير اسمه أيضاً، وكانا بلا حد، بنص التسجيل نفسه.
+// والحد الأدنى 2 للتسجيل وحده: اسم من حرف واحد مقبول لمستخدم يضيفه المالك منذ البداية، وتعتمد عليه فحوص من الـ 412 (test7.js)
+const NAME_LEN = 'اسم المستخدم من 2 إلى 60 حرفاً';
+const nameMaxOk = (x?: any) => String(x || '').trim().length <= 60;
 // الدفعة 4 PR 4.8 ((س4)): المسارات التي تجد المتجر أولاً عابرة للمتاجر: دالة DEFINER على PostgreSQL، والعبارة نفسها على SQLite
 const nameTaken = async (db?: any, n?: any) => !!(await cross(clientOf(db), 'one', 'dhahab_store_name_taken', [n], 'SELECT 1 FROM stores WHERE lower(name)=lower(?)', [n]));
 
@@ -74,7 +78,7 @@ const recordLegal = async (db?: any, sid?: any, docs?: any, t?: any, ip: any = n
 async function register(db?: any, body?: any, ip: any = null) {
   const store = normName(body.store_name), name = String(body.name || '').trim(), pw = String(body.password || ''), email = String(body.email || '').trim().toLowerCase();
   need(store.length >= 2 && store.length <= 80, 'اسم المتجر من 2 إلى 80 حرفاً');
-  need(name.length >= 2 && name.length <= 60, 'اسم المستخدم من 2 إلى 60 حرفاً');
+  need(name.length >= 2 && name.length <= 60, NAME_LEN);
   need(pw.length >= 8, 'كلمة المرور 8 أحرف على الأقل');
   need(body.password_confirm === undefined || body.password_confirm === pw, 'تأكيد كلمة المرور لا يطابق كلمة المرور');
   need(!email || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email), 'البريد الإلكتروني غير صالح');
@@ -174,6 +178,7 @@ async function listUsersPage(db?: any, storeId?: any, after?: any, branch?: any)
 // BM.3: actor من يُنشئ (المستدعي بلا actor كالاختبارات يُعامَل كالمالك، كما كان). المالك وحده يُنشئ مديراً، والمدير يُنشئ بائعاً في فرعه وحده
 async function validateNewUser(db?: any, storeId?: any, body?: any, tx?: any, actor?: any) {
   need(body.name && ['seller', 'accountant', 'owner', 'manager'].includes(body.role) && String(body.password || '').length >= 8, 'بيانات المستخدم غير صالحة');
+  need(nameMaxOk(body.name), NAME_LEN);
   const mgr = actor && actor.role === 'manager', own = mgr ? actor.branch_id || 'main' : null;
   // BM.5: اسم سابق لمستخدم في المتجر محجوز له، فلا يأخذه مستخدم جديد
   if (await withStore(storeId, () => (tx || clientOf(db)).one('SELECT 1 FROM user_names WHERE store_id=? AND name=?', [storeId, body.name]))) throw new Reject('EXISTS', 'هذا الاسم كان لمستخدم آخر في المتجر، فلا يُعاد استعماله');
@@ -207,7 +212,7 @@ async function updateUser(db?: any, a?: any, body?: any) {
   // والسجلات القديمة تبقى باسمها الأول، والتدقيق قبل التغيير فيقرأ فرع الفاعل باسمه الحالي
   if (body.name !== undefined) {
     if (a.role !== 'owner') throw new Reject('FORBIDDEN', 'تغيير الاسم للمالك وحده');
-    const name = typeof body.name === 'string' ? body.name.trim() : ''; need(name, 'بيانات المستخدم غير صالحة');
+    const name = typeof body.name === 'string' ? body.name.trim() : ''; need(name, 'بيانات المستخدم غير صالحة'); need(nameMaxOk(name), NAME_LEN);
     if (name === u.name) throw new Reject('INVALID', 'الاسم الجديد مثل الحالي');
     await locked(async (t?: any) => {
       const cur = await t.one('SELECT name FROM users WHERE id=? AND store_id=?', [u.id, a.store_id]);
