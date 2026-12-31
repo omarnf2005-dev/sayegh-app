@@ -9,6 +9,7 @@ import { enqueue, type Op, type State, type Storage, update, withQueued } from '
 import { f, CAR } from './format.ts';
 import { BLOCKED, expected, type Expected, g, type Item, SCRAP } from './items.ts';
 import { IQD } from './currency.ts';
+import { t } from '../i18n/t.ts';
 
 export type Pay = 'cash' | 'card';
 /** السلة كما P0() في core.js: القطع، والدفع، ورقم عملية الجهاز، والأجور المعدّلة، والتأكيد، وعملية شراء الكسر في الاستبدال،
@@ -26,20 +27,20 @@ export type PrintMode = 'detailed' | 'combined';
 export const emptyCart = (): Cart => ({ ids: [], pay: 'cash', card: '', wg: {}, ok: false, exOp: null, exNo: '', cn: '', ci: '', cu: '', us: false, pm: 'detailed', cb: '', l4: '', aw: false });
 /** قطع السلة غير الموسومة: تُباع بعد التنبيه وتأكيد البائع، ويُسجَّل البيع attempt.log من نوع unstamped. */
 export const unstampedIn = (s: State, c: Cart): Item[] => cartItems(s, c).filter((i) => !i.stamped);
-export const UNSTAMPED_CONFIRM = 'أكّد بيع القطع غير الموسومة أولاً';
+export const UNSTAMPED_CONFIRM = t('sale_m.1');
 /** INV.6: فوق حد الإبلاغ بلا هوية والقاعدة معطّلة، تنبيه وتأكيد ولا منع (قرار المالك 2026-12-29: «لا توقف عملية البيع والشراء اذا اراد اتمامها»). */
-export const AML_CONFIRM = 'أكّد إتمام العملية فوق حد الإبلاغ بلا هوية أولاً';
+export const AML_CONFIRM = t('sale_m.2');
 const MARKUP = /<\s*[a-zA-Z!/?]/, CONTROL = /[\u0000-\u001f\u007f]/; // eslint-disable-line no-control-regex
 /** ما يرفضه sale في بيانات البطاقة، برسائل الخادم (INV.3 في lib/domain/ops.ts)، وإلا null. */
 export function cardProblem(c: Pick<Cart, 'pay' | 'cb' | 'l4'>): string | null {
   const cb = (c.cb || '').trim(), l4 = (c.l4 || '').trim();
-  if ((cb || l4) && c.pay !== 'card') return 'بيانات البطاقة للدفع بالبطاقة وحده';
-  if (cb && (cb.length > 40 || MARKUP.test(cb) || CONTROL.test(cb))) return 'المصرف أو الجهاز: سطر واحد حتى 40 حرفاً بلا HTML';
-  if (l4 && !/^[0-9]{4}$/.test(l4)) return 'اكتب آخر 4 أرقام من البطاقة فقط';
+  if ((cb || l4) && c.pay !== 'card') return t('sale_m.3');
+  if (cb && (cb.length > 40 || MARKUP.test(cb) || CONTROL.test(cb))) return t('sale_m.4');
+  if (l4 && !/^[0-9]{4}$/.test(l4)) return t('sale_m.5');
   return null;
 }
 /** هل يظهر تنبيه الهوية فوق الحد: فوق الحد، والقاعدة معطّلة (مفعّلةً يرفض checkAml بلا هوية)، ولا اسم وهوية معاً. */
-export const amlWarn = (s: State, x: Pick<Cart, 'cn' | 'ci'>, t: number): boolean => aboveLimit(s, t) && !obj(s.st).aml_enforce && !customerOf(s, x, t);
+export const amlWarn = (s: State, x: Pick<Cart, 'cn' | 'ci'>, tv: number): boolean => aboveLimit(s, tv) && !obj(s.st).aml_enforce && !customerOf(s, x, tv);
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' ? (v as Obj) : {});
@@ -59,24 +60,24 @@ export function lines(s: State, c: Pick<Cart, 'ids' | 'wg'>): Line[] {
 }
 /** الإجمالي وهل في السلة عيار بلا سعر، كما cartTot() في core.js. وقطعة بلا سعر لا تدخل الإجمالي، ولا يُباع ما دامت في السلة. */
 export function cartTotal(s: State, c: Pick<Cart, 'ids' | 'wg'>): { t: number; miss: boolean } {
-  let t = 0, miss = false;
-  for (const l of lines(s, c)) { if (l.price) t += l.price.total; else miss = true; }
-  return { t, miss };
+  let tv = 0, miss = false;
+  for (const l of lines(s, c)) { if (l.price) tv += l.price.total; else miss = true; }
+  return { t: tv, miss };
 }
 
 /** الحد القانوني بالدينار: حد الدولار × سعر الصرف من إعدادات المتجر. */
 export function threshold(s: State): number { const st = obj(s.st); return num(st.aml_usd) * num(st.usd_rate); }
 /** فوق الحد وقاعدة الهوية مفعّلة، فالاسم والهوية إلزاميان: over() في core.js. */
-export const over = (s: State, t: number): boolean => !!obj(s.st).aml_enforce && t >= threshold(s);
+export const over = (s: State, tv: number): boolean => !!obj(s.st).aml_enforce && tv >= threshold(s);
 /** فوق الحد، مفعّلة القاعدة أو معطّلة: يظهر حقلا الهوية (القرار 5)، إلزاميين مع over واختياريين بدونه. */
-export const aboveLimit = (s: State, t: number): boolean => t >= threshold(s);
+export const aboveLimit = (s: State, tv: number): boolean => tv >= threshold(s);
 
 export type Attempt = { kind: 'blocked_item' | 'mixed'; detail: string; message: string };
 /** لماذا لا تدخل القطعة فاتورة بيع، كما pick() في core.js: الممنوعة بحالتها أو ملاحظتها، والكسر برسالة المقايضة. وإلا null. */
 export function pickProblem(i: Pick<Item, 'name' | 'status' | 'origin' | 'note'>): Attempt | null {
-  if (BLOCKED.includes(i.status)) return { kind: 'blocked_item', detail: `${i.name}: ${i.note || i.status}`, message: 'لا يمكن بيعها: ' + (i.note || i.status) };
+  if (BLOCKED.includes(i.status)) return { kind: 'blocked_item', detail: `${i.name}: ${i.note || i.status}`, message: t('sale_m.6') + ' ' + (i.note || i.status) };
   if (i.status === SCRAP || i.origin === SCRAP) {
-    return { kind: 'mixed', detail: 'محاولة إضافة كسر إلى فاتورة بيع: ' + i.name, message: 'لا يجوز مقايضة الذهب بالذهب مع فرق نقدي. أتمم عمليتين منفصلتين (الاستبدال).' };
+    return { kind: 'mixed', detail: 'محاولة إضافة كسر إلى فاتورة بيع: ' + i.name, message: t('sale_m.8') };
   }
   return null;
 }
@@ -85,46 +86,46 @@ export const logAttempt = (storage: Storage, kind: string, detail: string): Op =
 
 /** أجرة المثقال المعدّلة كما تُكتب: الفارغ يلغي التعديل، وغير ذلك عدد صحيح غير سالب بلا تقريب (القرار 4). */
 export function parseWage(v: string): { value: number | null } | { error: string } {
-  const t = v.trim();
-  if (!t) return { value: null };
-  const n = Number(t);
-  return /^\d+$/.test(t) && Number.isSafeInteger(n) ? { value: n } : { error: 'اكتب أجرة المثقال عدداً صحيحاً بلا كسور' };
+  const tv = v.trim();
+  if (!tv) return { value: null };
+  const n = Number(tv);
+  return /^\d+$/.test(tv) && Number.isSafeInteger(n) ? { value: n } : { error: t('sale_m.9') };
 }
 
 const reason = (fn: () => void): string | null => { try { fn(); return null; } catch (e) { return (e as Error).message; } };
 /** الزبون الذي يُرسل مع البيع: فوق الحد وحده وبالاسم والهوية معاً، كما p.customer في sell() (القرار 5). */
-function customerOf(s: State, c: Pick<Cart, 'cn' | 'ci'>, t: number): { name: string; id_no: string } | null {
+function customerOf(s: State, c: Pick<Cart, 'cn' | 'ci'>, tv: number): { name: string; id_no: string } | null {
   const name = c.cn.trim(), id_no = c.ci.trim();
-  return aboveLimit(s, t) && name && id_no ? { name, id_no } : null;
+  return aboveLimit(s, tv) && name && id_no ? { name, id_no } : null;
 }
 
 /** ما يمنع إتمام البيع، بالترتيب الذي يرفض به sale في lib/domain/ops.ts وبرسائله، وإلا null. */
 export function saleProblem(s: State, c: Cart): string | null {
-  if (!c.ids.length || c.ids.length > 20 || new Set(c.ids).size !== c.ids.length) return c.ids.length ? 'قائمة القطع غير صالحة' : 'أضف قطعة إلى الفاتورة';
+  if (!c.ids.length || c.ids.length > 20 || new Set(c.ids).size !== c.ids.length) return c.ids.length ? t('sale_m.10') : t('sale_m.11');
   const its = cartItems(s, c);
-  if (its.length !== c.ids.length) return 'قطعة غير موجودة';
+  if (its.length !== c.ids.length) return t('sale_m.12');
   const bad = reason(() => checkSaleItems(its)) || reason(() => checkPayment({ pay: c.pay, received: c.ok, card: c.card }));
   if (bad) return bad;
   const card = c.pay === 'card' ? cardProblem(c) : null;
   if (card) return card;
   const mine = typeof s.myBr === 'string' && s.myBr ? s.myBr : 'main', br = (i: Item) => i.branch || mine;
-  if (new Set(its.map(br)).size > 1) return 'لا يمكن جمع قطع من فروع مختلفة في فاتورة واحدة';
-  if (s.auth && s.auth.user.role !== 'owner' && br(its[0]!) !== mine) return 'هذه القطعة في فرع آخر';
-  for (const i of its) { const o = c.wg[i.id]; if (o != null && !(Number.isSafeInteger(o) && o >= 0)) return 'أجرة معدّلة غير صالحة'; }
-  const { t, miss } = cartTotal(s, c);
+  if (new Set(its.map(br)).size > 1) return t('sale_m.13');
+  if (s.auth && s.auth.user.role !== 'owner' && br(its[0]!) !== mine) return t('sale_m.14');
+  for (const i of its) { const o = c.wg[i.id]; if (o != null && !(Number.isSafeInteger(o) && o >= 0)) return t('sale_m.15'); }
+  const { t: tv, miss } = cartTotal(s, c);
   if (miss) return MSG.PRICE;
-  if (!Number.isSafeInteger(t)) return 'الإجمالي يتجاوز الحد المسموح';
+  if (!Number.isSafeInteger(tv)) return t('sale_m.16');
   const st = obj(s.st);
-  const aml = reason(() => checkAml(t, { amlUsd: st.aml_usd as number, usdRate: st.usd_rate as number, enforce: !!st.aml_enforce }, customerOf(s, c, t)));
+  const aml = reason(() => checkAml(tv, { amlUsd: st.aml_usd as number, usdRate: st.usd_rate as number, enforce: !!st.aml_enforce }, customerOf(s, c, tv)));
   if (aml) return aml;
   // بعد كل ما يرفضه الخادم: الخادم لا يرفض غير الموسومة ولا ما فوق الحد بلا هوية والقاعدة معطّلة، والتأكيدان للواجهة وحدها
-  if (amlWarn(s, c, t) && !c.aw) return AML_CONFIRM;
+  if (amlWarn(s, c, tv) && !c.aw) return AML_CONFIRM;
   return unstampedIn(s, c).length && !c.us ? UNSTAMPED_CONFIRM : null;
 }
 
 /** حمولة sale كما sell() في core.js. */
 export function salePayload(s: State, c: Cart): Obj {
-  const its = cartItems(s, c), { t } = cartTotal(s, c), p: Obj = { item_ids: its.map((i) => i.id), pay: c.pay, received: true }, ov: Record<string, number> = {};
+  const its = cartItems(s, c), { t: tv } = cartTotal(s, c), p: Obj = { item_ids: its.map((i) => i.id), pay: c.pay, received: true }, ov: Record<string, number> = {};
   for (const i of its) { const o = c.wg[i.id]; if (o != null) ov[i.id] = o; }
   if (Object.keys(ov).length) p.wage_overrides = ov;
   if (c.pay === 'card') p.card_no = c.card.trim();
@@ -133,7 +134,7 @@ export function salePayload(s: State, c: Cart): Obj {
   if (c.pay === 'card' && (c.cb || '').trim()) p.card_bank = (c.cb || '').trim();
   if (c.pay === 'card' && (c.l4 || '').trim()) p.card_last4 = (c.l4 || '').trim();
   if (c.exOp) p.ex_op = c.exOp;
-  const cu = customerOf(s, c, t);
+  const cu = customerOf(s, c, tv);
   if (cu) p.customer = cu;
   if (c.cu) p.cust_id = c.cu;
   return p;
@@ -143,13 +144,13 @@ export function salePayload(s: State, c: Cart): Obj {
 export function sell(storage: Storage, s: State, c: Cart): { op: Op; inv: Obj } {
   const bad = saleProblem(s, c);
   if (bad) throw new Error(bad);
-  const ls = lines(s, c), { t } = cartTotal(s, c), p = salePayload(s, c), ptk = obj(s.ptk), un = unstampedIn(s, c);
-  if (un.length) logAttempt(storage, 'unstamped', `${un.map((i) => i.name).join('، ')} · ${f(t)} ${IQD} · بيعت رغم أنها غير موسومة`);
-  const op = enqueue(storage, 'sale', p, undefined, `${ls.map((l) => l.item.name).join('، ')} · ${f(t)} ${IQD} · قبض مؤكد`);
+  const ls = lines(s, c), { t: tv } = cartTotal(s, c), p = salePayload(s, c), ptk = obj(s.ptk), un = unstampedIn(s, c);
+  if (un.length) logAttempt(storage, 'unstamped', `${un.map((i) => i.name).join('، ')} · ${f(tv)} ${IQD} · بيعت رغم أنها غير موسومة`);
+  const op = enqueue(storage, 'sale', p, undefined, t('sale_m.18', { v0: ls.map((l) => l.item.name).join('، '), v1: f(tv), IQD }));
   const inv: Obj = {
     op_id: op.op_id, no: null, type: 'sale', t: op.t, by: me(s),
     lines: ls.map((l) => ({ item: { ...l.item }, gp: l.gp, gp_t: ptk[String(l.item.k)], metal: l.price!.metal, wage: l.price!.wage, stamp: l.price!.stamp, total: l.price!.total })),
-    total: t, pay: c.pay, card_no: c.card, customer: (p.customer as Obj | undefined) || null, cust_id: c.cu || null,
+    total: tv, pay: c.pay, card_no: c.card, customer: (p.customer as Obj | undefined) || null, cust_id: c.cu || null,
     print_mode: c.pm || 'detailed', card_bank: (p.card_bank as string | undefined) || null, card_last4: (p.card_last4 as string | undefined) || null, branch_id: ls[0]!.item.branch || (typeof s.myBr === 'string' && s.myBr ? s.myBr : 'main'),
   };
   update(storage, (x) => { x.invL.unshift(inv as never); x.items = withQueued(x.items, [op]); });
@@ -173,15 +174,15 @@ export const scrapTotal = (w: number, price: number): number => Math.round(w * p
 export type Scrap = { w: number; k: number; price: number; cn: string; ci: string; /** INV.6: تأكيد الإتمام فوق حد الإبلاغ بلا هوية */ aw?: boolean };
 /** ما يمنع شراء الكسر، كما scrap.buy في الخادم (needPos وneedCarat وcheckAml) وexBuy في القديمة، بلا تقريب للسعر (القرار 4). */
 export function scrapProblem(s: State, x: Scrap): string | null {
-  if (!(x.w > 0) || !(x.price > 0)) return 'أدخل الوزن والسعر';
-  if (x.w > 100000) return 'الوزن 100,000 غرام على الأكثر';
-  if (!CAR.includes(x.k)) return 'عيار غير صالح';
-  if (!Number.isSafeInteger(x.price)) return 'اكتب سعر الغرام عدداً صحيحاً بلا كسور';
-  if (x.price > 1e9) return 'سعر الغرام غير صالح';
-  const t = scrapTotal(x.w, x.price), st = obj(s.st);
-  const aml = reason(() => checkAml(t, { amlUsd: st.aml_usd as number, usdRate: st.usd_rate as number, enforce: !!st.aml_enforce }, customerOf(s, x, t)));
+  if (!(x.w > 0) || !(x.price > 0)) return t('sale_m.20');
+  if (x.w > 100000) return t('sale_m.21');
+  if (!CAR.includes(x.k)) return t('sale_m.22');
+  if (!Number.isSafeInteger(x.price)) return t('sale_m.23');
+  if (x.price > 1e9) return t('sale_m.24');
+  const tv = scrapTotal(x.w, x.price), st = obj(s.st);
+  const aml = reason(() => checkAml(tv, { amlUsd: st.aml_usd as number, usdRate: st.usd_rate as number, enforce: !!st.aml_enforce }, customerOf(s, x, tv)));
   if (aml) return aml;
-  return amlWarn(s, x, t) && !x.aw ? AML_CONFIRM : null;
+  return amlWarn(s, x, tv) && !x.aw ? AML_CONFIRM : null;
 }
 
 /** يضع شراء الكسر في الطابور كما exBuy() في core.js: الحمولة والوصف، وقطعة الكسر المحلية، والفاتورة المحلية. ويرمي إن منعه شيء. */
@@ -190,7 +191,7 @@ export function buyScrap(storage: Storage, s: State, x: Scrap): { op: Op; inv: O
   if (bad) throw new Error(bad);
   const total = scrapTotal(x.w, x.price), p: Obj = { w: x.w, k: x.k, price: x.price, received: true }, cu = customerOf(s, x, total);
   if (cu) p.customer = cu;
-  const op = enqueue(storage, 'scrap.buy', p, undefined, `${g(x.w)}غ عيار ${x.k} · ${f(total)} ${IQD}`);
+  const op = enqueue(storage, 'scrap.buy', p, undefined, t('sale_m.25', { v0: g(x.w), k: x.k, v2: f(total), IQD }));
   const it = withQueued([], [op])[0]!;
   const inv: Obj = {
     op_id: op.op_id, no: null, type: 'scrap', t: op.t, by: me(s),
