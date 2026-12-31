@@ -8,6 +8,12 @@ export type Lang = 'ar' | 'ckb';
 export const LANG_KEY = 'dhahab_lang';
 export type Catalogue = Readonly<Partial<Record<string, string>>>;
 
+// L.12.11: كل قاموس جزء كردي هنا، والحارس يثبت أن كل ملف ckb-<الجزء>.ts مذكور.
+const CKB_PARTS: ReadonlyArray<() => Promise<{ ckb: Catalogue }>> = [
+  () => import('./ckb-workshop.ts'),
+  () => import('./ckb-suppliers.ts'),
+];
+
 let cur: Lang = 'ar';
 let ckbMain: Catalogue = {};
 
@@ -39,7 +45,11 @@ function ckbFont(doc: Document): void {
 
 /** يضبط اللغة ويحمّل قاموسها وخطها (للاختبارات ولبدء التشغيل). */
 export async function useLang(l: Lang, doc?: Document): Promise<void> {
-  if (l === 'ckb') ckbMain = (await import('./ckb.ts')).ckb;
+  if (l === 'ckb') {
+    // L.12.11: قواميس الأجزاء الكردية (ckb-<الجزء>.ts) تُحمَّل مع الرئيسي، ومفاتيحها لا تتكرر بين القواميس (يثبته الحارس)، فتُجمع في واحد
+    const all = await Promise.all([import('./ckb.ts'), ...CKB_PARTS.map((f) => f())]);
+    ckbMain = Object.assign({}, ...all.map((m) => m.ckb));
+  }
   cur = l;
   if (doc) { doc.documentElement.lang = l; if (l === 'ckb') ckbFont(doc); }
 }
