@@ -8,6 +8,7 @@ import { useGet } from './Compliance.tsx';
 import { dt, tm } from './format.ts';
 import { auditRows, rangeMs, type Audit as Row, type Period } from './reports.ts';
 import { useStored } from './store-hook.ts';
+import { t } from '../i18n/ar-reports.ts';
 
 export const AUDIT_LIMIT = 500;
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
@@ -16,32 +17,32 @@ const TAG = 'inline-flex whitespace-nowrap rounded-full border px-2.5 text-[12px
 export const auditUrl = (p: Period): string => { const r = rangeMs(p); return '/audit?from=' + r.from + '&to=' + r.to + '&limit=' + AUDIT_LIMIT; };
 
 export function Audit({ p, type = '' }: { p: Period; type?: string }) {
-  const s = useStored(), [t, setT] = useState(type), [u, setU] = useState('');
+  const s = useStored(), [tv, setT] = useState(type), [u, setU] = useState('');
   const got = useGet(auditUrl(p), (b) => (Array.isArray(b.rows) ? b.rows : []) as Row[]);
   const server = got.data, off = !got.busy && !server;
-  const x = auditRows(server ? { ...s, au: server } : s, p, { t, u });
+  const x = auditRows(server ? { ...s, au: server } : s, p, { t: tv, u });
   return (
     <section aria-labelledby="au_t" className={CARD + ' flex flex-col gap-3'}>
-      <h2 id="au_t" className="text-[16px] font-extrabold">سجل التدقيق <span className={TAG + 'border-line text-muted'}>للإضافة فقط — لا حذف ولا تعديل</span></h2>
-      {got.busy ? <Alert>جارٍ التحميل…</Alert> : null}
-      {off ? <Alert tone="warn">تعذّر القراءة من الخادم ({got.err || 'يتطلب اتصالاً بالإنترنت'}): يعرض السجل آخر ما قرأه هذا الجهاز وحده.</Alert> : null}
-      {server && server.length >= AUDIT_LIMIT ? <Alert tone="warn">يعرض السجل أحدث {AUDIT_LIMIT} سجل في الفترة فقط. اختر فترة أقصر.</Alert> : null}
+      <h2 id="au_t" className="text-[16px] font-extrabold">{t('audit.1')} <span className={TAG + 'border-line text-muted'}>{t('audit.2')}</span></h2>
+      {got.busy ? <Alert>{t('common.loading')}</Alert> : null}
+      {off ? <Alert tone="warn">{t('audit.3')}{got.err || t('audit.4')}{t('audit.5')}</Alert> : null}
+      {server && server.length >= AUDIT_LIMIT ? <Alert tone="warn">{t('audit.6')} {AUDIT_LIMIT} {t('audit.7')}</Alert> : null}
       <div className="no-print flex flex-wrap gap-2">
-        <select id="au_type" aria-label="النوع" value={t} onChange={(e) => setT(e.target.value)} className={IN}>
-          <option value="">كل الأنواع</option>{[...new Set([...x.types, ...(t ? [t] : [])])].map((v) => <option key={v}>{v}</option>)}
+        <select id="au_type" aria-label={t('audit.8')} value={tv} onChange={(e) => setT(e.target.value)} className={IN}>
+          <option value="">{t('audit.9')}</option>{[...new Set([...x.types, ...(tv ? [tv] : [])])].map((v) => <option key={v}>{v}</option>)}
         </select>
-        <select id="au_user" aria-label="المستخدم" value={u} onChange={(e) => setU(e.target.value)} className={IN}>
-          <option value="">كل المستخدمين</option>{x.users.map((v) => <option key={v}>{v}</option>)}
+        <select id="au_user" aria-label={t('audit.10')} value={u} onChange={(e) => setU(e.target.value)} className={IN}>
+          <option value="">{t('audit.11')}</option>{x.users.map((v) => <option key={v}>{v}</option>)}
         </select>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full border-separate border-spacing-0 text-[14px]">
-          <thead><tr className="text-muted">{['الوقت', 'النوع', 'المستخدم', 'التفاصيل'].map((h) => <th key={h} scope="col" className="border-b border-line px-2.5 py-2 text-start font-bold">{h}</th>)}</tr></thead>
+          <thead><tr className="text-muted">{[t('audit.12'), t('audit.8'), t('audit.10'), t('audit.13')].map((h) => <th key={h} scope="col" className="border-b border-line px-2.5 py-2 text-start font-bold">{h}</th>)}</tr></thead>
           <tbody>
-            {!x.rows.length ? <tr><td colSpan={4} className="px-2.5 py-2 text-muted">لا سجلات في الفترة</td></tr> : x.rows.map((a, i) => (
+            {!x.rows.length ? <tr><td colSpan={4} className="px-2.5 py-2 text-muted">{t('audit.14')}</td></tr> : x.rows.map((a, i) => (
               <tr key={(a.pend ? 'p' : 's') + (a.seq ?? i) + '_' + i} data-seq={a.seq ?? ''}>
                 <td className="num border-b border-line px-2.5 py-2 whitespace-nowrap">{dt(a.t)} {tm(a.t)}</td>
-                <td className="border-b border-line px-2.5 py-2">{a.type}{a.pend ? <span className={TAG + 'ms-1 border-warn text-warn'}>بانتظار المزامنة</span> : null}</td>
+                <td className="border-b border-line px-2.5 py-2">{a.type}{a.pend ? <span className={TAG + 'ms-1 border-warn text-warn'}>{t('audit.15')}</span> : null}</td>
                 <td className="border-b border-line px-2.5 py-2">{a.user}</td>
                 <td className="border-b border-line px-2.5 py-2">{a.det}</td>
               </tr>
@@ -49,7 +50,7 @@ export function Audit({ p, type = '' }: { p: Period; type?: string }) {
           </tbody>
         </table>
       </div>
-      <p className="num text-[13px] text-muted">{x.n} سجل (يُعرض أحدث 200).</p>
+      <p className="num text-[13px] text-muted">{x.n} {t('audit.16')}</p>
     </section>
   );
 }

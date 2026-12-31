@@ -12,6 +12,7 @@ import { emptyOps, type Ops } from '../client/ops.ts';
 import { ymd } from './format.ts';
 import { waLink } from './customers.ts';
 import { poPayload, poProblem, type PoForm, type PoPayload } from './suppliers.ts';
+import { t } from '../i18n/ar-analytics.ts';
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' ? (v as Obj) : {});
@@ -48,7 +49,7 @@ export const analyticsUrl = (br: string): string => '/analytics' + (br ? '?branc
 /** للمالك والمحاسب وحدهما (PRIV في الخادم، وNAV في القديمة). */
 export const canRead = (s: State): boolean => roleOf(s) === 'owner' || roleOf(s) === 'accountant';
 /** التبويبات كـ NAV: للمالك الستة، وللمحاسب an وfc وvz، والبائع بلا أيّها. */
-export const TABS = { an: 'لوحة التحليلات', fc: 'التنبؤ والشراء', wi: 'ماذا لو', vz: 'الرسوم', ao: 'الشذوذ والتوصيات', ai: 'المساعد' } as const;
+export const TABS = { an: t('analytics_m.1'), fc: t('analytics_m.2'), wi: t('analytics_m.3'), vz: t('analytics_m.4'), ao: t('analytics_m.5'), ai: t('analytics_m.6') } as const;
 export type Tab = keyof typeof TABS;
 export const tabsOf = (s: State): Tab[] => (roleOf(s) === 'owner' ? ['an', 'fc', 'wi', 'vz', 'ao', 'ai'] : roleOf(s) === 'accountant' ? ['an', 'fc', 'vz'] : []);
 
@@ -83,14 +84,14 @@ export async function pullAnalytics(storage: Storage, api: Api, force = false, n
 
 // ---------- لوحة التحليلات (V.an) ----------
 export const catName = (c: string): string => c.replace('|', ' ع');
-export const LEVEL: Record<string, [string, 'bad' | 'warn' | '']> = { red: ['نفاد قريب', 'bad'], yellow: ['مخزون زائد/راكد', 'warn'] };
-export const levelOf = (l: string): [string, 'bad' | 'warn' | ''] => LEVEL[l] || ['طبيعي', ''];
+export const LEVEL: Record<string, [string, 'bad' | 'warn' | '']> = { red: [t('analytics_m.7'), 'bad'], yellow: [t('analytics_m.8'), 'warn'] };
+export const levelOf = (l: string): [string, 'bad' | 'warn' | ''] => LEVEL[l] || [t('analytics_m.9'), ''];
 /** أصناف تحتاج شراءً الآن كما V.fc: وصلت نقطة الطلب وبكمية مقترحة. */
 export const needs = (a: An): Reorder[] => arr<Reorder>(a.reorder).filter((r) => r.trigger && r.suggest_qty_g > 0);
 /** البطاقات الأربع كـ V.an. */
 export function cards(a: An) {
   const m = arr<Month>(a.monthly).slice(-1)[0] || null;
-  return { last: m, dead: num(a.dead_value), deadN: arr(a.dead).length, trig: arr<Reorder>(a.reorder).filter((r) => r.trigger).length, red: arr<Turnover>(a.turnover).filter((t) => t.level === 'red').length, anomalies: arr(a.anomalies).length };
+  return { last: m, dead: num(a.dead_value), deadN: arr(a.dead).length, trig: arr<Reorder>(a.reorder).filter((r) => r.trigger).length, red: arr<Turnover>(a.turnover).filter((tv) => tv.level === 'red').length, anomalies: arr(a.anomalies).length };
 }
 /** عرض شريط كـ barRow: النسبة من الأكبر، وأقله 2%. */
 export const barPct = (v: number, max: number): number => (max ? Math.max(2, (v / max) * 100) : 2);
@@ -101,7 +102,7 @@ export const yoyRows = (a: An, n = 8) => arr<An['yoy'][number]>(a.yoy).slice(-n)
 /** مخاطر التركّز بأقسامها الأربعة، أول خمسة لكلٍّ. */
 export const concentration = (a: An): [string, Share[]][] => {
   const c = obj(a.concentration);
-  return ([['المخزون حسب المنشأ', c.stock], ['المبيعات حسب المنشأ (90 يوماً)', c.sales], ['المشتريات حسب المورد', c.suppliers], ['أعلى الزبائن (180 يوماً)', c.customers]] as [string, unknown][]).map(([t, x]) => [t, arr<Share>(x).slice(0, 5)]);
+  return ([[t('analytics_m.10'), c.stock], [t('analytics_m.11'), c.sales], [t('analytics_m.12'), c.suppliers], [t('analytics_m.13'), c.customers]] as [string, unknown][]).map(([tv, x]) => [tv, arr<Share>(x).slice(0, 5)]);
 };
 
 // ---------- التقرير الأسبوعي (sendWeekly) ----------
@@ -109,20 +110,20 @@ const digits = (v: unknown) => String(v || '').replace(/\D/g, '');
 /** ما يرفضه wa.queue قبل الطابور برسالة الخادم، وبلا رقم رسالة القديمة. null: مقبول. */
 export function weeklyProblem(s: State, text: string): string | null {
   const ph = String(obj(s.st).manager_wa || '');
-  if (!ph) return 'اضبط رقم واتساب المدير من الإعدادات أولاً';
+  if (!ph) return t('analytics_m.14');
   const d = digits(ph);
-  if (d.length < 8 || d.length > 15) return 'رقم واتساب غير صالح';
-  const t = String(text || '').trim();
-  if (!t || t.length > 1500) return 'نص الرسالة مطلوب (حتى 1500 حرف)';
+  if (d.length < 8 || d.length > 15) return t('analytics_m.15');
+  const tv = String(text || '').trim();
+  if (!tv || tv.length > 1500) return t('analytics_m.16');
   return null;
 }
 /** sendWeekly: wa.queue بنوع report ثم wa.mark «فُتح»، ويعيد رابط واتساب على رقم المدير. يرمي برسالة weeklyProblem. للمالك وحده. */
 export function sendWeekly(storage: Storage, s: State, text: string, id = uid()): string {
-  const bad = roleOf(s) !== 'owner' ? 'للمالك وحده' : weeklyProblem(s, text);
+  const bad = roleOf(s) !== 'owner' ? t('analytics_m.17') : weeklyProblem(s, text);
   if (bad) throw new Error(bad);
   const phone = String(obj(s.st).manager_wa);
-  enqueue(storage, 'wa.queue', { id, phone, text, kind: 'report' }, undefined, 'تقرير أسبوعي');
-  enqueue(storage, 'wa.mark', { id, status: 'opened' }, undefined, 'فُتح واتساب');
+  enqueue(storage, 'wa.queue', { id, phone, text, kind: 'report' }, undefined, t('analytics_m.18'));
+  enqueue(storage, 'wa.mark', { id, status: 'opened' }, undefined, t('analytics_m.19'));
   return waLink(phone, text);
 }
 
@@ -136,9 +137,9 @@ export function bestSupplier(s: State, cat: string): Obj | null {
   const o = opsOfState(s), pos = arr<PoRow>(o.pos);
   return arr(obj(o.eval).suppliers).filter((x) => x.eff_cost_g && pos.some((p) => p.supplier_id === x.id && arr<PoRow['lines'][number]>(p.lines).some((l) => l.origin + '|' + l.k === cat)))[0] || null;
 }
-export const METHOD: Record<string, string> = { 'holt-seasonal': 'هولت + موسمية', holt: 'هولت (اتجاه)' };
-export const methodOf = (m: string): string => METHOD[m] || 'متوسط';
-export const NO_SUPPLIER = 'أضف مورداً أولاً من تبويب الموردون';
+export const METHOD: Record<string, string> = { 'holt-seasonal': t('analytics_m.20'), holt: t('analytics_m.21') };
+export const methodOf = (m: string): string => METHOD[m] || t('analytics_m.22');
+export const NO_SUPPLIER = t('analytics_m.23');
 /** نموذج أمر الشراء المقترح بافتراضيات sugPO: آخر سعر للصنف ومورده وعملته وصرفه، أو سعر اليوم بالدينار، والكمية المقترحة، والتسليم
  *  بعد مدة التوريد (addDays). وبلا مورد مفعّل رسالة القديمة (null). */
 export function poDraft(s: State, r: Reorder, now = Date.now()): PoForm | null {
@@ -155,27 +156,27 @@ export function poDraft(s: State, r: Reorder, now = Date.now()): PoForm | null {
 }
 /** rec.feedback كما recFb، ويصفّر _t_an فتُقرأ التحليلات من جديد. للمالك وحده (rec.feedback في الخادم). */
 export function feedback(storage: Storage, s: State, cat: string, accepted: boolean): void {
-  if (roleOf(s) !== 'owner') throw new Error('للمالك وحده');
-  enqueue(storage, 'rec.feedback', { cat, accepted }, undefined, 'تغذية راجعة');
+  if (roleOf(s) !== 'owner') throw new Error(t('analytics_m.17'));
+  enqueue(storage, 'rec.feedback', { cat, accepted }, undefined, t('analytics_m.24'));
   update(storage, (x) => { x._t_an = 0; });
 }
 /** «موافقة» على اقتراح الشراء كـ sgGo: po.create «أمر شراء مقترح» من نموذج poDraft برفض poProblem وحمولة poPayload (suppliers.ts)،
  *  ثم rec.feedback بالقبول. يرمي برسالة الرفض فلا يُكتب شيء. */
 export function approvePo(storage: Storage, s: State, cat: string, fm: PoForm, id = uid()): PoPayload {
-  if (roleOf(s) !== 'owner') throw new Error('للمالك وحده');
+  if (roleOf(s) !== 'owner') throw new Error(t('analytics_m.17'));
   const bad = poProblem(s, fm);
   if (bad) throw new Error(bad);
   const p = poPayload(fm, id);
-  enqueue(storage, 'po.create', p, undefined, 'أمر شراء مقترح');
+  enqueue(storage, 'po.create', p, undefined, t('analytics_m.25'));
   feedback(storage, load(storage), cat, true);
   return p;
 }
 
 // ---------- ماذا لو (V.wi) ----------
 export type WiScenario = 'wage' | 'scrap' | 'stop';
-export const SCENARIOS: [WiScenario, string][] = [['wage', 'تغيير المصنعية'], ['scrap', 'تغيير سعر شراء الكسر'], ['stop', 'إيقاف شراء منشأ']];
+export const SCENARIOS: [WiScenario, string][] = [['wage', t('analytics_m.26')], ['scrap', t('analytics_m.27')], ['stop', t('analytics_m.28')]];
 export const WI_DEFAULT = { sc: 'wage' as WiScenario, pct: 10, el: -0.5 };
-export const WI_NOTE = 'تقدير من مبيعات آخر 30 يوماً، وليس مبلغاً محفوظاً، ولا يُكتب منه شيء.';
+export const WI_NOTE = t('analytics_m.29');
 export const originsOf = (a: An): string[] => [...new Set(arr<Baseline>(a.baseline).map((x) => x.origin))];
 /** السيناريوهات الثلاثة بمعادلات V.wi حرفياً. والنسبة والمرونة تقبلان الكسور (افتراضان لا مبلغ)، والنتائج تقدير يُعرض بالدينار كاملاً. */
 export function whatIf(a: An, sc: WiScenario, pct: number, el: number, org: string) {
@@ -214,22 +215,22 @@ export function heat(a: An, o = '', k = '') {
 }
 /** مخطط الشلال كـ tot في V.vz: إيراد 30 يوماً وتكلفته ومصنعيته من baseline، والربح الفرق. تقدير للعرض. */
 export function flow(a: An) {
-  const t = arr<Baseline>(a.baseline).reduce((s, x) => ({ r: s.r + x.daily_g * 30 * x.avg_price_g, c: s.c + x.daily_g * 30 * x.avg_cost_g, w: s.w + x.daily_g * 30 * x.avg_wage_g }), { r: 0, c: 0, w: 0 });
-  return { revenue: t.r, cost: t.c, wage: t.w, profit: t.r - t.c };
+  const tv = arr<Baseline>(a.baseline).reduce((s, x) => ({ r: s.r + x.daily_g * 30 * x.avg_price_g, c: s.c + x.daily_g * 30 * x.avg_cost_g, w: s.w + x.daily_g * 30 * x.avg_wage_g }), { r: 0, c: 0, w: 0 });
+  return { revenue: tv.r, cost: tv.c, wage: tv.w, profit: tv.r - tv.c };
 }
 /** مناشئ التصفية كـ orgs في V.vz (من دوران المخزون). */
-export const vzOrigins = (a: An): string[] => [...new Set(arr<Turnover>(a.turnover).map((t) => t.origin))];
+export const vzOrigins = (a: An): string[] => [...new Set(arr<Turnover>(a.turnover).map((tv) => tv.origin))];
 
 // ---------- الشذوذ والتوصيات والمساعد (V.ao وV.ai) ----------
-export const ANOMALY: Record<string, [string, 'warn' | 'bad' | '']> = { error: ['خطأ محتمل', 'warn'], fraud: ['احتيال محتمل', 'bad'], opportunity: ['فرصة', ''] };
-export const anomalyOf = (t: string): [string, 'warn' | 'bad' | ''] => ANOMALY[t] || [t, ''];
+export const ANOMALY: Record<string, [string, 'warn' | 'bad' | '']> = { error: [t('analytics_m.30'), 'warn'], fraud: [t('analytics_m.31'), 'bad'], opportunity: [t('analytics_m.32'), ''] };
+export const anomalyOf = (tv: string): [string, 'warn' | 'bad' | ''] => ANOMALY[tv] || [tv, ''];
 export const anomalies = (a: An): Anomaly[] => arr<Anomaly>(a.anomalies).slice(0, 30);
-export const AI_HELLO = 'اسألني عن متجرك: «كم بعت من الإماراتي هذا الشهر؟» · «كم يكفي مخزون عيار 21؟» · «كم أمانة مفتوحة؟» · «ما هامش الربح؟» · «ما سعر عيار 21؟»';
+export const AI_HELLO = t('analytics_m.33');
 /** ما يرفضه /assistant قبل الطلب برسالة الخادم: فارغ، أو 300 حرف فأكثر. يعيد السؤال مقصوص الأطراف، كما aiAsk يرسله. */
-export function askProblem(q: string): string | null { const t = String(q || '').trim(); return t && t.length < 300 ? null : 'اكتب سؤالاً قصيراً'; }
+export function askProblem(q: string): string | null { const tv = String(q || '').trim(); return tv && tv.length < 300 ? null : t('analytics_m.34'); }
 /** يسأل المساعد ويعيد نصه، أو «يتطلب اتصالاً بالإنترنت» دون اتصال، أو رسالة الخادم، كما aiAsk. */
 export async function ask(api: Api, q: string): Promise<string> {
   const bad = askProblem(q);
   if (bad) return bad;
-  try { return String(obj((await api('POST', '/assistant', { q: q.trim() })).body).text || ''); } catch (e) { return e instanceof ApiError && e.net ? 'يتطلب اتصالاً بالإنترنت' : e instanceof Error ? e.message : String(e); }
+  try { return String(obj((await api('POST', '/assistant', { q: q.trim() })).body).text || ''); } catch (e) { return e instanceof ApiError && e.net ? t('analytics_m.35') : e instanceof Error ? e.message : String(e); }
 }
