@@ -42,7 +42,7 @@ const IKEY='dhahab_invinfo_v1',PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUg
   return {w,d,$,set,click,btn,save,notes,pick,stored,inf,pv};
  };
  const NONE={address:false,phone:false,license:false,tax_no:false,policy:false,stamp:false};
- const EMPTY={address:'',phone:'',license:'',tax_no:'',policy:'',stamp:'',show:NONE,kurdistan:false};
+ const EMPTY={address:'',phone:'',license:'',tax_no:'',policy:'',stamp:'',show:NONE,kurdistan:false,qr:true};
 
  // 1) تُقرأ بعد المزامنة إلى مفتاحها المستقل، وفارغة بلا إظهار، والمعاينة اسم المتجر وحده
  let s=await screen(seedFor(r));assert.ok(await until(()=>s.$('#ii_address')),'the form once read');
@@ -82,7 +82,7 @@ const IKEY='dhahab_invinfo_v1',PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUg
  s.click(s.$('#ii_kurd'));await s.save();
  assert.ok(await until(()=>s.stored().outbox.length===1),'queued');assert.ok(s.notes().includes('تم الحفظ'));
  let op=s.stored().outbox[0];
- const SAVED={address:'بغداد، شارع النهر',phone:'+964 770 123 4567',license:'12345',tax_no:'',policy:'الاستبدال خلال 7 أيام بالفاتورة',stamp:PNG,show:{address:true,phone:true,license:true,tax_no:false,policy:true,stamp:true},kurdistan:true};
+ const SAVED={address:'بغداد، شارع النهر',phone:'+964 770 123 4567',license:'12345',tax_no:'',policy:'الاستبدال خلال 7 أيام بالفاتورة',stamp:PNG,show:{address:true,phone:true,license:true,tax_no:false,policy:true,stamp:true},kurdistan:true,qr:true};
  assert.deepStrictEqual([op.type,op.payload,op.sid],['invoice_info.set',SAVED,A],'every value, trimmed');
  assert.deepEqual([s.stored().auL[0].type,s.stored().auL[0].det],['معلومات الفاتورة','معلومات الفاتورة']);
  assert.equal(s.$('#ii_address').value,'بغداد، شارع النهر','the form follows the queue');
@@ -102,7 +102,13 @@ const IKEY='dhahab_invinfo_v1',PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUg
  s=await screen(seedFor(r,x=>{x.readSid=A}),true);await wait(300);
  assert.ok(!s.$('#ii_address'),'no form before it is read');assert.ok(s.notes().includes('لم تُقرأ معلومات الفاتورة على هذا الجهاز بعد: اتصل بالخادم مرة لتظهر وتُعدَّل.'));
  s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.$('#ii_address')&&s.$('#ii_address').value==='بغداد، شارع النهر'),'read on the other device');
- assert.equal(s.$('#ii_kurd').checked,true);s.w.close();
+ assert.equal(s.$('#ii_kurd').checked,true);
+ // 0025 (طلب المالك 2026-12-31): «إظهار رمز QR للتحقق» مشغّل افتراضياً، والمالك يطفئه ويُحفظ ويُدقَّق
+ assert.equal(s.$('#ii_qr').checked,true,'shown by default');assert.ok(s.$('section[aria-labelledby=ii_q]').textContent.includes('إظهار رمز QR للتحقق على الفاتورة وورقة الشراء ومستند المرتجع'));
+ s.click(s.$('#ii_qr'));await s.save();
+ assert.ok(await until(async()=>s.stored().outbox.length===0&&(await call('GET','/invoice-info',null,r.token)).qr===false),'hidden on the server');
+ assert.equal((await call('GET','/audit?type='+encodeURIComponent('معلومات الفاتورة'),null,r.token)).rows[0].det,'رمز QR للتحقق: مخفي');
+ s.click(s.$('#ii_qr'));await s.save();assert.ok(await until(async()=>s.stored().outbox.length===0&&(await call('GET','/invoice-info',null,r.token)).qr===true),'shown again');s.w.close();
  // 7) معلومات متجر آخر على الجهاز لا تُعدّ قراءة لهذا المتجر
  s=await screen(seedFor(r,x=>{x.readSid=A}),true,JSON.stringify({sid:'another-store',info:{...EMPTY,address:'غيره'}}));await wait(300);
  assert.ok(!s.$('#ii_address'),'another store\'s info is not this store\'s');s.w.close();

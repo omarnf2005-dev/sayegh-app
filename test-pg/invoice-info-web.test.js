@@ -77,7 +77,7 @@ test('infoOf: the default, then what was read, then this store\'s queue on top, 
   C.enqueue(s, 'invoice_info.set', { phone: 'خطأ', address: 'ضائع' }); // the server refuses it whole
   C.enqueue(s, 'invoice_info.set', { stamp: PNG, kurdistan: true, show: { address: false } });
   const o = JSON.parse(s.getItem(C.KEY)); o.outbox.push({ op_id: 'x', type: 'invoice_info.set', sid: 'S2', t: 1, payload: { policy: 'متجر آخر' } }); s.setItem(C.KEY, JSON.stringify(o));
-  assert.deepEqual(I.infoOf(s), { address: 'بغداد', phone: '0770 123 4567', license: '', tax_no: '', policy: '', stamp: PNG, show: { address: false, phone: true, license: false, tax_no: false, policy: false, stamp: false }, kurdistan: true });
+  assert.deepEqual(I.infoOf(s), { address: 'بغداد', phone: '0770 123 4567', license: '', tax_no: '', policy: '', stamp: PNG, show: { address: false, phone: true, license: false, tax_no: false, policy: false, stamp: false }, kurdistan: true, qr: true });
 });
 
 test('printed: only what is written and shown', () => {
