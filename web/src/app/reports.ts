@@ -15,6 +15,7 @@ import { tm, ymd } from './format.ts';
 import { bdDate, bdTime } from '../invoice/print.ts';
 import { allInvoices } from './invoices.ts';
 import type { Invoice } from './Receipt.tsx';
+import { t } from '../i18n/ar-reports.ts';
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === 'object' ? (v as Obj) : {});
@@ -39,10 +40,10 @@ export function periodOf(kind: Kind, now = Date.now(), from = '', to = ''): Peri
 
 /** خطأ الفترة المخصّصة قبل أي طلب، أو null. */
 export function periodProblem(p: Period, now = Date.now()): string | null {
-  if (!validDay(p.from) || !validDay(p.to)) return 'أدخل تاريخَي البداية والنهاية';
-  if (p.from > p.to) return 'تاريخ البداية بعد تاريخ النهاية';
-  if (p.to > ymd(now)) return 'تاريخ النهاية في المستقبل';
-  if (dayStart(p.to) + DAY - dayStart(p.from) > 366 * DAY) return 'الفترة أطول من سنة';
+  if (!validDay(p.from) || !validDay(p.to)) return t('reports_m.1');
+  if (p.from > p.to) return t('reports_m.2');
+  if (p.to > ymd(now)) return t('reports_m.3');
+  if (dayStart(p.to) + DAY - dayStart(p.from) > 366 * DAY) return t('reports_m.4');
   return null;
 }
 
@@ -100,12 +101,12 @@ export type Ret = { no: string; t: number; by: string; total: number; branch_id:
 /** مرتجعات الفترة من الخادم بوقت المرتجع، وحدود الفترة كـ invoicesUrl. */
 export const returnsUrl = (p: Period): string => { const r = rangeMs(p); return '/returns?from=' + r.from + '&to=' + r.to; };
 export const pickReturns = (b: Record<string, unknown>): Ret[] => (Array.isArray(b.rows) ? b.rows : []) as Ret[];
-export const NO_RET = 'لم تُقرأ مرتجعات البيع من الخادم، فلم يُطرح المردود منها من النقد المتوقع.';
+export const NO_RET = t('reports_m.5');
 export const refunded = (r: readonly Ret[]): { n: number; total: number } => ({ n: r.length, total: r.reduce((a, x) => a + x.total, 0) });
 
 // ----- «يحتاج انتباهك» -----
 export type Audit = { seq?: number; t: number; type: string; user: string; det: string; reviewed?: boolean; pend?: boolean };
-export const ATT: Record<string, string> = { RIBA_DEFERRED: 'بيع آجل/تقسيط', ITEM_UNAVAILABLE: 'قطعة غير متاحة', SCRAP_IN_SALE: 'كسر مع جديد', NETTING: 'حقل «فرق»', AML_ID_REQUIRED: 'هوية مطلوبة', EXCHANGE_REF: 'استبدال غير صالح', NOT_RECEIVED: 'قبض غير مؤكد', CARD_REF: 'قبض غير مؤكد' };
+export const ATT: Record<string, string> = { RIBA_DEFERRED: t('reports_m.6'), ITEM_UNAVAILABLE: t('reports_m.7'), SCRAP_IN_SALE: t('reports_m.8'), NETTING: t('reports_m.9'), AML_ID_REQUIRED: t('reports_m.10'), EXCHANGE_REF: t('reports_m.11'), NOT_RECEIVED: 'قبض غير مؤكد', CARD_REF: 'قبض غير مؤكد' };
 /** نوع المحاولة كما attLabel في core.js. */
 export const attLabel = (a: Audit): string => { const m = /^\S+ · ([A-Z_]+):/.exec(a.det); return m && ATT[m[1]!] ? ATT[m[1]!]! : a.det.split(' · ')[0]!; };
 const audit = (s: State): Audit[] => arr<Audit>(s.au);
@@ -136,12 +137,12 @@ export type Attention = { text: string; tone: 'ok' | 'warn' | 'bad'; to: string 
 export function attention(s: State, p: Period, inv: readonly Invoice[], unstampedN: number): Attention[] {
   const u = unconfirmed(s).filter((a) => !a.done).length, at = attempts(s, p).all, o = overLimit(s, inv);
   return [
-    unstampedN ? { text: unstampedN + ' قطعة غير موسومة', tone: 'warn', to: '/inventory?f=unstamped', action: 'إدخال الوسمة' } : { text: 'كل القطع موسومة', tone: 'ok', to: null, action: null },
-    at ? { text: at + ' محاولة ممنوعة في الفترة', tone: 'bad', to: 'audit', action: 'عرض' } : { text: 'لا محاولات ممنوعة في الفترة', tone: 'ok', to: null, action: null },
-    u ? { text: u + ' قبض غير مؤكد بانتظار المراجعة', tone: 'bad', to: 'unconfirmed', action: 'مراجعة' } : { text: 'لا قبض غير مؤكد', tone: 'ok', to: null, action: null },
-    !o.n ? { text: 'لا بيع فوق حد الهوية في الفترة', tone: 'ok', to: null, action: null }
-      : o.noId ? { text: o.noId + ' بيع فوق حد الهوية بلا هوية (بحسب الحد الحالي)', tone: 'warn', to: 'compliance', action: 'الامتثال' }
-        : { text: o.n + ' بيع فوق حد الهوية · مكتملة (بحسب الحد الحالي)', tone: 'ok', to: null, action: null },
+    unstampedN ? { text: unstampedN + ' ' + t('reports_m.12'), tone: 'warn', to: '/inventory?f=unstamped', action: t('reports_m.13') } : { text: t('reports_m.14'), tone: 'ok', to: null, action: null },
+    at ? { text: at + ' ' + t('reports_m.15'), tone: 'bad', to: 'audit', action: t('reports_m.16') } : { text: t('reports_m.17'), tone: 'ok', to: null, action: null },
+    u ? { text: u + ' ' + t('reports_m.18'), tone: 'bad', to: 'unconfirmed', action: t('reports_m.19') } : { text: t('reports_m.20'), tone: 'ok', to: null, action: null },
+    !o.n ? { text: t('reports_m.21'), tone: 'ok', to: null, action: null }
+      : o.noId ? { text: o.noId + ' ' + t('reports_m.22'), tone: 'warn', to: 'compliance', action: t('reports_m.23') }
+        : { text: o.n + ' ' + t('reports_m.24'), tone: 'ok', to: null, action: null },
   ];
 }
 
@@ -150,17 +151,17 @@ export function attention(s: State, p: Period, inv: readonly Invoice[], unstampe
  *  (حقن الصيغ، قائمة ما قبل الإطلاق؛ القاعدة نفسها في csvCell بـ lib/domain/admin.ts لتصديرات لوحة المنصة). */
 export const cell = (v: unknown): string => { let s = String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
 /** أسطر csv() في core.js حرفياً: كل البنود، بيعاً وكسراً. */
-export const CSV_HEAD = 'رقم,النوع,الوقت,البائع,القطعة,الوزن,العيار,المنشأ,سعر الغرام,معدن,مصنعية,وسم,الإجمالي,الدفع';
+export const CSV_HEAD = t('reports_m.25');
 export const csvLines = (inv: readonly Invoice[]): string[] =>
-  inv.flatMap((x) => lines(x).map((l) => [x.no || '', x.type === 'sale' ? 'بيع' : 'شراء كسر', tm(x.t), x.by, l.item.name, l.item.w, l.item.k, l.item.origin, l.gp, l.metal, l.wage, l.stamp, l.total, x.pay].map(cell).join(',')));
+  inv.flatMap((x) => lines(x).map((l) => [x.no || '', x.type === 'sale' ? t('reports_m.26') : t('reports_m.27'), tm(x.t), x.by, l.item.name, l.item.w, l.item.k, l.item.origin, l.gp, l.metal, l.wage, l.stamp, l.total, x.pay].map(cell).join(',')));
 /** أسطر lgCsv في mods4.js حرفياً: بنود البيع وحدها. */
-export const LG_HEAD = 'رقم,الوقت,البائع,القطعة,الوزن,العيار,المنشأ,الإجمالي,الدفع';
+export const LG_HEAD = t('reports_m.28');
 export const lgLines = (inv: readonly Invoice[]): string[] =>
   inv.filter((x) => x.type === 'sale').flatMap((x) => lines(x).map((l) => [x.no, tm(x.t), x.by, l.item.name, l.item.w, l.item.k, l.item.origin, l.total, x.pay].map(cell).join(',')));
 export const csvText = (head: string, rows: string[]): string => '\ufeff' + head + '\n' + rows.join('\n');
 /** تنبيه حد الألف (القرار 3، وشرط المنسّق على #262): على الشاشة وفي الطباعة، وسطراً أخيراً في التصدير حين يُبلغ، فلا يُطابَق الصندوق على أرقام مقطوعة. */
-export const CAP_NOTE = 'تعرض الأرقام أول 1000 فاتورة في الفترة فقط. اختر فترة أقصر.';
-export const withCapNote = (text: string, cut: boolean): string => (cut ? text + '\n' + cell('تنبيه: ' + CAP_NOTE) : text);
+export const CAP_NOTE = t('reports_m.29');
+export const withCapNote = (text: string, cut: boolean): string => (cut ? text + '\n' + cell(t('reports_m.30') + ' ' + CAP_NOTE) : text);
 export const csvName = (p: Period, lg = false): string => (lg ? 'sales-' + p.from + '_' + p.to : 'dhahab-' + (p.from === p.to ? p.from : p.from + '_' + p.to)) + '.csv';
 
 // ----- التدقيق -----
@@ -177,7 +178,7 @@ export type Large = { no: string; type: string; t: number; total: number; custom
 /** شارة الامتثال: العمليات فوق الحد بلا حالة GoAML في الفترة. */
 export const complianceBadge = (rows: readonly Large[]): number => rows.filter((r) => r.over && !r.goaml).length;
 /** حمولة goaml.mark كما gaMark وgaExport، والرفض قبل الطابور. */
-export function goamlProblem(ref: string): string | null { return ref.trim() ? null : 'أدخل رقم المرجع من منصة GoAML'; }
+export function goamlProblem(ref: string): string | null { return ref.trim() ? null : t('reports_m.31'); }
 export const goamlPayload = (no: string, ref?: string) => (ref === undefined ? { invoice_no: no, status: 'exported' } : { invoice_no: no, status: 'reported', ref: ref.trim() });
 
 /** آخر شهر يؤرشفه الخادم الآن كـ archiveMonths: شهر UTC انتهى قبل 7 أيام أو أكثر (ARCHIVE_DELAY_DAYS)، لتأكيد «أرشفة الأشهر المغلقة الآن». */
@@ -187,9 +188,9 @@ export function lastArchivable(now = Date.now()): string {
   for (;;) { m--; if (m < 0) { m = 11; y--; } if (now >= Date.UTC(y, m + 1, 1) + 7 * DAY) return y + '-' + String(m + 1).padStart(2, '0'); }
 }
 export const archiveConfirm = (now = Date.now()): string =>
-  'أرشفة الأشهر المغلقة حتى ' + lastArchivable(now) + '؟ يُنشئ الخادم نسخة محمية ببصمة لكل شهر فيه فواتير ولم يُؤرشف بعد، ولا تُحذف النسخة ولا تُعدَّل.';
+  t('reports_m.32') + ' ' + lastArchivable(now) + t('reports_m.33');
 export const goamlConfirm = (no: string, ref: string): string =>
-  'تسجيل العملية ' + no + ' في سجل GoAML برقم المرجع ' + ref.trim() + '؟ تُحفظ حالتها «سُجِّل» مع هذا الرقم في سجل الامتثال.';
+  t('reports_m.34') + ' ' + no + ' ' + t('reports_m.35') + ' ' + ref.trim() + t('reports_m.36');
 
 // ----- السجل الشهري والسنوي (INV.8b) -----
 // GET /reports/register (INV.8a): شهر أو سنة بتوقيت بغداد، البيع والكسر والمرتجعات بوقت البيع ثم الرقم، ووقت تسجيل كل مستند في الخادم.
@@ -202,25 +203,25 @@ export type Register = { period: string; capped: boolean; rows: RegRow[]; totals
 export const bgMonth = (now = Date.now()): string => new Date(now + 3 * 3600e3).toISOString().slice(0, 7);
 /** رسالة الخادم حرفياً قبل الطلب، أو ''. */
 export function registerProblem(kind: RegKind, v: string): string {
-  if (!v) return 'اختر شهراً أو سنة';
-  return kind === 'month' ? (/^(20\d\d)-(0[1-9]|1[0-2])$/.test(v) ? '' : 'شهر غير صالح') : /^20\d\d$/.test(v) ? '' : 'سنة غير صالحة';
+  if (!v) return t('reports_m.37');
+  return kind === 'month' ? (/^(20\d\d)-(0[1-9]|1[0-2])$/.test(v) ? '' : t('reports_m.38')) : /^20\d\d$/.test(v) ? '' : t('reports_m.39');
 }
 export const registerUrl = (kind: RegKind, v: string): string => '/reports/register?' + kind + '=' + encodeURIComponent(v);
 export const pickRegister = (b: Record<string, unknown>): Register => ({
   period: String(b.period || ''), capped: !!b.capped, rows: (Array.isArray(b.rows) ? b.rows : []) as RegRow[],
   totals: (b.totals as Register['totals']) || { sales: { n: 0, total: 0 }, scrap: { n: 0, total: 0 }, returns: { n: 0, total: 0 }, net: 0 },
 });
-export const REG_KIND: Record<RegRow['kind'], string> = { sale: 'بيع', scrap: 'شراء كسر', return: 'مرتجع بيع' };
-export const REG_CAP = 'يعرض السجل أول 10000 مستند من كل نوع في الفترة فقط. اختر شهراً بدل السنة.';
-export const REG_HEAD = 'الرقم,النوع,عن الفاتورة,وقت البيع,وقت التسجيل,البائع,الفرع,القطعة,الوزن,العيار,المنشأ,مبلغ القطعة,الدفع,مبلغ المستند';
+export const REG_KIND: Record<RegRow['kind'], string> = { sale: t('reports_m.26'), scrap: t('reports_m.27'), return: t('reports_m.40') };
+export const REG_CAP = t('reports_m.41');
+export const REG_HEAD = t('reports_m.42');
 /** الوقت بتوقيت بغداد كما الفاتورة المطبوعة، و«—» لما سُجّل قبل INV.8. */
-export const bgWhen = (t: number | null): string => (t == null ? '—' : bdDate(t) + ' ' + bdTime(t));
+export const bgWhen = (tv: number | null): string => (tv == null ? '—' : bdDate(tv) + ' ' + bdTime(tv));
 /** سطر لكل قطعة، ولكل مستند بلا قطع سطر واحد. */
 export const regLines = (rows: readonly RegRow[], branch: (id: string) => string): string[] =>
   rows.flatMap((x) => (x.lines.length ? x.lines : [null]).map((l) =>
     [x.no, REG_KIND[x.kind], x.invoice_no || '', bgWhen(x.t), bgWhen(x.recorded_at), x.by, branch(x.branch_id), l ? l.name : '', l ? l.w : '', l ? l.k : '', l ? l.origin : '', l ? l.total : '',
-      x.pay === 'card' ? 'POS' : 'نقد', x.total].map(cell).join(',')));
+      x.pay === 'card' ? 'POS' : t('reports_m.43'), x.total].map(cell).join(',')));
 export const regName = (period: string): string => 'register-' + period + '.csv';
 /** الملف كاملاً، وتنبيه الحد سطراً أخيراً حين يُبلغ. */
 export const regCsv = (rows: readonly RegRow[], branch: (id: string) => string, cut: boolean): string =>
-  csvText(REG_HEAD, regLines(rows, branch)) + (cut ? '\n' + cell('تنبيه: ' + REG_CAP) : '');
+  csvText(REG_HEAD, regLines(rows, branch)) + (cut ? '\n' + cell(t('reports_m.30') + ' ' + REG_CAP) : '');
