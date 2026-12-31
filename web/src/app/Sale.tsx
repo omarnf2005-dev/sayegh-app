@@ -23,6 +23,7 @@ import { requestSync } from './useSync.ts';
 import { SaleTabs } from './SaleTabs.tsx';
 import { findByBarcode } from '../labels/scan.ts';
 import { useCur } from './currency.ts';
+import { t } from '../i18n/t.ts';
 
 const TAG = 'inline-flex whitespace-nowrap rounded-full border px-3 py-1 text-[12px] font-bold';
 const IN = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3.5 text-ink';
@@ -40,7 +41,7 @@ export function Sale() {
   const [cuOpen, setCuOpen] = useState(false), [qOpen, setQOpen] = useState(false), [qn, setQn] = useState(''), [qp, setQp] = useState(''), [qErr, setQErr] = useState('');
   const prices = (s.prices || {}) as Record<string, number>, ptk = (s.ptk || {}) as Record<string, number>;
   const wages = (s.wages || {}) as Record<string, Record<string, number> | undefined>;
-  const all = items(s), found = search(all, q), ls = lines(s, c), { t } = cartTotal(s, c);
+  const all = items(s), found = search(all, q), ls = lines(s, c), { t: total } = cartTotal(s, c);
   const problem = c.ids.length ? saleProblem(s, c) : null, limit = threshold(s), unstamped = unstampedIn(s, c);
   // تغيير القطع يرفع تأكيد القبض، ويرفع تأكيد بيع غير الموسومة حين تتغيّر القطع نفسها (موافقة المالك الصريحة 2026-12-24)
   const edit = (fn: (c: Cart) => Cart) => setC((x) => { const y = fn(x); const same = y.ids.join() === x.ids.join(); return { ...y, ok: false, us: same ? x.us : false, aw: same ? !!x.aw : false }; });
@@ -57,7 +58,7 @@ export function Sale() {
   // M3.4c.4: المطابقة الحرفية أولاً، ثم بعد تطبيع لوحة المفاتيح العربية والأرقام وحالة الأحرف (findByBarcode)، والإعداد مفعّل أو معطّل
   const scan = () => {
     const code = q.trim(), i = findByBarcode(all, code);
-    if (!i) { if (code) setNote({ tone: 'bad', text: 'لا قطعة بهذا الباركود: ' + code }); return; }
+    if (!i) { if (code) setNote({ tone: 'bad', text: t('sale.1') + ' ' + code }); return; }
     setQ(''); add(i);
   };
   const remove = (id: string) => edit((x) => { const wg = { ...x.wg }; delete wg[id]; return { ...x, ids: x.ids.filter((y) => y !== id), wg }; });
@@ -79,28 +80,28 @@ export function Sale() {
     catch (e) { setNote({ tone: 'bad', text: (e as Error).message }); }
   };
 
-  if (role === 'accountant') return <AppShell section="sale"><h1 className="text-screen font-extrabold">بيع جديد</h1><Alert>البيع والاستبدال للمالك والبائع.</Alert></AppShell>;
+  if (role === 'accountant') return <AppShell section="sale"><h1 className="text-screen font-extrabold">{t('sale.2')}</h1><Alert>{t('sale.3')}</Alert></AppShell>;
   const missing = REQ.some((k) => !(prices[k]! > 0)), stale = REQ.some((k) => !ptk[k] || !isT(ptk[k]!));
   const errOf = (id: string) => { const v = wt[id]; if (v === undefined) return ''; const r = parseWage(v); return 'error' in r ? r.error : ''; };
 
   return (
     <AppShell section="sale">
       <SaleTabs at={c.exOp ? 'exchange' : 'sale'} />
-      <h1 className="text-screen font-extrabold no-print">{c.exOp ? 'الاستبدال — الخطوة ٢ من ٢: بيع الذهب الجديد' : 'بيع جديد'}</h1>
+      <h1 className="text-screen font-extrabold no-print">{c.exOp ? t('sale.4') : t('sale.2')}</h1>
       {c.exOp && !done ? (
         <>
-          <Alert tone="ok">✓ تم شراء الكسر{exNo ? ' (' + exNo + ')' : ''}</Alert>
-          <Alert>تذكير شرعي: لا يجوز مقايضة الذهب بالذهب مع فرق نقدي. هذا هو العقد الثاني: تدفع ثمن الجديد كاملاً نقداً، ولا يُخصم منه أي «فرق».</Alert>
+          <Alert tone="ok">{t('sale.5')}{exNo ? ' (' + exNo + ')' : ''}</Alert>
+          <Alert>{t('sale.6')}</Alert>
         </>
       ) : null}
-      {missing ? <Alert tone="bad">لم تُدخَل أسعار العيارات الإلزامية (24 و21 و18) بعد{owner ? <> — <Link to="/prices">أدخلها الآن</Link></> : '. اطلب من المالك إدخالها.'}</Alert>
-        : stale ? <Alert tone="warn">سعر اليوم لم يُحدَّث (آخر تحديث {s.pt ? dt(s.pt as number) + ' ' + tm(s.pt as number) : '—'}){owner ? <> — <Link to="/prices">حدّثه</Link></> : null}</Alert> : null}
-      {!hasRead(s) ? <Alert tone="warn">لم تُقرأ بيانات المتجر على هذا الجهاز بعد: اتصل بالخادم مرة لتظهر القطع.</Alert> : null}
+      {missing ? <Alert tone="bad">{t('sale.7')}{owner ? <> — <Link to="/prices">{t('sale.8')}</Link></> : t('sale.9')}</Alert>
+        : stale ? <Alert tone="warn">{t('sale.10')} {s.pt ? dt(s.pt as number) + ' ' + tm(s.pt as number) : '—'}){owner ? <> — <Link to="/prices">{t('sale.11')}</Link></> : null}</Alert> : null}
+      {!hasRead(s) ? <Alert tone="warn">{t('sale.12')}</Alert> : null}
       {note ? <Alert tone={note.tone}>{note.text}</Alert> : null}
-      {done ? <Receipt inv={done} onClose={() => setDone(null)} closeLabel="بيع جديد" /> : (
+      {done ? <Receipt inv={done} onClose={() => setDone(null)} closeLabel={t('sale.2')} /> : (
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_470px] md:items-start">
-        <section aria-label="القطع" className={(more || !c.ids.length ? 'flex' : 'hidden') + ' min-w-0 flex-col gap-2.5 md:flex'}>
-          <input type="search" aria-label="بحث عن قطعة" placeholder="امسح الباركود أو اكتب اسم القطعة أو وزنها" value={q} autoFocus
+        <section aria-label={t('sale.13')} className={(more || !c.ids.length ? 'flex' : 'hidden') + ' min-w-0 flex-col gap-2.5 md:flex'}>
+          <input type="search" aria-label={t('sale.14')} placeholder={t('sale.15')} value={q} autoFocus
             onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); scan(); } }} className={IN + ' min-h-[52px] text-[17px]'} />
           <ul className="flex flex-col rounded-[14px] border border-line bg-card px-4">
             {found.length ? found.map((i) => {
@@ -109,140 +110,140 @@ export function Sale() {
                 <li key={i.id} data-id={i.id} className="flex items-center gap-3 border-b border-line py-3 last:border-0">
                   <div className="min-w-0 flex-1">
                     <div className="font-extrabold">{i.name}</div>
-                    <div className="text-[13px] text-muted num">{g(i.w)} غ ({mq(s, i.w)} مثقال) · عيار {i.k} · {i.origin} · {i.barcode}</div>
-                    {p ? <div className="text-[13px] font-bold text-bad">{p.kind === 'mixed' ? 'لا يدخل فاتورة بيع: يُشترى في الاستبدال' : 'لا يُباع: ' + (i.note || i.status)}</div> : null}
+                    <div className="text-[13px] text-muted num">{g(i.w)} {t('sale.16')}{mq(s, i.w)} {t('sale.17')} {i.k} · {i.origin} · {i.barcode}</div>
+                    {p ? <div className="text-[13px] font-bold text-bad">{p.kind === 'mixed' ? t('sale.18') : t('sale.19') + ' ' + (i.note || i.status)}</div> : null}
                   </div>
                   {p ? <span className={TAG + ' border-gold text-gold-ink'}>{i.status}</span> : (
                     <>
-                      <div className="text-end"><div className="font-extrabold num">{price ? f(price.total) : <span className="text-warn">لا سعر</span>}</div><div className="text-[13px] text-muted">{inCart ? 'في الفاتورة' : 'السعر المتوقع'}</div></div>
-                      {inCart ? <span className={TAG + ' border-ok text-ok'}>أُضيفت ✓</span> : <Button tone="primary" className="min-h-[40px]" onClick={() => add(i)}>إضافة</Button>}
+                      <div className="text-end"><div className="font-extrabold num">{price ? f(price.total) : <span className="text-warn">{t('sale.20')}</span>}</div><div className="text-[13px] text-muted">{inCart ? t('sale.21') : t('sale.22')}</div></div>
+                      {inCart ? <span className={TAG + ' border-ok text-ok'}>{t('sale.23')}</span> : <Button tone="primary" className="min-h-[40px]" onClick={() => add(i)}>{t('sale.24')}</Button>}
                     </>
                   )}
                 </li>
               );
-            }) : <li className="py-3 text-muted">لا نتائج</li>}
+            }) : <li className="py-3 text-muted">{t('sale.25')}</li>}
           </ul>
         </section>
         <section aria-labelledby="sl_t" className="flex flex-col gap-2.5 rounded-[14px] border border-line bg-card p-4">
           <div className="flex items-center justify-between">
-            <h2 id="sl_t" className="text-[18px] font-extrabold">الفاتورة · {c.ids.length ? c.ids.length + ' قطعة' : 'فارغة'}</h2>
-            {c.ids.length ? <button type="button" onClick={cancel} className="text-[13px] text-gold-ink underline">إفراغ</button> : null}
+            <h2 id="sl_t" className="text-[18px] font-extrabold">{t('sale.26')} {c.ids.length ? c.ids.length + ' ' + t('sale.27') : t('sale.28')}</h2>
+            {c.ids.length ? <button type="button" onClick={cancel} className="text-[13px] text-gold-ink underline">{t('sale.29')}</button> : null}
           </div>
-          {!c.ids.length ? <p className="text-muted">ابحث عن قطعة أو امسح باركودها لتُضاف هنا.{c.cu && c.cn ? <span id="sl_for" className="block font-bold text-ink">البيع للزبون: {c.cn}</span> : null}</p> : null}
+          {!c.ids.length ? <p className="text-muted">{t('sale.30')}{c.cu && c.cn ? <span id="sl_for" className="block font-bold text-ink">{t('sale.31')} {c.cn}</span> : null}</p> : null}
           {ls.map(({ item: i, gp, price }) => {
             const cost = (i as Item & { cost?: { total?: number } | null }).cost, err = errOf(i.id), def = (wages[i.origin] || {})[String(i.k)] ?? 0;
             return (
               <div key={i.id} data-line={i.id} className="flex flex-col gap-1 rounded-ctl border border-line px-3 py-2.5">
                 <div className="flex justify-between gap-2 font-extrabold"><span>{i.name}</span><span className="flex items-center gap-2"><span className="num">{price ? f(price.total) : '—'}</span>
-                  <button type="button" aria-label={'إزالة ' + i.name} onClick={() => remove(i.id)} className="text-muted">✕</button></span></div>
-                <div className="text-[13px] text-muted num">{g(i.w)} غ · عيار {i.k} · {i.origin}</div>
-                {i.stamped ? null : <Alert tone="warn">⚠ هذه القطعة غير موسومة. يجب وسمها قبل عرضها للبيع.</Alert>}
-                {!price ? <Alert tone="bad">لا سعر لعيار {i.k} — لا يمكن البيع.</Alert> : (
+                  <button type="button" aria-label={t('sale.32') + ' ' + i.name} onClick={() => remove(i.id)} className="text-muted">✕</button></span></div>
+                <div className="text-[13px] text-muted num">{g(i.w)} {t('sale.33')} {i.k} · {i.origin}</div>
+                {i.stamped ? null : <Alert tone="warn">{t('sale.34')}</Alert>}
+                {!price ? <Alert tone="bad">{t('sale.35')} {i.k} {t('sale.36')}</Alert> : (
                   <>
-                    {!ptk[i.k] || !isT(ptk[i.k]!) ? <Alert tone="warn">سعر عيار {i.k} لم يُحدَّث اليوم.</Alert> : null}
-                    <div className="flex justify-between text-[14px] text-muted"><span>معدن {g(i.w)} × {f(gp)}</span><span className="num">{f(price.metal)}</span></div>
-                    <div className="flex justify-between text-[14px] text-muted"><span>مصنعية {f(c.wg[i.id] != null && Number.isSafeInteger(c.wg[i.id]) ? c.wg[i.id]! : def)} للمثقال</span><span className="num">{f(price.wage)}</span></div>
-                    <div className="flex justify-between text-[14px] text-muted"><span>وسم ودمغة</span><span className="num">{f(price.stamp)}</span></div>
-                    {owner && cost && cost.total ? <p className="text-[13px] text-muted num">التكلفة {f(cost.total)} · الهامش {f(price.total - cost.total)} ({g((price.total - cost.total) / price.total * 100)}%)</p> : null}
+                    {!ptk[i.k] || !isT(ptk[i.k]!) ? <Alert tone="warn">{t('sale.37')} {i.k} {t('sale.38')}</Alert> : null}
+                    <div className="flex justify-between text-[14px] text-muted"><span>{t('sale.39')} {g(i.w)} × {f(gp)}</span><span className="num">{f(price.metal)}</span></div>
+                    <div className="flex justify-between text-[14px] text-muted"><span>{t('sale.40')} {f(c.wg[i.id] != null && Number.isSafeInteger(c.wg[i.id]) ? c.wg[i.id]! : def)} {t('sale.41')}</span><span className="num">{f(price.wage)}</span></div>
+                    <div className="flex justify-between text-[14px] text-muted"><span>{t('sale.42')}</span><span className="num">{f(price.stamp)}</span></div>
+                    {owner && cost && cost.total ? <p className="text-[13px] text-muted num">{t('sale.43')} {f(cost.total)} {t('sale.44')} {f(price.total - cost.total)} ({g((price.total - cost.total) / price.total * 100)}%)</p> : null}
                   </>
                 )}
                 {wo[i.id] ? (
                   <div className="flex flex-col gap-1">
-                    <label htmlFor={'wo_' + i.id} className="text-[13px] text-muted">أجرة المثقال لهذه القطعة فقط (فارغ = أجرة المنشأ)</label>
+                    <label htmlFor={'wo_' + i.id} className="text-[13px] text-muted">{t('sale.45')}</label>
                     <input id={'wo_' + i.id} inputMode="numeric" placeholder={String(def)} value={wt[i.id] ?? ''} onChange={(e) => wage(i.id, e.target.value)}
                       aria-invalid={err ? true : undefined} aria-describedby={err ? 'wo_' + i.id + '-note' : undefined} className={IN + ' num' + (err ? ' border-bad' : '')} />
                     {err ? <span id={'wo_' + i.id + '-note'} className="text-[13px] text-bad">{err}</span> : null}
                   </div>
-                ) : <button type="button" onClick={() => setWo({ ...wo, [i.id]: true })} className="self-start text-[13px] text-gold-ink underline">تعديل أجرة هذه القطعة</button>}
+                ) : <button type="button" onClick={() => setWo({ ...wo, [i.id]: true })} className="self-start text-[13px] text-gold-ink underline">{t('sale.46')}</button>}
               </div>
             );
           })}
           {c.ids.length ? (
             <>
-              <button type="button" onClick={() => setMore(true)} className="min-h-[46px] rounded-ctl border border-dashed border-line px-4 text-start font-bold md:hidden">+ إضافة قطعة أخرى</button>
+              <button type="button" onClick={() => setMore(true)} className="min-h-[46px] rounded-ctl border border-dashed border-line px-4 text-start font-bold md:hidden">{t('sale.47')}</button>
               <div className="sticky bottom-[76px] flex flex-col gap-2.5 bg-card md:static">
-                <div className="flex justify-between border-t border-dashed border-line pt-2 text-[24px] font-extrabold text-gold-ink"><span>الإجمالي</span><span className="num">{f(t)} {CUR}</span></div>
-                <div role="group" aria-label="طريقة الدفع" className="grid grid-cols-2 gap-2">
-                  <Button tone={c.pay === 'cash' ? 'primary' : 'plain'} aria-pressed={c.pay === 'cash'} onClick={() => setC((x) => ({ ...x, pay: 'cash' }))}>نقدي</Button>
-                  <Button tone={c.pay === 'card' ? 'primary' : 'plain'} aria-pressed={c.pay === 'card'} onClick={() => setC((x) => ({ ...x, pay: 'card' }))}>بطاقة / POS</Button>
+                <div className="flex justify-between border-t border-dashed border-line pt-2 text-[24px] font-extrabold text-gold-ink"><span>{t('sale.48')}</span><span className="num">{f(total)} {CUR}</span></div>
+                <div role="group" aria-label={t('sale.49')} className="grid grid-cols-2 gap-2">
+                  <Button tone={c.pay === 'cash' ? 'primary' : 'plain'} aria-pressed={c.pay === 'cash'} onClick={() => setC((x) => ({ ...x, pay: 'cash' }))}>{t('sale.50')}</Button>
+                  <Button tone={c.pay === 'card' ? 'primary' : 'plain'} aria-pressed={c.pay === 'card'} onClick={() => setC((x) => ({ ...x, pay: 'card' }))}>{t('sale.51')}</Button>
                 </div>
                 {c.pay === 'card' ? (
                   <div className="flex flex-col gap-1">
-                    <label htmlFor="sl_card" className="text-[13px] text-muted">رقم عملية جهاز POS (الخصم والتحويل لحظيان)</label>
+                    <label htmlFor="sl_card" className="text-[13px] text-muted">{t('sale.52')}</label>
                     <input id="sl_card" value={c.card} onChange={(e) => setC((x) => ({ ...x, card: e.target.value }))} className={IN} />
                     <div className="grid grid-cols-2 gap-2">
-                      <div className="flex flex-col gap-1"><label htmlFor="sl_cb" className="text-[13px] text-muted">المصرف أو الجهاز</label>
+                      <div className="flex flex-col gap-1"><label htmlFor="sl_cb" className="text-[13px] text-muted">{t('sale.53')}</label>
                         <input id="sl_cb" value={c.cb || ''} onChange={(e) => setC((x) => ({ ...x, cb: e.target.value }))} className={IN} /></div>
-                      <div className="flex flex-col gap-1"><label htmlFor="sl_l4" className="text-[13px] text-muted">آخر 4 أرقام من البطاقة</label>
+                      <div className="flex flex-col gap-1"><label htmlFor="sl_l4" className="text-[13px] text-muted">{t('sale.54')}</label>
                         <input id="sl_l4" inputMode="numeric" maxLength={4} autoComplete="off" value={c.l4 || ''} onChange={(e) => setC((x) => ({ ...x, l4: e.target.value }))} className={IN + ' num'} /></div>
                     </div>
                   </div>
                 ) : null}
-                <p className="text-[13px] text-muted">البيع بالتقابض في المجلس، نقداً أو بطاقة فقط. {Number.isFinite(limit) && limit > 0 ? <span className="num">{aboveLimit(s, t) ? 'فوق' : 'دون'} حد طلب الهوية ({f(limit)} {CUR}).</span> : null}</p>
+                <p className="text-[13px] text-muted">{t('sale.55')} {Number.isFinite(limit) && limit > 0 ? <span className="num">{aboveLimit(s, total) ? t('sale.56') : t('sale.57')} {t('sale.58')}{f(limit)} {CUR}).</span> : null}</p>
                 {cuOpen || c.cu ? (
                   <div className="flex flex-col gap-1.5">
-                    <label htmlFor="sl_cu" className="text-[13px] text-muted">الزبون (اختياري — للتفضيلات ورسالة الشكر)</label>
+                    <label htmlFor="sl_cu" className="text-[13px] text-muted">{t('sale.59')}</label>
                     <div className="flex gap-2">
                       <select id="sl_cu" value={c.cu} onChange={(e) => pickCu(e.target.value)} className={IN}>
-                        <option value="">— بلا —</option>
+                        <option value="">{t('sale.60')}</option>
                         {c.cu && !activeCustomers(s).some((x) => x.id === c.cu) ? <option value={c.cu}>{c.cn}</option> : null}
                         {activeCustomers(s).map((x) => <option key={x.id} value={x.id}>{x.name}{x.phone ? ' · ' + x.phone : ''}</option>)}
                       </select>
-                      <Button aria-expanded={qOpen} aria-controls="sl_q" onClick={() => { setQOpen(!qOpen); setQErr(''); }}>+ جديد</Button>
+                      <Button aria-expanded={qOpen} aria-controls="sl_q" onClick={() => { setQOpen(!qOpen); setQErr(''); }}>{t('sale.61')}</Button>
                     </div>
                     {qOpen ? (
                       <div id="sl_q" className="flex flex-col gap-1.5 rounded-ctl border border-line p-2.5">
-                        <label htmlFor="sl_qn" className="text-[13px] text-muted">الاسم *</label>
+                        <label htmlFor="sl_qn" className="text-[13px] text-muted">{t('sale.62')}</label>
                         <input id="sl_qn" value={qn} onChange={(e) => setQn(e.target.value)} className={IN} />
-                        <label htmlFor="sl_qp" className="text-[13px] text-muted">رقم واتساب</label>
+                        <label htmlFor="sl_qp" className="text-[13px] text-muted">{t('sale.63')}</label>
                         <input id="sl_qp" inputMode="tel" value={qp} onChange={(e) => setQp(e.target.value)} className={IN + ' num'} />
                         {qErr ? <p role="alert" className="text-[13px] text-bad">{qErr}</p> : null}
-                        <div className="flex gap-2"><Button write tone="primary" onClick={saveCu}>حفظ واختيار</Button><Button onClick={() => setQOpen(false)}>إلغاء</Button></div>
+                        <div className="flex gap-2"><Button write tone="primary" onClick={saveCu}>{t('sale.64')}</Button><Button onClick={() => setQOpen(false)}>{t('common.cancel')}</Button></div>
                       </div>
                     ) : null}
                   </div>
-                ) : <Button onClick={() => setCuOpen(true)} className="flex justify-between"><span>ربط بزبون (اختياري)</span><span className="text-muted">+</span></Button>}
-                {aboveLimit(s, t) ? (
+                ) : <Button onClick={() => setCuOpen(true)} className="flex justify-between"><span>{t('sale.65')}</span><span className="text-muted">+</span></Button>}
+                {aboveLimit(s, total) ? (
                   <div className="flex flex-col gap-1.5">
-                    <Alert tone="warn">{over(s, t)
-                      ? <>العملية فوق الحد القانوني (<span className="num">{f(Number((s.st as { aml_usd?: number } | undefined)?.aml_usd))}$</span>): اسم الزبون ورقم هويته إلزاميان.</>
-                      : <>العملية فوق الحد القانوني (<span className="num">{f(Number((s.st as { aml_usd?: number } | undefined)?.aml_usd))}$</span>): اسم الزبون ورقم هويته اختياريان، وتُوسم الفاتورة للمراجعة إن بقيا فارغين.</>}</Alert>
+                    <Alert tone="warn">{over(s, total)
+                      ? <>{t('sale.66')}<span className="num">{f(Number((s.st as { aml_usd?: number } | undefined)?.aml_usd))}$</span>{t('sale.67')}</>
+                      : <>{t('sale.66')}<span className="num">{f(Number((s.st as { aml_usd?: number } | undefined)?.aml_usd))}$</span>{t('sale.68')}</>}</Alert>
                     <div className="grid grid-cols-2 gap-2">
-                      <div className="flex flex-col gap-1"><label htmlFor="sl_cn" className="text-[13px] text-muted">اسم الزبون{over(s, t) ? ' *' : ''}</label>
+                      <div className="flex flex-col gap-1"><label htmlFor="sl_cn" className="text-[13px] text-muted">{t('sale.69')}{over(s, total) ? ' *' : ''}</label>
                         <input id="sl_cn" value={c.cn} onChange={(e) => setC((x) => ({ ...x, cn: e.target.value }))} className={IN} /></div>
-                      <div className="flex flex-col gap-1"><label htmlFor="sl_ci" className="text-[13px] text-muted">رقم الهوية{over(s, t) ? ' *' : ''}</label>
+                      <div className="flex flex-col gap-1"><label htmlFor="sl_ci" className="text-[13px] text-muted">{t('sale.70')}{over(s, total) ? ' *' : ''}</label>
                         <input id="sl_ci" value={c.ci} onChange={(e) => setC((x) => ({ ...x, ci: e.target.value }))} className={IN} /></div>
                     </div>
                   </div>
                 ) : null}
-                {amlWarn(s, c, t) ? (
+                {amlWarn(s, c, total) ? (
                   <div id="sl_aml" className="flex flex-col gap-2 rounded-ctl border border-warn px-3 py-2.5 text-warn">
-                    <p className="font-bold">المبلغ يبلغ حد الإبلاغ (<span className="num">{f(limit)}</span> {CUR}) ولم تُكتب هوية الزبون. يمكنك إتمام العملية، وتُسجَّل في سجل التدقيق تحت مسؤولية المحل.</p>
+                    <p className="font-bold">{t('sale.71')}<span className="num">{f(limit)}</span> {CUR}{t('sale.72')}</p>
                     <label className="flex items-center gap-2.5 font-bold">
                       <input id="sl_aw" type="checkbox" checked={!!c.aw} onChange={(e) => setC((x) => ({ ...x, aw: e.target.checked }))} className="size-[22px] accent-gold" />
-                      <span>أفهم ذلك وأريد الإتمام</span>
+                      <span>{t('sale.73')}</span>
                     </label>
                   </div>
                 ) : null}
                 {unstamped.length ? (
                   <label className="flex items-center gap-2.5 rounded-ctl border border-warn px-3 py-2.5 font-bold text-warn">
                     <input id="sl_us" type="checkbox" checked={c.us} onChange={(e) => setC((x) => ({ ...x, us: e.target.checked }))} className="size-[22px] accent-gold" />
-                    <span>أؤكد بيع {unstamped.length === 1 ? 'قطعة غير موسومة' : unstamped.length + ' قطع غير موسومة'} رغم ذلك (تُسجَّل في سجل التدقيق)</span>
+                    <span>{t('sale.74')} {unstamped.length === 1 ? t('sale.75') : unstamped.length + ' ' + t('sale.76')} {t('sale.77')}</span>
                   </label>
                 ) : null}
                 <fieldset className="flex flex-col gap-1.5">
-                  <legend className="text-[13px] text-muted">طريقة عرض الأسعار في الفاتورة</legend>
-                  <label className="flex items-center gap-2"><input type="radio" name="sl_pm" id="sl_pm_d" checked={(c.pm || 'detailed') === 'detailed'} onChange={() => setC((x) => ({ ...x, pm: 'detailed' }))} /> مفصّلة (الذهب والمصنعية والوسم)</label>
-                  <label className="flex items-center gap-2"><input type="radio" name="sl_pm" id="sl_pm_c" checked={c.pm === 'combined'} onChange={() => setC((x) => ({ ...x, pm: 'combined' }))} /> مدموجة (سعر واحد لكل قطعة)</label>
+                  <legend className="text-[13px] text-muted">{t('sale.78')}</legend>
+                  <label className="flex items-center gap-2"><input type="radio" name="sl_pm" id="sl_pm_d" checked={(c.pm || 'detailed') === 'detailed'} onChange={() => setC((x) => ({ ...x, pm: 'detailed' }))} /> {t('sale.79')}</label>
+                  <label className="flex items-center gap-2"><input type="radio" name="sl_pm" id="sl_pm_c" checked={c.pm === 'combined'} onChange={() => setC((x) => ({ ...x, pm: 'combined' }))} /> {t('sale.80')}</label>
                 </fieldset>
                 <label className="flex items-center gap-2.5 rounded-ctl border border-gold bg-gold/10 px-3 py-2.5 font-bold">
                   <input id="sl_ok" type="checkbox" checked={c.ok} onChange={(e) => setC((x) => ({ ...x, ok: e.target.checked }))} className="size-[22px] accent-gold" />
-                  <span>قبضت كامل المبلغ <span className="num">{f(t)}</span> {CUR}</span>
+                  <span>{t('sale.81')} <span className="num">{f(total)}</span> {CUR}</span>
                 </label>
                 {problem ? <p id="sl_why" className="text-[13px] text-muted">{problem}</p> : null}
                 <div className="flex gap-2">
-                  <Button write tone="primary" disabled={!!problem} aria-describedby={problem ? 'sl_why' : undefined} onClick={complete} className="min-h-[52px] flex-1 text-[17px]">إتمام البيع</Button>
-                  <Button onClick={cancel} className="min-h-[52px]">إلغاء</Button>
+                  <Button write tone="primary" disabled={!!problem} aria-describedby={problem ? 'sl_why' : undefined} onClick={complete} className="min-h-[52px] flex-1 text-[17px]">{t('sale.82')}</Button>
+                  <Button onClick={cancel} className="min-h-[52px]">{t('common.cancel')}</Button>
                 </div>
               </div>
             </>
