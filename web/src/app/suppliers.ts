@@ -14,8 +14,9 @@ import { CAR, f, ymd } from './format.ts';
 import { activeOrigins } from './items.ts';
 import { opsOf, type View } from './workshop.ts';
 import { cur as curOf } from './currency.ts';
+import { t } from '../i18n/t.ts';
 
-export const PO_ST: Record<string, string> = { open: 'جديد', partial: 'مستلم جزئياً', received: 'مُستلَم' };
+export const PO_ST: Record<string, string> = { open: 'جديد', partial: t('suppliers_m.1'), received: t('suppliers_m.2') };
 export const CURRENCIES = ['IQD', 'USD', 'AED', 'SAR', 'EUR'];
 export const DEFAULT_FX = '1310';
 export const PO_DAYS = 14;
@@ -91,8 +92,8 @@ export const got = (v: SView, po: Pick<Po, 'id'>): number => v.receipts.filter((
 /** ما يرفضه supplier.set، برسائل الخادم، وأولها رسالة spSave. null: مقبول. */
 export function supplierProblem(s: State, name: string, phone: string): string | null {
   const n = name.trim(), ph = waNum(s, phone);
-  if (!n || n.length > 80) return 'اسم المورد مطلوب';
-  if (ph && (ph.length < 8 || ph.length > 15)) return 'رقم الهاتف غير صالح';
+  if (!n || n.length > 80) return t('suppliers_m.3');
+  if (ph && (ph.length < 8 || ph.length > 15)) return t('suppliers_m.4');
   return null;
 }
 export type SupplierPayload = { id: string; name: string; phone: string; notes: string };
@@ -124,22 +125,22 @@ export function poCalc(fm: PoForm): PoCalc {
 /** ما يرفضه po.create، برسائل الخادم، وأولها رسائل poSubmit. null: مقبول. */
 export function poProblem(s: State, fm: PoForm): string | null {
   const v = suppliersOf(s), fx = fxOf(fm), orgs = activeOrigins(s.orgs, s.wages);
-  if (!fm.supplier_id) return 'أضف مورداً أولاً';
-  if (fm.lines.some((l) => !(num(l.w) > 0 && num(l.price) > 0))) return 'أكمل وزن وسعر كل بند';
-  if (!(fx > 0)) return 'سعر الصرف مطلوب';
-  if (!fm.due) return 'تاريخ التسليم مطلوب';
-  if (!v.suppliers.some((x) => x.id === fm.supplier_id && x.active)) return 'المورد غير موجود أو معطَّل';
-  if (!CURRENCIES.includes(fm.currency)) return 'عملة غير مدعومة';
-  if (!(fx <= 1e6)) return 'سعر الصرف غير صالح';
-  if (!fm.lines.length || fm.lines.length > 30) return 'أدخل بنود الأمر (1–30)';
+  if (!fm.supplier_id) return t('suppliers_m.5');
+  if (fm.lines.some((l) => !(num(l.w) > 0 && num(l.price) > 0))) return t('suppliers_m.6');
+  if (!(fx > 0)) return t('suppliers_m.7');
+  if (!fm.due) return t('suppliers_m.8');
+  if (!v.suppliers.some((x) => x.id === fm.supplier_id && x.active)) return t('suppliers_m.9');
+  if (!CURRENCIES.includes(fm.currency)) return t('suppliers_m.10');
+  if (!(fx <= 1e6)) return t('suppliers_m.11');
+  if (!fm.lines.length || fm.lines.length > 30) return t('suppliers_m.12');
   for (const l of fm.lines) {
-    if (!(num(l.w) <= 1e6)) return 'وزن البند غير صالح';
-    if (!CAR.includes(l.k)) return 'عيار غير صالح';
-    if (!(num(l.price) <= 1e9)) return 'سعر الغرام غير صالح';
-    if (!orgs.includes(l.origin)) return 'منشأ غير معرَّف أو معطَّل';
+    if (!(num(l.w) <= 1e6)) return t('suppliers_m.13');
+    if (!CAR.includes(l.k)) return t('suppliers_m.14');
+    if (!(num(l.price) <= 1e9)) return t('suppliers_m.15');
+    if (!orgs.includes(l.origin)) return t('suppliers_m.16');
   }
-  if (Number.isNaN(intOf(fm.shipping)) || Number.isNaN(intOf(fm.fees))) return 'الشحن/الرسوم غير صالحة';
-  if (!isDate(fm.due)) return 'تاريخ التسليم مطلوب';
+  if (Number.isNaN(intOf(fm.shipping)) || Number.isNaN(intOf(fm.fees))) return t('suppliers_m.17');
+  if (!isDate(fm.due)) return t('suppliers_m.8');
   return null;
 }
 export type PoPayload = { id: string; supplier_id: string; currency: string; fx_rate?: number; lines: PoLine[]; shipping: number; fees: number; due: string };
@@ -154,7 +155,7 @@ export function createPo(storage: Storage, s: State, fm: PoForm): PoPayload {
   const bad = poProblem(s, fm);
   if (bad) throw new Error(bad);
   const p = poPayload(fm);
-  enqueue(storage, 'po.create', p, undefined, 'أمر شراء جديد');
+  enqueue(storage, 'po.create', p, undefined, t('suppliers_m.18'));
   return p;
 }
 
@@ -164,7 +165,7 @@ export type RcForm = { lines: RcRow[][]; close: boolean; confirm: boolean; note:
 export const newRcRow = (): RcRow => ({ id: uid(), name: '', w: '', stamped: true });
 /** افتراضيات poRecv: سطر قطعة لكل بند، وليس آخر استلام. */
 export const emptyRc = (po: Pick<Po, 'lines'>): RcForm => ({ lines: po.lines.map(() => [newRcRow()]), close: false, confirm: false, note: '' });
-export const tolOf = (s: State): number => { const t = obj(s.st).po_tol_pct; return typeof t === 'number' ? t : 0.5; };
+export const tolOf = (s: State): number => { const tv = obj(s.st).po_tol_pct; return typeof tv === 'number' ? tv : 0.5; };
 export type Variance = { i: number; ordered: number; got: number; diff: number; pct: number; over: boolean };
 /** الفرق لكل بند كما rcVar، بتقريب الخادم (r3 للمستلَم والفرق، وr2 للنسبة) والسماح po_tol_pct (0.5% افتراضياً). */
 export function variance(s: State, v: SView, po: Po, fm: RcForm): Variance[] {
@@ -180,19 +181,19 @@ export const needsConfirm = (s: State, v: SView, po: Po, fm: RcForm): boolean =>
 /** ما يرفضه po.receive، برسائل الخادم، وأولها رسائل rcSubmit. null: مقبول. */
 export function receiveProblem(s: State, v: SView, po: Po, fm: RcForm): string | null {
   const its = rcItems(po, fm);
-  if (po.status === 'received') return 'أمر الشراء غير موجود أو مُغلَق';
-  if (po.lines.some((_, i) => (fm.lines[i] || []).some((r) => Number(r.w) > 0 && !r.name.trim()))) return 'اسم كل قطعة مطلوب';
+  if (po.status === 'received') return t('suppliers_m.19');
+  if (po.lines.some((_, i) => (fm.lines[i] || []).some((r) => Number(r.w) > 0 && !r.name.trim()))) return t('suppliers_m.20');
   // مراجعة المنسّق على #256: السطر الفارغ كلياً يُتجاهل، أما سطر فيه اسم أو وزن ووزنه ليس موجباً فيُرفض بموضعه، فلا تسقط قطعة بصمت
   for (const [i, rs] of po.lines.map((_, i) => [i, fm.lines[i] || []] as const)) {
     const j = rs.findIndex((r) => (r.name.trim() !== '' || r.w.trim() !== '') && !(num(r.w) > 0));
-    if (j >= 0) return `وزن القطعة ${j + 1} في البند ${i + 1} غير صالح`;
+    if (j >= 0) return t('suppliers_m.21', { v0: j + 1, v1: i + 1 });
   }
-  if (!its.length) return 'أدخل قطعة واحدة على الأقل';
-  if (needsConfirm(s, v, po, fm) && !(fm.confirm && fm.note.trim())) return 'أكّد فرق الوزن وأضف ملاحظة';
-  if (its.length > 300) return 'أدخل القطع المستلمة (1–300)';
-  if (its.some((x) => x.w > 1e5)) return 'وزن القطعة غير صالح';
+  if (!its.length) return t('suppliers_m.22');
+  if (needsConfirm(s, v, po, fm) && !(fm.confirm && fm.note.trim())) return t('suppliers_m.23');
+  if (its.length > 300) return t('suppliers_m.24');
+  if (its.some((x) => x.w > 1e5)) return t('suppliers_m.25');
   let value = 0;
-  for (const x of its) { const metal = Math.round(x.w * po.lines[x.line]!.price * po.fx_rate); value += metal; if (!Number.isSafeInteger(metal) || !Number.isSafeInteger(value)) return 'قيمة الاستلام تتجاوز الحد المسموح'; }
+  for (const x of its) { const metal = Math.round(x.w * po.lines[x.line]!.price * po.fx_rate); value += metal; if (!Number.isSafeInteger(metal) || !Number.isSafeInteger(value)) return t('suppliers_m.26'); }
   return null;
 }
 export type RcPayload = { po_id: string; items: RcItem[]; close: boolean; confirm?: boolean; note?: string };
@@ -207,7 +208,7 @@ export function receivePo(storage: Storage, s: State, po: Po, fm: RcForm): RcPay
   const v = suppliersOf(s), bad = receiveProblem(s, v, po, fm);
   if (bad) throw new Error(bad);
   const p = receivePayload(s, v, po, fm);
-  enqueue(storage, 'po.receive', p, undefined, 'استلام ' + po.no);
+  enqueue(storage, 'po.receive', p, undefined, t('suppliers_m.27') + ' ' + po.no);
   return p;
 }
 
@@ -226,9 +227,9 @@ export function statement(v: SView, id: string): Statement {
 /** ما يرفضه supplier.pay، برسائل الخادم، وأولها رسالة spPay. null: مقبول. والمبلغ عدد صحيح بلا تقريب (القرار 3). */
 export function payProblem(v: SView, id: string, amount: string): string | null {
   const a = num(amount);
-  if (!(a > 0)) return 'أدخل المبلغ';
-  if (!Number.isSafeInteger(a)) return 'المبلغ غير صالح';
-  if (!v.suppliers.some((x) => x.id === id)) return 'المورد غير موجود';
+  if (!(a > 0)) return t('suppliers_m.28');
+  if (!Number.isSafeInteger(a)) return t('suppliers_m.29');
+  if (!v.suppliers.some((x) => x.id === id)) return t('suppliers_m.30');
   return null;
 }
 export type PayPayload = { id: string; supplier_id: string; amount: number; note: string };

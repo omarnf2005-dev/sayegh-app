@@ -16,6 +16,7 @@ import { CAR, dt, tm } from './format.ts';
 import { g } from './items.ts';
 import { changed, hasRead, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
+import { t } from '../i18n/t.ts';
 
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
 const IN = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3 text-ink';
@@ -39,34 +40,34 @@ function Signature({ onSign }: { onSign: (png: string | null) => void }) {
   const clear = () => { blank(); onSign(null); };
   return (
     <div>
-      <span id="am_sg_l" className={LBL}>توقيع الزبون (بالإصبع أو الفأرة، اختياري)</span>
+      <span id="am_sg_l" className={LBL}>{t('amanat.1')}</span>
       <canvas id="am_sg" ref={ref} width={320} height={120} role="img" aria-labelledby="am_sg_l" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}
         className="block h-[100px] w-full touch-none rounded-ctl border border-dashed border-line bg-white" />
-      <button type="button" onClick={clear} className="mt-1 text-[13px] text-gold-ink underline">مسح التوقيع</button>
+      <button type="button" onClick={clear} className="mt-1 text-[13px] text-gold-ink underline">{t('amanat.2')}</button>
     </div>
   );
 }
 
 /** إيصال الأمانة كما amReceipt: المتجر والزبون والقطعة والسبب والاستحقاق ووقت الاستلام والتوقيع أو سطره، ويُطبع وحده (print-area). */
-function AmReceipt({ p, t, onClose }: { p: Payload; t: number; onClose: () => void }) {
+function AmReceipt({ p, t: tv, onClose }: { p: Payload; t: number; onClose: () => void }) {
   const s = useStored(), st = (s.st || {}) as { name?: string };
   useEffect(() => { try { print(); } catch { /* المتصفح بلا طباعة */ } }, []);
   const row = 'flex justify-between gap-3 text-[14px]';
   return (
     <section aria-labelledby="ar_t" className="print-area flex max-w-[460px] flex-col gap-1.5 rounded-[14px] border border-line bg-card p-4">
-      <p className="text-center font-brand text-[30px] leading-none text-gold-ink">{st.name || 'ذَهَب'}</p>
-      <h2 id="ar_t" className="text-center font-extrabold">إيصال أمانة</h2>
-      <div className={row}><span>الزبون</span><span>{p.customer} {p.phone}</span></div>
-      <div className={row}><span>القطعة</span><span className="num">{p.name} {g(p.w)}غ · عيار {p.k}</span></div>
-      <div className={row}><span>السبب</span><span>{p.reason}</span></div>
-      <div className={row}><span>تاريخ الاستحقاق</span><span className="num">{p.due}</span></div>
-      <div className={row}><span>تاريخ الاستلام</span><span className="num">{dt(t)} {tm(t)}</span></div>
+      <p className="text-center font-brand text-[30px] leading-none text-gold-ink">{st.name || t('amanat.3')}</p>
+      <h2 id="ar_t" className="text-center font-extrabold">{t('amanat.4')}</h2>
+      <div className={row}><span>{t('amanat.5')}</span><span>{p.customer} {p.phone}</span></div>
+      <div className={row}><span>{t('amanat.6')}</span><span className="num">{p.name} {g(p.w)}{t('amanat.7')} {p.k}</span></div>
+      <div className={row}><span>{t('amanat.8')}</span><span>{p.reason}</span></div>
+      <div className={row}><span>{t('amanat.9')}</span><span className="num">{p.due}</span></div>
+      <div className={row}><span>{t('amanat.10')}</span><span className="num">{dt(tv)} {tm(tv)}</span></div>
       {p.signature
-        ? <><p className="mt-2 text-[13px] text-muted">توقيع الزبون:</p><img src={p.signature} alt="توقيع الزبون" className="w-full max-w-[300px] border border-line bg-white" /></>
-        : <p className="mt-2 text-[13px] text-muted">توقيع الزبون: ______________</p>}
+        ? <><p className="mt-2 text-[13px] text-muted">{t('amanat.11')}</p><img src={p.signature} alt={t('amanat.12')} className="w-full max-w-[300px] border border-line bg-white" /></>
+        : <p className="mt-2 text-[13px] text-muted">{t('amanat.13')}</p>}
       <div className="no-print mt-2 grid grid-cols-2 gap-2">
-        <Button tone="primary" onClick={() => print()}>طباعة نسخة للزبون</Button>
-        <Button onClick={onClose}>إغلاق</Button>
+        <Button tone="primary" onClick={() => print()}>{t('amanat.14')}</Button>
+        <Button onClick={onClose}>{t('common.close')}</Button>
       </div>
     </section>
   );
@@ -80,8 +81,8 @@ function Row({ a, write, onNote }: { a: Amanah; write: boolean; onNote: (n: { to
     if (r.ok) { changed(); requestSync(); if (r.link) open(r.link, '_blank', 'noopener'); }
   };
   const give = () => {
-    if (!confirm('تأكيد تسليم الأمانة للزبون ' + a.customer + '؟')) return;
-    returnAmanah(localStorage, a); changed(); requestSync(); onNote({ tone: 'ok', text: 'سُلِّمت أمانة ' + a.customer });
+    if (!confirm(t('amanat.15') + ' ' + a.customer + '؟')) return;
+    returnAmanah(localStorage, a); changed(); requestSync(); onNote({ tone: 'ok', text: t('amanat.16') + ' ' + a.customer });
   };
   return (
     <li data-am={a.item_id} className="flex flex-col gap-2 border-b border-line py-3 last:border-0 md:flex-row md:items-center">
@@ -89,14 +90,14 @@ function Row({ a, write, onNote }: { a: Amanah; write: boolean; onNote: (n: { to
         <div className="flex items-center justify-between gap-2 md:justify-start"><span><b>{a.customer}</b>{a.phone ? <span className="text-[13px] text-muted num"> · {a.phone}</span> : null}</span>
           {tag ? <span className={TAG + ' ' + tone + ' md:hidden'}>{tag}</span> : null}</div>
         <div className="text-[13px] text-muted num">
-          {a.name ? <Link to={'/inventory?id=' + encodeURIComponent(a.item_id)} className="text-muted">{a.name}</Link> : null}{a.w ? ' ' + g(a.w) + ' غ · عيار ' + a.k : ''} · {a.reason}{line ? ' · ' + line : ''}
+          {a.name ? <Link to={'/inventory?id=' + encodeURIComponent(a.item_id)} className="text-muted">{a.name}</Link> : null}{a.w ? ' ' + g(a.w) + ' ' + t('amanat.7') + ' ' + a.k : ''} · {a.reason}{line ? ' · ' + line : ''}
         </div>
       </div>
       {tag ? <span className={TAG + ' ' + tone + ' hidden md:inline-flex'}>{tag}</span> : null}
       {write ? (
         <div className="grid grid-cols-2 gap-1.5 md:flex">
-          <Button write className="min-h-[44px]" onClick={wa}>تذكير واتساب</Button>
-          <Button write tone={urgent ? 'primary' : 'plain'} className="min-h-[44px]" onClick={give}>تسليم</Button>
+          <Button write className="min-h-[44px]" onClick={wa}>{t('amanat.17')}</Button>
+          <Button write tone={urgent ? 'primary' : 'plain'} className="min-h-[44px]" onClick={give}>{t('amanat.18')}</Button>
         </div>
       ) : null}
     </li>
@@ -127,7 +128,7 @@ export function Amanat() {
       <ul>{list.map((a) => <Row key={a.item_id} a={a} write={write} onNote={setNote} />)}</ul>
     </>
   ) : null);
-  const sub = gr.n + ' أمانة لدى المتجر · ' + g(gr.w) + ' غ';
+  const sub = gr.n + ' ' + t('amanat.19') + ' ' + g(gr.w) + ' ' + t('amanat.20');
 
   return (
     <AppShell section="am">
@@ -135,43 +136,43 @@ export function Amanat() {
         <>
           <div className="flex items-center gap-2.5">
             <div className="flex-1">
-              <h1 className="text-screen font-extrabold">الأمانات</h1>
-              <p className="text-[13px] text-muted num">{sub} · لا تدخل في قيمة الخزينة ولا تُباع</p>
+              <h1 className="text-screen font-extrabold">{t('amanat.21')}</h1>
+              <p className="text-[13px] text-muted num">{sub} {t('amanat.22')}</p>
             </div>
-            {write ? <Button write tone="primary" aria-expanded={open} aria-controls="am_f" onClick={() => setOpen(!open)} className="min-h-[44px] md:hidden">+ أمانة</Button> : null}
+            {write ? <Button write tone="primary" aria-expanded={open} aria-controls="am_f" onClick={() => setOpen(!open)} className="min-h-[44px] md:hidden">{t('amanat.23')}</Button> : null}
           </div>
-          {!hasRead(s) ? <Alert tone="warn">لم تُقرأ بيانات المتجر على هذا الجهاز بعد: اتصل بالخادم مرة لتظهر الأمانات.</Alert> : null}
+          {!hasRead(s) ? <Alert tone="warn">{t('amanat.24')}</Alert> : null}
           {note ? <Alert tone={note.tone}>{note.text}</Alert> : null}
           <div className={'grid gap-4 md:items-start ' + (write ? 'md:grid-cols-[minmax(0,1fr)_360px]' : '')}>
-            <section aria-label="قائمة الأمانات" className={CARD + ' min-w-0 py-1.5'}>
+            <section aria-label={t('amanat.25')} className={CARD + ' min-w-0 py-1.5'}>
               {gr.n ? (
                 <>
-                  {group('متأخرة', gr.late, 'text-bad')}
-                  {group('مستحقة اليوم', gr.today, 'text-warn')}
-                  {group('قادمة', gr.later, '')}
+                  {group(t('amanat.26'), gr.late, 'text-bad')}
+                  {group(t('amanat.27'), gr.today, 'text-warn')}
+                  {group(t('amanat.28'), gr.later, '')}
                 </>
-              ) : <p className="py-3 text-muted">لا أمانات</p>}
+              ) : <p className="py-3 text-muted">{t('amanat.29')}</p>}
             </section>
             {write ? (
               <section id="am_f" aria-labelledby="am_ft" className={CARD + ' -order-1 flex-col gap-2 md:order-none md:flex ' + (open ? 'flex' : 'hidden')}>
-                <h2 id="am_ft" className="text-[18px] font-extrabold">استلام أمانة جديدة</h2>
-                <div><label htmlFor="am_cu" className={LBL}>الزبون المسجَّل</label>
+                <h2 id="am_ft" className="text-[18px] font-extrabold">{t('amanat.30')}</h2>
+                <div><label htmlFor="am_cu" className={LBL}>{t('amanat.31')}</label>
                   <select id="am_cu" value={f.cust_id || ''} onChange={(e) => pickCu(e.target.value)} className={IN}>
-                    <option value="">— اكتب يدوياً —</option>
+                    <option value="">{t('amanat.32')}</option>
                     {activeCustomers(s).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select></div>
-                <div><label htmlFor="am_c" className={LBL}>اسم الزبون *</label><input id="am_c" value={f.customer} onChange={(e) => set({ customer: e.target.value })} className={IN} /></div>
-                <div><label htmlFor="am_p" className={LBL}>رقم واتساب</label><input id="am_p" inputMode="tel" dir="ltr" value={f.phone} onChange={(e) => set({ phone: e.target.value })} className={IN + ' num text-end'} /></div>
-                <div><label htmlFor="am_n" className={LBL}>وصف القطعة</label><input id="am_n" value={f.name} onChange={(e) => set({ name: e.target.value })} className={IN} /></div>
+                <div><label htmlFor="am_c" className={LBL}>{t('amanat.33')}</label><input id="am_c" value={f.customer} onChange={(e) => set({ customer: e.target.value })} className={IN} /></div>
+                <div><label htmlFor="am_p" className={LBL}>{t('amanat.34')}</label><input id="am_p" inputMode="tel" dir="ltr" value={f.phone} onChange={(e) => set({ phone: e.target.value })} className={IN + ' num text-end'} /></div>
+                <div><label htmlFor="am_n" className={LBL}>{t('amanat.35')}</label><input id="am_n" value={f.name} onChange={(e) => set({ name: e.target.value })} className={IN} /></div>
                 <div className="grid grid-cols-2 gap-2">
-                  <div><label htmlFor="am_w" className={LBL}>الوزن (غ) *</label><input id="am_w" inputMode="decimal" value={f.w} onChange={(e) => set({ w: e.target.value })} className={IN + ' num'} /></div>
-                  <div><label htmlFor="am_k" className={LBL}>العيار</label><select id="am_k" value={f.k} onChange={(e) => set({ k: Number(e.target.value) })} className={IN}>{CAR.map((k) => <option key={k} value={k}>{k}</option>)}</select></div>
-                  <div><label htmlFor="am_r" className={LBL}>السبب</label><select id="am_r" value={f.reason} onChange={(e) => set({ reason: e.target.value })} className={IN}>{REASONS.map((r) => <option key={r}>{r}</option>)}</select></div>
-                  <div><label htmlFor="am_d" className={LBL}>الاستحقاق *</label><input id="am_d" type="date" value={f.due} onChange={(e) => set({ due: e.target.value })} className={IN + ' num'} /></div>
+                  <div><label htmlFor="am_w" className={LBL}>{t('amanat.36')}</label><input id="am_w" inputMode="decimal" value={f.w} onChange={(e) => set({ w: e.target.value })} className={IN + ' num'} /></div>
+                  <div><label htmlFor="am_k" className={LBL}>{t('amanat.37')}</label><select id="am_k" value={f.k} onChange={(e) => set({ k: Number(e.target.value) })} className={IN}>{CAR.map((k) => <option key={k} value={k}>{k}</option>)}</select></div>
+                  <div><label htmlFor="am_r" className={LBL}>{t('amanat.8')}</label><select id="am_r" value={f.reason} onChange={(e) => set({ reason: e.target.value })} className={IN}>{REASONS.map((r) => <option key={r}>{r}</option>)}</select></div>
+                  <div><label htmlFor="am_d" className={LBL}>{t('amanat.38')}</label><input id="am_d" type="date" value={f.due} onChange={(e) => set({ due: e.target.value })} className={IN + ' num'} /></div>
                 </div>
                 <Signature onSign={(png) => set({ signature: png })} />
                 {err ? <p id="am_err" role="alert" className="text-[13px] text-bad">{err}</p> : null}
-                <Button write tone="primary" onClick={save} aria-describedby={err ? 'am_err' : undefined} className="min-h-[50px]">حفظ الأمانة وطباعة الوصل</Button>
+                <Button write tone="primary" onClick={save} aria-describedby={err ? 'am_err' : undefined} className="min-h-[50px]">{t('amanat.39')}</Button>
               </section>
             ) : null}
           </div>

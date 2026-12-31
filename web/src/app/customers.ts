@@ -5,6 +5,7 @@ import { dt, f } from './format.ts';
 import { g } from './items.ts';
 import { TPL_DEF } from './templates.ts';
 import { cur } from './currency.ts';
+import { t } from '../i18n/t.ts';
 
 export type Customer = { id: string; name: string; phone?: string; id_no?: string; notes?: string; active?: boolean };
 type Obj = Record<string, unknown>;
@@ -28,17 +29,17 @@ export function waNum(s: State, p: unknown): string {
 export const waLink = (phone: string, text: string): string => 'https://wa.me/' + phone + '?text=' + encodeURIComponent(text);
 /** قالب الرسالة كما tpl: ما في إعداد المتجر (نص JSON) وإلا الافتراضي. */
 export function tpl(s: State, k: string): string {
-  try { const t = JSON.parse(String(st(s).tpl || '{}')) as Record<string, string>; return t[k] || TPL_DEF[k] || ''; } catch { return TPL_DEF[k] || ''; }
+  try { const tv = JSON.parse(String(st(s).tpl || '{}')) as Record<string, string>; return tv[k] || TPL_DEF[k] || ''; } catch { return TPL_DEF[k] || ''; }
 }
-export const fillT = (t: string, v: Record<string, string>): string => t.replace(/\{([^}]+)\}/g, (m, k: string) => (v[k] !== undefined ? v[k]! : m));
+export const fillT = (tv: string, v: Record<string, string>): string => tv.replace(/\{([^}]+)\}/g, (m, k: string) => (v[k] !== undefined ? v[k]! : m));
 const money = (s: State, n: number): string => f(n) + ' ' + cur(s);
 
 /** ما يمنع إضافة زبون سريع، برسائل customer.set في الخادم، وإلا null. */
 export function quickProblem(s: State, name: string, phone: string): string | null {
   const n = name.trim(), ph = waNum(s, phone);
-  if (!n) return 'الاسم مطلوب';
-  if (n.length > 80) return 'اسم الزبون مطلوب';
-  if (ph && (ph.length < 8 || ph.length > 15)) return 'رقم واتساب غير صالح (8 إلى 15 رقماً مع مفتاح الدولة)';
+  if (!n) return t('customers_m.1');
+  if (n.length > 80) return t('customers_m.2');
+  if (ph && (ph.length < 8 || ph.length > 15)) return t('customers_m.3');
   return null;
 }
 /** زبون جديد كما quickSave: customer.set في الطابور بالاسم والرقم، وإضافته محلياً في أول القائمة. ويرمي إن منعه شيء. */
@@ -56,22 +57,22 @@ export type Sent = { ok: boolean; message: string; link?: string };
 /** waSend: wa.queue في الطابور، وللمالك wa.mark «فُتح» ورسالة محلية ورابط واتساب يُفتح، ولغيره الرسالة في قائمة المالك. */
 export function waSend(storage: Storage, s: State, c: Customer, kind: string, text: string, ref: string): Sent {
   const phone = waNum(s, c.phone);
-  if (!phone) return { ok: false, message: 'لا يوجد رقم واتساب لهذا الزبون — أضفه من تبويب الزبائن' };
-  if (phone.length < 8 || phone.length > 15) return { ok: false, message: 'رقم واتساب غير صالح' };
+  if (!phone) return { ok: false, message: t('customers_m.4') };
+  if (phone.length < 8 || phone.length > 15) return { ok: false, message: t('customers_m.5') };
   const id = uid();
-  enqueue(storage, 'wa.queue', { id, cust_id: c.id || undefined, phone, text, kind, ref: ref || '' }, undefined, 'واتساب → ' + c.name);
+  enqueue(storage, 'wa.queue', { id, cust_id: c.id || undefined, phone, text, kind, ref: ref || '' }, undefined, t('customers_m.6') + ' ' + c.name);
   if (s.auth?.user.role === 'owner') {
-    enqueue(storage, 'wa.mark', { id, status: 'opened' }, undefined, 'فُتح واتساب');
+    enqueue(storage, 'wa.mark', { id, status: 'opened' }, undefined, t('customers_m.7'));
     update(storage, (x) => { x.wa = [{ id, t: Date.now(), cust_id: c.id, phone, text, kind, ref: ref || '', status: 'opened', by: me(s) }, ...(Array.isArray(x.wa) ? x.wa : [])]; });
-    return { ok: true, message: 'فُتح واتساب والرسالة جاهزة — اضغط «إرسال» هناك، ثم «تم الإرسال» هنا', link: waLink(phone, text) };
+    return { ok: true, message: t('customers_m.8'), link: waLink(phone, text) };
   }
-  return { ok: true, message: 'جُهّزت الرسالة في قائمة المدير ليفتحها على واتساب' + (st(s).manager_wa ? '' : ' (لم يُضبط رقم المدير بعد)') };
+  return { ok: true, message: t('customers_m.9') + (st(s).manager_wa ? '' : ' ' + t('customers_m.10')) };
 }
 /** «شكر عبر واتساب» كما waThanks، برقم الفاتورة الذي يعرضه الإيصال وحده، وإلا «(قيد الترقيم)». */
 export function waThanks(storage: Storage, s: State, inv: { cust_id?: string | null; total: number; op_id: string }, no: string | null): Sent {
   const c = inv.cust_id ? customerOf(s, inv.cust_id) : undefined;
-  if (!c) return { ok: false, message: 'الزبون غير موجود' };
-  const text = fillT(tpl(s, 'thanks'), { 'الاسم': c.name, 'المتجر': String(st(s).name || ''), 'الرقم': no || '(قيد الترقيم)', 'المبلغ': money(s, inv.total) });
+  if (!c) return { ok: false, message: t('customers_m.11') };
+  const text = fillT(tpl(s, 'thanks'), { 'الاسم': c.name, 'المتجر': String(st(s).name || ''), 'الرقم': no || t('customers_m.12'), 'المبلغ': money(s, inv.total) });
   return waSend(storage, s, c, 'thanks', text, 'inv:' + (no || inv.op_id));
 }
 
@@ -110,39 +111,39 @@ export async function pullStats(storage: Storage, api: Api, force = false, now =
 
 /** القائمة كما cul: الزبائن النشطون بترتيب التخزين، والبحث في الاسم والرقم بلا حالة أحرف. */
 export function customerRows(s: State, q: string): CustRow[] {
-  const t = q.trim().toLowerCase();
-  return (activeCustomers(s) as CustRow[]).filter((c) => !t || (c.name + ' ' + (c.phone || '')).toLowerCase().includes(t));
+  const tv = q.trim().toLowerCase();
+  return (activeCustomers(s) as CustRow[]).filter((c) => !tv || (c.name + ' ' + (c.phone || '')).toLowerCase().includes(tv));
 }
 /** العدد بصيغة العدد العربية: زبون واحد، زبونان، 3 إلى 10 زبائن، وما فوقها زبوناً. */
 export function countText(n: number): string {
-  if (n === 0) return 'لا زبائن';
-  if (n === 1) return 'زبون واحد';
-  if (n === 2) return 'زبونان';
-  return n + (n % 100 >= 3 && n % 100 <= 10 ? ' زبائن' : ' زبوناً');
+  if (n === 0) return t('customers_m.13');
+  if (n === 1) return t('customers_m.14');
+  if (n === 2) return t('customers_m.15');
+  return n + (n % 100 >= 3 && n % 100 <= 10 ? ' ' + t('customers_m.16') : ' ' + t('customers_m.17'));
 }
 export function invCount(n: number): string {
-  if (n === 1) return 'فاتورة واحدة';
-  if (n === 2) return 'فاتورتان';
-  return n + (n % 100 >= 3 && n % 100 <= 10 ? ' فواتير' : ' فاتورة');
+  if (n === 1) return t('customers_m.18');
+  if (n === 2) return t('customers_m.19');
+  return n + (n % 100 >= 3 && n % 100 <= 10 ? ' ' + t('customers_m.20') : ' ' + t('customers_m.21'));
 }
-const day0 = (t: number): number => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const day0 = (tv: number): number => { const d = new Date(tv); d.setHours(0, 0, 0, 0); return d.getTime(); };
 /** آخر زيارة نسبيةً بتاريخ الجهاز (القرار 2): اليوم، أمس، قبل يومين، قبل N أيام، قبل أسبوع، قبل أسبوعين، قبل شهر، ثم التاريخ. */
-export function ago(t: number, now = Date.now()): string {
-  const d = Math.round((day0(now) - day0(t)) / 864e5);
-  if (d <= 0) return 'اليوم';
-  if (d === 1) return 'أمس';
-  if (d === 2) return 'قبل يومين';
-  if (d <= 6) return 'قبل ' + d + ' أيام';
-  if (d <= 13) return 'قبل أسبوع';
-  if (d <= 20) return 'قبل أسبوعين';
-  if (d <= 29) return 'قبل 3 أسابيع';
-  if (d <= 59) return 'قبل شهر';
-  return dt(t);
+export function ago(tv: number, now = Date.now()): string {
+  const d = Math.round((day0(now) - day0(tv)) / 864e5);
+  if (d <= 0) return t('customers_m.22');
+  if (d === 1) return t('customers_m.23');
+  if (d === 2) return t('customers_m.24');
+  if (d <= 6) return t('customers_m.25') + ' ' + d + ' ' + t('customers_m.26');
+  if (d <= 13) return t('customers_m.27');
+  if (d <= 20) return t('customers_m.28');
+  if (d <= 29) return t('customers_m.29');
+  if (d <= 59) return t('customers_m.30');
+  return dt(tv);
 }
 /** سطر الزبون في القائمة: آخر زيارة وعدد الفواتير، أو «لا مشتريات مسجَّلة» كما cul. */
-export const subLine = (st: Stat | undefined, now = Date.now()): string => (st ? 'آخر زيارة ' + ago(st.last_t, now) + ' · ' + invCount(st.n) : 'لا مشتريات مسجَّلة');
+export const subLine = (st: Stat | undefined, now = Date.now()): string => (st ? t('customers_m.31') + ' ' + ago(st.last_t, now) + ' · ' + invCount(st.n) : t('customers_m.32'));
 /** «تفضّل»: العيار والمنشأ المفضّلان كما يعيدهما الخادم (لا صنف للقطعة، القرار 2). */
-export const prefText = (st: Stat | null | undefined): string => (st && (st.pref_k || st.pref_origin) ? [st.pref_k ? 'عيار ' + st.pref_k : '', st.pref_origin || ''].filter(Boolean).join(' · ') : '—');
+export const prefText = (st: Stat | null | undefined): string => (st && (st.pref_k || st.pref_origin) ? [st.pref_k ? t('customers_m.33') + ' ' + st.pref_k : '', st.pref_origin || ''].filter(Boolean).join(' · ') : '—');
 export const spentText = (s: State, st: Stat | null | undefined): string => (st ? money(s, st.spent) : '—');
 
 export type CuForm = { name: string; phone: string; id_no: string; notes: string };
@@ -151,9 +152,9 @@ export const cuForm = (c?: CustRow): CuForm => ({ name: c?.name ?? '', phone: c?
 /** ما يرفضه cuSave والخادم (customer.set) قبل الطابور وبرسالة الخادم، وإلا null. */
 export function cuProblem(s: State, fm: CuForm, img: string | null): string | null {
   const n = fm.name.trim(), ph = waNum(s, fm.phone);
-  if (!n || n.length > NAME_MAX) return 'اسم الزبون مطلوب';
-  if (fm.phone.trim() && (ph.length < 8 || ph.length > 15)) return 'رقم واتساب غير صالح (8 إلى 15 رقماً مع مفتاح الدولة)';
-  if (img && (!img.startsWith('data:image/') || img.length > IMG_MAX)) return 'صورة الهوية غير صالحة أو كبيرة';
+  if (!n || n.length > NAME_MAX) return t('customers_m.2');
+  if (fm.phone.trim() && (ph.length < 8 || ph.length > 15)) return t('customers_m.3');
+  if (img && (!img.startsWith('data:image/') || img.length > IMG_MAX)) return t('customers_m.34');
   return null;
 }
 /** يحفظ الزبون كما cuSave: customer.set بالاسم والرقم بمفتاح الدولة ورقم الهوية والملاحظات (وصورة الهوية إن اختيرت)، والسطر المحلي
@@ -165,7 +166,7 @@ export function saveCustomer(storage: Storage, s: State, fm: CuForm, editId: str
   const name = fm.name.trim(), phone = waNum(s, fm.phone), id = ex ? ex.id : uid();
   const p: Record<string, unknown> = { id, name, phone, id_no: fm.id_no.trim(), notes: fm.notes.trim() };
   if (img) p.id_image = img;
-  enqueue(storage, 'customer.set', p, undefined, name + (phone ? ' · واتساب ' + phone : ''));
+  enqueue(storage, 'customer.set', p, undefined, name + (phone ? ' ' + t('customers_m.35') + ' ' + phone : ''));
   const row: CustRow = { id, name, phone, id_no: String(p.id_no), notes: String(p.notes), active: true, has_img: !!img || !!ex?.has_img };
   update(storage, (x) => {
     const cu = (Array.isArray(x.cu) ? x.cu : []) as CustRow[], i = cu.findIndex((c) => c.id === id);
@@ -184,7 +185,7 @@ export const INV_LIMIT = 30;
 export function invItems(inv: ProfileInv): string {
   const ls = Array.isArray(inv.lines) ? inv.lines : [], names = ls.map((l) => String(l.item?.name ?? '')).filter(Boolean).join('، ');
   const w = ls.reduce((x, l) => x + num(l.item?.w), 0);
-  return [names, w ? g(w) + ' غ' : ''].filter(Boolean).join(' · ') || '—';
+  return [names, w ? g(w) + ' ' + t('customers_m.36') : ''].filter(Boolean).join(' · ') || '—';
 }
 export const portalLink = (origin: string, token: string): string => origin + '/c/' + token;
 

@@ -16,7 +16,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { counts, arabicLines, files, FIXTURE, ROOT } = require('./lib/i18n-count.cjs');
 const { ar } = require('../web/src/i18n/ar.ts');
-const { t } = require('../web/src/i18n/t.ts');
+const { t, partT } = require('../web/src/i18n/t.ts');
+// L.7: the part catalogues web/src/i18n/ar-<part>.ts of the screens loaded on demand, and every catalogue together
+const I18N = path.join(ROOT, 'web', 'src', 'i18n');
+const parts = fs.readdirSync(I18N).filter((f) => /^ar-[\w-]+\.ts$/.test(f)).map((f) => [f, require(path.join(I18N, f)).ar]);
+const all = [['ar.ts', ar], ...parts];
 
 test('t(): the catalogue text, its slots filled, a slot without a value left as it is', () => {
   assert.equal(t('net.online'), 'متصل · كل شيء محفوظ');
@@ -24,14 +28,22 @@ test('t(): the catalogue text, its slots filled, a slot without a value left as 
   assert.equal(t('net.pending', { n: 0 }), '0 بانتظار الإرسال');
   assert.equal(t('net.pending'), '{n} بانتظار الإرسال', 'no vars: the text as stored');
   assert.equal(t('net.pending', { m: 1 }), '{n} بانتظار الإرسال', 'a missing value shows, it is not hidden');
-  for (const [k, v] of Object.entries(ar)) assert.ok(typeof v === 'string' && v.length > 0 && v === v.trim(), k + ': a trimmed, non-empty text');
+  for (const [f, cat] of all) for (const [k, v] of Object.entries(cat)) assert.ok(typeof v === 'string' && v.length > 0 && v === v.trim(), f + ' ' + k + ': a trimmed, non-empty text');
+});
+
+test('a part catalogue: its own texts first, then the common catalogue; no key in two catalogues', () => {
+  const pt = partT({ 'x.one': 'نص {n}' });
+  assert.equal(pt('x.one', { n: 2 }), 'نص 2');
+  assert.equal(pt('net.online'), 'متصل · كل شيء محفوظ', 'falls back to the common catalogue');
+  const seen = new Map();
+  for (const [f, cat] of all) for (const k of Object.keys(cat)) { assert.ok(!seen.has(k), k + ' is in ' + seen.get(k) + ' and ' + f); seen.set(k, f); }
 });
 
 test('every key is used, and every literal t() key is in the catalogue', () => {
   const src = files().map((p) => fs.readFileSync(p, 'utf8')).join('\n');
-  for (const k of Object.keys(ar)) assert.ok(src.includes(`'${k}'`), k + ' is used in web/src');
+  for (const [f, cat] of all) for (const k of Object.keys(cat)) assert.ok(src.includes(`'${k}'`), f + ' ' + k + ' is used in web/src');
   const used = [...src.matchAll(/\bt\('([\w.]+)'/g)].map((m) => m[1]);
-  for (const k of used) assert.ok(Object.hasOwn(ar, k), k + ' is a catalogue key');
+  for (const k of used) assert.ok(all.some(([, cat]) => Object.hasOwn(cat, k)), k + ' is a catalogue key');
 });
 
 test('the ratchet: Arabic text lines outside web/src/i18n/ are the fixture\'s counts, file by file', () => {

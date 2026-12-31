@@ -7,6 +7,7 @@ import { ymd } from './format.ts';
 import { g } from './items.ts';
 import { amStage, days } from './home.ts';
 import { customerOf, fillT, tpl, waNum, waSend, type Customer, type Sent } from './customers.ts';
+import { t } from '../i18n/t.ts';
 
 export const REASONS = ['فحص', 'إصلاح', 'ضمان', 'أخرى'] as const;
 export const SIG_MAX = 150000;
@@ -19,34 +20,34 @@ export type Groups = { late: Amanah[]; today: Amanah[]; later: Amanah[]; n: numb
 
 /** الأمانات لدى المتجر بقطعها، في المجموعات الثلاث بترتيب الاستحقاق، و days فرق الاستحقاق عن اليوم بالأيام (سالب: متأخرة). */
 export function groups(s: State, now = Date.now()): Groups {
-  const t = ymd(now), items = Array.isArray(s.items) ? (s.items as Record<string, unknown>[]) : [];
+  const tv = ymd(now), items = Array.isArray(s.items) ? (s.items as Record<string, unknown>[]) : [];
   const am = (Array.isArray(s.am) ? s.am : []) as Record<string, unknown>[];
   const all: Amanah[] = am.map((a) => {
     const it = items.find((i) => i.id === a.item_id) || {}, due = String(a.due ?? '');
     return {
       item_id: String(a.item_id), customer: String(a.customer ?? ''), phone: String(a.phone ?? ''), reason: String(a.reason ?? ''), due,
       cust_id: a.cust_id ? String(a.cust_id) : null, has_sig: !!a.has_sig, t: Number(a.t) || 0,
-      name: String(it.name ?? ''), w: Number(it.w) || 0, k: Number(it.k) || 0, days: Math.round((day0(due) - day0(t)) / 864e5),
+      name: String(it.name ?? ''), w: Number(it.w) || 0, k: Number(it.k) || 0, days: Math.round((day0(due) - day0(tv)) / 864e5),
     };
   }).sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
   return {
-    late: all.filter((a) => a.due < t), today: all.filter((a) => a.due === t), later: all.filter((a) => a.due > t),
+    late: all.filter((a) => a.due < tv), today: all.filter((a) => a.due === tv), later: all.filter((a) => a.due > tv),
     n: all.length, w: all.reduce((x, a) => x + a.w, 0),
   };
 }
 
 export type Form = { cust_id?: string; customer: string; phone: string; name: string; w: string; k: number; reason: string; due: string; signature?: string | null };
-export const emptyForm = (now = Date.now()): Form => ({ customer: '', phone: '', name: 'خاتم', w: '', k: 21, reason: 'فحص', due: ymd(now + DEFAULT_DAYS * 864e5), signature: null });
+export const emptyForm = (now = Date.now()): Form => ({ customer: '', phone: '', name: t('amanat_m.1'), w: '', k: 21, reason: 'فحص', due: ymd(now + DEFAULT_DAYS * 864e5), signature: null });
 
 /** ما يرفضه الخادم في amanah.add، قبل الطابور وبرسالته؛ وأولها رسالة amAdd في القديمة. null: مقبول. */
 export function formProblem(f: Form): string | null {
   const cu = f.customer.trim(), w = f.w.trim() === '' ? NaN : Number(f.w);
-  if (!cu || !(w > 0) || !f.due) return 'أكمل اسم الزبون والوزن وتاريخ الاستحقاق';
-  if (cu.length > 80) return 'اسم الزبون مطلوب';
-  if (w > 100000) return 'الوزن غير صالح';
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.due)) return 'تاريخ الاستحقاق مطلوب';
-  if (!(REASONS as readonly string[]).includes(f.reason)) return 'سبب الأمانة غير صالح';
-  if (f.signature && (!f.signature.startsWith('data:image/') || f.signature.length > SIG_MAX)) return 'التوقيع غير صالح';
+  if (!cu || !(w > 0) || !f.due) return t('amanat_m.2');
+  if (cu.length > 80) return t('amanat_m.3');
+  if (w > 100000) return t('amanat_m.4');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.due)) return t('amanat_m.5');
+  if (!(REASONS as readonly string[]).includes(f.reason)) return t('amanat_m.6');
+  if (f.signature && (!f.signature.startsWith('data:image/') || f.signature.length > SIG_MAX)) return t('amanat_m.7');
   return null;
 }
 
@@ -57,7 +58,7 @@ export function payload(f: Form, id = uid()): Payload {
   if (f.signature) p.signature = f.signature;
   return p;
 }
-export const detail = (p: Payload): string => `${p.customer} · ${g(p.w)}غ عيار ${p.k} · ${p.reason} · استحقاق ${p.due}`;
+export const detail = (p: Payload): string => t('amanat_m.8', { customer: p.customer, v1: g(p.w), k: p.k, reason: p.reason, due: p.due });
 
 /** يستلم الأمانة: amanah.add في الطابور، والعرض المحلي بـ withQueued وwithQueuedAm نفسيهما. يرمي برسالة formProblem. */
 export function addAmanah(storage: Storage, f: Form): Payload {
@@ -75,7 +76,7 @@ export function returnAmanah(storage: Storage, a: { item_id: string; customer: s
 }
 
 // M3.5.1: ما تعرضه شاشة الأمانات وتذكيرها، بلا React.
-const MONTHS = ['كانون الثاني', 'شباط', 'آذار', 'نيسان', 'أيار', 'حزيران', 'تموز', 'آب', 'أيلول', 'تشرين الأول', 'تشرين الثاني', 'كانون الأول'];
+const MONTHS = [t('amanat_m.9'), t('amanat_m.10'), t('amanat_m.11'), t('amanat_m.12'), t('amanat_m.13'), t('amanat_m.14'), t('amanat_m.15'), t('amanat_m.16'), t('amanat_m.17'), t('amanat_m.18'), t('amanat_m.19'), t('amanat_m.20')];
 /** تاريخ الاستحقاق كما في التصميم المعتمد («21 كانون الأول»)، وبالسنة حين لا يكون في سنة اليوم. والتاريخ بغير شكله يُعرض كما هو. */
 export function arDate(due: string, now = Date.now()): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(due);
@@ -83,16 +84,16 @@ export function arDate(due: string, now = Date.now()): string {
   return +m[3]! + ' ' + MONTHS[+m[2]! - 1] + (+m[1]! === new Date(now).getFullYear() ? '' : ' ' + m[1]);
 }
 /** سطر الاستحقاق: المتأخرة «كان مستحقاً …»، ومستحقة اليوم بلا تاريخ (وسمها «اليوم»)، والقادمة بتاريخها. */
-export const dueLine = (a: Amanah, now = Date.now()): string => (a.days < 0 ? 'كان مستحقاً ' + arDate(a.due, now) : a.days === 0 ? '' : arDate(a.due, now));
+export const dueLine = (a: Amanah, now = Date.now()): string => (a.days < 0 ? t('amanat_m.21') + ' ' + arDate(a.due, now) : a.days === 0 ? '' : arDate(a.due, now));
 /** وسم المتأخرة («متأخرة يومين») ومستحقة اليوم («اليوم»)، والقادمة بلا وسم. */
-export const lateTag = (a: Amanah): string => (a.days < 0 ? 'متأخرة ' + days(-a.days) : a.days === 0 ? 'اليوم' : '');
+export const lateTag = (a: Amanah): string => (a.days < 0 ? t('amanat_m.22') + ' ' + days(-a.days) : a.days === 0 ? t('amanat_m.23') : '');
 
 /** «تذكير واتساب» كما amWa في mods1.js: الزبون المحفوظ إن رُبط وإلا الاسم والهاتف في الأمانة، ومرحلة amStage (وإلا «قبل الاستحقاق»)
  *  وقالبها، والمرجع am:<القطعة>:<المرحلة>، ثم waSend نفسه الذي يرسل «شكر عبر واتساب». */
 export function remind(storage: Storage, s: State, a: Amanah, now = Date.now()): Sent {
   const c: Customer = (a.cust_id && customerOf(s, a.cust_id)) || { id: '', name: a.customer, phone: a.phone };
-  if (!waNum(s, c.phone)) return { ok: false, message: 'لا يوجد رقم واتساب لهذا الزبون — أضفه أولاً' };
+  if (!waNum(s, c.phone)) return { ok: false, message: t('amanat_m.24') };
   const kind = amStage(a.due, now) || 'amanat_before', st = (s.st && typeof s.st === 'object' ? s.st : {}) as Record<string, unknown>;
-  const text = fillT(tpl(s, kind), { 'الاسم': c.name, 'المتجر': String(st.name || ''), 'القطعة': a.name || 'قطعتكم', 'التاريخ': a.due });
+  const text = fillT(tpl(s, kind), { 'الاسم': c.name, 'المتجر': String(st.name || ''), 'القطعة': a.name || t('amanat_m.25'), 'التاريخ': a.due });
   return waSend(storage, s, c, kind, text, 'am:' + a.item_id + ':' + kind);
 }
