@@ -14,6 +14,7 @@ import { decideBody } from './bodies.ts';
 import { dt, money } from './subs.ts';
 import { claimedDiffers, nextOf, PCOL, proofKind, UNSUPPORTED } from './pay.ts';
 import { StatusTag, Tag, useLoad } from './parts.tsx';
+import { t } from '../i18n/ar-admin.ts';
 
 export type OrderRow = {
   id: string; store_name: string; kind: string; plan_name?: string; period: string; amount_iqd: number; status: string; created_at: number;
@@ -36,7 +37,7 @@ function useProof(id: string, has: boolean): Proof {
     if (!has) return;
     let live = true, url = '';
     setP(null);
-    adminApi.file('/payments/' + encodeURIComponent(id) + '/proof', 'تعذّر تحميل الإيصال').then(
+    adminApi.file('/payments/' + encodeURIComponent(id) + '/proof', t('adm_paypanel.1')).then(
       (b) => {
         if (!live) return;
         const kind = proofKind(b.type);
@@ -44,7 +45,7 @@ function useProof(id: string, has: boolean): Proof {
         url = URL.createObjectURL(kind === 'pdf' ? new Blob([b], { type: 'application/pdf' }) : b);
         setP({ url, image: kind === 'image' });
       },
-      (e) => { if (live) setP({ error: e instanceof Error ? e.message : 'تعذّر تحميل الإيصال' }); },
+      (e) => { if (live) setP({ error: e instanceof Error ? e.message : t('adm_paypanel.1') }); },
     );
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
   }, [id, has]);
@@ -62,12 +63,12 @@ export function PayPanel({ id, order, rows, onOpen, onClose, onChanged }: { id: 
   const decide = async (act: 'approve' | 'reject') => {
     const b = decideBody(act, note, reason);
     if (b.error !== undefined) { setMsg({ tone: 'bad', text: b.error }); return; }
-    if (act === 'approve' && !confirm('اعتماد الدفعة وتفعيل/تجديد الاشتراك فوراً؟')) return;
+    if (act === 'approve' && !confirm(t('adm_paypanel.2'))) return;
     setBusy(true); setMsg(null);
     try {
       const r = await adminApi.call('POST', '/payments/' + encodeURIComponent(id) + '/' + act, b.body);
-      setMsg({ tone: 'ok', text: act === 'approve' ? 'تم الاعتماد — الإيصال ' + String(r.body.receipt_no) : 'تم الرفض' }); reload(); onChanged();
-    } catch (x) { setMsg({ tone: 'bad', text: x instanceof Error ? x.message : 'خطأ' }); }
+      setMsg({ tone: 'ok', text: act === 'approve' ? t('adm_paypanel.3') + ' ' + String(r.body.receipt_no) : t('adm_paypanel.4') }); reload(); onChanged();
+    } catch (x) { setMsg({ tone: 'bad', text: x instanceof Error ? x.message : t('common.error') }); }
     setBusy(false);
   };
   const next = nextOf(order, rows, id), o = d && d.order.id === id ? d.order : null, open = o?.status === 'submitted';
@@ -75,49 +76,49 @@ export function PayPanel({ id, order, rows, onOpen, onClose, onChanged }: { id: 
     <div role="dialog" aria-modal="true" aria-labelledby="pp_t" className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/50 md:px-2.5 md:py-6">
       <div className="flex min-h-full w-full max-w-[860px] flex-col gap-3 border-line bg-card p-4 md:min-h-0 md:rounded-[16px] md:border">
         <div className="flex items-center justify-between gap-2">
-          <h2 id="pp_t" className="text-[20px] font-extrabold">{o ? (KL[o.kind] || o.kind) + ' — ' + o.store_name : 'مراجعة الدفعة'}</h2>
-          <Button ref={close} onClick={onClose}>إغلاق</Button>
+          <h2 id="pp_t" className="text-[20px] font-extrabold">{o ? (KL[o.kind] || o.kind) + ' — ' + o.store_name : t('adm_paypanel.5')}</h2>
+          <Button ref={close} onClick={onClose}>{t('common.close')}</Button>
         </div>
         {error ? <Alert tone="bad">{error}</Alert> : null}
-        {!o && !error ? <p>جارٍ التحميل…</p> : null}
+        {!o && !error ? <p>{t('common.loading')}</p> : null}
         {msg ? <Alert tone={msg.tone}>{msg.text}</Alert> : null}
         {o && d ? (
           <>
             <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
               <Stat k={(o.plan_name || '') + ' · ' + (PL[o.period] || o.period)}><Tag tone={PCOL[o.status] || ''}>{PS[o.status] || o.status}</Tag></Stat>
-              <Stat k="المطلوب (د.ع)"><b className="num block text-[18px]">{money(d.expected.amount_iqd)}</b></Stat>
-              <Stat k="المُدّعى دفعه"><b className={'num block text-[18px]' + (claimedDiffers(o) ? ' text-bad' : '')}>{o.amount_claimed == null ? '—' : money(o.amount_claimed)}</b></Stat>
-              <Stat k="حالة المحل الآن"><StatusTag status={d.store.status} /></Stat>
+              <Stat k={t('adm_paypanel.6')}><b className="num block text-[18px]">{money(d.expected.amount_iqd)}</b></Stat>
+              <Stat k={t('adm_paypanel.7')}><b className={'num block text-[18px]' + (claimedDiffers(o) ? ' text-bad' : '')}>{o.amount_claimed == null ? '—' : money(o.amount_claimed)}</b></Stat>
+              <Stat k={t('adm_paypanel.8')}><StatusTag status={d.store.status} /></Stat>
             </div>
-            {o.flags.length ? <Alert tone="bad">أعلام المراجعة: {o.flags.map((g) => FLG[g] || g).join('، ')}</Alert> : null}
+            {o.flags.length ? <Alert tone="bad">{t('adm_paypanel.9')} {o.flags.map((g) => FLG[g] || g).join('، ')}</Alert> : null}
             <p className="text-[13px] text-muted">
-              الطريقة: {o.method || '—'} · رقم العملية: <b dir="ltr">{o.reference_no || '—'}</b> · تاريخ الدفع: <span className="num">{dt(o.paid_at)}</span> · أُنشئ: <span className="num">{dt(o.created_at)}</span>
-              {o.receipt_no ? <> · الإيصال: <b className="num">{o.receipt_no}</b></> : null}{o.decision_reason ? <> · السبب: {o.decision_reason}</> : null}
+              {t('adm_paypanel.10')} {o.method || '—'} {t('adm_paypanel.11')} <b dir="ltr">{o.reference_no || '—'}</b> {t('adm_paypanel.12')} <span className="num">{dt(o.paid_at)}</span> {t('adm_paypanel.13')} <span className="num">{dt(o.created_at)}</span>
+              {o.receipt_no ? <> {t('adm_paypanel.14')} <b className="num">{o.receipt_no}</b></> : null}{o.decision_reason ? <> {t('adm_paypanel.15')} {o.decision_reason}</> : null}
             </p>
             {d.submission ? (
-              <section aria-label="الإيصال المرفق" className="flex flex-col gap-2 rounded-[14px] border border-line p-3.5">
-                <h3 className="font-extrabold">الإيصال المرفق</h3>
-                {!proof ? <p className="text-[13px] text-muted">جارٍ التحميل…</p> : 'error' in proof ? <Alert tone="bad">{proof.error}</Alert>
-                  : proof.image ? <img src={proof.url} alt="الإيصال" className="max-h-[420px] max-w-full rounded-[8px] border border-line" />
-                  : <a className="font-bold text-gold-ink underline" href={proof.url} target="_blank" rel="noopener">فتح ملف PDF</a>}
+              <section aria-label={t('adm_paypanel.16')} className="flex flex-col gap-2 rounded-[14px] border border-line p-3.5">
+                <h3 className="font-extrabold">{t('adm_paypanel.16')}</h3>
+                {!proof ? <p className="text-[13px] text-muted">{t('common.loading')}</p> : 'error' in proof ? <Alert tone="bad">{proof.error}</Alert>
+                  : proof.image ? <img src={proof.url} alt={t('adm_paypanel.17')} className="max-h-[420px] max-w-full rounded-[8px] border border-line" />
+                  : <a className="font-bold text-gold-ink underline" href={proof.url} target="_blank" rel="noopener">{t('adm_paypanel.18')}</a>}
               </section>
-            ) : <p className="text-[13px] text-muted">لم يُرسل التاجر تأكيد الدفع بعد.</p>}
+            ) : <p className="text-[13px] text-muted">{t('adm_paypanel.19')}</p>}
             {open ? (
-              <section aria-label="القرار" className="flex flex-col gap-2.5 rounded-[14px] border border-line p-3.5">
-                <h3 className="font-extrabold">القرار</h3>
-                <Field id="pnote" label="ملاحظة الاعتماد (اختيارية)" value={note} onChange={(e) => setNote(e.target.value)} />
-                <Field id="prej" label="سبب الرفض (إلزامي عند الرفض — يظهر للمحل)" value={reason} onChange={(e) => setReason(e.target.value)} />
+              <section aria-label={t('adm_paypanel.20')} className="flex flex-col gap-2.5 rounded-[14px] border border-line p-3.5">
+                <h3 className="font-extrabold">{t('adm_paypanel.20')}</h3>
+                <Field id="pnote" label={t('adm_paypanel.21')} value={note} onChange={(e) => setNote(e.target.value)} />
+                <Field id="prej" label={t('adm_paypanel.22')} value={reason} onChange={(e) => setReason(e.target.value)} />
                 <div className="flex flex-wrap gap-2">
-                  <Button tone="primary" disabled={busy} onClick={() => decide('approve')}>قبول وتفعيل</Button>
-                  <Button tone="danger" disabled={busy} onClick={() => decide('reject')}>رفض مع سبب</Button>
+                  <Button tone="primary" disabled={busy} onClick={() => decide('approve')}>{t('adm_paypanel.23')}</Button>
+                  <Button tone="danger" disabled={busy} onClick={() => decide('reject')}>{t('adm_paypanel.24')}</Button>
                 </div>
               </section>
             ) : null}
-            {d.other_orders.length ? <p className="text-[13px] text-muted">طلبات أخرى للمحل: {d.other_orders.map((x) => (KL[x.kind] || x.kind) + ' ' + money(x.amount_iqd) + ' (' + (PS[x.status] || x.status) + ')').join(' · ')}</p> : null}
+            {d.other_orders.length ? <p className="text-[13px] text-muted">{t('adm_paypanel.25')} {d.other_orders.map((x) => (KL[x.kind] || x.kind) + ' ' + money(x.amount_iqd) + ' (' + (PS[x.status] || x.status) + ')').join(' · ')}</p> : null}
           </>
         ) : null}
         <div className="flex justify-end">
-          <Button disabled={!next || busy} onClick={() => next && onOpen(next)}>{next ? 'التالي' : 'لا غيره بانتظار المراجعة'}</Button>
+          <Button disabled={!next || busy} onClick={() => next && onOpen(next)}>{next ? t('adm_paypanel.26') : t('adm_paypanel.27')}</Button>
         </div>
       </div>
     </div>

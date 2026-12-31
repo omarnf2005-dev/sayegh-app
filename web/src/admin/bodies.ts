@@ -1,6 +1,7 @@
 // M3.8.0 (القرار 7): حمولات طلبات لوحة المنصة كما ترسلها public/admin.html، مع رفض قبل الطلب بلا تقريب (القرار 36): الأيام والأسعار
 // والحدود والترتيب أعداد صحيحة، والكسر أو النص يُرفض برسالة ولا يُقرَّب. والخادم هو الحكم في المدى والقواعد. كل دالة تعيد { body } أو
 // { error }، وما يُطابق القديمة حرفياً يطابقه test-pg/admin-web.test.js.
+import { t } from '../i18n/ar-admin.ts';
 
 export type Built<T> = { body: T; error?: undefined } | { body?: undefined; error: string };
 const ok = <T>(body: T): Built<T> => ({ body });
@@ -9,10 +10,10 @@ const no = <T>(error: string): Built<T> => ({ error });
 const INT = /^-?\d+$/;
 /** عدد صحيح آمن من نص الحقل، أو null للفارغ، أو undefined لغير الصالح. */
 export function intOf(v: string): number | null | undefined {
-  const t = v.trim();
-  if (t === '') return null;
-  if (!INT.test(t)) return undefined;
-  const n = Number(t);
+  const tv = v.trim();
+  if (tv === '') return null;
+  if (!INT.test(tv)) return undefined;
+  const n = Number(tv);
   return Number.isSafeInteger(n) ? n : undefined;
 }
 
@@ -27,19 +28,19 @@ export function subQuery(f: SubFilter, page = true): string {
 
 /** التمديد كـ doExtend: الأيام أولاً، وإلا «حتى تاريخ» إلى آخر ثانية منه بتوقيت UTC، والسبب إلزامي. */
 export function extendBody(days: string, until: string, reason: string): Built<{ reason: string; days?: number; until?: number }> {
-  if (!reason.trim()) return no('السبب إلزامي');
+  if (!reason.trim()) return no(t('adm_bodies_m.1'));
   const d = intOf(days);
-  if (d === undefined || (d !== null && d < 1)) return no('أيام التمديد عدد صحيح من 1 فأكثر');
+  if (d === undefined || (d !== null && d < 1)) return no(t('adm_bodies_m.2'));
   if (d !== null) return ok({ reason, days: d });
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(until)) return no('أدخل عدد الأيام أو تاريخاً');
-  const t = new Date(until + 'T23:59:59Z').getTime();
-  return Number.isFinite(t) ? ok({ reason, until: t }) : no('التاريخ غير صالح');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(until)) return no(t('adm_bodies_m.3'));
+  const tv = new Date(until + 'T23:59:59Z').getTime();
+  return Number.isFinite(tv) ? ok({ reason, until: tv }) : no(t('adm_bodies_m.4'));
 }
 
 /** مدة التجربة لهذا المحل كـ doTrial. */
 export function trialBody(days: string, reason: string): Built<{ days: number; reason: string }> {
   const d = intOf(days);
-  return d === null || d === undefined || d < 0 ? no('مدة التجربة عدد صحيح من 0 فأكثر') : ok({ days: d, reason });
+  return d === null || d === undefined || d < 0 ? no(t('adm_bodies_m.5')) : ok({ days: d, reason });
 }
 
 /** بيانات المحل كـ doMeta: الوسوم مفصولة بفاصلة عربية أو إنجليزية. */
@@ -58,17 +59,17 @@ export type PlanBody = {
 /** الباقة كـ savePlan: الحد الفارغ بلا حد، والسعر الفارغ بلا سعر، والرمز للباقة الجديدة وحدها. */
 export function planBody(f: PlanForm, isNew: boolean): Built<PlanBody> {
   const sort = intOf(f.sort);
-  if (sort === null || sort === undefined) return no('الترتيب عدد صحيح');
+  if (sort === null || sort === undefined) return no(t('adm_bodies_m.6'));
   const lim: Record<'max_branches' | 'max_users', number | null> = { max_branches: null, max_users: null };
-  for (const [k, l] of [['max_branches', 'حد الفروع'], ['max_users', 'حد المستخدمين']] as const) {
+  for (const [k, l] of [['max_branches', t('adm_bodies_m.7')], ['max_users', t('adm_bodies_m.8')]] as const) {
     const n = intOf(f[k]);
-    if (n === undefined) return no(l + ': عدد صحيح أو فارغ');
+    if (n === undefined) return no(l + t('adm_bodies_m.9'));
     lim[k] = n;
   }
   const prices: PlanBody['prices'] = { month: null, quarter: null, year: null };
-  for (const [k, l] of [['month', 'السعر الشهري'], ['quarter', 'سعر 3 أشهر'], ['year', 'السعر السنوي']] as const) {
+  for (const [k, l] of [['month', t('adm_bodies_m.10')], ['quarter', t('adm_bodies_m.11')], ['year', t('adm_bodies_m.12')]] as const) {
     const n = intOf(f[k]);
-    if (n === undefined || (n !== null && n < 0)) return no(l + ': عدد صحيح بالدينار أو فارغ');
+    if (n === undefined || (n !== null && n < 0)) return no(l + t('adm_bodies_m.13'));
     prices[k] = n;
   }
   const b: PlanBody = { name: f.name, description: f.description, sort, ...lim, active: f.active, visible: f.visible, trial_eligible: f.trial_eligible, features: { ...f.features }, prices };
@@ -78,15 +79,15 @@ export function planBody(f: PlanForm, isNew: boolean): Built<PlanBody> {
 
 /** حقول الإعدادات العددية كـ SF في القديمة، بترتيبها. */
 export const SF: ReadonlyArray<readonly [string, string]> = [
-  ['trial_days', 'مدة التجربة الافتراضية (أيام)'], ['grace_days', 'مدة السماح بعد انتهاء الاشتراك (أيام)'],
-  ['readonly_retention_days', 'مدة بقاء القراءة فقط قبل «منتهي» (أيام)'], ['max_offline_days', 'أقصى مدة أوفلاين تُقبل عملياتها بعد الانتهاء (أيام)'],
-  ['entitlement_ttl_days', 'صلاحية تصريح الجهاز (أيام)'], ['usd_rate', 'سعر الدولار (د.ع) للتحليلات'],
-  ['outage_hours', 'حد العطل الجسيم (ساعات) — سياسة الاسترداد'], ['review_days_min', 'مراجعة الاسترداد: من (أيام عمل)'],
-  ['review_days_max', 'مراجعة الاسترداد: إلى'], ['payout_days_min', 'تحويل المبلغ: من (أيام عمل)'], ['payout_days_max', 'تحويل المبلغ: إلى'],
+  ['trial_days', t('adm_bodies_m.14')], ['grace_days', t('adm_bodies_m.15')],
+  ['readonly_retention_days', t('adm_bodies_m.16')], ['max_offline_days', t('adm_bodies_m.17')],
+  ['entitlement_ttl_days', t('adm_bodies_m.18')], ['usd_rate', t('adm_bodies_m.19')],
+  ['outage_hours', t('adm_bodies_m.20')], ['review_days_min', t('adm_bodies_m.21')],
+  ['review_days_max', t('adm_bodies_m.22')], ['payout_days_min', t('adm_bodies_m.23')], ['payout_days_max', t('adm_bodies_m.24')],
 ];
 /** الإعدادات كـ saveSettings. سعر الدولار وحده يقبل الكسر كما يقبله الخادم، والباقي أعداد صحيحة. */
 /** P4-U.3: حقل لم يكن في القديمة، promo_per_day (من 0 إلى 10 في الخادم)، بعد حقولها. */
-export const SF_NEW: ReadonlyArray<readonly [string, string]> = [['promo_per_day', 'حد الرسائل الترويجية لكل متجر في اليوم']];
+export const SF_NEW: ReadonlyArray<readonly [string, string]> = [['promo_per_day', t('adm_bodies_m.25')]];
 /** كل الحقول العددية في الشاشة وحمولتها: حقول القديمة ثم الجديدة. */
 export const SF_ALL: ReadonlyArray<readonly [string, string]> = [...SF, ...SF_NEW];
 export function settingsBody(values: Record<string, string>, notice: string, trialPlan: string): Built<{ settings: Record<string, unknown> }> {
@@ -95,16 +96,16 @@ export function settingsBody(values: Record<string, string>, notice: string, tri
     const v = (values[k] ?? '').trim();
     if (k === 'usd_rate') {
       const n = v === '' ? NaN : Number(v);
-      if (!Number.isFinite(n)) return no(l + ': رقم');
+      if (!Number.isFinite(n)) return no(l + t('adm_bodies_m.26'));
       s[k] = n;
     } else {
       const n = intOf(v);
-      if (n === null || n === undefined) return no(l + ': عدد صحيح');
+      if (n === null || n === undefined) return no(l + t('adm_bodies_m.27'));
       s[k] = n;
     }
   }
   const days = notice.split(/[,،\s]+/).filter(Boolean).map((x) => intOf(x));
-  if (days.some((d) => d === null || d === undefined)) return no('أيام التنبيه: أعداد صحيحة مفصولة بفاصلة');
+  if (days.some((d) => d === null || d === undefined)) return no(t('adm_bodies_m.28'));
   s.expiry_notice_days = days;
   s.trial_plan_code = trialPlan;
   return ok({ settings: s });
@@ -113,21 +114,21 @@ export function settingsBody(values: Record<string, string>, notice: string, tri
 /** قرار الدفعة كـ payDecide: ملاحظة اختيارية للاعتماد، وسبب إلزامي للرفض. */
 export function decideBody(act: 'approve' | 'reject', note: string, reason: string): Built<{ note: string } | { reason: string }> {
   if (act === 'approve') return ok({ note });
-  return reason.trim() ? ok({ reason }) : no('سبب الرفض إلزامي، ويظهر للمحل');
+  return reason.trim() ? ok({ reason }) : no(t('adm_bodies_m.29'));
 }
 
 /** قرار الاسترداد كـ refundDecide: المبلغ عدد صحيح بالدينار عند الاعتماد، وسبب الرفض إلزامي. */
 export function refundBody(decision: 'approve' | 'reject', reason: string, f: { amount: string; method: string; ref: string; action: string }) {
-  if (decision === 'reject') return reason.trim() ? ok({ decision, reason }) : no<never>('سبب الرفض إلزامي'); // M3.8.3: الفارغ قبل الطلب، والخادم يشترط 3 أحرف
+  if (decision === 'reject') return reason.trim() ? ok({ decision, reason }) : no<never>(t('adm_bodies_m.30')); // M3.8.3: الفارغ قبل الطلب، والخادم يشترط 3 أحرف
   const a = intOf(f.amount);
-  if (a === null || a === undefined || a < 0) return no<never>('مبلغ الاسترداد عدد صحيح بالدينار');
+  if (a === null || a === undefined || a < 0) return no<never>(t('adm_bodies_m.31'));
   return ok({ decision, reason, amount: a, method: f.method, ref: f.ref, action: f.action });
 }
 
 /** طريقة الاستلام كـ methodSave: رقم الحساب يُرسل حين يُكتب وحده، ولا يُقرأ أبداً. */
 export function methodBody(f: { kind: string; label: string; sort: string; account_holder: string; instructions: string; active: boolean; account_ref: string }) {
   const sort = intOf(f.sort);
-  if (sort === undefined) return no<never>('الترتيب عدد صحيح');
+  if (sort === undefined) return no<never>(t('adm_bodies_m.6'));
   const b: Record<string, unknown> = { kind: f.kind, label: f.label, sort: sort ?? 0, account_holder: f.account_holder, instructions: f.instructions, active: f.active };
   if (f.account_ref.trim()) b.account_ref = f.account_ref.trim();
   return ok(b);

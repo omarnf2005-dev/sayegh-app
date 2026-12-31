@@ -18,26 +18,27 @@ import { StatusTag, useLoad } from './parts.tsx';
 import { dt, money } from './subs.ts';
 import { can, type Admin } from './labels.ts';
 import { correctionBody, CORRECTABLE, actionLine, CARD_ROWS, LISTS, more, SERVER_ROWS, type ActionList, churnBase, csv, dayProblem, FLOWS, funnelBars, monthsProblem, paths, pct, periodProblem, points, retCell, scoreTone, signalValue, SIGNALS, STATES, stateLabel, stateTone, subLink, type Funnel, type RetCell } from './analytics.ts';
+import { t } from '../i18n/ar-admin.ts';
 
-export const TABS: ReadonlyArray<readonly [string, string]> = [['day', 'اليوم'], ['period', 'الفترة'], ['retention', 'الاحتفاظ'], ['health', 'صحة المتاجر'], ['actions', 'قوائم الإجراءات']];
+export const TABS: ReadonlyArray<readonly [string, string]> = [['day', t('adm_analytics.1')], ['period', t('adm_analytics.2')], ['retention', t('adm_analytics.3')], ['health', t('adm_analytics.4')], ['actions', t('adm_analytics.5')]];
 const TAB = 'inline-flex min-h-[44px] items-center px-4 font-bold ';
 const CARD = 'rounded-[16px] border border-line bg-card p-4';
 const TONE: Record<string, string> = { ok: 'text-ok', warn: 'text-warn', bad: 'text-bad', '': '' };
-const IQD = (n: unknown) => <><span className="num">{money(n)}</span> د.ع</>;
+const IQD = (n: unknown) => <><span className="num">{money(n)}</span> {t('adm_analytics.6')}</>;
 
 type Day = { day: string; taken: boolean; stores: number; counts: Record<string, number>; paying: number; mrr: number; arr: number; atRisk: number };
 type Flows = { from: string; to: string; churn_base: number | null; churn_rate: number | null; plan_moves: { net_mrr_iqd: number; without_snapshots: number };
   payments: { count: number; total_iqd: number }; refunds: { count: number; total_iqd: number; rate: number | null } } & Record<string, unknown>;
 
-const tabOf = (): string => { const t = new URLSearchParams(location.search).get('tab') || ''; return TABS.some(([k]) => k === t) ? t : 'day'; };
+const tabOf = (): string => { const tv = new URLSearchParams(location.search).get('tab') || ''; return TABS.some(([k]) => k === tv) ? tv : 'day'; };
 
 export function Analytics({ admin }: { admin: Admin }) {
   const [tab, setTab] = useState(tabOf);
-  const pick = (t: string) => { setTab(t); const u = new URL(location.href); u.searchParams.set('tab', t); history.replaceState(null, '', u.pathname + u.search); };
+  const pick = (tv: string) => { setTab(tv); const u = new URL(location.href); u.searchParams.set('tab', tv); history.replaceState(null, '', u.pathname + u.search); };
   return (
     <main className="flex flex-col gap-3">
-      <h1 className="text-[24px] font-extrabold">التحليلات</h1>
-      <nav role="tablist" aria-label="التحليلات" className="flex flex-wrap gap-1 border-b border-line">
+      <h1 className="text-[24px] font-extrabold">{t('adm_analytics.7')}</h1>
+      <nav role="tablist" aria-label={t('adm_analytics.7')} className="flex flex-wrap gap-1 border-b border-line">
         {TABS.map(([k, label]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => pick(k)} className={TAB + (tab === k ? 'border-b-[3px] border-gold text-ink' : 'text-muted')}>{label}</button>)}
       </nav>
       {tab === 'period' ? <PeriodTab /> : tab === 'retention' ? <RetentionTab /> : tab === 'health' ? <HealthTab admin={admin} /> : tab === 'actions' ? <ActionsTab /> : <DayTab admin={admin} />}
@@ -54,18 +55,18 @@ function DayTab({ admin }: { admin: Admin }) {
   const { data: r, error, reload } = useLoad(async () => (await adminApi.call('GET', paths.day(day))).body as unknown as Day, [day]);
   const show = (e: FormEvent) => { e.preventDefault(); const p = dayProblem(draft); setBad(p || ''); if (!p) setDay(draft); };
   return (
-    <section aria-label="اليوم" className="flex flex-col gap-3">
+    <section aria-label={t('adm_analytics.1')} className="flex flex-col gap-3">
       <form onSubmit={show} className={CARD + ' flex flex-wrap items-end gap-2.5'}>
-        <Field id="an_day" label="اليوم (بتوقيت بغداد، وفارغاً اليوم)" type="date" value={draft} onChange={(e) => setDraft(e.target.value)} />
-        <Button type="submit" tone="primary">عرض</Button>
+        <Field id="an_day" label={t('adm_analytics.8')} type="date" value={draft} onChange={(e) => setDraft(e.target.value)} />
+        <Button type="submit" tone="primary">{t('adm_analytics.9')}</Button>
       </form>
       {bad ? <Alert tone="bad">{bad}</Alert> : null}
       {error ? <Alert tone="bad">{error}</Alert> : null}
-      {!r && !error ? <p>جارٍ التحميل…</p> : null}
+      {!r && !error ? <p>{t('common.loading')}</p> : null}
       {r ? (<>
-        <h2 className="text-[18px] font-extrabold">لقطة يوم <span className="num">{r.day}</span></h2>
-        {!r.taken ? <Alert tone="warn">لا لقطة لهذا اليوم، فلا أرقام له.</Alert> : (<>
-          <nav aria-label="حالات المتاجر في اللقطة" className="grid grid-cols-2 gap-2 md:grid-cols-4">
+        <h2 className="text-[18px] font-extrabold">{t('adm_analytics.10')} <span className="num">{r.day}</span></h2>
+        {!r.taken ? <Alert tone="warn">{t('adm_analytics.11')}</Alert> : (<>
+          <nav aria-label={t('adm_analytics.12')} className="grid grid-cols-2 gap-2 md:grid-cols-4">
             {STATES.map((s) => {
               const body = <><span className="block text-[13px] text-muted">{stateLabel(s)}</span><span className={'num block text-[20px] font-extrabold ' + TONE[stateTone(s)]}>{r.counts[s] || 0}</span></>;
               const box = 'rounded-[14px] border border-line bg-card px-3 py-2.5 text-start text-ink no-underline';
@@ -73,10 +74,10 @@ function DayTab({ admin }: { admin: Admin }) {
             })}
           </nav>
           <div className="grid gap-2.5 md:grid-cols-4">
-            <Stat k="الإيراد الشهري المتكرر (MRR)">{IQD(r.mrr)}</Stat>
-            <Stat k="السنوي (ARR)">{IQD(r.arr)}</Stat>
-            <Stat k="معرّض للخسارة" note="مساهمة المتاجر في مهلة السماح، وهي داخلة في MRR.">{IQD(r.atRisk)}</Stat>
-            <Stat k="المتاجر المدفوعة"><span className="num">{r.paying}</span> من <span className="num">{r.stores}</span></Stat>
+            <Stat k={t('adm_analytics.13')}>{IQD(r.mrr)}</Stat>
+            <Stat k={t('adm_analytics.14')}>{IQD(r.arr)}</Stat>
+            <Stat k={t('adm_analytics.15')} note={t('adm_analytics.16')}>{IQD(r.atRisk)}</Stat>
+            <Stat k={t('adm_analytics.17')}><span className="num">{r.paying}</span> {t('adm_analytics.18')} <span className="num">{r.stores}</span></Stat>
           </div>
           <Snapshots day={r.day} admin={admin} onChanged={reload} />
         </>)}
@@ -94,30 +95,30 @@ function PeriodTab() {
   const show = (e: FormEvent) => { e.preventDefault(); const x = periodProblem(draft.from, draft.to); setBad(x || ''); if (!x) setP({ ...draft }); };
   const r = data?.flows, fu = data?.funnel, bars = fu ? funnelBars(fu) : [];
   return (
-    <section aria-label="الفترة" className="flex flex-col gap-3">
+    <section aria-label={t('adm_analytics.2')} className="flex flex-col gap-3">
       <form onSubmit={show} className={CARD + ' flex flex-wrap items-end gap-2.5'}>
-        <Field id="an_from" label="من" type="date" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} />
-        <Field id="an_to" label="إلى" type="date" value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} />
-        <Button type="submit" tone="primary">عرض</Button>
-        <p className="w-full text-[13px] text-muted">فارغان: آخر 30 يوماً بتوقيت بغداد. والفترة 366 يوماً على الأكثر.</p>
+        <Field id="an_from" label={t('adm_analytics.18')} type="date" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} />
+        <Field id="an_to" label={t('adm_analytics.19')} type="date" value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} />
+        <Button type="submit" tone="primary">{t('adm_analytics.9')}</Button>
+        <p className="w-full text-[13px] text-muted">{t('adm_analytics.20')}</p>
       </form>
       {bad ? <Alert tone="bad">{bad}</Alert> : null}
       {error ? <Alert tone="bad">{error}</Alert> : null}
-      {!data && !error ? <p>جارٍ التحميل…</p> : null}
+      {!data && !error ? <p>{t('common.loading')}</p> : null}
       {r && fu ? (<>
-        <h2 className="text-[18px] font-extrabold">من <span className="num">{r.from}</span> إلى <span className="num">{r.to}</span></h2>
-        <section aria-label="التدفقات" className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
+        <h2 className="text-[18px] font-extrabold">{t('adm_analytics.18')} <span className="num">{r.from}</span> {t('adm_analytics.19')} <span className="num">{r.to}</span></h2>
+        <section aria-label={t('adm_analytics.21')} className="grid grid-cols-2 gap-2.5 md:grid-cols-4">
           {FLOWS.map(([k, label]) => <Stat key={k} k={label}><span className="num">{Number(r[k]) || 0}</span></Stat>)}
         </section>
         <div className="grid gap-2.5 md:grid-cols-3">
-          <Stat k="نسبة churn" note={churnBase(r.churn_base)}><span className="num">{pct(r.churn_rate)}</span></Stat>
-          <Stat k="أثر الترقية والتخفيض في MRR" note={r.plan_moves.without_snapshots ? `${r.plan_moves.without_snapshots} حركة بلا لقطتين قبلها وبعدها لا تدخل في الأثر.` : 'كل الحركات لها لقطتان.'}>
-            <span className="num">{r.plan_moves.net_mrr_iqd > 0 ? '+' : ''}{money(r.plan_moves.net_mrr_iqd)}</span> د.ع</Stat>
-          <Stat k="الدفعات المعتمدة" note={`الاستردادات: ${r.refunds.count}، بمبلغ ${money(r.refunds.total_iqd)} د.ع، ${pct(r.refunds.rate)} من المدفوع.`}>
+          <Stat k={t('adm_analytics.22')} note={churnBase(r.churn_base)}><span className="num">{pct(r.churn_rate)}</span></Stat>
+          <Stat k={t('adm_analytics.23')} note={r.plan_moves.without_snapshots ? t('adm_analytics.24', { without_snapshots: r.plan_moves.without_snapshots }) : t('adm_analytics.25')}>
+            <span className="num">{r.plan_moves.net_mrr_iqd > 0 ? '+' : ''}{money(r.plan_moves.net_mrr_iqd)}</span> {t('adm_analytics.6')}</Stat>
+          <Stat k={t('adm_analytics.26')} note={t('adm_analytics.27', { count: r.refunds.count, v1: money(r.refunds.total_iqd), v2: pct(r.refunds.rate) })}>
             <span className="num">{r.payments.count}</span> · {IQD(r.payments.total_iqd)}</Stat>
         </div>
         <section aria-labelledby="an_fu" className={CARD}>
-          <h3 id="an_fu" className="mb-2 text-[16px] font-extrabold">قمع التجربة: <span className="num">{fu.started}</span> بدأوا تجربة في الفترة</h3>
+          <h3 id="an_fu" className="mb-2 text-[16px] font-extrabold">{t('adm_analytics.28')} <span className="num">{fu.started}</span> {t('adm_analytics.29')}</h3>
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 176" role="img" aria-labelledby="an_fu" direction="ltr" className="w-full max-w-[560px]">
             {bars.map((b, i) => (
               <g key={b.key}>
@@ -129,8 +130,8 @@ function PeriodTab() {
             ))}
           </svg>
           <div className="overflow-x-auto">
-            <table aria-label="بديل القمع" className="mt-2 w-full text-[14px]">
-              <thead className="text-muted"><tr>{['المرحلة', 'العدد', 'النسبة من البادئين'].map((h) => <th key={h} scope="col" className="p-2 text-start">{h}</th>)}</tr></thead>
+            <table aria-label={t('adm_analytics.30')} className="mt-2 w-full text-[14px]">
+              <thead className="text-muted"><tr>{[t('adm_analytics.31'), t('adm_analytics.32'), t('adm_analytics.33')].map((h) => <th key={h} scope="col" className="p-2 text-start">{h}</th>)}</tr></thead>
               <tbody>{bars.map((b) => <tr key={b.key} className="border-t border-line"><td className="p-2 font-bold">{b.label}</td><td className="num p-2">{b.n}</td><td className="num p-2">{b.rate}</td></tr>)}</tbody>
             </table>
           </div>
@@ -146,10 +147,10 @@ function useCsv(): [string, (path: string, name: string) => Promise<void>] {
   const get = async (path: string, name: string) => {
     setErr('');
     try {
-      const b = await adminApi.file(path, 'تعذّر التصدير');
+      const b = await adminApi.file(path, t('adm_analytics.34'));
       const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    } catch (x) { setErr(x instanceof Error ? x.message : 'تعذّر التصدير'); }
+    } catch (x) { setErr(x instanceof Error ? x.message : t('adm_analytics.34')); }
   };
   return [err, get];
 }
@@ -164,30 +165,30 @@ function RetentionTab() {
   const show = (e: FormEvent) => { e.preventDefault(); const x = monthsProblem(draft.from, draft.to); setBad(x || ''); if (!x) setP({ ...draft }); };
   const qs = new URLSearchParams(Object.entries(p).filter(([, v]) => v)).toString();
   return (
-    <section aria-label="الاحتفاظ" className="flex flex-col gap-3">
+    <section aria-label={t('adm_analytics.3')} className="flex flex-col gap-3">
       <form onSubmit={show} className={CARD + ' flex flex-wrap items-end gap-2.5'}>
-        <Field id="an_mf" label="من شهر" type="month" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} />
-        <Field id="an_mt" label="إلى شهر" type="month" value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} />
-        <Button type="submit" tone="primary">عرض</Button>
-        <Button onClick={() => getCsv(csv.retention() + (qs ? '?' + qs : ''), 'retention.csv')}>تصدير CSV</Button>
-        <p className="w-full text-[13px] text-muted">فارغان: آخر 12 شهراً. والمجموعة شهر أول دفعة للمتجر، والنسبة من بقي مدفوعاً ممن حان موعده.</p>
+        <Field id="an_mf" label={t('adm_analytics.35')} type="month" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} />
+        <Field id="an_mt" label={t('adm_analytics.36')} type="month" value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} />
+        <Button type="submit" tone="primary">{t('adm_analytics.9')}</Button>
+        <Button onClick={() => getCsv(csv.retention() + (qs ? '?' + qs : ''), 'retention.csv')}>{t('adm_analytics.37')}</Button>
+        <p className="w-full text-[13px] text-muted">{t('adm_analytics.38')}</p>
       </form>
       {bad ? <Alert tone="bad">{bad}</Alert> : null}
       {csvErr ? <Alert tone="bad">{csvErr}</Alert> : null}
       {error ? <Alert tone="bad">{error}</Alert> : null}
-      {!r && !error ? <p>جارٍ التحميل…</p> : null}
+      {!r && !error ? <p>{t('common.loading')}</p> : null}
       {r ? (<>
-        <h2 className="text-[18px] font-extrabold">من <span className="num">{r.from}</span> إلى <span className="num">{r.to}</span></h2>
+        <h2 className="text-[18px] font-extrabold">{t('adm_analytics.18')} <span className="num">{r.from}</span> {t('adm_analytics.19')} <span className="num">{r.to}</span></h2>
         <div className="overflow-x-auto rounded-[16px] border border-line bg-card">
-          <table aria-label="جدول الاحتفاظ" className="w-full text-[14px]">
-            <thead className="bg-bg text-muted"><tr>{['شهر أول دفعة', 'المتاجر', 'بعد شهر', 'بعد 3 أشهر', 'بعد 6 أشهر'].map((h) => <th key={h} scope="col" className="whitespace-nowrap p-2.5 text-start">{h}</th>)}</tr></thead>
+          <table aria-label={t('adm_analytics.39')} className="w-full text-[14px]">
+            <thead className="bg-bg text-muted"><tr>{[t('adm_analytics.40'), t('adm_analytics.41'), t('adm_analytics.42'), t('adm_analytics.43'), t('adm_analytics.44')].map((h) => <th key={h} scope="col" className="whitespace-nowrap p-2.5 text-start">{h}</th>)}</tr></thead>
             <tbody>
               {r.cohorts.length ? r.cohorts.map((c) => (
                 <tr key={c.month} className="border-t border-line">
                   <th scope="row" className="num p-2.5 text-start">{c.month}</th><td className="num p-2.5">{c.size}</td>
                   {[c.m1, c.m3, c.m6].map((x, i) => { const v = retCell(x); return <td key={i} className={'p-2.5 ' + SHADE[v.level]}><span className="num block font-bold">{v.text}</span>{v.sub ? <span className="num block text-[12px] text-muted">{v.sub}</span> : null}</td>; })}
                 </tr>
-              )) : <tr><td colSpan={5} className="p-2.5 text-muted">لا متجر دفع أول مرة في هذه الأشهر.</td></tr>}
+              )) : <tr><td colSpan={5} className="p-2.5 text-muted">{t('adm_analytics.45')}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -205,22 +206,22 @@ function HealthTab({ admin }: { admin: Admin }) {
   const { data: r, error } = useLoad(async () => (await adminApi.call('GET', paths.health(page, 50))).body as unknown as HPage, [page]);
   const [csvErr, getCsv] = useCsv();
   return (
-    <section aria-label="صحة المتاجر" className="flex flex-col gap-3">
+    <section aria-label={t('adm_analytics.4')} className="flex flex-col gap-3">
       {r ? (
         <div className={CARD + ' flex flex-wrap items-center gap-2.5'}>
-          <p className="flex-1 text-[14px]"><b>الأوزان الحالية:</b> {Object.entries(SIGNALS).map(([k, l]) => l + ' ' + (r.weights[k] ?? 0)).join(' · ')}</p>
-          {can(admin, 'owner') ? <Link to="/admin/settings">تعديل الأوزان في الإعدادات</Link> : null}
-          <Button onClick={() => getCsv(csv.health(), 'health.csv')}>تصدير CSV</Button>
+          <p className="flex-1 text-[14px]"><b>{t('adm_analytics.46')}</b> {Object.entries(SIGNALS).map(([k, l]) => l + ' ' + (r.weights[k] ?? 0)).join(' · ')}</p>
+          {can(admin, 'owner') ? <Link to="/admin/settings">{t('adm_analytics.47')}</Link> : null}
+          <Button onClick={() => getCsv(csv.health(), 'health.csv')}>{t('adm_analytics.37')}</Button>
         </div>
       ) : null}
       {csvErr ? <Alert tone="bad">{csvErr}</Alert> : null}
       {error ? <Alert tone="bad">{error}</Alert> : null}
-      {!r && !error ? <p>جارٍ التحميل…</p> : null}
+      {!r && !error ? <p>{t('common.loading')}</p> : null}
       {r ? (<>
-        <p className="text-[13px] text-muted">الأضعف أولاً. الدرجة من 0 إلى 100، وتحت 40 خطر.</p>
+        <p className="text-[13px] text-muted">{t('adm_analytics.48')}</p>
         <div className="overflow-x-auto rounded-[16px] border border-line bg-card">
-          <table aria-label="جدول صحة المتاجر" className="w-full text-[14px]">
-            <thead className="bg-bg text-muted"><tr>{['المتجر', 'الباقة', 'الحالة', 'الدرجة', 'آخر دخول', 'آخر نشاط'].map((h) => <th key={h} scope="col" className="whitespace-nowrap p-2.5 text-start">{h}</th>)}</tr></thead>
+          <table aria-label={t('adm_analytics.49')} className="w-full text-[14px]">
+            <thead className="bg-bg text-muted"><tr>{[t('adm_analytics.50'), t('adm_analytics.51'), t('adm_analytics.52'), t('adm_analytics.53'), t('adm_analytics.54'), t('adm_analytics.55')].map((h) => <th key={h} scope="col" className="whitespace-nowrap p-2.5 text-start">{h}</th>)}</tr></thead>
             <tbody>
               {r.rows.length ? r.rows.flatMap((x) => [
                 <tr key={x.store_id} className="border-t border-line">
@@ -232,21 +233,21 @@ function HealthTab({ admin }: { admin: Admin }) {
                 </tr>,
                 open === x.store_id ? (
                   <tr key={x.store_id + ':c'} className="bg-bg"><td colSpan={6} className="p-2.5">
-                    <table aria-label={'مكوّنات درجة ' + x.name} className="w-full text-[13px]">
-                      <thead className="text-muted"><tr>{['الإشارة', 'القيمة', 'الدرجة', 'الوزن', 'النقاط'].map((h) => <th key={h} scope="col" className="p-1.5 text-start">{h}</th>)}</tr></thead>
+                    <table aria-label={t('adm_analytics.56') + ' ' + x.name} className="w-full text-[13px]">
+                      <thead className="text-muted"><tr>{[t('adm_analytics.57'), t('adm_analytics.58'), t('adm_analytics.53'), t('adm_analytics.59'), t('adm_analytics.60')].map((h) => <th key={h} scope="col" className="p-1.5 text-start">{h}</th>)}</tr></thead>
                       <tbody>{x.components.map((c) => <tr key={c.key}><td className="p-1.5">{SIGNALS[c.key] || c.key}</td><td className="num p-1.5">{signalValue(c.key, c.value, dt)}</td><td className="num p-1.5">{c.score}</td><td className="num p-1.5">{c.weight}</td><td className="num p-1.5">{points(c.points)}</td></tr>)}</tbody>
                     </table>
-                    <Link to={subLink(x.store_id)} className="mt-1.5 inline-block">فتح المشترك</Link>
+                    <Link to={subLink(x.store_id)} className="mt-1.5 inline-block">{t('adm_analytics.61')}</Link>
                   </td></tr>
                 ) : null,
-              ]) : <tr><td colSpan={6} className="p-2.5 text-muted">لا متاجر</td></tr>}
+              ]) : <tr><td colSpan={6} className="p-2.5 text-muted">{t('adm_analytics.62')}</td></tr>}
             </tbody>
           </table>
         </div>
         <div className="flex items-center justify-center gap-2">
-          <Button disabled={r.page <= 1} onClick={() => setPage(r.page - 1)}>السابق</Button>
-          <span className="text-[13px] text-muted">صفحة <span className="num">{r.page}</span> من <span className="num">{r.pages}</span></span>
-          <Button disabled={r.page >= r.pages} onClick={() => setPage(r.page + 1)}>التالي</Button>
+          <Button disabled={r.page <= 1} onClick={() => setPage(r.page - 1)}>{t('adm_analytics.63')}</Button>
+          <span className="text-[13px] text-muted">{t('adm_analytics.64')} <span className="num">{r.page}</span> {t('adm_analytics.18')} <span className="num">{r.pages}</span></span>
+          <Button disabled={r.page >= r.pages} onClick={() => setPage(r.page + 1)}>{t('adm_analytics.65')}</Button>
         </div>
       </>) : null}
     </section>
@@ -260,11 +261,11 @@ function ActionsTab() {
   const [all, setAll] = useState<Record<string, boolean>>({});
   const [csvErr, getCsv] = useCsv();
   return (
-    <section aria-label="قوائم الإجراءات" className="flex flex-col gap-3">
+    <section aria-label={t('adm_analytics.5')} className="flex flex-col gap-3">
       {csvErr ? <Alert tone="bad">{csvErr}</Alert> : null}
       {error ? <Alert tone="bad">{error}</Alert> : null}
-      {!r && !error ? <p>جارٍ التحميل…</p> : null}
-      {r ? <p className="text-[13px] text-muted">كما هي عند <span className="num">{dt(r.at)}</span>.</p> : null}
+      {!r && !error ? <p>{t('common.loading')}</p> : null}
+      {r ? <p className="text-[13px] text-muted">{t('adm_analytics.66')} <span className="num">{dt(r.at)}</span>.</p> : null}
       {r ? (
         <div className="grid gap-3 md:grid-cols-2">
           {LISTS.map(([k, title, sub]) => {
@@ -273,7 +274,7 @@ function ActionsTab() {
               <section key={k} aria-labelledby={'al_' + k} className={CARD + ' flex flex-col gap-2'}>
                 <div className="flex items-start gap-2">
                   <div className="flex-1"><h2 id={'al_' + k} className="text-[16px] font-extrabold">{title} <span className="num">({total})</span></h2><p className="text-[13px] text-muted">{sub}</p></div>
-                  <Button onClick={() => getCsv(csv.actions(k), k + '.csv')}>تصدير CSV</Button>
+                  <Button onClick={() => getCsv(csv.actions(k), k + '.csv')}>{t('adm_analytics.37')}</Button>
                 </div>
                 {rows.length ? (
                   <ul className="flex flex-col divide-y divide-line">
@@ -284,9 +285,9 @@ function ActionsTab() {
                       </li>
                     ))}
                   </ul>
-                ) : <p className="text-[14px] text-muted">لا شيء</p>}
-                {more(shown.length, rows.length) ? <div><Button onClick={() => setAll({ ...all, [k]: true })}>عرض الكل ({rows.length})</Button></div> : null}
-                {all[k] && more(rows.length, total) ? <p className="text-[13px] text-muted">يُعرض أول {SERVER_ROWS}، والقائمة كاملة في «تصدير CSV».</p> : null}
+                ) : <p className="text-[14px] text-muted">{t('adm_analytics.67')}</p>}
+                {more(shown.length, rows.length) ? <div><Button onClick={() => setAll({ ...all, [k]: true })}>{t('adm_analytics.68')}{rows.length})</Button></div> : null}
+                {all[k] && more(rows.length, total) ? <p className="text-[13px] text-muted">{t('adm_analytics.69')} {SERVER_ROWS}{t('adm_analytics.70')}</p> : null}
               </section>
             );
           })}
@@ -308,32 +309,32 @@ function Snapshots({ day, admin, onChanged }: { day: string; admin: Admin; onCha
   const owner = can(admin, 'owner');
   return (
     <section aria-labelledby="sn_h" className="flex flex-col gap-2">
-      <h3 id="sn_h" className="text-[16px] font-extrabold">لقطات اليوم</h3>
+      <h3 id="sn_h" className="text-[16px] font-extrabold">{t('adm_analytics.71')}</h3>
       {done ? <Alert tone="ok">{done}</Alert> : null}
       {error ? <Alert tone="bad">{error}</Alert> : null}
       {r ? (<>
         <div className="overflow-x-auto rounded-[16px] border border-line bg-card">
-          <table aria-label="لقطات اليوم" className="w-full text-[14px]">
-            <thead className="bg-bg text-muted"><tr>{['المتجر', 'المراجعة', 'الحالة', 'الباقة', 'MRR (د.ع)', 'الفروع', 'المستخدمون', ...(owner ? [''] : [])].map((h, i) => <th key={i} scope="col" className="whitespace-nowrap p-2.5 text-start">{h}</th>)}</tr></thead>
+          <table aria-label={t('adm_analytics.71')} className="w-full text-[14px]">
+            <thead className="bg-bg text-muted"><tr>{[t('adm_analytics.50'), t('adm_analytics.72'), t('adm_analytics.52'), t('adm_analytics.51'), t('adm_analytics.73'), t('adm_analytics.74'), t('adm_analytics.75'), ...(owner ? [''] : [])].map((h, i) => <th key={i} scope="col" className="whitespace-nowrap p-2.5 text-start">{h}</th>)}</tr></thead>
             <tbody>{r.rows.map((x) => (
               <tr key={x.store_id} className="border-t border-line">
                 <td className="p-2.5"><Link to={subLink(x.store_id)} className="num">{x.store_id}</Link></td>
                 <td className="num p-2.5">{x.rev}</td><td className="p-2.5">{stateLabel(x.status)}</td><td className="p-2.5">{String(x.plan_code ?? '—')}</td>
                 <td className="num p-2.5">{money(x.mrr_iqd)}</td><td className="num p-2.5">{String(x.branches)}</td><td className="num p-2.5">{String(x.users)}</td>
-                {owner ? <td className="p-2.5"><Button onClick={() => { setDone(''); setEdit(x); }}>تصحيح</Button></td> : null}
+                {owner ? <td className="p-2.5"><Button onClick={() => { setDone(''); setEdit(x); }}>{t('adm_analytics.76')}</Button></td> : null}
               </tr>
             ))}</tbody>
           </table>
         </div>
         {r.pages > 1 ? (
           <div className="flex items-center justify-center gap-2">
-            <Button disabled={r.page <= 1} onClick={() => setPage(r.page - 1)}>السابق</Button>
-            <span className="text-[13px] text-muted">صفحة <span className="num">{r.page}</span> من <span className="num">{r.pages}</span></span>
-            <Button disabled={r.page >= r.pages} onClick={() => setPage(r.page + 1)}>التالي</Button>
+            <Button disabled={r.page <= 1} onClick={() => setPage(r.page - 1)}>{t('adm_analytics.63')}</Button>
+            <span className="text-[13px] text-muted">{t('adm_analytics.64')} <span className="num">{r.page}</span> {t('adm_analytics.18')} <span className="num">{r.pages}</span></span>
+            <Button disabled={r.page >= r.pages} onClick={() => setPage(r.page + 1)}>{t('adm_analytics.65')}</Button>
           </div>
         ) : null}
       </>) : null}
-      {edit && owner ? <Correct day={day} row={edit} onClose={() => setEdit(null)} onDone={(rev) => { setEdit(null); setDone(`صُحّحت لقطة ${edit.store_id}: المراجعة ${rev}.`); reload(); onChanged(); }} /> : null}
+      {edit && owner ? <Correct day={day} row={edit} onClose={() => setEdit(null)} onDone={(rev) => { setEdit(null); setDone(t('adm_analytics.77', { store_id: edit.store_id, rev })); reload(); onChanged(); }} /> : null}
     </section>
   );
 }
@@ -346,24 +347,24 @@ function Correct({ day, row, onClose, onDone }: { day: string; row: Snap; onClos
     const b = correctionBody(day, row.store_id, row, form, reason);
     if ('error' in b && b.error) { setMsg(b.error); return; }
     const body = (b as { body: { fields: Record<string, unknown> } }).body;
-    if (!confirm(`تصحيح لقطة ${row.store_id} ليوم ${day} في: ${Object.keys(body.fields).join('، ')}؟ تُكتب مراجعة جديدة، وتبقى السابقة في السجل.`)) return;
+    if (!confirm(t('adm_analytics.78', { store_id: row.store_id, day, v2: Object.keys(body.fields).join('، ') }))) return;
     setBusy(true); setMsg('');
     try { const res = (await adminApi.call('POST', paths.correct(), body as unknown as Record<string, unknown>)).body as unknown as { rev: number }; onDone(res.rev); }
-    catch (x) { setMsg(x instanceof Error ? x.message : 'خطأ'); }
+    catch (x) { setMsg(x instanceof Error ? x.message : t('common.error')); }
     setBusy(false);
   };
   return (
-    <form onSubmit={save} aria-label={'تصحيح لقطة ' + row.store_id} className={CARD + ' flex flex-col gap-2.5'}>
-      <h4 className="text-[16px] font-extrabold">تصحيح لقطة <span className="num">{row.store_id}</span> ليوم <span className="num">{day}</span> (المراجعة الحالية <span className="num">{row.rev}</span>)</h4>
+    <form onSubmit={save} aria-label={t('adm_analytics.79') + ' ' + row.store_id} className={CARD + ' flex flex-col gap-2.5'}>
+      <h4 className="text-[16px] font-extrabold">{t('adm_analytics.79')} <span className="num">{row.store_id}</span> {t('adm_analytics.80')} <span className="num">{day}</span> {t('adm_analytics.81')} <span className="num">{row.rev}</span>)</h4>
       {msg ? <Alert tone="bad">{msg}</Alert> : null}
       <div className="grid gap-2.5 md:grid-cols-3">
-        {CORRECTABLE.map(([k, l, t]) => t === 'status' ? (
+        {CORRECTABLE.map(([k, l, tv]) => tv === 'status' ? (
           <label key={k} className="flex flex-col gap-1 text-[13px] text-muted">{l}
             <select id={'sc_' + k} className={IN} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })}>{STATES.map((s) => <option key={s} value={s}>{stateLabel(s)}</option>)}</select></label>
-        ) : <Field key={k} id={'sc_' + k} label={l} inputMode={t === 'int' ? 'numeric' : undefined} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />)}
+        ) : <Field key={k} id={'sc_' + k} label={l} inputMode={tv === 'int' ? 'numeric' : undefined} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />)}
       </div>
-      <Field id="sc_reason" label="سبب التصحيح (إلزامي)" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
-      <div className="flex gap-2"><Button type="submit" tone="primary" disabled={busy}>حفظ التصحيح</Button><Button onClick={onClose}>إلغاء</Button></div>
+      <Field id="sc_reason" label={t('adm_analytics.82')} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+      <div className="flex gap-2"><Button type="submit" tone="primary" disabled={busy}>{t('adm_analytics.83')}</Button><Button onClick={onClose}>{t('common.cancel')}</Button></div>
     </form>
   );
 }
