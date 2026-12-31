@@ -145,3 +145,10 @@ test('L.12.11 every Kurdish part catalogue is loaded with the main one, and a pa
   assert.equal(W.t('workshop.2'), W.ar['workshop.2'], 'back in Arabic');
 });
 
+test('L.12.16 every Kurdish part catalogue has a text for every key of its Arabic part', () => {
+  for (const f of fs.readdirSync(I18N).filter((x) => /^ckb-[\w-]+\.ts$/.test(x))) {
+    const ar = require(path.join(I18N, f.replace(/^ckb-/, 'ar-'))).ar, ck = require(path.join(I18N, f)).ckb;
+    assert.deepEqual(Object.keys(ar).filter((k) => !(k in ck)), [], f + ' covers ' + f.replace(/^ckb-/, 'ar-'));
+  }
+});
+
