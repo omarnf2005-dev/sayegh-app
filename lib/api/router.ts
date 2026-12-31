@@ -265,7 +265,7 @@ function createApp(db?: any, opts: any = {}) {
         }
         if (a) {
           const gr = await billing.guardRoute(db, a.store_id, req.method, url.pathname);
-          if (gr) throw new HttpErr(gr.status, gr.message, gr.code);
+          if (gr) throw Object.assign(new HttpErr(gr.status, gr.message, gr.code), srvFields(gr)); // L.11: رمز رسالة الحارس
           // P3-S.4، د6 (موافقة المالك الصريحة 2026-12-25): مستند قانوني ينتظر موافقة المتجر يمنع المالك وحده من الكتابة حتى يوافق
           if (await mustReaccept(db, a, req.method, url.pathname)) throw new HttpErr(403, srv('http.reaccept'), 'LEGAL_REACCEPT_REQUIRED');
         }

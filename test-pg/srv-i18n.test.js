@@ -25,6 +25,8 @@ const used = () => {
   for (const p of files()) {
     for (const m of fs.readFileSync(p, 'utf8').matchAll(USE)) { const k = m[1] || m[2]; if (!out.has(k)) out.set(k, path.relative(ROOT, p)); }
   }
+  // lib/domain/capabilities.ts (no import) names its keys as 'caps.' + the CAP_MSG name
+  for (const k of Object.keys(require('../lib/domain/capabilities.ts').CAP_MSG)) if (!out.has('caps.' + k)) out.set('caps.' + k, 'lib/domain/capabilities.ts');
   return out;
 };
 
@@ -70,6 +72,22 @@ test('the engine (pure, no import) carries keys whose catalogue texts give its m
     assert.equal(typeof e.key, 'string', e.message);
     assert.equal(String(S.srv(e.key, e.vars)), e.message, e.key);
   }
+});
+
+test('capability refusals (no import) keep their result as it was, with a hidden key whose catalogue text is the message', () => {
+  const { capabilities, assertCan } = require('../lib/domain/capabilities.ts');
+  const T0 = Date.UTC(2026, 0, 1);
+  const seen = [];
+  for (const [sub, status] of [[null, 'none'], [{ kind: 'paid', cancel_at_period_end: 0, period_end: T0 - 1 }, 'grace'], [{ kind: 'partner' }, 'active'], [{ kind: 'paid', suspended: 1 }, 'active']]) {
+    for (const c of Object.values(capabilities(sub, { status }, T0))) if (!c.ok) seen.push(c);
+  }
+  assert.ok(seen.length >= 4, 'refusals seen: ' + seen.length);
+  for (const c of seen) {
+    assert.ok(!Object.keys(c).includes('key'), 'the key is not enumerable');
+    assert.equal(SRV[c.key], c.message, c.key);
+  }
+  const caps = capabilities(null, { status: 'none' }, T0);
+  assert.throws(() => assertCan(caps, 'cancel', class extends Error { constructor(code, m) { super(m); this.code = code; } }), (e) => e.key === 'caps.not_paid' && e.message === SRV['caps.not_paid']);
 });
 
 let db, server, base, dir;

@@ -3,6 +3,7 @@
 import * as payments from '../../domain/payments.ts';
 import { clientOf } from '../../db/client-of.ts';
 import { decodeCursor, tuple, pageOf, withNext } from '../page.ts'; // M1.6.12 (PERF-6): حدود القوائم بمؤشّر
+import { srv } from '../../i18n/srv.ts';
 
 function register(R?: any, { db, HttpErr, uploadDir }: any = {}) {
   // ----- المدفوعات (مالك المحل فقط؛ تعمل حتى في وضع القراءة فقط) -----
@@ -18,13 +19,13 @@ function register(R?: any, { db, HttpErr, uploadDir }: any = {}) {
   // @ts-expect-error TS6133: q وb غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('GET', '/payments/orders', async (q?: any, b?: any, a?: any) => ({ orders: await payments.ordersFor(db, a.store_id) }), ['owner']);
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
-  R('GET', '/payments/order', async (q?: any, b?: any, a?: any) => { const o = await payments.getOrder(db, String(q.id || '')); if (!o || o.store_id !== a.store_id) throw new HttpErr(404, 'الطلب غير موجود', 'NOT_FOUND'); return { order: await payments.orderView(db, o) }; }, ['owner']);
+  R('GET', '/payments/order', async (q?: any, b?: any, a?: any) => { const o = await payments.getOrder(db, String(q.id || '')); if (!o || o.store_id !== a.store_id) throw new HttpErr(404, srv('payments.order_missing'), 'NOT_FOUND'); return { order: await payments.orderView(db, o) }; }, ['owner']);
   // @ts-expect-error TS6133: q غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('POST', '/payments/orders/cancel', async (q?: any, body?: any, a?: any) => ({ order: await payments.orderView(db, await payments.cancelOrder(db, a.store_id, String(body.id || ''))) }), ['owner']);
   // @ts-expect-error TS6133: q غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('POST', '/payments/orders/submit', async (q?: any, body?: any, a?: any) => { const r = await payments.submitProof(db, a.store_id, a.id, body, { uploadDir, actor: a.name }); return { order: await payments.orderView(db, r.order) }; }, ['owner']);
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
-  R('GET', '/payments/receipt', async (q?: any, b?: any, a?: any) => { const r = await payments.receiptFor(db, String(q.no || ''), a.store_id); if (!r) throw new HttpErr(404, 'الإيصال غير موجود', 'NOT_FOUND'); return { receipt: r }; }, ['owner']);
+  R('GET', '/payments/receipt', async (q?: any, b?: any, a?: any) => { const r = await payments.receiptFor(db, String(q.no || ''), a.store_id); if (!r) throw new HttpErr(404, srv('payments.receipt_missing'), 'NOT_FOUND'); return { receipt: r }; }, ['owner']);
   // @ts-expect-error TS6133: q غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('POST', '/refunds', async (q?: any, body?: any, a?: any) => { const r = await payments.createRefund(db, a.store_id, a.id, body); return { refund: { id: r.id, status: r.status, reason: r.reason, created_at: r.created_at } }; }, ['owner']);
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js

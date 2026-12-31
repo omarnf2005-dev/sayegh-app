@@ -9,7 +9,7 @@ import { withStoreTx } from '../db/store-lock.ts';
 import { withStore } from '../db/store-context.ts';
 import { cross, crossDo } from '../db/cross-store.ts';
 import { capabilities, assertCan } from './capabilities.ts'; // P3-S.1: حراس الإجراءات من دالة واحدة
-import { carry } from '../i18n/srv.ts';
+import { carry, srv, keyedResult } from '../i18n/srv.ts';
 
 type Rec = Record<string, any>;
 
@@ -69,39 +69,39 @@ async function setSettings(db?: any, patch?: any, now: any = Date.now()) {
   const UP = ('INSERT INTO platform_settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at');
   await clientOf(db).tx(async (tx?: any) => {
     for (const [k, v] of Object.entries(patch || {})) {
-      if (!(k in DEFAULTS)) throw new BillingError('UNKNOWN_SETTING', 'إعداد غير معروف: ' + k);
-      if (RANGES[k]) { const n = Number(v); if (!Number.isFinite(n) || n < RANGES[k][0] || n > RANGES[k][1] || (k !== 'usd_rate' && !Number.isInteger(n))) throw new BillingError('BAD_SETTING', `قيمة ${k} يجب أن تكون بين ${RANGES[k][0]} و${RANGES[k][1]}`); await tx.run(UP, [k, JSON.stringify(n), now]); }
+      if (!(k in DEFAULTS)) throw new BillingError('UNKNOWN_SETTING', srv('billing.unknown_setting', { k }));
+      if (RANGES[k]) { const n = Number(v); if (!Number.isFinite(n) || n < RANGES[k][0] || n > RANGES[k][1] || (k !== 'usd_rate' && !Number.isInteger(n))) throw new BillingError('BAD_SETTING', srv('billing.setting_range', { k, min: RANGES[k][0], max: RANGES[k][1] })); await tx.run(UP, [k, JSON.stringify(n), now]); }
       else if (k === 'expiry_notice_days') {
-        if (!Array.isArray(v) || v.length > 8 || v.some((x?: any) => !Number.isInteger(x) || x < 0 || x > 90)) throw new BillingError('BAD_SETTING', 'أيام التنبيه: حتى 8 أرقام صحيحة بين 0 و90');
+        if (!Array.isArray(v) || v.length > 8 || v.some((x?: any) => !Number.isInteger(x) || x < 0 || x > 90)) throw new BillingError('BAD_SETTING', srv('billing.alert_days_invalid'));
         await tx.run(UP, [k, JSON.stringify([...new Set(v)].sort((a?: any, b?: any) => b - a)), now]);
       } else if (k === 'health_weights') { // P5-S2.3: الإشارات الست كلها، أعداداً صحيحة من 0 إلى 100، مجموعها 100
-        if (!v || typeof v !== 'object' || Array.isArray(v)) throw new BillingError('BAD_SETTING', 'أوزان درجة الصحة: كائن');
+        if (!v || typeof v !== 'object' || Array.isArray(v)) throw new BillingError('BAD_SETTING', srv('billing.health_weights_object'));
         const keys = Object.keys(DEFAULTS.health_weights), next: Rec = {};
-        for (const hk of Object.keys(v as Rec)) if (!keys.includes(hk)) throw new BillingError('BAD_SETTING', 'إشارة غير معروفة: ' + hk);
+        for (const hk of Object.keys(v as Rec)) if (!keys.includes(hk)) throw new BillingError('BAD_SETTING', srv('billing.unknown_signal', { k: hk }));
         for (const hk of keys) {
           const w = (v as Rec)[hk];
-          if (!Number.isSafeInteger(w) || w < 0 || w > 100) throw new BillingError('BAD_SETTING', `وزن ${hk}: عدد صحيح من 0 إلى 100`);
+          if (!Number.isSafeInteger(w) || w < 0 || w > 100) throw new BillingError('BAD_SETTING', srv('billing.weight_range', { k: hk }));
           next[hk] = w;
         }
-        if (keys.reduce((s, hk) => s + next[hk], 0) !== 100) throw new BillingError('BAD_SETTING', 'مجموع أوزان درجة الصحة 100');
+        if (keys.reduce((s, hk) => s + next[hk], 0) !== 100) throw new BillingError('BAD_SETTING', srv('billing.health_weights_sum'));
         await tx.run(UP, [k, JSON.stringify(next), now]);
       } else if (k === 'lifecycle_texts') { // P4-S.3: نصوص معروفة المفاتيح، كل نص من 1 إلى 500 حرف، بلا HTML، ويُدمج مع الحالي
-        if (!v || typeof v !== 'object' || Array.isArray(v)) throw new BillingError('BAD_SETTING', 'نصوص الرسائل: كائن');
+        if (!v || typeof v !== 'object' || Array.isArray(v)) throw new BillingError('BAD_SETTING', srv('billing.lifecycle_texts_object'));
         const cur = (await getSettings(db, tx)).lifecycle_texts, next: Rec = { ...cur };
         for (const [tk, tv] of Object.entries(v as Rec)) {
-          if (!(tk in DEFAULTS.lifecycle_texts)) throw new BillingError('BAD_SETTING', 'نص رسالة غير معروف: ' + tk);
+          if (!(tk in DEFAULTS.lifecycle_texts)) throw new BillingError('BAD_SETTING', srv('billing.unknown_text', { k: tk }));
           const s = typeof tv === 'string' ? tv.trim() : '';
-          if (!s || s.length > LIFECYCLE_MAX || /<\s*[a-zA-Z!/?]/.test(s) || /[\u0000-\u001f\u007f]/.test(s)) throw new BillingError('BAD_SETTING', `نص الرسالة ${tk}: من 1 إلى ${LIFECYCLE_MAX} حرف، سطر واحد بلا HTML`);
+          if (!s || s.length > LIFECYCLE_MAX || /<\s*[a-zA-Z!/?]/.test(s) || /[\u0000-\u001f\u007f]/.test(s)) throw new BillingError('BAD_SETTING', srv('billing.text_len', { k: tk, max: LIFECYCLE_MAX }));
           next[tk] = s;
         }
         await tx.run(UP, [k, JSON.stringify(next), now]);
       } else if (k === 'trial_plan_code') {
-        if (!(await tx.one('SELECT 1 FROM plans WHERE code=? AND active=1', [String(v)]))) throw new BillingError('BAD_SETTING', 'باقة التجربة غير موجودة أو معطَّلة');
+        if (!(await tx.one('SELECT 1 FROM plans WHERE code=? AND active=1', [String(v)]))) throw new BillingError('BAD_SETTING', srv('billing.trial_plan_inactive'));
         await tx.run(UP, [k, JSON.stringify(String(v)), now]);
       } else await tx.run(UP, [k, JSON.stringify(String(v).slice(0, 10)), now]);
     }
     const s = await getSettings(db, tx);
-    if (s.review_days_min > s.review_days_max || s.payout_days_min > s.payout_days_max) throw new BillingError('BAD_SETTING', 'الحد الأدنى يجب ألا يتجاوز الحد الأعلى');
+    if (s.review_days_min > s.review_days_max || s.payout_days_min > s.payout_days_max) throw new BillingError('BAD_SETTING', srv('billing.min_over_max'));
   });
   return await getSettings(db);
 }
@@ -154,7 +154,7 @@ async function logEvent(db?: any, store?: any, type?: any, actor?: any, reason?:
 const brief = (s?: any) => s && { plan_id: s.plan_id, kind: s.kind, period: s.period, trial_ends_at: s.trial_ends_at, period_start: s.period_start, period_end: s.period_end, grace_ends_at: s.grace_ends_at,
   suspended: !!s.suspended, cancel_at_period_end: !!s.cancel_at_period_end, pending_plan_id: s.pending_plan_id, pending_period: s.pending_period };
 const need = (cond?: any, code?: any, msg?: any, status: any = 400, details?: any) => { if (!cond) throw new BillingError(code, msg, status, details); };
-const needReason = (r?: any) => need(String(r || '').trim().length >= 3, 'REASON_REQUIRED', 'السبب إلزامي (3 أحرف على الأقل)');
+const needReason = (r?: any) => need(String(r || '').trim().length >= 3, 'REASON_REQUIRED', srv('billing.reason_required'));
 
 // اشتراك المتاجر القديمة/المُدخلة مباشرة: شريك مجاني بلا انتهاء كي لا يُقفل عملاء حاليون
 // 3b PR 5 (31-د): يُستدعى على مسارات القراءة (لكل طلب)، فالقراءة بلا قفل. الإدراج النادر عند الغياب تحت قفل المتجر وبـ ON CONFLICT
@@ -162,7 +162,7 @@ const needReason = (r?: any) => need(String(r || '').trim().length >= 3, 'REASON
 async function ensureSubscription(db?: any, store?: any, now: any = Date.now(), tx?: any) {
   const s = await getSubscription(db, store, tx);
   if (s) return s;
-  const plan = await getPlanByCode(db, 'partner', tx); need(plan, 'NO_PLAN', 'باقة الشريك غير موجودة', 500);
+  const plan = await getPlanByCode(db, 'partner', tx); need(plan, 'NO_PLAN', srv('billing.partner_plan_missing'), 500);
   const add = async (t?: any) => {
     const r = await t.run("INSERT INTO subscriptions(store_id,plan_id,kind,started_at,last_status,updated_at) VALUES(?,?,'partner',?,'active',?) ON CONFLICT(store_id) DO NOTHING", [store, plan.id, now, now]);
     if (Number(r.changes) === 1) await logEvent(db, store, 'partner.assigned', 'system', 'متجر قائم قبل نظام الاشتراكات', null, null, now, t);
@@ -172,9 +172,9 @@ async function ensureSubscription(db?: any, store?: any, now: any = Date.now(), 
 }
 async function startTrial(db?: any, store?: any, { now = Date.now(), days, actor = 'system', tx }: any = {}) {
   return storeTx(db, store, tx, async (t?: any) => {
-    need(!(await getSubscription(db, store, t)), 'EXISTS', 'للمتجر اشتراك بالفعل', 409);
-    const S = await getSettings(db, t), plan = await getPlanByCode(db, S.trial_plan_code, t); need(plan, 'NO_PLAN', 'باقة التجربة غير موجودة', 500);
-    const d = days == null ? S.trial_days : days; need(Number.isInteger(d) && d >= 0 && d <= 365, 'BAD_DAYS', 'مدة التجربة غير صالحة');
+    need(!(await getSubscription(db, store, t)), 'EXISTS', srv('billing.subscription_exists'), 409);
+    const S = await getSettings(db, t), plan = await getPlanByCode(db, S.trial_plan_code, t); need(plan, 'NO_PLAN', srv('billing.trial_plan_missing'), 500);
+    const d = days == null ? S.trial_days : days; need(Number.isInteger(d) && d >= 0 && d <= 365, 'BAD_DAYS', srv('billing.trial_days_invalid'));
     await t.run("INSERT INTO subscriptions(store_id,plan_id,kind,started_at,trial_ends_at,last_status,updated_at) VALUES(?,?,'trial',?,?,'trial',?)", [store, plan.id, now, now + d * DAY, now]);
     await logEvent(db, store, 'trial.started', actor, `${d} يوماً`, null, brief(await getSubscription(db, store, t)), now, t);
     return await getSubscription(db, store, t);
@@ -206,10 +206,10 @@ async function checkLimits(db?: any, store?: any, plan?: any, tx?: any) {
   return v;
 }
 const LIMIT_MSG: Rec = { branches: 'الفروع', users: 'المستخدمين' };
-const limitsError = (v?: any) => new BillingError('LIMITS_EXCEEDED', 'الاستخدام الحالي يتجاوز حدود الباقة: ' + v.map((x?: any) => `${LIMIT_MSG[x.what]} ${x.have} من ${x.max}`).join('، ') + ' — عطّل الزائد أولاً', 409, v);
+const limitsError = (v?: any) => new BillingError('LIMITS_EXCEEDED', srv('billing.limits_exceeded', { over: v.map((x?: any) => String(srv('billing.limit_line', { what: LIMIT_MSG[x.what], have: x.have, max: x.max }))).join('، ') }), 409, v);
 
 async function purchasable(db?: any, planId?: any, tx?: any) {
-  const plan = await getPlan(db, planId, tx); need(plan && plan.active && !plan.internal, 'BAD_PLAN', 'الباقة غير متاحة للاشتراك');
+  const plan = await getPlan(db, planId, tx); need(plan && plan.active && !plan.internal, 'BAD_PLAN', srv('billing.plan_unavailable'));
   return plan;
 }
 
@@ -219,16 +219,16 @@ async function activate(db?: any, store?: any, { planId, period, now = Date.now(
     const S = await getSettings(db, t), sub = await ensureSubscription(db, store, now, t);
     const early = sub.kind === 'paid' && sub.period_end > now && !sub.suspended;
     const pid = planId || (sub.pending_plan_id && !early ? sub.pending_plan_id : sub.plan_id), per = period || (sub.pending_period && !early ? sub.pending_period : sub.period) || 'month';
-    need(PERIODS[per], 'BAD_PERIOD', 'مدة غير صالحة');
+    need(PERIODS[per], 'BAD_PERIOD', srv('billing.period_invalid'));
     const plan = await purchasable(db, pid, t), price = await getPrice(db, plan.id, per, t);
-    need(price, 'NO_PRICE', 'لا يوجد سعر لهذه المدة في الباقة');
+    need(price, 'NO_PRICE', srv('billing.no_price'));
     if (early && !force) {
-      need(sub.plan_id === plan.id, 'USE_UPGRADE_OR_SCHEDULE', 'لتغيير الباقة قبل انتهاء الفترة استخدم الترقية أو جدول التغيير لنهاية الفترة');
-      need(!sub.pending_plan_id, 'PENDING_CHANGE', 'لديك تغيير باقة مجدول؛ ألغِه أو انتظر نهاية الفترة قبل التجديد', 409);
+      need(sub.plan_id === plan.id, 'USE_UPGRADE_OR_SCHEDULE', srv('billing.use_upgrade_or_schedule'));
+      need(!sub.pending_plan_id, 'PENDING_CHANGE', srv('billing.pending_change'), 409);
     }
     const fit = await checkLimits(db, store, plan, t); if (fit.length) throw limitsError(fit);
     const start = early ? sub.period_end : now, end = addMonths(start, PERIODS[per]), grace = end + S.grace_days * DAY, before = brief(sub);
-    need(Number.isSafeInteger(grace), 'BAD_DATE', 'الإجمالي يتجاوز الحد المسموح'); // M1.2b-H1b: سقف تقني على BIGINT (التجديد المبكر يبدأ من period_end الذي قد يكون بعيداً جداً؛ وNaN خارج مدى Date يُرفض أيضاً)
+    need(Number.isSafeInteger(grace), 'BAD_DATE', srv('common.total_over_limit')); // M1.2b-H1b: سقف تقني على BIGINT (التجديد المبكر يبدأ من period_end الذي قد يكون بعيداً جداً؛ وNaN خارج مدى Date يُرفض أيضاً)
     const snap = { plan_code: plan.code, period: per, price_iqd: price.price_iqd, version: price.version, via };
     await t.run("UPDATE subscriptions SET plan_id=?,kind='paid',period=?,price_snapshot=?,period_start=?,period_end=?,grace_ends_at=?,cancel_at_period_end=0,cancel_reason=NULL,cancel_note=NULL,cancel_requested_at=NULL,pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?",
       [plan.id, per, JSON.stringify(snap), start, end, grace, now, store]);
@@ -242,27 +242,27 @@ async function activate(db?: any, store?: any, { planId, period, now = Date.now(
 async function extend(db?: any, store?: any, { days, until, now = Date.now(), actor = 'admin', reason, tx: parent }: any = {}) {
   needReason(reason);
   return storeTx(db, store, parent, async (tx?: any) => {
-    const S = await getSettings(db, tx), sub = await ensureSubscription(db, store, now, tx); need(sub.kind !== 'partner', 'NOT_EXTENDABLE', 'اشتراك الشريك بلا انتهاء ولا يحتاج تمديداً');
-    need((days != null) !== (until != null), 'BAD_ARGS', 'حدّد إما عدد الأيام أو تاريخاً محدداً');
-    if (days != null) need(Number.isInteger(days) && days >= 1 && days <= 3650, 'BAD_DAYS', 'عدد الأيام من 1 إلى 3650');
-    if (until != null) need(Number.isSafeInteger(until) && until > now, 'BAD_DATE', 'التاريخ يجب أن يكون في المستقبل');
+    const S = await getSettings(db, tx), sub = await ensureSubscription(db, store, now, tx); need(sub.kind !== 'partner', 'NOT_EXTENDABLE', srv('billing.partner_not_extendable'));
+    need((days != null) !== (until != null), 'BAD_ARGS', srv('billing.days_or_date'));
+    if (days != null) need(Number.isInteger(days) && days >= 1 && days <= 3650, 'BAD_DAYS', srv('billing.days_1_3650'));
+    if (until != null) need(Number.isSafeInteger(until) && until > now, 'BAD_DATE', srv('billing.date_future'));
     const before = brief(sub);
     if (sub.kind === 'trial') {
       const t = until != null ? until : Math.max(sub.trial_ends_at, now) + days * DAY;
-      need(Number.isSafeInteger(t), 'BAD_DATE', 'الإجمالي يتجاوز الحد المسموح'); // M1.2b-H1b: سقف تقني على BIGINT (trial_ends_at آمن، وإضافة الأيام قد تتجاوزه)
+      need(Number.isSafeInteger(t), 'BAD_DATE', srv('common.total_over_limit')); // M1.2b-H1b: سقف تقني على BIGINT (trial_ends_at آمن، وإضافة الأيام قد تتجاوزه)
       await tx.run('UPDATE subscriptions SET trial_ends_at=?,updated_at=? WHERE store_id=?', [t, now, store]);
     } else {
       const e = until != null ? until : Math.max(sub.period_end, now) + days * DAY, g = e + S.grace_days * DAY;
-      need(Number.isSafeInteger(g), 'BAD_DATE', 'الإجمالي يتجاوز الحد المسموح'); // M1.2b-H1b: سقف تقني على BIGINT (until آمن لكن until + أيام السماح قد لا يكون)
+      need(Number.isSafeInteger(g), 'BAD_DATE', srv('common.total_over_limit')); // M1.2b-H1b: سقف تقني على BIGINT (until آمن لكن until + أيام السماح قد لا يكون)
       await tx.run('UPDATE subscriptions SET period_end=?,grace_ends_at=?,updated_at=? WHERE store_id=?', [e, g, now, store]);
     }
     const after = await getSubscription(db, store, tx); await logEvent(db, store, 'admin.extended', actor, reason, before, brief(after), now, tx); return after;
   });
 }
 async function setTrialDays(db?: any, store?: any, days?: any, { now = Date.now(), actor = 'admin', reason, tx: parent }: any = {}) {
-  needReason(reason); need(Number.isInteger(days) && days >= 0 && days <= 365, 'BAD_DAYS', 'مدة التجربة من 0 إلى 365 يوماً');
+  needReason(reason); need(Number.isInteger(days) && days >= 0 && days <= 365, 'BAD_DAYS', srv('billing.trial_days_0_365'));
   return storeTx(db, store, parent, async (tx?: any) => {
-    const sub = await ensureSubscription(db, store, now, tx); need(sub.kind === 'trial', 'NOT_TRIAL', 'المتجر ليس في فترة تجريبية'); const before = brief(sub);
+    const sub = await ensureSubscription(db, store, now, tx); need(sub.kind === 'trial', 'NOT_TRIAL', srv('billing.not_trial')); const before = brief(sub);
     await tx.run('UPDATE subscriptions SET trial_ends_at=?,updated_at=? WHERE store_id=?', [sub.started_at + days * DAY, now, store]);
     const after = await getSubscription(db, store, tx); await logEvent(db, store, 'admin.trial_changed', actor, reason, before, brief(after), now, tx); return after;
   });
@@ -270,7 +270,7 @@ async function setTrialDays(db?: any, store?: any, days?: any, { now = Date.now(
 async function changePlan(db?: any, store?: any, planId?: any, { now = Date.now(), actor = 'admin', reason, force = false, tx: parent }: any = {}) {
   needReason(reason);
   return storeTx(db, store, parent, async (tx?: any) => {
-    const sub = await ensureSubscription(db, store, now, tx), plan = await getPlan(db, planId, tx); need(plan && plan.active, 'BAD_PLAN', 'الباقة غير موجودة أو معطَّلة');
+    const sub = await ensureSubscription(db, store, now, tx), plan = await getPlan(db, planId, tx); need(plan && plan.active, 'BAD_PLAN', srv('billing.plan_inactive'));
     if (!force) { const fit = await checkLimits(db, store, plan, tx); if (fit.length) throw limitsError(fit); }
     const before = brief(sub);
     let snap = sub.price_snapshot; const price = sub.period ? await getPrice(db, plan.id, sub.period, tx) : null;
@@ -290,7 +290,7 @@ async function setSuspended(db?: any, store?: any, on?: any, { now = Date.now(),
 
 // ---------- الإلغاء ----------
 async function requestCancel(db?: any, store?: any, { reason, note = '', now = Date.now(), actor = 'owner', tx }: any = {}) {
-  need(String(reason || '').trim().length >= 2, 'REASON_REQUIRED', 'اختر سبب الإلغاء');
+  need(String(reason || '').trim().length >= 2, 'REASON_REQUIRED', srv('billing.cancel_reason'));
   return storeTx(db, store, tx, async (t?: any) => {
     const S = await getSettings(db, t), sub = await ensureSubscription(db, store, now, t), st = computeStatus(sub, S, now);
     assertCan(capabilities(sub, st, now), 'cancel', BillingError); // P3-S.1، ود2 (موافقة المالك الصريحة 2026-12-25): لا إلغاء في السماح
@@ -318,12 +318,12 @@ const proratedHalfUp = (diffIqd?: any, remainingDays?: any, periodDays?: any) =>
 async function quoteUpgrade(db?: any, store?: any, planId?: any, now: any = Date.now(), tx?: any) {
   const S = await getSettings(db, tx), sub = await ensureSubscription(db, store, now, tx), st = computeStatus(sub, S, now);
   assertCan(capabilities(sub, st, now), 'upgrade', BillingError); // P3-S.1
-  need(sub.plan_id !== planId, 'SAME_PLAN', 'هذه هي باقتك الحالية');
-  const plan = await purchasable(db, planId, tx), price = await getPrice(db, plan.id, sub.period, tx); need(price, 'NO_PRICE', 'لا يوجد سعر لهذه المدة في الباقة المطلوبة');
-  const cur = sub.price_snapshot.price_iqd; need(price.price_iqd > cur, 'NOT_AN_UPGRADE', 'هذه ليست ترقية؛ استخدم جدولة التخفيض لنهاية الفترة');
+  need(sub.plan_id !== planId, 'SAME_PLAN', srv('billing.same_plan'));
+  const plan = await purchasable(db, planId, tx), price = await getPrice(db, plan.id, sub.period, tx); need(price, 'NO_PRICE', srv('billing.no_price_target'));
+  const cur = sub.price_snapshot.price_iqd; need(price.price_iqd > cur, 'NOT_AN_UPGRADE', srv('billing.not_an_upgrade'));
   const days = PERIOD_DAYS[sub.period], remaining = Math.ceil((sub.period_end - now) / DAY);
   const diff = price.price_iqd - cur;
-  need(Number.isSafeInteger(diff * remaining), 'BAD_DATE', 'الإجمالي يتجاوز الحد المسموح'); // M1.2b-H1b: سقف تقني على BIGINT (payment_orders.amount_iqd). الفرق×الأيام المتبقية يسبق BigInt (غير آمن = غير دقيق) والمبلغ ≤ ذلك الجداء؛ انتهاء الاشتراك بعد زمن بعيد جداً (extend until) يجعله كذلك
+  need(Number.isSafeInteger(diff * remaining), 'BAD_DATE', srv('common.total_over_limit')); // M1.2b-H1b: سقف تقني على BIGINT (payment_orders.amount_iqd). الفرق×الأيام المتبقية يسبق BigInt (غير آمن = غير دقيق) والمبلغ ≤ ذلك الجداء؛ انتهاء الاشتراك بعد زمن بعيد جداً (extend until) يجعله كذلك
   const amount = proratedHalfUp(diff, remaining, days);
   return { amount_iqd: Math.max(0, amount), remaining_days: remaining, period: sub.period, from: { plan_id: sub.plan_id, price_iqd: cur }, to: { plan_id: plan.id, price_iqd: price.price_iqd, code: plan.code }, daily_diff: (price.price_iqd - cur) / days, effective: 'now', period_end: sub.period_end };
 }
@@ -339,8 +339,8 @@ async function scheduleChange(db?: any, store?: any, { planId, period, now = Dat
   return withStoreTx(db, store, null, async (tx?: any) => {
     const S = await getSettings(db, tx), sub = await ensureSubscription(db, store, now, tx), st = computeStatus(sub, S, now);
     assertCan(capabilities(sub, st, now), 'schedule', BillingError); // P3-S.1
-    const plan = await purchasable(db, planId, tx), per = period || sub.period; need(PERIODS[per], 'BAD_PERIOD', 'مدة غير صالحة'); need(await getPrice(db, plan.id, per, tx), 'NO_PRICE', 'لا يوجد سعر لهذه المدة');
-    need(plan.id !== sub.plan_id || per !== sub.period, 'SAME_PLAN', 'لا يوجد تغيير');
+    const plan = await purchasable(db, planId, tx), per = period || sub.period; need(PERIODS[per], 'BAD_PERIOD', srv('billing.period_invalid')); need(await getPrice(db, plan.id, per, tx), 'NO_PRICE', srv('billing.no_price_period'));
+    need(plan.id !== sub.plan_id || per !== sub.period, 'SAME_PLAN', srv('billing.no_change'));
     const fit = await checkLimits(db, store, plan, tx); if (fit.length) throw limitsError(fit);
     const before = brief(sub); await tx.run('UPDATE subscriptions SET pending_plan_id=?,pending_period=?,cancel_at_period_end=0,cancel_reason=NULL,updated_at=? WHERE store_id=?', [plan.id, per, now, store]);
     const after = await getSubscription(db, store, tx); await logEvent(db, store, 'change.scheduled', actor, `${plan.code}/${per}`, before, brief(after), now, tx); return after;
@@ -359,7 +359,7 @@ async function cancelScheduled(db?: any, store?: any, { now = Date.now(), actor 
 async function cancelNow(db?: any, store?: any, { reason, actor = 'admin', now = Date.now(), tx }: any = {}) {
   needReason(reason);
   return storeTx(db, store, tx, async (t?: any) => {
-    const sub = await ensureSubscription(db, store, now, t); need(sub.kind === 'paid', 'NOT_PAID', 'لا يوجد اشتراك مدفوع لإلغائه'); const before = brief(sub);
+    const sub = await ensureSubscription(db, store, now, t); need(sub.kind === 'paid', 'NOT_PAID', srv('billing.not_paid')); const before = brief(sub);
     await t.run('UPDATE subscriptions SET cancel_at_period_end=1,cancel_reason=?,cancel_requested_at=?,period_end=?,grace_ends_at=?,pending_plan_id=NULL,pending_period=NULL,updated_at=? WHERE store_id=?', [String(reason).slice(0, 80), now, Math.min(sub.period_end, now), Math.min(sub.grace_ends_at || now, now), now, store]);
     const after = await getSubscription(db, store, t); await logEvent(db, store, 'cancel.now', actor, reason, before, brief(after), now, t); return after;
   });
@@ -398,34 +398,34 @@ function verifyEntitlement(token?: any, now: any = Date.now()) {
 const WRITE_ALLOW = ['/auth/', '/subscription', '/payments', '/refunds', '/legal', '/messages', '/assistant', '/sync/push'];
 const ROUTE_FEATURES: [RegExp, string[]][] = [[/^\/analytics/, ['analytics']], [/^\/assistant/, ['analytics']], [/^\/apikeys/, ['api']], [/^\/ops\/overview/, ['workshop', 'suppliers']], [/^\/customers\//, ['customers']]];
 const OP_FEATURES: [RegExp, string][] = [[/^workshop\.|^workorder\./, 'workshop'], [/^supplier\.|^po\./, 'suppliers'], [/^amanah\./, 'amanat'], [/^customer\./, 'customers']];
-const RO_MSG = 'الاشتراك في وضع القراءة فقط — جدّد اشتراكك لمتابعة العمل (بياناتك محفوظة ويمكن تصديرها)';
+const RO_MSG = srv('billing.readonly'); // L.11: النص في lib/i18n/srv-ar.ts
 const featOn = (ent?: any, list?: any) => list.some((f?: any) => ent.features[f]);
 
 async function guardRoute(db?: any, store?: any, method?: any, path?: any, now: any = Date.now()) {
   const ent = await entitlement(db, store, now);
   const feat = ROUTE_FEATURES.find(([re]: any) => re.test(path));
-  if (feat && !featOn(ent, feat[1])) return { status: 403, code: 'FEATURE_LOCKED', message: 'هذه الميزة غير متاحة في باقتك الحالية — رقِّ اشتراكك لاستخدامها' };
-  if (method !== 'GET' && !ent.can_write && !WRITE_ALLOW.some((p?: any) => path.startsWith(p))) return { status: 402, code: 'SUBSCRIPTION_READONLY', message: RO_MSG };
+  if (feat && !featOn(ent, feat[1])) return keyedResult({ status: 403, code: 'FEATURE_LOCKED', message: srv('billing.feature_locked_upgrade') });
+  if (method !== 'GET' && !ent.can_write && !WRITE_ALLOW.some((p?: any) => path.startsWith(p))) return keyedResult({ status: 402, code: 'SUBSCRIPTION_READONLY', message: RO_MSG });
   return null;
 }
 async function guardOp(db?: any, store?: any, op?: any, t?: any, now: any = Date.now(), tx?: any) {
   const S = await getSettings(db, tx), ent = await entitlement(db, store, now, tx);
   if (!ent.can_write) {
     const ok = ent.readonly_since != null && t <= ent.readonly_since + 5 * MIN && now - t <= S.max_offline_days * DAY;
-    if (!ok) return { code: 'SUBSCRIPTION_READONLY', message: RO_MSG };
+    if (!ok) return keyedResult({ code: 'SUBSCRIPTION_READONLY', message: RO_MSG });
   }
   const f = OP_FEATURES.find(([re]: any) => re.test(op.type));
-  if (f && !ent.features[f[1]]) return { code: 'FEATURE_LOCKED', message: 'هذه الميزة غير متاحة في باقتك الحالية' };
+  if (f && !ent.features[f[1]]) return keyedResult({ code: 'FEATURE_LOCKED', message: srv('billing.feature_locked') });
   if (op.type === 'branch.set') {
     const p = op.payload || {}, ex = await (tx || clientOf(db)).one('SELECT active FROM branches WHERE store_id=? AND id=?', [store, String(p.id || '').trim()]);
     if ((!ex || !ex.active) && p.active !== false && ent.limits.max_branches != null && (await usage(db, store, tx)).branches >= ent.limits.max_branches)
-      return { code: 'LIMIT_BRANCHES', message: `بلغتَ حد الفروع في باقتك (${ent.limits.max_branches}) — رقِّ اشتراكك لإضافة فرع` };
+      return keyedResult({ code: 'LIMIT_BRANCHES', message: srv('billing.limit_branches', { max: ent.limits.max_branches }) });
   }
   return null;
 }
 async function assertCanAddUser(db?: any, store?: any, now: any = Date.now(), tx?: any) { // tx (3b PR 7، R3): الفحص داخل معاملة الإدراج المقفلة
   const ent = await entitlement(db, store, now, tx);
-  if (ent.limits.max_users != null && (await usage(db, store, tx)).users >= ent.limits.max_users) throw new BillingError('LIMIT_USERS', `بلغتَ حد المستخدمين في باقتك (${ent.limits.max_users}) — رقِّ اشتراكك لإضافة مستخدم`, 403);
+  if (ent.limits.max_users != null && (await usage(db, store, tx)).users >= ent.limits.max_users) throw new BillingError('LIMIT_USERS', srv('billing.limit_users', { max: ent.limits.max_users }), 403);
 }
 
 // ---------- المهمة الدورية ----------
@@ -459,7 +459,7 @@ async function bootstrap(db?: any, now: any = Date.now()) {
     await crossDo(tx, 'dhahab_bootstrap_partners', [now], async () => {
       const ids = (await tx.all('SELECT id FROM stores WHERE id NOT IN (SELECT store_id FROM subscriptions) ORDER BY id')).map((r?: any) => r.id);
       if (!ids.length) return;
-      const plan = await getPlanByCode(db, 'partner', tx); need(plan, 'NO_PLAN', 'باقة الشريك غير موجودة', 500);
+      const plan = await getPlanByCode(db, 'partner', tx); need(plan, 'NO_PLAN', srv('billing.partner_plan_missing'), 500);
       for (const id of ids) {
         const r = await tx.run("INSERT INTO subscriptions(store_id,kind,plan_id,started_at,updated_at,last_status) VALUES(?,'partner',?,?,?,'active') ON CONFLICT(store_id) DO NOTHING", [id, plan.id, now, now]);
         if (Number(r.changes) === 1) await tx.run("INSERT INTO subscription_events(store_id,type,actor,reason,t) VALUES(?,'partner.assigned','system',?,?)", [id, 'متجر قائم قبل نظام الاشتراكات', now]);
