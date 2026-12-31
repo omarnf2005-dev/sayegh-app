@@ -508,7 +508,7 @@ async function applyOp(db?: any, ctx?: any, op?: any, parent?: any) {
       if (!H[op.type]) throw bad(srv('ops.op_type_unknown'));
       if (badT) throw bad(srv('ops.op_time_invalid')); // M1.2b-H1b: بعد فحص الصلاحية ونوع العملية (غير المخوَّل يتلقى FORBIDDEN لا رسالة الوقت) وقبل guardOp
       const gd = await require('./billing.ts').guardOp(db, ctx.store, op, t, now, tx); // الاشتراك: قراءة فقط/ميزة/حد الفروع
-      if (gd) throw new Reject(gd.code, gd.message);
+      if (gd) throw Object.assign(new Reject(gd.code, gd.message), srvFields(gd)); // L.11: رمز رسالة الحارس
       res = await tx.tx(async (h?: any) => H[op.type]({ ...c, tx: h }, op.payload || {}));
     } catch (e) {
       if (!(e instanceof Reject)) throw e;

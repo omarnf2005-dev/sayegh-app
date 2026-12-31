@@ -12,8 +12,23 @@
 // answers for the state alone. Renewal by activate (the platform's approval of a payment, or its manual activation) is not gated here.
 type Rec = Record<string, any>;
 type Cap = { ok: true } | { ok: false; code: string; message: string; status: number };
+// L.11: نصوص الرفض، ويأخذها lib/i18n/srv-ar.ts منها برموز caps.*، فالوحدة بلا استيراد كما يثبت test-pg/subscription-caps.test.js
+export const CAP_MSG = {
+  cannot_undo: 'انتهت الفترة؛ جدّد الاشتراك بدل التراجع عن الإلغاء',
+  grace_no_cancel: 'انتهت المدة المدفوعة، وينتهي الاشتراك وحده بعد مهلة السماح، فلا حاجة لإلغائه',
+  no_pending: 'لا يوجد تغيير مجدول',
+  not_cancellable: 'لا يمكن الإلغاء في الحالة الحالية',
+  not_cancelled: 'لا يوجد إلغاء مجدول',
+  not_paid: 'لا يوجد اشتراك مدفوع لإلغائه',
+  not_schedulable: 'التغيير المجدول متاح للاشتراك المدفوع فقط',
+  not_upgradable: 'الترقية متاحة للاشتراك المدفوع الفعّال فقط',
+  partner: 'اشتراكك مجاني كشريك تجريبي ولا يحتاج دفعاً',
+  suspended: 'الاشتراك موقوف — تواصل مع إدارة المنصة',
+} as const;
 const ok: Cap = { ok: true };
-const no = (code: string, message: string, status = 400): Cap => ({ ok: false, code, message, status });
+// L.11: message النص العربي كما كان، والرمز caps.* خاصية غير معدودة، فتبقى النتيجة كما كانت، ويحمله الخطأ حين يُرمى
+const no = (code: string, k: keyof typeof CAP_MSG, status = 400): Cap =>
+  Object.defineProperty({ ok: false as const, code, message: CAP_MSG[k] as string, status }, 'key', { value: 'caps.' + k, enumerable: false });
 
 const ACTIONS = ['cancel', 'undo_cancel', 'schedule', 'cancel_schedule', 'upgrade', 'pay', 'export'] as const;
 type Action = typeof ACTIONS[number];
@@ -21,16 +36,16 @@ type Action = typeof ACTIONS[number];
 function capabilities(sub: Rec | null, st: Rec, now: number): Record<Action, Cap> {
   const paid = !!sub && sub.kind === 'paid', status = st.status;
   return {
-    cancel: !paid ? no('NOT_PAID', 'لا يوجد اشتراك مدفوع لإلغائه')
-      : status === 'grace' ? no('NOT_CANCELLABLE', 'انتهت المدة المدفوعة، وينتهي الاشتراك وحده بعد مهلة السماح، فلا حاجة لإلغائه') // d2
-      : status !== 'active' ? no('NOT_CANCELLABLE', 'لا يمكن الإلغاء في الحالة الحالية') : ok,
-    undo_cancel: !sub || !sub.cancel_at_period_end ? no('NOT_CANCELLED', 'لا يوجد إلغاء مجدول')
-      : !(now < sub.period_end) ? no('CANNOT_UNDO', 'انتهت الفترة؛ جدّد الاشتراك بدل التراجع عن الإلغاء') : ok,
-    schedule: paid && (status === 'active' || status === 'grace') ? ok : no('NOT_SCHEDULABLE', 'التغيير المجدول متاح للاشتراك المدفوع فقط'),
-    cancel_schedule: sub && sub.pending_plan_id ? ok : no('NO_PENDING', 'لا يوجد تغيير مجدول'),
-    upgrade: paid && status === 'active' ? ok : no('NOT_UPGRADABLE', 'الترقية متاحة للاشتراك المدفوع الفعّال فقط'),
-    pay: sub && sub.suspended ? no('SUSPENDED', 'الاشتراك موقوف — تواصل مع إدارة المنصة', 403) // d8
-      : sub && sub.kind === 'partner' ? no('PARTNER', 'اشتراكك مجاني كشريك تجريبي ولا يحتاج دفعاً') : ok,
+    cancel: !paid ? no('NOT_PAID', 'not_paid')
+      : status === 'grace' ? no('NOT_CANCELLABLE', 'grace_no_cancel') // d2
+      : status !== 'active' ? no('NOT_CANCELLABLE', 'not_cancellable') : ok,
+    undo_cancel: !sub || !sub.cancel_at_period_end ? no('NOT_CANCELLED', 'not_cancelled')
+      : !(now < sub.period_end) ? no('CANNOT_UNDO', 'cannot_undo') : ok,
+    schedule: paid && (status === 'active' || status === 'grace') ? ok : no('NOT_SCHEDULABLE', 'not_schedulable'),
+    cancel_schedule: sub && sub.pending_plan_id ? ok : no('NO_PENDING', 'no_pending'),
+    upgrade: paid && status === 'active' ? ok : no('NOT_UPGRADABLE', 'not_upgradable'),
+    pay: sub && sub.suspended ? no('SUSPENDED', 'suspended', 403) // d8
+      : sub && sub.kind === 'partner' ? no('PARTNER', 'partner') : ok,
     export: ok, // decision 4 and d7: always, in every state
   };
 }
@@ -38,7 +53,7 @@ function capabilities(sub: Rec | null, st: Rec, now: number): Record<Action, Cap
 /** Throws the refusal of one action with the error class of the caller (BillingError or PayError), or returns. */
 function assertCan(caps: Record<Action, Cap>, action: Action, Err: new (code: string, message: string, status: number) => Error): void {
   const c = caps[action];
-  if (!c.ok) throw new Err(c.code, c.message, c.status);
+  if (!c.ok) { const k = (c as { key?: string }).key; throw Object.assign(new Err(c.code, c.message, c.status), k ? { key: k } : {}); }
 }
 
 export { ACTIONS, capabilities, assertCan };

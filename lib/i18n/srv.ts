@@ -23,6 +23,18 @@ export function carry(err: Error, m: unknown): void {
   if (m instanceof SrvText) Object.assign(err, { key: m.key, ...(m.vars ? { vars: m.vars } : {}) });
 }
 
+/** لنتيجة رفض تُعاد ولا تُرمى (حراس الاشتراك والقدرات): message نص عربي كما كان، والرمز وخاناته خاصيتان غير معدودتين، فتبقى
+ *  النتيجة كما كانت لمن يقارنها أو يرسلها JSON، ويقرؤهما srvFields حين تُرمى. */
+export function keyedResult<T extends object>(o: T & { message: unknown }): T & { message: string } {
+  const m = o.message;
+  const r = Object.assign(o, { message: String(m) });
+  if (m instanceof SrvText) {
+    Object.defineProperty(r, 'key', { value: m.key, enumerable: false });
+    if (m.vars) Object.defineProperty(r, 'vars', { value: m.vars, enumerable: false });
+  }
+  return r;
+}
+
 /** الحقول التي تُضاف إلى جواب خطأ أو نتيجة رفض: { key, vars } أو لا شيء. */
 export const srvFields = (e: unknown): { key?: string; vars?: SrvVars } => {
   const x = e as { key?: unknown; vars?: SrvVars } | null;

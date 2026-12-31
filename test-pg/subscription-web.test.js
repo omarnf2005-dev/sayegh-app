@@ -179,9 +179,9 @@ test('P3-U.5: writeVerdict with an op type is guardOp on a plan without the feat
 test('the three refusals carry the server\'s Arabic message, word for word, and a bare reply falls back to the same text', () => {
   const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const lit = (f, name) => { const m = src(f).match(new RegExp(`const ${name} = '([^']+)'`)); assert.ok(m, name); return m[1]; };
-  assert.equal(E.RO_MSG, lit('lib/domain/billing.ts', 'RO_MSG'));
+  assert.equal(E.RO_MSG, require('../lib/i18n/srv-ar.ts').SRV['billing.readonly']); // L.11: نص الخادم في قاموسه
   assert.equal(E.REACCEPT_MSG, require('../lib/i18n/srv-ar.ts').SRV['http.reaccept']); // L.11: نص الخادم في قاموسه
-  assert.ok(src('lib/domain/billing.ts').includes(`code: 'FEATURE_LOCKED', message: '${E.FEATURE_MSG}'`));
+  assert.equal(E.FEATURE_MSG, require('../lib/i18n/srv-ar.ts').SRV['billing.feature_locked_upgrade']); // L.11: نص الخادم في قاموسه
   const err = (code, msg = 'خطأ', st = 402) => new C.ApiError(msg, st, code);
   assert.equal(E.subscriptionMessage(err('SUBSCRIPTION_READONLY', 'نص الخادم')), 'نص الخادم');
   assert.equal(E.subscriptionMessage(err('SUBSCRIPTION_READONLY')), E.RO_MSG);
