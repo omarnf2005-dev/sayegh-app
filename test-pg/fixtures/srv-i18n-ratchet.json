@@ -5,7 +5,7 @@
  "lib/api/http.ts": 2,
  "lib/api/maintenance.ts": 2,
  "lib/api/page.ts": 1,
- "lib/api/public.ts": 28,
+ "lib/api/public.ts": 19,
  "lib/api/router.ts": 3,
  "lib/api/routes/apikeys.ts": 3,
  "lib/api/routes/archive.ts": 1,

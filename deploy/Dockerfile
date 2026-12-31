@@ -10,6 +10,8 @@ RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY web ./web
 # M3.3.1: المحرك وحده من lib/ تستورده الواجهة (السعر المتوقع، خطة M3.3)، ويحرس test-pg/web-imports.test.js ألّا تستورد غيره
 COPY lib/domain/engine.ts ./lib/domain/engine.ts
+# L.13.2: وضمّ الكوردية والعربية في سطر (الفاتورة المطبوعة)، بلا استيراد كالمحرك
+COPY lib/i18n/both.ts ./lib/i18n/both.ts
 RUN npm run build:web
 
 # ---- التشغيل ----
