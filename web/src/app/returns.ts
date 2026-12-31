@@ -6,7 +6,7 @@ import { ApiError, type Api, type State } from '../client/index.ts';
 import type { Invoice } from './Receipt.tsx';
 import { t } from '../i18n/t.ts';
 
-export type InvRet = { no: string; t: number; total: number; items: string[] };
+export type InvRet = { no: string; t: number; total: number; items: string[]; verify_token?: string }; // L.13.3: رمز التحقق من الخادم
 export const RETURN_OP = 'sale.return';
 
 const lines = (inv: Invoice) => (Array.isArray(inv.lines) ? inv.lines : []);

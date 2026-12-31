@@ -22,3 +22,13 @@ export function qrMatrix(text: string): boolean[][] | null {
     return null; // أطول من أكبر نسخة
   }
 }
+
+/** مسار SVG لوحدات QR الداكنة (مربع لكل وحدة، بإزاحة المنطقة الهادئة q)، ومقاس الرسم كله؛ أو null لنص لا يُرسم. M3.8.5، ومنذ L.13.3b
+ *  هنا لا في admins.ts، فيرسم به الإيصال رمز التحقق دون جزء لوحة المنصة. */
+export function qrPath(text: string, q = 4): { d: string; size: number } | null {
+  const m = qrMatrix(text);
+  if (!m) return null;
+  let d = '';
+  m.forEach((row, y) => row.forEach((dark, x) => { if (dark) d += 'M' + (x + q) + ' ' + (y + q) + 'h1v1h-1z'; }));
+  return { d, size: m.length + 2 * q };
+}

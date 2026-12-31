@@ -15,6 +15,7 @@ import { useCur } from './currency.ts';
 import { t } from '../i18n/t.ts';
 import { it } from '../invoice/lang.ts';
 import { useInvLang } from './useInvLang.ts';
+import { VerifyQr } from './VerifyQr.tsx';
 
 export function ReturnNote({ inv, ret, onClose }: { inv: Invoice; ret: InvRet; onClose: () => void }) {
   const CUR = useCur();
@@ -42,6 +43,7 @@ export function ReturnNote({ inv, ret, onClose }: { inv: Invoice; ret: InvRet; o
       <div className="flex justify-between border-t border-dashed border-line pt-2 text-[22px] font-extrabold text-gold-ink"><span>{T('retnote.10')}</span><span className="num">{f(ret.total)} {CUR}</span></div>
       <p id="rn_line" className="whitespace-pre-line text-[13px]">{T('retnote.1')}</p>
       <p className="whitespace-pre-line text-[13px] text-muted">{T('retnote.11')}</p>
+      <VerifyQr token={ret.verify_token} l={L} />
       <div className="no-print mt-2 grid grid-cols-2 gap-2">
         <Button tone="primary" onClick={() => print()}>{t('retnote.12')}</Button>
         <Button onClick={onClose}>{t('retnote.13')}</Button>
