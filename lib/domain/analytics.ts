@@ -230,9 +230,10 @@ function period(q: string, now: number): Rec {
   return { from: new Date(d0.getFullYear(), d0.getMonth(), 1).getTime(), to: day + DAY, label: 'هذا الشهر' };
 }
 // L.12.20: ما يقرؤه المساعد بلغتيه: أسماء المنشأ بترتيبها، والقطع التي في المخزون (للمحاسب في فرعه). الحالات المخزّنة (IN_STOCK) مكتوبة
-// بالرموز لعدّاد النص العربي وتُمرَّر وسائط، وهي كما كانت حرفاً بحرف: 'جديد' و'كسر' و'محجوزة' و'عند الورشه'.
+// بالرموز لعدّاد النص العربي وتُمرَّر وسائط: 'جديد' و'كسر' و'محجوزة' و'عند الورشة' كما تُخزَّن (engine.ts وext.ts)؛ وكانت
+// 'عند الورشه' فلا تُعَدّ القطع عند الورشة في جواب المخزون (إصلاح بعد L.12.20، قرار المراجعة 2026-12-31).
 const originNames = async (db: Db, store: string): Promise<string[]> => (await clientOf(db).all('SELECT name FROM origins WHERE store_id=? ORDER BY rowid', [store])).map((o: any) => o.name);
-const IN_STOCK = ['\u062C\u062F\u064A\u062F', '\u0643\u0633\u0631', '\u0645\u062D\u062C\u0648\u0632\u0629', '\u0639\u0646\u062F \u0627\u0644\u0648\u0631\u0634\u0647'];
+const IN_STOCK = ['\u062C\u062F\u064A\u062F', '\u0643\u0633\u0631', '\u0645\u062D\u062C\u0648\u0632\u0629', '\u0639\u0646\u062F \u0627\u0644\u0648\u0631\u0634\u0629'];
 // L.12.20: المدة من سؤال كوردي (بعد foldCkb)، بحدود period() العربية نفسها وأسمائها الكوردية
 function periodCkb(q: string, now: number): Rec {
   const d0 = new Date(now); d0.setHours(0, 0, 0, 0); const day = d0.getTime(), P = (from: number, to: number, key: string) => ({ from, to, label: CKB_PERIOD[key] });
