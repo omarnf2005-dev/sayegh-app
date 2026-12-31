@@ -111,6 +111,8 @@
 7. **التشغيل:** `docker compose -f deploy/docker-compose.yml up -d --build`. في السجل سطر «[نسخ احتياطي] على PostgreSQL تأخذ النسخة خدمة pgbackup.»، ثم شغّل خدمة النسخ (`docs/user-guide.md` ٦-ز) بـ `PGBACKUP_URL` و`PG_MAJOR` على نسخة خادم Supabase.
 8. **التحقق:** الصفحة تفتح، وتسجيل متجر تجريبي والدخول والبيع يعملون، و`GET /audit/verify` سليم، ولوحة المنصة تعرض المتجر. ثم أنشئ مالك المنصة (القسم 4).
 
+**مشروع Supabase التجريبي قبل الإنتاج:** الخطوات 2 إلى 5 و8، ومعها فحوص SEC-9 الخاصة بـ Supabase (صلاحيات `anon` و`authenticated`، ومن يتجاوز RLS، و`set_config(…, true)` على Supavisor) وPERF-5 عبر الشبكة ونسخة `pg_dump`، يشغّلها سير العمل `.github/workflows/supabase-test.yml` بالسكربت `scripts/supabase-test-run.mjs`، يدوياً وحده (`workflow_dispatch`). وسلسلة الاتصال سرّ `SUPABASE_TEST_DB_URL` في بيئة `supabase-test` يضعه المالك بنفسه في إعدادات GitHub (Session pooler، المنفذ 5432، `sslmode=require`)، ويُستحسن أن يكون المالك مراجعاً مطلوباً في تلك البيئة. والمستودع عام فسجلّه عام: يخفي السكربت كل أجزاء السلسلة أولاً ولا يطبع إلا نجح/فشل ورموزاً قصيرة وأرقام القياس، وكلمة مرور `dhahab_server` تُولَّد في التشغيل وتُستعمل فيه وحده. وقياس RLS يعمل في مخطط مؤقت (`bench/rls-cost.mjs --schema`) يُحذف في النهاية، لأن مستخدم Supabase قد لا يُنشئ قاعدة.
+
 **رسائل رفض الإقلاع على PostgreSQL** (في السجل، والخادم يخرج):
 - «APP_DATABASE_URL ليس سلسلة اتصال PostgreSQL صالحة»: السلسلة لا تبدأ بـ `postgres://` أو `postgresql://`.
 - «APP_DATABASE_URL مضبوط وفي DB_FILE قاعدة SQLite موجودة»: الخطوة 6.
