@@ -198,8 +198,8 @@ test('parity: through cross(), each function returns exactly the rows of the SQL
       }
       assert.equal(Boolean(how === 'one' ? viaFn : viaFn.length), found, `${fn}(${fnArgs}): finds rows or not, as the case says`);
     }
-    const reads = Object.keys(CROSS_FUNCTIONS).filter((f) => f !== 'dhahab_bootstrap_partners' && f !== 'dhahab_snap_insert').sort();
-    assert.deepEqual([...tested].sort(), reads, 'every read function has a parity case (the bootstrap step is compared in context-billing-admin, the snapshot insert in snapshots-schema)');
+    const reads = Object.keys(CROSS_FUNCTIONS).filter((f) => f !== 'dhahab_bootstrap_partners' && f !== 'dhahab_snap_insert' && f !== 'dhahab_schema_state').sort();
+    assert.deepEqual([...tested].sort(), reads, 'every read function has a parity case (the bootstrap step is compared in context-billing-admin, the snapshot insert in snapshots-schema, the schema state, which has no SQLite statement, in pg-boot)');
   });
 });
 

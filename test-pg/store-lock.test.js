@@ -10,7 +10,7 @@
 //  4. withStoreTx makes the lock the first statement of a root tx, nests as a savepoint under a parent that locked the same
 //     store, and refuses (before any statement) a parent that locked nothing or another store;
 //  5. the same helpers run on SQLite (dialect 'sqlite', the lock statement without FOR);
-//  6. the test seams bindClient and wrapNewClients are never called by production code.
+//  6. the test seams bindClient and wrapNewClients are never called by production code, except the one bindClient in lib/db/open.ts (PG.1).
 if (!process.env.DATABASE_URL) {
   console.error('test:pg needs DATABASE_URL, e.g. DATABASE_URL=postgres://postgres@localhost:5432/postgres npm run test:pg');
   process.exit(1);
@@ -264,12 +264,17 @@ test('SQLite: withStoreTx runs on the SQLite adapter with the lock statement wit
   assert.equal(seen[0], LOCK_SQL.sqlite);
 });
 
-test('bindClient and wrapNewClients are test seams: no production file calls them (only lib/db/client-of.ts defines them)', () => {
+test('bindClient and wrapNewClients are test seams: no production file calls them (only lib/db/client-of.ts defines them), but lib/db/open.ts binds the PostgreSQL client once (PG.1)', () => {
   const offenders = [];
   for (const f of productionFiles(ROOT)) {
-    const rel = path.relative(ROOT, f);
+    const rel = path.relative(ROOT, f), src = fs.readFileSync(f, 'utf8');
     if (rel === path.join('lib', 'db', 'client-of.ts')) continue;
-    if (/\b(bindClient|wrapNewClients)\b/.test(fs.readFileSync(f, 'utf8'))) offenders.push(rel);
+    if (rel === path.join('lib', 'db', 'open.ts')) { // PG.1: the one production seam, the server's own handle on PostgreSQL
+      assert.equal((src.match(/\bbindClient\(/g) || []).length, 1, 'open.ts binds exactly once');
+      assert.doesNotMatch(src, /\bwrapNewClients\b/);
+      continue;
+    }
+    if (/\b(bindClient|wrapNewClients)\b/.test(src)) offenders.push(rel);
   }
   assert.ok(productionFiles(ROOT).length > 20, 'the scan saw the production files');
   assert.deepEqual(offenders, []);
