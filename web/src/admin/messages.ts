@@ -106,8 +106,8 @@ export function targetText(tv: Target, planName: (c: string) => string, stateNam
   return t('adm_messages_m.34') + ' ' + (x.stores as string[]).length;
 }
 /** نصوص الرسائل التلقائية قبل الطلب، كـ setSettings في الخادم. */
-export function lifeProblem(texts: Record<string, string>): string {
-  for (const [k, l] of Object.entries(LIFE)) {
+export function lifeProblem(texts: Record<string, string>, labels: Record<string, string> = LIFE): string { // L.12.19: والكوردية بتسمياتها
+  for (const [k, l] of Object.entries(labels)) {
     const v = (texts[k] ?? '').trim();
     if (!v || v.length > LIFE_MAX || MARKUP.test(v) || /[\u0000-\u001f\u007f]/.test(v)) return t('adm_messages_m.35', { l, LIFE_MAX }); // كرسالة setSettings بالتسمية بدل المفتاح
   }

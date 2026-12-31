@@ -18,6 +18,7 @@ import { withStoreTx } from '../db/store-lock.ts';
 import { cross } from '../db/cross-store.ts';
 import { pageOf } from './cursor.ts';
 import { srv, type SrvText } from '../i18n/srv.ts';
+import { LIFE_TITLE_CKB, REFUND_DECISION_CKB } from '../i18n/life-ckb.ts';
 
 type Rec = Record<string, any>;
 const DAY = 86400e3;
@@ -269,22 +270,23 @@ export function stateEvents(sub: Rec, st: Rec, now: number): [string, number, nu
   return out;
 }
 
-async function putLife(db: any, store: string, event: string, period: string | number, text: string, ends: number | null, now: number) {
-  const r = await clientOf(db).run('INSERT INTO platform_messages(id,title,body,kind,target,starts_at,ends_at,dismissible,status,source,lifecycle_key,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,1,?,?,?,?,?,?) ON CONFLICT(lifecycle_key) DO NOTHING',
-    [crypto.randomUUID(), LIFE_TITLE[event], text, LIFE_KIND[event], JSON.stringify({ stores: [store] }), now, ends != null && ends > now ? ends : null, 'scheduled', 'lifecycle', lifeKey(store, event, period), 'system', now, now]);
+// L.12.19: والعنوان والنص بالكوردية معاً في title_ckb وbody_ckb (0023)، فيراهما المتجر الذي يستعمل الكوردية
+async function putLife(db: any, store: string, event: string, period: string | number, text: string, textCkb: string, ends: number | null, now: number) {
+  const r = await clientOf(db).run('INSERT INTO platform_messages(id,title,body,kind,target,starts_at,ends_at,dismissible,status,source,lifecycle_key,created_by,created_at,updated_at,title_ckb,body_ckb) VALUES(?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?) ON CONFLICT(lifecycle_key) DO NOTHING',
+    [crypto.randomUUID(), LIFE_TITLE[event], text, LIFE_KIND[event], JSON.stringify({ stores: [store] }), now, ends != null && ends > now ? ends : null, 'scheduled', 'lifecycle', lifeKey(store, event, period), 'system', now, now, LIFE_TITLE_CKB[event], textCkb]);
   return Number(r.changes);
 }
 
 /** مهمة رسائل الدورة: تكتب الجديد، وتلغي رسالة حالة زال سببها. تعيد عدد ما كتبت وما ألغت. */
 export async function lifecycleTick(db: any, now: number = Date.now()) {
-  const S: Rec = await billing.getSettings(db), T: Rec = S.lifecycle_texts, c = clientOf(db);
+  const S: Rec = await billing.getSettings(db), T: Rec = S.lifecycle_texts, K: Rec = S.lifecycle_texts_ckb, c = clientOf(db);
   let wrote = 0, cancelled = 0;
   const valid = new Set<string>();
   for (const sub of (await cross(c, 'all', 'dhahab_subscriptions_all', [], 'SELECT * FROM subscriptions', [])) as Rec[]) {
     const st = billing.computeStatus({ ...sub, suspended: !!sub.suspended, cancel_at_period_end: !!sub.cancel_at_period_end }, S, now);
     for (const [ev, period, ends] of stateEvents(sub, st, now)) {
       valid.add(lifeKey(sub.store_id, ev, period));
-      wrote += await putLife(db, sub.store_id, ev, period, T[ev], ends, now);
+      wrote += await putLife(db, sub.store_id, ev, period, T[ev], K[ev], ends, now);
     }
   }
   for (const m of (await c.all("SELECT id, lifecycle_key FROM platform_messages WHERE source='lifecycle' AND status='scheduled' ORDER BY id")) as Rec[]) {
@@ -296,11 +298,12 @@ export async function lifecycleTick(db: any, now: number = Date.now()) {
   const since = now - LIFE_WINDOW;
   for (const o of (await cross(c, 'all', 'dhahab_life_orders', [since], "SELECT id, store_id, status, decision_reason, decided_at FROM payment_orders WHERE status IN ('approved','rejected') AND decided_at>=? ORDER BY decided_at NULLS FIRST, id", [since])) as Rec[]) {
     const ev = o.status === 'approved' ? 'pay_ok' : 'pay_no';
-    wrote += await putLife(db, o.store_id, ev, o.id, fill(T[ev], { 'السبب': o.decision_reason }), o.decided_at + LIFE_WINDOW, now);
+    wrote += await putLife(db, o.store_id, ev, o.id, fill(T[ev], { 'السبب': o.decision_reason }), fill(K[ev], { 'السبب': o.decision_reason }), o.decided_at + LIFE_WINDOW, now);
   }
   for (const r of (await cross(c, 'all', 'dhahab_life_refunds', [since], "SELECT id, store_id, status, decision_reason, updated_at FROM refund_requests WHERE status IN ('approved','rejected') AND updated_at>=? ORDER BY updated_at, id", [since])) as Rec[]) {
     const decision = r.status === 'approved' ? 'قُبل' + (r.decision_reason ? '، ' + r.decision_reason : '') : 'رُفض' + (r.decision_reason ? '، ' + r.decision_reason : '');
-    wrote += await putLife(db, r.store_id, 'refund', r.id + ':' + r.status, fill(T.refund, { 'القرار': decision }), r.updated_at + LIFE_WINDOW, now);
+    const decisionCkb = REFUND_DECISION_CKB[r.status === 'approved' ? 'approved' : 'rejected'] + (r.decision_reason ? '\u060c ' + r.decision_reason : ''); // فاصلة عربية
+    wrote += await putLife(db, r.store_id, 'refund', r.id + ':' + r.status, fill(T.refund, { 'القرار': decision }), fill(K.refund, { 'القرار': decisionCkb }), r.updated_at + LIFE_WINDOW, now);
   }
   return { wrote, cancelled };
 }
