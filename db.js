@@ -28,6 +28,7 @@ const EXTRA = {
   audit: ['branch_id TEXT'], conflicts: ['branch_id TEXT'], // BM.4 (0015_branch_scope.sql): فرع السجل والتعارض
   branches: ['no INTEGER'], // INV.2 (0016_doc_counters.sql): رقم الفرع في رقم الفاتورة، والرئيسي 1 بلا قيمة
   platform_messages: ['title_ckb TEXT', 'body_ckb TEXT'], // L.12.18 (0023_message_ckb.sql): العنوان والنص بالكردية، اختياريان معاً
+  payment_orders: ['list_price_iqd INTEGER', 'discount_iqd INTEGER NOT NULL DEFAULT 0', 'coupon_code TEXT'], // C.1 (0026_coupons.sql): خصم الكوبون على الطلب
 };
 const cols = (t) => EXTRA[t].map((c) => ', ' + c).join('');
 
@@ -253,7 +254,7 @@ CREATE TABLE IF NOT EXISTS payment_orders(
   id TEXT PRIMARY KEY, store_id TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('subscribe','renew','upgrade')), plan_id TEXT NOT NULL, period TEXT NOT NULL,
   amount_iqd INTEGER NOT NULL CHECK(amount_iqd >= 0), price_snapshot TEXT NOT NULL DEFAULT '{}',
   status TEXT NOT NULL CHECK(status IN ('pending','submitted','approved','rejected','expired','cancelled')), provider TEXT NOT NULL DEFAULT 'manual', provider_ref TEXT, idempotency_key TEXT,
-  created_by TEXT, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, submitted_at INTEGER, decided_at INTEGER, decided_by TEXT, decision_reason TEXT, receipt_no TEXT);
+  created_by TEXT, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, submitted_at INTEGER, decided_at INTEGER, decided_by TEXT, decision_reason TEXT, receipt_no TEXT${cols('payment_orders')});
 CREATE UNIQUE INDEX IF NOT EXISTS ux_pay_idem ON payment_orders(store_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
 CREATE INDEX IF NOT EXISTS ix_pay_status ON payment_orders(status, created_at);
 CREATE INDEX IF NOT EXISTS ix_pay_store ON payment_orders(store_id, created_at);
@@ -265,6 +266,30 @@ CREATE TABLE IF NOT EXISTS receipts(no TEXT PRIMARY KEY, store_id TEXT NOT NULL,
 CREATE TRIGGER IF NOT EXISTS rcpt_no_update BEFORE UPDATE ON receipts BEGIN SELECT RAISE(ABORT,'receipts are immutable'); END;
 CREATE TRIGGER IF NOT EXISTS rcpt_no_delete BEFORE DELETE ON receipts BEGIN SELECT RAISE(ABORT,'receipts are immutable'); END;
 CREATE TABLE IF NOT EXISTS receipt_counters(year INTEGER PRIMARY KEY, last INTEGER NOT NULL);
+-- C.1 (0026_coupons.sql): subscription coupons. A coupon is platform data, deactivated and never deleted, its terms locked after the
+-- first reservation; a reservation is a store row that only moves reserved -> used or released, never deleted, one open or used per store
+CREATE TABLE IF NOT EXISTS coupons(
+  id TEXT PRIMARY KEY, code TEXT UNIQUE NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('percent','fixed')), value INTEGER NOT NULL CHECK(value > 0),
+  max_uses INTEGER NOT NULL CHECK(max_uses > 0), reserved INTEGER NOT NULL DEFAULT 0 CHECK(reserved >= 0), used INTEGER NOT NULL DEFAULT 0 CHECK(used >= 0),
+  plan_ids TEXT NOT NULL DEFAULT '[]', periods TEXT NOT NULL DEFAULT '[]', expires_on TEXT, active INTEGER NOT NULL DEFAULT 1, note TEXT NOT NULL DEFAULT '',
+  created_by TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+  CHECK(reserved + used <= max_uses), CHECK(kind <> 'percent' OR value <= 100));
+CREATE TRIGGER IF NOT EXISTS cpn_terms BEFORE UPDATE ON coupons WHEN OLD.reserved + OLD.used > 0 AND (NEW.code IS NOT OLD.code OR NEW.kind IS NOT OLD.kind
+  OR NEW.value IS NOT OLD.value OR NEW.plan_ids IS NOT OLD.plan_ids OR NEW.periods IS NOT OLD.periods) BEGIN SELECT RAISE(ABORT,'coupon terms are locked after first use'); END;
+CREATE TRIGGER IF NOT EXISTS cpn_no_delete BEFORE DELETE ON coupons BEGIN SELECT RAISE(ABORT,'coupons are deactivated, never deleted'); END;
+CREATE TABLE IF NOT EXISTS coupon_redemptions(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, coupon_id TEXT NOT NULL REFERENCES coupons(id), store_id TEXT NOT NULL REFERENCES stores(id),
+  order_id TEXT NOT NULL UNIQUE REFERENCES payment_orders(id), status TEXT NOT NULL CHECK(status IN ('reserved','used','released')),
+  list_price_iqd INTEGER NOT NULL CHECK(list_price_iqd > 0), discount_iqd INTEGER NOT NULL CHECK(discount_iqd > 0 AND discount_iqd < list_price_iqd),
+  created_at INTEGER NOT NULL, decided_at INTEGER);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_coupon_store ON coupon_redemptions(coupon_id, store_id) WHERE status IN ('reserved','used');
+CREATE INDEX IF NOT EXISTS ix_coupon_red_store ON coupon_redemptions(store_id, status);
+CREATE INDEX IF NOT EXISTS ix_coupon_red_coupon ON coupon_redemptions(coupon_id, created_at);
+CREATE TRIGGER IF NOT EXISTS cred_move BEFORE UPDATE ON coupon_redemptions WHEN NOT (OLD.status = 'reserved' AND NEW.status IN ('used','released')
+  AND NEW.id = OLD.id AND NEW.coupon_id = OLD.coupon_id AND NEW.store_id = OLD.store_id AND NEW.order_id = OLD.order_id
+  AND NEW.list_price_iqd = OLD.list_price_iqd AND NEW.discount_iqd = OLD.discount_iqd AND NEW.created_at = OLD.created_at)
+  BEGIN SELECT RAISE(ABORT,'coupon redemptions only move from reserved to used or released'); END;
+CREATE TRIGGER IF NOT EXISTS cred_no_delete BEFORE DELETE ON coupon_redemptions BEGIN SELECT RAISE(ABORT,'coupon redemptions are kept'); END;
 CREATE TABLE IF NOT EXISTS refund_requests(
   id TEXT PRIMARY KEY, store_id TEXT NOT NULL, order_id TEXT NOT NULL, reason TEXT NOT NULL CHECK(reason IN ('duplicate','wrong_amount','outage')), details TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL CHECK(status IN ('new','approved','rejected')), decided_by TEXT, decision_reason TEXT, refund_amount INTEGER, refund_method TEXT, refund_ref TEXT, refunded_at INTEGER,

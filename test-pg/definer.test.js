@@ -72,6 +72,9 @@ async function seed(ha, sql) {
   await sql`INSERT INTO sale_returns (id, store_id, no, invoice_id, t, by, total, verify_token) VALUES ('ret-1', 'S1', 'R1', 'inv-1', ${Date.now() - 3600e3}, 'م', 0, ${TOKEN_RET})`; // L.13.3
   await sql`INSERT INTO audit (store_id, t, type, actor, det, prev, hash) VALUES ('S1', 5, 'x', 'م', 'd', 'GENESIS', 'h')`;
   await sql`INSERT INTO store_meta (store_id, tags, governorate) VALUES ('S1', '["vip"]', 'بغداد')`;
+  // C.1 (0026): a coupon held by po-1 of S1
+  await sql`INSERT INTO coupons (id, code, kind, value, max_uses, reserved, created_at, updated_at) VALUES ('c1', 'SEED10', 'percent', 10, 5, 1, 1, 1)`;
+  await sql`INSERT INTO coupon_redemptions (coupon_id, store_id, order_id, status, list_price_iqd, discount_iqd, created_at) VALUES ('c1', 'S1', 'po-1', 'reserved', 1000, 100, 7)`;
   // P4-S.1: two messages, delivered to both stores, read in both and dismissed in one
   for (const id of ['m1', 'm2']) await sql`INSERT INTO platform_messages (id, title, body, kind, starts_at, status, created_at, updated_at) VALUES (${id}, 'عنوان', 'نص', 'info', 1, 'active', 1, 1)`;
   for (const st of ['S1', 'S2']) {
@@ -138,6 +141,9 @@ const CASES = () => [
   ['all', 'dhahab_snap_revs', ['S1', '2026-12-24'], 'SELECT * FROM store_daily_snapshots WHERE store_id=? AND day=? ORDER BY rev', ['S1', '2026-12-24']],
   // P4-S.1 (0007): the counts per platform message (seeded below)
   ['all', 'dhahab_msg_stats', [], "SELECT m.id message_id, (SELECT COUNT(*) FROM message_deliveries d WHERE d.message_id=m.id) delivered, (SELECT COUNT(*) FROM message_reads r WHERE r.message_id=m.id AND r.action='read') readers, (SELECT COUNT(*) FROM message_reads r WHERE r.message_id=m.id AND r.action='dismissed') dismissed FROM platform_messages m ORDER BY m.id", []],
+  // C.1 (0026): the console's history of one coupon
+  ['all', 'dhahab_admin_coupon_uses', ['c1'], 'SELECT r.store_id, s.name store_name, r.order_id, r.status, r.list_price_iqd, r.discount_iqd, r.created_at, r.decided_at FROM coupon_redemptions r JOIN stores s ON s.id=r.store_id WHERE r.coupon_id=? ORDER BY r.created_at DESC, r.id DESC LIMIT 200', ['c1']],
+  ['all', 'dhahab_admin_coupon_uses', ['none'], 'SELECT r.store_id, s.name store_name, r.order_id, r.status, r.list_price_iqd, r.discount_iqd, r.created_at, r.decided_at FROM coupon_redemptions r JOIN stores s ON s.id=r.store_id WHERE r.coupon_id=? ORDER BY r.created_at DESC, r.id DESC LIMIT 200', ['none'], false],
   // P4-S.3 (0008): the decisions the lifecycle messages read since a time
   ['all', 'dhahab_life_orders', [0], "SELECT id, store_id, status, decision_reason, decided_at FROM payment_orders WHERE status IN ('approved','rejected') AND decided_at>=? ORDER BY decided_at NULLS FIRST, id", [0]],
   ['all', 'dhahab_life_orders', [32], "SELECT id, store_id, status, decision_reason, decided_at FROM payment_orders WHERE status IN ('approved','rejected') AND decided_at>=? ORDER BY decided_at NULLS FIRST, id", [32], false],

@@ -42,7 +42,7 @@ const PLAIN = TABLES.filter((t) => t !== 'stores' && t !== 'payment_submissions'
 // P5-S1.1 (0006): platform data with a store_id under RLS, with no policy and no privilege for the application; its functions alone
 const PLATFORM_RLS = ['store_daily_snapshots'];
 const NO_UPDATE = new Set(['platform_audit', 'audit', 'invoices', 'invoice_lines', 'receipts', 'subscription_events', 'message_deliveries', 'message_reads', 'user_names', 'sale_returns', 'sale_return_lines']); // INV.4: the sale returns // P4-S.1: the message tables; BM.2: user_names
-const NO_DELETE = new Set(['plans', 'plan_prices', 'platform_settings', 'platform_admins', 'legal_documents', 'payment_methods', 'receipt_counters', 'platform_messages', 'doc_counters']); // INV.2: a counter row is never deleted
+const NO_DELETE = new Set(['plans', 'plan_prices', 'platform_settings', 'platform_admins', 'legal_documents', 'payment_methods', 'receipt_counters', 'platform_messages', 'doc_counters', 'coupons', 'coupon_redemptions']); // C.1: no coupon or reservation is deleted // INV.2: a counter row is never deleted
 const asApp = (name) => postgres(URL_, { database: name, max: 1, connection: { role: APP }, onnotice: () => {} });
 // One transaction as dhahab_app in the context of `store` (or none), always rolled back.
 const ROLLBACK = new Error('rollback');
@@ -66,7 +66,7 @@ test('catalogue: RLS (ENABLE and FORCE) with the app and migrator policies on ex
     const pol = await sql`SELECT tablename, policyname, roles::text[] roles, cmd, permissive FROM pg_policies WHERE schemaname='public' ORDER BY tablename, policyname`;
     // PR 4.8 (0003 and 0004): the owner of the DEFINER functions reads the tables they read, through a SELECT policy of its own, and
     // inserts for the start-up partner assignment alone (definer_bootstrap)
-    const DEFINER_READS = new Set(['api_keys', 'audit', 'branches', 'conflicts', 'customers', 'invoices', 'items', 'message_deliveries', 'message_reads', 'payment_orders', 'payment_submissions', 'receipts',
+    const DEFINER_READS = new Set(['api_keys', 'audit', 'branches', 'conflicts', 'coupon_redemptions', 'customers', 'invoices', 'items', 'message_deliveries', 'message_reads', 'payment_orders', 'payment_submissions', 'receipts',
       'refund_requests', 'sale_returns', 'store_meta', 'stores', 'subscription_events', 'subscriptions', 'users', 'workshops']); // P4-S.1: the message counts (dhahab_msg_stats); L.13.3: sale_returns (0024, dhahab_receipt_by_token)
     const DEFINER_INSERTS = new Set(['subscription_events', 'subscriptions']);
     for (const t of TABLES) {
@@ -126,7 +126,7 @@ test('as dhahab_app, statements without a store_id condition see and change only
         assert.equal((await inStore(app, null, (tx) => tx.unsafe(`SELECT COUNT(*)::int n FROM ${ident(t)}`)))[0].n, 0, `${t}: no context, no row`);
         assert.equal((await inStore(app, '', (tx) => tx.unsafe(`SELECT COUNT(*)::int n FROM ${ident(t)}`)))[0].n, 0, `${t}: an empty context, no row`);
       }
-      assert.equal(PLAIN.length, 40); // M3.4c.0: item_labels (0005_labels.sql); P4-S.1: message_deliveries and message_reads (0007); BM.2: user_names (0014); INV.2: doc_counters (0016); INV.4: sale_returns and sale_return_lines (0017)
+      assert.equal(PLAIN.length, 41); // C.1: coupon_redemptions (0026); M3.4c.0: item_labels (0005_labels.sql); P4-S.1: message_deliveries and message_reads (0007); BM.2: user_names (0014); INV.2: doc_counters (0016); INV.4: sale_returns and sale_return_lines (0017)
       // with data in both stores (withDb): items, branches, workshops, suppliers, origins, price_history, subscriptions
       for (const t of ['items', 'branches', 'workshops', 'suppliers', 'origins', 'price_history', 'subscriptions']) {
         assert.equal((await sql.unsafe(`SELECT COUNT(DISTINCT store_id)::int n FROM ${ident(t)}`))[0].n, 2, `${t} has rows of both stores`);
