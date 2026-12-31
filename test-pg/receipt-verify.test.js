@@ -205,3 +205,19 @@ test('a store in the Kurdistan Region: the page in Kurdish, then Arabic', async 
     assert.ok(none.html.includes('لم يُعثر على هذا الإيصال') && !/[ەڕێۆ]/.test(none.html), 'no store found: Arabic');
   } finally { x.close(); }
 });
+
+// L.13.3b: the code made on the device, and its link
+test('the device makes a fresh 32-hex code each time, and the link is the server\'s own /r/ page', () => {
+  const V = require('../web/src/invoice/verify.ts');
+  const seen = new Set();
+  for (let i = 0; i < 200; i++) { const t = V.newVerifyToken(); assert.match(t, V.VERIFY_RE); seen.add(t); }
+  assert.equal(seen.size, 200, 'no repeat');
+  const t = V.newVerifyToken();
+  assert.equal(V.verifyUrl(t, 'https://dhahab.example/'), 'https://dhahab.example/r/' + t);
+  assert.equal(V.verifyUrl(t, 'http://localhost:8080'), 'http://localhost:8080/r/' + t);
+  for (const bad of [null, undefined, '', 'abc', t.toUpperCase(), 42]) assert.equal(V.verifyUrl(bad, 'https://x'), null, String(bad));
+  const Q = require('../web/src/labels/qr.ts'), A = require('../web/src/admin/admins.ts');
+  assert.equal(A.qrPath, Q.qrPath, 'the console draws with the same helper');
+  const q = Q.qrPath(V.verifyUrl(t, 'https://dhahab.example'));
+  assert.ok(q && q.size > 8 && q.d.startsWith('M'), 'the link fits a QR');
+});

@@ -482,7 +482,9 @@ const saleState = (over = {}) => ({
   ...over,
 });
 // INV.6: الفاتورة المحلية تحمل أيضاً طريقة العرض وبيانات البطاقة والفرع للطباعة، وليست في القديمة؛ تُفحص وحدها (extras).
-const strip = (inv) => { const { op_id, t, print_mode, card_bank, card_last4, branch_id, ...rest } = inv; return rest; };
+const strip = (inv) => { const { op_id, t, print_mode, card_bank, card_last4, branch_id, verify_token, ...rest } = inv; return rest; };
+// L.13.3b: the receipt's verification code is new in the payload and the local invoice (core.js had none): the same 32-hex code in both
+const noVt = (op, inv) => { const { verify_token, ...payload } = op.payload; assert.match(verify_token, /^[0-9a-f]{32}$/); assert.equal(inv.verify_token, verify_token, 'the local invoice prints the code it sent'); return payload; };
 const extras = (inv) => [inv.print_mode, inv.card_bank, inv.card_last4, inv.branch_id];
 const oldSet = (dom, s) => ev(dom, `syncing=true;D.auth.user.name=${JSON.stringify(s.auth.user.name)};D.items=${JSON.stringify(s.items)};D.prices=${JSON.stringify(s.prices)};D.ptk=${JSON.stringify(s.ptk)};D.wages=${JSON.stringify(s.wages)};D.st=${JSON.stringify(s.st)};D.outbox=[];D.invL=[];D.auL=[]`);
 const newStorage = (s) => memStorage({ [C.KEY]: JSON.stringify({ ...C.defaults(), ...s }) });
@@ -509,7 +511,7 @@ test('sell() queues the sale, its description and its local invoice as core.js d
     const un = c0.ids.includes('it-s3'), prev = after.outbox[after.outbox.length - 2] || null;
     assert.equal(!!prev && prev.type === 'attempt.log', un, 'logged only for an unstamped piece: ' + JSON.stringify(c0));
     if (un) { assert.deepEqual([prev.type, prev.payload], [old.prev.type, old.prev.payload]); assert.deepEqual([after.auL[1].type, after.auL[1].det], [old.au1.type, old.au1.det]); assert.equal(after.auL[1].type, 'تنبيه وسم'); }
-    assert.deepEqual([op.type, op.payload], [old.op.type, old.op.payload], JSON.stringify(c0));
+    assert.deepEqual([op.type, noVt(op, inv)], [old.op.type, old.op.payload], JSON.stringify(c0));
     assert.deepEqual([after.auL[0].type, after.auL[0].det], [old.au.type, old.au.det]);
     assert.deepEqual(strip(inv), strip(old.inv));
     assert.deepEqual(strip(after.invL[0]), strip(old.inv), 'the local invoice is in invL');
@@ -557,7 +559,7 @@ test('buyScrap() queues scrap.buy, its scrap item and its local invoice as exBuy
     assert.equal(S.scrapProblem(s, sc), null);
     const storage = newStorage(s), { op, inv } = S.buyScrap(storage, s, sc), after = C.load(storage);
     assert.equal(old.ex, old.op.op_id, 'step 2 sells with this operation');
-    assert.deepEqual([op.type, op.payload], [old.op.type, old.op.payload], JSON.stringify(x));
+    assert.deepEqual([op.type, noVt(op, inv)], [old.op.type, old.op.payload], JSON.stringify(x));
     assert.deepEqual([after.auL[0].type, after.auL[0].det], [old.au.type, old.au.det]);
     const norm = (v, id) => JSON.parse(JSON.stringify(v).split(id).join('OP').split(id.slice(0, 6)).join('OP6'));
     const { gp_t: a, ...l1 } = old.inv.lines[0], { gp_t: b, ...l2 } = inv.lines[0];

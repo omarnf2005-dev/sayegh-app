@@ -98,6 +98,9 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.ok(nt.textContent.includes('المبلغ المردود نقداً'+FM.f(ret1.total)+' د.ع'));
  assert.equal(s.$('#rn_line').textContent,'يُردّ المبلغ نقداً الآن، وتعود القطع إلى المخزون. لا تُعدَّل فاتورة البيع، ويُكتب مرتجع برقم جديد.','the owner\'s line');
  assert.ok(nt.textContent.includes('نسخة رقمية غير قابلة للتعديل.')&&nt.classList.contains('print-area'));
+ // L.13.3b: رمز التحقق على مستند المرتجع، من الخادم (المرتجع لا يُطبع قبل رقمه)
+ {const vq=nt.querySelector('[data-verify]');assert.ok(vq&&vq.querySelector('svg path'),'the QR on the return note');const tok=vq.dataset.verify.split('/r/')[1];assert.match(tok,/^[0-9a-f]{32}$/);
+  const vh=await (await fetch(vq.dataset.verify)).text();assert.ok(vh.includes('مرتجع بيع')&&vh.includes('رقم '+ret1.no),'its page');}
  let printed=0;s.w.print=()=>{printed++};await s.press(s.btn('طباعة',nt));assert.equal(printed,1);
  await s.press(s.btn('رجوع إلى الفواتير',nt));assert.ok(await until(()=>s.row(sale2.op_id)&&!s.$('section[aria-labelledby="rn_t"]')),'back to the list');
  // 4) الفاتورة المحلية بلا رقم لا تُرجع

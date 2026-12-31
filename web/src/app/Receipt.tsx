@@ -21,13 +21,15 @@ import { useCur } from './currency.ts';
 import { t } from '../i18n/t.ts';
 import { it } from '../invoice/lang.ts';
 import { useInvLang } from './useInvLang.ts';
+import { VerifyQr } from './VerifyQr.tsx';
 
 type Line = { item: { id?: string; name: string; w: number; k: number; origin: string; note?: string }; gp: number; gp_t?: number; metal: number; wage: number; stamp: number; total: number };
 export type Invoice = {
   op_id: string; no: string | null; type: 'sale' | 'scrap'; t: number; by: string; lines: Line[]; total: number;
   pay: string; card_no?: string; customer?: { name: string; id_no: string } | null; cust_id?: string | null;
   print_mode?: string; card_bank?: string | null; card_last4?: string | null; branch_id?: string | null;
-  returns?: { no: string; t: number; total: number; items: string[] }[]; // INV.4: مع /invoices?op=1
+  verify_token?: string | null; // L.13.3: رمز التحقق، من الجهاز أو من /invoices?op=1
+  returns?: { no: string; t: number; total: number; items: string[]; verify_token?: string }[]; // INV.4: مع /invoices?op=1
 };
 
 
@@ -40,6 +42,7 @@ export function Receipt({ inv, onClose, closeLabel = t('common.close') }: { inv:
   // الخادم (op_id في /invoices?op=1 منذ M3.4.4). وإن أُرسلت العملية ولم تُقرأ فاتورتها بعد فلا رقم: «يظهر الرقم في الفواتير».
   const no = inv.no || all.find((x) => x.op_id === inv.op_id && x.no)?.no || null, sc = inv.type === 'scrap';
   const queued = (Array.isArray(s.outbox) ? s.outbox : []).some((o) => o.op_id === inv.op_id);
+  const vt = inv.verify_token || all.find((x) => x.op_id === inv.op_id && x.verify_token)?.verify_token || null; // L.13.3b
   // M3.4.2: «شكر عبر واتساب» لفاتورة بيع مرتبطة بزبون، لغير المحاسب، كما waThanks (القرار 10)، برقم الفاتورة الذي يعرضه الإيصال وحده.
   const thanks = !sc && !!inv.cust_id && s.auth?.user.role !== 'accountant';
   const thank = () => {
@@ -88,6 +91,7 @@ export function Receipt({ inv, onClose, closeLabel = t('common.close') }: { inv:
       {no ? null : <p className="whitespace-pre-line text-[13px] text-muted">{T('receipt.26')}</p>}
       <p className="whitespace-pre-line text-[13px] text-muted">{T('receipt.27')}</p>
       {st.price_source === 'iqwealth' ? <p className="text-[13px] text-muted">{T('receipt.28')}</p> : null}
+      <VerifyQr token={vt} l={L} />
       {sent ? <div className="no-print"><Alert tone={sent.ok ? 'ok' : 'bad'}>{sent.message}</Alert></div> : null}
       <div className="no-print mt-2 grid grid-cols-2 gap-2">
         <Button tone="primary" onClick={() => print()}>{t('receipt.29')}</Button>

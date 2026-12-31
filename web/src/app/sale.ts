@@ -10,6 +10,7 @@ import { f, CAR } from './format.ts';
 import { BLOCKED, expected, type Expected, g, type Item, SCRAP } from './items.ts';
 import { IQD } from './currency.ts';
 import { t } from '../i18n/t.ts';
+import { newVerifyToken } from '../invoice/verify.ts';
 
 export type Pay = 'cash' | 'card';
 /** السلة كما P0() في core.js: القطع، والدفع، ورقم عملية الجهاز، والأجور المعدّلة، والتأكيد، وعملية شراء الكسر في الاستبدال،
@@ -145,13 +146,14 @@ export function sell(storage: Storage, s: State, c: Cart): { op: Op; inv: Obj } 
   const bad = saleProblem(s, c);
   if (bad) throw new Error(bad);
   const ls = lines(s, c), { t: tv } = cartTotal(s, c), p = salePayload(s, c), ptk = obj(s.ptk), un = unstampedIn(s, c);
+  p.verify_token = newVerifyToken(); // L.13.3b: رمز التحقق على الورقة المطبوعة، دون اتصال أيضاً
   if (un.length) logAttempt(storage, 'unstamped', `${un.map((i) => i.name).join('، ')} · ${f(tv)} ${IQD} · بيعت رغم أنها غير موسومة`);
   const op = enqueue(storage, 'sale', p, undefined, t('sale_m.18', { v0: ls.map((l) => l.item.name).join('، '), v1: f(tv), IQD }));
   const inv: Obj = {
     op_id: op.op_id, no: null, type: 'sale', t: op.t, by: me(s),
     lines: ls.map((l) => ({ item: { ...l.item }, gp: l.gp, gp_t: ptk[String(l.item.k)], metal: l.price!.metal, wage: l.price!.wage, stamp: l.price!.stamp, total: l.price!.total })),
     total: tv, pay: c.pay, card_no: c.card, customer: (p.customer as Obj | undefined) || null, cust_id: c.cu || null,
-    print_mode: c.pm || 'detailed', card_bank: (p.card_bank as string | undefined) || null, card_last4: (p.card_last4 as string | undefined) || null, branch_id: ls[0]!.item.branch || (typeof s.myBr === 'string' && s.myBr ? s.myBr : 'main'),
+    print_mode: c.pm || 'detailed', card_bank: (p.card_bank as string | undefined) || null, card_last4: (p.card_last4 as string | undefined) || null, verify_token: p.verify_token, branch_id: ls[0]!.item.branch || (typeof s.myBr === 'string' && s.myBr ? s.myBr : 'main'),
   };
   update(storage, (x) => { x.invL.unshift(inv as never); x.items = withQueued(x.items, [op]); });
   return { op, inv };
@@ -191,12 +193,13 @@ export function buyScrap(storage: Storage, s: State, x: Scrap): { op: Op; inv: O
   if (bad) throw new Error(bad);
   const total = scrapTotal(x.w, x.price), p: Obj = { w: x.w, k: x.k, price: x.price, received: true }, cu = customerOf(s, x, total);
   if (cu) p.customer = cu;
+  p.verify_token = newVerifyToken(); // L.13.3b
   const op = enqueue(storage, 'scrap.buy', p, undefined, t('sale_m.25', { v0: g(x.w), k: x.k, v2: f(total), IQD }));
   const it = withQueued([], [op])[0]!;
   const inv: Obj = {
     op_id: op.op_id, no: null, type: 'scrap', t: op.t, by: me(s),
     lines: [{ item: it, gp: x.price, gp_t: op.t, metal: total, wage: 0, stamp: 0, total }], total, pay: 'cash', customer: cu,
-    print_mode: 'detailed', branch_id: typeof s.myBr === 'string' && s.myBr ? s.myBr : 'main',
+    print_mode: 'detailed', branch_id: typeof s.myBr === 'string' && s.myBr ? s.myBr : 'main', verify_token: p.verify_token,
   };
   update(storage, (y) => { y.invL.unshift(inv as never); y.items = withQueued(y.items, [op]); });
   return { op, inv };

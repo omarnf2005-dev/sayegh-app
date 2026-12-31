@@ -845,6 +845,7 @@ export const ar = {
   'receipt.28': 'أسعار الذهب: IQWealth — iraqsm.com',
   'receipt.29': 'طباعة',
   'receipt.30': 'شكر عبر واتساب',
+  'receipt.31': 'امسح الرمز للتحقق من هذا الإيصال',
   // web/src/app/Invoices.tsx
   'invoices.1': 'الفواتير',
   'invoices.2': 'آخر 7 أيام — نسخ غير قابلة للتعديل',

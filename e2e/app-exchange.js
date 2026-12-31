@@ -52,7 +52,7 @@ const fm=n=>Math.round(n).toLocaleString('en-US');
  assert.ok(s.text().includes(fm(Math.round(3.3*111780))+' د.ع'),'the price as the server computes it');
  // 3) الشراء دون اتصال: العملية كما exBuy والإيصال
  s.w.__off=true;await s.press(s.buy());assert.ok(await until(()=>/ورقة شراء كسر/.test(s.text())),'the receipt');
- const op=s.stored().outbox.at(-1);assert.deepEqual([op.type,op.payload],['scrap.buy',{w:3.3,k:21,price:111780,received:true}]);
+ const op=s.stored().outbox.at(-1);assert.match(op.payload.verify_token,/^[0-9a-f]{32}$/);assert.deepEqual([op.type,op.payload],['scrap.buy',{w:3.3,k:21,price:111780,received:true,verify_token:op.payload.verify_token}]);
  assert.equal(s.stored().auL[0].det,`3.3غ عيار 21 · ${fm(Math.round(3.3*111780))} د.ع`);assert.ok(/المدفوع للزبون/.test(s.text())&&/يُعطى الرقم النهائي عند المزامنة/.test(s.text()));
  assert.equal(s.stored().items[0].id,'ks-'+op.op_id,'the scrap item, as exBuy adds it');
  // 4) الخطوة الثانية في البيع بـ ex_op
@@ -77,7 +77,7 @@ const fm=n=>Math.round(n).toLocaleString('en-US');
  s=await screen(seedFor(r));assert.ok(await until(()=>s.stored().readSid));s.set('#ex_w','50');s.set('#ex_g','120000');
  assert.ok(await until(()=>/اسم الزبون ورقم هويته إلزاميان/.test(s.text())));s.click(s.box());await wait(80);assert.equal(s.buy().disabled,true,'blocked without the identity');
  s.set('#ex_cn',' أبو علي ');s.set('#ex_ci',' K-9 ');assert.ok(await until(()=>!s.buy().disabled));s.w.__off=true;await s.press(s.buy());assert.ok(await until(()=>/ورقة شراء كسر/.test(s.text())));
- assert.deepEqual(s.stored().outbox.at(-1).payload,{w:50,k:21,price:120000,received:true,customer:{name:'أبو علي',id_no:'K-9'}});
+ {const pl=s.stored().outbox.at(-1).payload;assert.match(pl.verify_token,/^[0-9a-f]{32}$/);assert.deepEqual(pl,{w:50,k:21,price:120000,received:true,customer:{name:'أبو علي',id_no:'K-9'},verify_token:pl.verify_token});}
  assert.ok(/الزبون: أبو علي/.test(s.text())&&/الهوية: K-9/.test(s.text()));s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.stored().outbox.length===0));s.w.close();
  C.enqueue(ns,'settings.set',{aml_enforce:false});await C.pushAll(ns,napi);
  s=await screen(seedFor(r));assert.ok(await until(()=>s.stored().readSid&&!s.stored().st.aml_enforce));s.set('#ex_w','50');s.set('#ex_g','120000');

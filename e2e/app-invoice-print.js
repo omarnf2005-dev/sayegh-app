@@ -72,11 +72,16 @@ const PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAA
  assert.equal(s.$('#rc_pay').textContent,'بطاقة: مصرف الرافدين · تنتهي بـ 4242 · عملية الجهاز POS-71 · القبض مؤكد ✓');
  assert.equal(s.$('#rc_policy').textContent,'الاستبدال خلال 7 أيام بالفاتورة');assert.ok(/نسخة رقمية غير قابلة للتعديل\./.test(s.rtext()));assert.equal(s.$('#rc_sign'),null,'no signature line on a sale');
  await s.press(s.btn('طباعة'));assert.equal(s.w.__printed,1);
+ // L.13.3b: رمز التحقق على الإيصال دون اتصال، بالرمز الذي في الحمولة، وسطر تحته
+ const vq=s.rc().querySelector('[data-verify]');assert.ok(vq&&vq.querySelector('svg path'),'the QR is on the paper');assert.equal(vq.dataset.verify,base+'/r/'+op.payload.verify_token);
+ assert.ok(vq.textContent.includes('امسح الرمز للتحقق من هذا الإيصال'));
  // 2) الإرسال: الرقم النهائي في الإيصال المفتوح، وما حُفظ في الخادم
  s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.stored().outbox.length===0&&/^رقم S-/.test(s.$('#rc_no').textContent)),'numbered');
  assert.ok(!s.rtext().includes('يُعطى الرقم النهائي'));
  const sv=(await call('GET','/invoices?op=1',null,r.token)).rows.find(x=>x.op_id===op.op_id);
- assert.deepEqual([sv.print_mode,sv.card_bank,sv.card_last4],['combined','مصرف الرافدين','4242'],'stored with the invoice');assert.equal(s.$('#rc_no').textContent,'رقم '+sv.no);
+ assert.deepEqual([sv.print_mode,sv.card_bank,sv.card_last4],['combined','مصرف الرافدين','4242'],'stored with the invoice');
+ assert.equal(sv.verify_token,op.payload.verify_token,'L.13.3b: the server kept the device\'s code');
+ {const vp=await fetch(base+'/r/'+sv.verify_token);assert.equal(vp.status,200);const vh=await vp.text();assert.ok(vh.includes('رقم '+sv.no)&&vh.includes('سارٍ')&&!vh.includes('سارة'),'the verification page');}assert.equal(s.$('#rc_no').textContent,'رقم '+sv.no);
  await s.press(s.btn('بيع جديد'));
  // 3) «مفصّلة» نقداً: سعر الغرام وتاريخه، والذهب والمصنعية والوسم
  await s.add(id.ear);s.click(s.box());assert.ok(await until(()=>!s.done().disabled));await s.press(s.done());assert.ok(await until(()=>s.rc()));
