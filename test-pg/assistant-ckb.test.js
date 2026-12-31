@@ -86,3 +86,10 @@ test('Arabic-Indic and Persian digits in a Kurdish question; an Arabic question 
   assert.notEqual(await ask('سعر عيار ٢١'), await ask('سعر عيار 21'), 'and is not folded: today\'s answer (all karats)');
   assert.equal(K.foldCkb('ئەمڕۆ کۆگا ٢١'), 'اهمرو كوگا 21');
 });
+
+test('the stock answer counts the pieces at the workshop, as their status is stored (عند الورشة)', async () => {
+  const want = await db.prepare("SELECT COUNT(*) n, SUM(w) w FROM items WHERE store_id=? AND status IN('جديد','كسر','محجوزة','عند الورشة')").get(STORE);
+  assert.ok((await db.prepare("SELECT COUNT(*) n FROM items WHERE store_id=? AND status='عند الورشة'").get(STORE)).n > 0, 'the data has a piece at the workshop');
+  assert.equal(await ask('كم مخزوني'), `المخزون: ${want.n} قطعة بوزن ${Math.round(want.w * 10) / 10} غرام.`);
+  assert.equal(await ask('کۆگام'), K.ck('stock', { tag: '', n: want.n, g: Math.round(want.w * 10) / 10 }));
+});
