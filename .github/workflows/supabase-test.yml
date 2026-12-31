@@ -1,0 +1,53 @@
+name: supabase-test
+# The Supabase test-project run (docs/operations.md §11, /mnt plan «supabase-test-run»): started by hand only, after the owner's word.
+# The connection string is the secret SUPABASE_TEST_DB_URL of the environment supabase-test (the Session pooler, port 5432,
+# sslmode=require), which the owner sets himself in GitHub and nobody pastes anywhere. The repository is public, so this log is too:
+# scripts/supabase-test-run.mjs masks every part of the URL first and prints only ok/failed, short codes and the bench's numbers.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-test
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # The environment's protection (the owner as required reviewer) is set in the repository's settings, not here.
+    environment: supabase-test
+    env:
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - run: npm ci
+      - name: migrations, bootstrap, app role, SEC-9 checks, server smoke test, PERF-5
+        id: run
+        env:
+          SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
+        run: node --disable-warning=ExperimentalWarning scripts/supabase-test-run.mjs run
+      - name: PostgreSQL client matching the server (PGDG)
+        if: ${{ !cancelled() && steps.run.outputs.pg_major != '' }}
+        env:
+          PG_MAJOR: ${{ steps.run.outputs.pg_major }}
+        run: |
+          set -euo pipefail
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsS -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          # the PGDG signing key, checked by its full fingerprint before apt trusts it
+          gpg --show-keys --with-colons /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc | grep -q '^fpr:::::::::B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8:$'
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y "postgresql-client-${PG_MAJOR}" > /dev/null
+          echo "/usr/lib/postgresql/${PG_MAJOR}/bin" >> "$GITHUB_PATH"
+      - name: backup copy (pg_dump, pg_restore --list), deleted at the end
+        if: ${{ !cancelled() && steps.run.outputs.pg_major != '' }}
+        env:
+          SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
+        run: node --disable-warning=ExperimentalWarning scripts/supabase-test-run.mjs backup
