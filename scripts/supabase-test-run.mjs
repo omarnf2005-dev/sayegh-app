@@ -131,11 +131,18 @@ out('::add-mask::' + pw);
 try {
   const [{ n }] = await admin`SELECT count(*)::int AS n FROM pg_roles WHERE rolname = 'dhahab_server'`;
   if (n) await admin.unsafe(`ALTER ROLE dhahab_server LOGIN PASSWORD '${pw}'`);
-  if (n) await admin.unsafe('ALTER ROLE dhahab_server RESET role'); // set again below, after the checks of the startup parameter
   else await admin.unsafe(`CREATE ROLE dhahab_server LOGIN PASSWORD '${pw}' IN ROLE dhahab_app`);
+  // Supavisor drops the startup parameter role=dhahab_app the server sends (run 3), so the role's own setting makes each new
+  // session of dhahab_server start as dhahab_app (docs/operations.md §11 step 5). It applies to a session opened after it only, so
+  // it comes here, before any app connection, and the pooler's sessions of dhahab_server opened before it are ended where allowed.
+  await admin.unsafe("ALTER ROLE dhahab_server SET role = 'dhahab_app'");
   const [{ m }] = await admin`SELECT count(*)::int AS m FROM pg_auth_members a JOIN pg_roles g ON g.oid = a.roleid JOIN pg_roles s ON s.oid = a.member WHERE s.rolname = 'dhahab_server'`;
   step('app role dhahab_server (member of dhahab_app only)', m === 1, `memberships ${m}`);
 } catch (e) { step('app role dhahab_server', false, pgCode(e)); await fin(1); }
+try {
+  const [{ k }] = await admin`SELECT count(*) FILTER (WHERE pg_terminate_backend(pid))::int AS k FROM pg_stat_activity WHERE usename = 'dhahab_server'`;
+  line('older sessions of dhahab_server ended (opened before its role setting)', true, `${k}`);
+} catch (e) { line('older sessions of dhahab_server ended (opened before its role setting)', true, 'not allowed here (' + pgCode(e) + '); matters only if the pooler kept some'); }
 const appUrl = new URL(RAW);
 appUrl.username = 'dhahab_server' + refPart; appUrl.password = pw;
 const APP = appUrl.toString();
@@ -164,36 +171,32 @@ try {
   const me = await one('SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user');
   step('SEC-9: the migrations user', true, `superuser ${me.rolsuper ? 'yes' : 'no'}, bypasses RLS ${me.rolbypassrls ? 'yes' : 'no'}`);
 } catch (e) { step('SEC-9 checks', false, pgCode(e)); }
-const app = postgres(APP, { max: 1, onnotice: () => {} });
+// the new password can take a moment to reach Supavisor (run 3: 28P01 on the first connection), so the first one is retried
+const connectApp = async () => {
+  for (let tries = 1; ; tries++) {
+    const c = postgres(APP, { max: 1, onnotice: () => {} });
+    try { await c`SELECT 1`; return { c, tries }; } catch (e) {
+      await c.end({ timeout: 5 }).catch(() => {});
+      if (pgCode(e) !== '28P01' || tries >= 7) throw e;
+      await new Promise((r) => setTimeout(r, 5000));
+    }
+  }
+};
+let app = null;
 try {
+  const got = await connectApp(); app = got.c;
+  step('app connection over the pooler (dhahab_server, its new password)', true, got.tries > 1 ? `after ${got.tries} tries` : '');
   const [inTx] = await app.begin(async (tx) => {
     await tx`SELECT set_config('dhahab.smoke', 'x1', true)`;
     return tx`SELECT current_setting('dhahab.smoke', true) AS v`;
   });
   const [after] = await app`SELECT coalesce(current_setting('dhahab.smoke', true), '') AS v`;
   step('Supavisor: set_config(…, true) holds in its transaction and is gone after it', inTx.v === 'x1' && after.v === '', '');
-  const [{ who }] = await app`SELECT current_user AS who`;
-  step('the app connection is dhahab_server', who === 'dhahab_server');
+  const [{ cu, su }] = await app`SELECT current_user AS cu, session_user AS su`;
+  step('the app session starts as dhahab_app (the role setting), logged in as dhahab_server', cu === 'dhahab_app' && su === 'dhahab_server',
+    `current_user ${cu === 'dhahab_app' ? 'dhahab_app' : 'not dhahab_app'}, session_user ${su === 'dhahab_server' ? 'dhahab_server' : 'other'}`);
 } catch (e) { step('app connection over the pooler', false, pgCode(e)); }
-await app.end({ timeout: 5 }).catch(() => {});
-// The server connects with the startup parameter role=dhahab_app (lib/db/open.ts). Whether the pooler passes it on, as a line
-// that fails nothing; then the role's own setting (docs/operations.md §11 step 5), which makes every session of dhahab_server
-// start as dhahab_app whatever the pooler passes, and its check.
-const sp = postgres(APP, { max: 1, onnotice: () => {}, connection: { role: 'dhahab_app' } });
-try {
-  const [{ who }] = await sp`SELECT current_user AS who`;
-  line('the pooler and the startup parameter role=dhahab_app', true, 'current_user ' + (who === 'dhahab_app' ? 'dhahab_app (passed on)' : who === 'dhahab_server' ? 'dhahab_server (dropped)' : 'another role'));
-} catch (e) { line('the pooler and the startup parameter role=dhahab_app', false, 'refused ' + pgCode(e)); }
-await sp.end({ timeout: 5 }).catch(() => {});
-try {
-  await admin.unsafe("ALTER ROLE dhahab_server SET role = 'dhahab_app'");
-  const a2 = postgres(APP, { max: 1, onnotice: () => {} });
-  try {
-    const [{ cu, su }] = await a2`SELECT current_user AS cu, session_user AS su`;
-    step("ALTER ROLE dhahab_server SET role = 'dhahab_app': a session starts as dhahab_app", cu === 'dhahab_app' && su === 'dhahab_server',
-      `current_user ${cu === 'dhahab_app' ? 'dhahab_app' : 'not dhahab_app'}, session_user ${su === 'dhahab_server' ? 'dhahab_server' : 'other'}`);
-  } finally { await a2.end({ timeout: 5 }).catch(() => {}); }
-} catch (e) { step("ALTER ROLE dhahab_server SET role = 'dhahab_app'", false, pgCode(e)); }
+if (app) await app.end({ timeout: 5 }).catch(() => {});
 
 // 7. the real server on APP_DATABASE_URL, as production starts it (as test-pg/pg-server.test.js does locally)
 const smoke = async () => {
