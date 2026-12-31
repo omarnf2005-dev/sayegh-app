@@ -1,5 +1,6 @@
 // M3.1.1: حقل كلمة المرور من تصميم «تسجيل الدخول»: الحقل وبجانبه زر إظهار وإخفاء (aria-pressed)، بالتسمية والملاحظة كما Field.
 import { useState, type InputHTMLAttributes } from 'react';
+import { t } from '../i18n/t.ts';
 
 export function PasswordField({ id, label, error, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & {
   id: string; label: string; error?: string;
@@ -19,7 +20,7 @@ export function PasswordField({ id, label, error, ...rest }: Omit<InputHTMLAttri
         />
         <button
           type="button"
-          aria-label={shown ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+          aria-label={shown ? t('pw.hide') : t('pw.show')}
           aria-pressed={shown}
           aria-controls={id}
           onClick={() => setShown(!shown)}

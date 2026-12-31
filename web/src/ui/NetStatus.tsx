@@ -1,12 +1,16 @@
 // M3.1.0: مؤشر الاتصال بحالاته الثلاث في التصميم المعتمد (متصل، وبانتظار الإرسال، ودون اتصال). اللون مع النص دائماً، لا اللون وحده.
 // ومنذ M3.9.6 حالة رابعة لمحاكاة الانقطاع (القرار 8)، بلون دون اتصال ونصّها كـ updNet في core.js.
+// ومنذ L.1 نصوصه من القاموس (web/src/i18n/ar.ts) حرفاً بحرف.
+import { t } from '../i18n/t.ts';
+
 type State = 'online' | 'pending' | 'offline' | 'sim';
 
 export function netText(state: State, pending: number): string {
-  if (state === 'sim') return 'محاكاة الانقطاع' + (pending ? ` · ${pending} بانتظار الإرسال` : '') + ' · اضغط للإيقاف';
-  if (state === 'offline') return 'دون اتصال · العمل مستمر' + (pending ? ` · ${pending} بانتظار الإرسال` : '');
-  if (state === 'pending' || pending) return `${pending} بانتظار الإرسال`;
-  return 'متصل · كل شيء محفوظ';
+  const wait = t('net.pending', { n: pending });
+  if (state === 'sim') return t('net.sim') + (pending ? ' · ' + wait : '') + ' · ' + t('net.sim_stop');
+  if (state === 'offline') return t('net.offline') + (pending ? ' · ' + wait : '');
+  if (state === 'pending' || pending) return wait;
+  return t('net.online');
 }
 
 export function NetStatus({ state, pending = 0 }: { state: State; pending?: number }) {
