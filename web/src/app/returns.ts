@@ -2,7 +2,7 @@
 // قرأها الجهاز من /invoices?op=1، ومعرّف الفاتورة فيها 'inv-' + op_id (ops.ts). يُرجعها المالك في أي فرع، ومدير الفرع في فرعه وحده
 // (myBr من /state)، ولا يرجعها البائع ولا المحاسب. والقطعة التي أُرجعت لا تُختار، والمبلغ مجموع ما بيعت به القطع المختارة (والخادم يحسبه
 // من الفاتورة نفسها، فلا يُرسل)، ورسائل الرفض قبل الطابور هي رسائل الخادم حرفياً.
-import type { State } from '../client/index.ts';
+import { ApiError, type Api, type State } from '../client/index.ts';
 import type { Invoice } from './Receipt.tsx';
 
 export type InvRet = { no: string; t: number; total: number; items: string[] };
@@ -48,3 +48,18 @@ export function returnProblem(inv: Invoice, ids: readonly string[]): string {
 }
 
 export const returnPayload = (inv: Invoice, ids: readonly string[]) => ({ invoice_id: invoiceId(inv), item_ids: [...ids] });
+
+// مرتجع لفاتورة أقدم (قرار المالك 2026-12-31: «2أ»): القائمة تعرض آخر 7 أيام، فيجد المالك أو مدير الفرع فاتورة بيع أقدم برقمها من الخادم
+// (/invoices?op=1&no=، حتى سنة، ومدير الفرع فرعه وحده) ثم يفتح شاشة المرتجع نفسها. يحتاج اتصالاً، ولا يُكتب شيء في التخزين.
+export const canFindOlder = (s: State): boolean => s.auth?.user.role === 'owner' || s.auth?.user.role === 'manager';
+export const OLDER_NONE = 'لا فاتورة بيع بهذا الرقم في آخر سنة';
+/** فاتورة البيع بهذا الرقم، أو رسالة: لا فاتورة، أو رسالة الخادم، أو الاتصال. */
+export async function findOlder(api: Api, no: string): Promise<Invoice | string> {
+  const n = no.trim();
+  if (!n) return OLDER_NONE;
+  try {
+    const r = await api('GET', '/invoices?op=1&no=' + encodeURIComponent(n));
+    const inv = ((r.body.rows as Invoice[]) || []).find((x) => x.type === 'sale' && x.no === n && !!x.op_id);
+    return inv || OLDER_NONE;
+  } catch (e) { return e instanceof ApiError && !e.net ? e.message : 'يتطلب اتصالاً بالإنترنت'; }
+}

@@ -13,7 +13,8 @@ import { g } from './items.ts';
 import { Receipt, type Invoice } from './Receipt.tsx';
 import { ReturnPanel } from './ReturnPanel.tsx';
 import { ReturnNote } from './ReturnNote.tsx';
-import { canReturn, pendingReturn, rets, type InvRet } from './returns.ts';
+import { canFindOlder, canReturn, findOlder, pendingReturn, rets, type InvRet } from './returns.ts';
+import { api } from './session.ts';
 import { SaleTabs } from './SaleTabs.tsx';
 import { hasRead, useStored } from './store-hook.ts';
 
@@ -25,7 +26,14 @@ export function Invoices() {
   const role = s.auth?.user.role;
   const [q, setQ] = useState(''), [t, setT] = useState<InvFilter['t']>(''), [d, setD] = useState('');
   const [open, setOpen] = useState<Invoice | null>(null), [ret, setRet] = useState<Invoice | null>(null), [note, setNote] = useState<{ inv: Invoice; ret: InvRet } | null>(null);
+  const [old, setOld] = useState(''), [oldErr, setOldErr] = useState(''), [busy, setBusy] = useState(false);
   const list = filterInvoices(allInvoices(s), { q, t, d });
+  const findOld = async () => {
+    setBusy(true); setOldErr('');
+    const r = await findOlder(api, old);
+    setBusy(false);
+    if (typeof r === 'string') setOldErr(r); else { setOld(''); setRet(r); }
+  };
   return (
     <AppShell section={role === 'accountant' ? 'rp' : 'sale'}>
       {role === 'accountant' ? null : <SaleTabs at="invoices" />}
@@ -40,6 +48,16 @@ export function Invoices() {
             </select>
             <input id="iv_d" type="date" aria-label="اليوم" value={d} onChange={(e) => setD(e.target.value)} className={SEL} />
           </section>
+          {canFindOlder(s) ? (
+            <section aria-labelledby="iv_old_h" className="no-print flex flex-col gap-2 rounded-[14px] border border-line bg-card p-3">
+              <h2 id="iv_old_h" className="text-[15px] font-extrabold">مرتجع لفاتورة أقدم من 7 أيام</h2>
+              <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); void findOld(); }}>
+                <input id="iv_old" type="search" aria-label="رقم الفاتورة" placeholder="رقم الفاتورة" value={old} onChange={(e) => { setOld(e.target.value); setOldErr(''); }} className={SEL + ' num min-w-0 flex-1'} />
+                <Button type="submit" disabled={busy || !old.trim()}>بحث</Button>
+              </form>
+              {oldErr ? <Alert tone="bad">{oldErr}</Alert> : null}
+            </section>
+          ) : null}
           <section aria-label="الفواتير" className="rounded-[14px] border border-line bg-card">
             {!list.length ? <p className="p-4 text-muted">لا فواتير</p> : (
               <ul className="flex flex-col">

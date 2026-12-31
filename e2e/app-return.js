@@ -115,5 +115,39 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  for(const x of [se,ac]){s=await screen(seedFor(x));assert.ok(await until(()=>s.stored().readSid===A&&s.d.querySelector('section[aria-label="الفواتير"]')));await wait(150);
   if(x===ac)assert.ok(s.row(sale2.op_id),'the accountant sees the invoice');assert.equal(s.btn('مرتجع'),undefined,x.user.role+': no return');s.w.close()}
 
+ // 7) مرتجع لفاتورة أقدم من 7 أيام (قرار المالك 2026-12-31: «2أ»): تُوجد برقمها من الخادم حتى سنة، وتفتح شاشة المرتجع نفسها
+ const ago=async(days,fn)=>{const real=Date.now;Date.now=()=>real()-days*864e5;try{return fn()}finally{Date.now=real}};
+ const oldId=C.uid(),oldestId=C.uid();
+ C.enqueue(O.s,'item.add',{item:{id:oldId,name:'سوار قديم',w:6,k:21,origin:T,stamped:true,status:'جديد',note:''}});
+ C.enqueue(O.s,'item.add',{item:{id:oldestId,name:'سوار أقدم',w:5,k:21,origin:T,stamped:true,status:'جديد',note:''}});
+ assert.equal((await C.pushAll(O.s,O.api)).applied,2);
+ const saleOld=await ago(30,()=>C.enqueue(O.s,'sale',{item_ids:[oldId],pay:'cash',received:true}));
+ const saleOldest=await ago(400,()=>C.enqueue(O.s,'sale',{item_ids:[oldestId],pay:'cash',received:true}));
+ assert.equal((await C.pushAll(O.s,O.api)).applied,2);
+ const noOf=op=>db.prepare('SELECT no FROM invoices WHERE store_id=? AND id=?').get(A,'inv-'+op).no,oldNo=noOf(saleOld.op_id),oldestNo=noOf(saleOldest.op_id);
+ s=await screen(seedFor(o));assert.ok(await until(()=>s.stored().readSid===A&&s.row(sale2.op_id)));
+ assert.ok(!s.row(saleOld.op_id),'not in the 7-day list');
+ const oldBox=()=>s.$('section[aria-labelledby="iv_old_h"]');
+ assert.equal(oldBox().querySelector('h2').textContent,'مرتجع لفاتورة أقدم من 7 أيام');
+ const input=s.$('#iv_old');assert.equal(input.getAttribute('placeholder'),'رقم الفاتورة');
+ const type=async v=>{const set=Object.getOwnPropertyDescriptor(s.w.HTMLInputElement.prototype,'value').set;set.call(input,v);input.dispatchEvent(new s.w.Event('input',{bubbles:true}));await wait(60)};
+ assert.ok(s.btn('بحث',oldBox()).disabled,'nothing typed: no search');
+ for(const [v,why] of [['S-9-2026-99999','an unknown number'],[oldestNo,'older than a year']]){
+  await type(v);await s.press(s.btn('بحث',oldBox()));
+  assert.ok(await until(()=>oldBox().textContent.includes('لا فاتورة بيع بهذا الرقم في آخر سنة')),why);assert.ok(!s.panel(),why+': no panel')}
+ s.w.__off=true;await type(oldNo);await s.press(s.btn('بحث',oldBox()));
+ assert.ok(await until(()=>oldBox().textContent.includes('يتطلب اتصالاً بالإنترنت')),'offline');s.w.__off=false;
+ await type(' '+oldNo+' ');await s.press(s.btn('بحث',oldBox()));assert.ok(await until(()=>s.panel()),'found by its number');
+ assert.equal(s.panel().querySelector('h2').textContent,'مرتجع من الفاتورة '+oldNo);
+ await s.pick(oldId);await s.press(s.btn('اعتماد المرتجع',s.panel()));
+ assert.ok(await until(async()=>(await call('GET','/returns?from=0',null,o.token)).rows.some(r=>r.invoice_no===oldNo)),'the return of the older invoice on the server');
+ assert.equal(await status(oldId),'جديد');s.w.close();
+ // مدير الفرع: فاتورة فرع آخر لا تُوجد؛ والبائع والمحاسب بلا هذا القسم
+ s=await screen(seedFor(mg));assert.ok(await until(()=>s.stored().readSid===A&&s.$('#iv_old')));
+ const mIn=s.$('#iv_old'),mset=Object.getOwnPropertyDescriptor(s.w.HTMLInputElement.prototype,'value').set;mset.call(mIn,oldNo);mIn.dispatchEvent(new s.w.Event('input',{bubbles:true}));await wait(60);
+ await s.press(s.btn('بحث',s.$('section[aria-labelledby="iv_old_h"]')));
+ assert.ok(await until(()=>s.$('section[aria-labelledby="iv_old_h"]').textContent.includes('لا فاتورة بيع بهذا الرقم في آخر سنة')),'another branch: not found');s.w.close();
+ for(const x of [se,ac]){s=await screen(seedFor(x));assert.ok(await until(()=>s.stored().readSid===A&&s.d.querySelector('section[aria-label="الفواتير"]')));await wait(100);assert.ok(!s.$('#iv_old'),x.user.role+': no older-invoice search');s.w.close()}
+
  srv.close();console.log('app-return OK');process.exit(0);
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});

@@ -94,8 +94,11 @@ function registerCore(R?: any, { db, need }: any = {}) {
     // وآخر 4 أرقام من البطاقة، فلا يتغيّر العقد بلاه.
     need(q.op === undefined || q.op === '' || q.op === '1', 'op يجب أن يكون 1'); const withOp = q.op === '1';
     // BM.3: مدير الفرع يرى فواتير فرعه وحده بلا تكلفة، ولمدة السنة كالمالك؛ BM.4: والمحاسب فواتير فرعه وحده بتكلفتها (جواب المالك ب1)
-    const own = a.role === 'seller', mgr = a.role === 'manager' || a.role === 'accountant', noCost = own || a.role === 'manager', to = toIn || Date.now() + 1, from = Math.max(fromIn || to - 7 * 864e5, to - (own ? 62 : 366) * 864e5);
-    const rows = await clientOf(db).all(`SELECT id,no,type,t,by,lines,total,pay,card_no,customer,cust_id,branch_id,ex_ref,print_mode,card_bank,card_last4 FROM invoices WHERE store_id=? AND t>=? AND t<? ${own ? 'AND (by=? OR by IN (SELECT name FROM user_names WHERE store_id=? AND user_id=?))' : ''}${mgr ? 'AND branch_id=?' : ''} ORDER BY t DESC LIMIT 1000`, [a.store_id, from, to, ...(own ? [a.name, a.store_id, a.id] : []), ...(mgr ? [a.branch_id || 'main'] : [])]); // BM.5: «فواتيري» بكل أسماء البائع
+    // مرتجع لفاتورة أقدم (قرار المالك 2026-12-31: «2أ»): ?no= يجد فاتورة برقمها في المدة القصوى للدور (سنة، وشهران للبائع) بلا from،
+    // مطابقةً تامة، بقيود الدور والفرع نفسها. وفارغاً كالغائب، ورقم لا يطابق شيئاً يعيد قائمة فارغة، فلا نص رفض جديد
+    const byNo = typeof q.no === 'string' && q.no.trim() ? q.no.trim() : null;
+    const own = a.role === 'seller', mgr = a.role === 'manager' || a.role === 'accountant', noCost = own || a.role === 'manager', to = toIn || Date.now() + 1, cap = to - (own ? 62 : 366) * 864e5, from = Math.max(fromIn || (byNo ? cap : to - 7 * 864e5), cap);
+    const rows = await clientOf(db).all(`SELECT id,no,type,t,by,lines,total,pay,card_no,customer,cust_id,branch_id,ex_ref,print_mode,card_bank,card_last4 FROM invoices WHERE store_id=? AND t>=? AND t<? ${own ? 'AND (by=? OR by IN (SELECT name FROM user_names WHERE store_id=? AND user_id=?))' : ''}${mgr ? 'AND branch_id=?' : ''}${byNo ? ' AND no=?' : ''} ORDER BY t DESC LIMIT 1000`, [a.store_id, from, to, ...(own ? [a.name, a.store_id, a.id] : []), ...(mgr ? [a.branch_id || 'main'] : []), ...(byNo ? [byNo] : [])]); // BM.5: «فواتيري» بكل أسماء البائع
     // INV.4: ومع ?op=1 مرتجعات كل فاتورة بيع (رقمها ووقتها ومبلغها وقطعها)، فتعرف الشاشة ما أُرجع منها
     const rets = new Map<string, any[]>();
     if (withOp && rows.length) {
