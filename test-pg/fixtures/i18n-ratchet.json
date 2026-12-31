@@ -95,17 +95,6 @@
  "web/src/app/templates.ts": 20,
  "web/src/app/useNotices.ts": 1,
  "web/src/app/workshop.ts": 32,
- "web/src/client/api.ts": 1,
- "web/src/client/entitlement.ts": 5,
  "web/src/client/items.ts": 5,
- "web/src/client/labels.ts": 7,
- "web/src/client/login.ts": 1,
- "web/src/client/outbox.ts": 1,
- "web/src/client/sync.ts": 1,
- "web/src/invoice/info.ts": 9,
- "web/src/invoice/print.ts": 3,
- "web/src/labels/scan.ts": 6,
- "web/src/labels/sheet.ts": 1,
- "web/src/labels/sizes.ts": 6,
- "web/src/msg/kinds.ts": 1
+ "web/src/labels/scan.ts": 6
 }

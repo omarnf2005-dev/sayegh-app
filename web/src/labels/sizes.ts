@@ -6,15 +6,16 @@
 // نفسه (باركود طويل في مقاس صغير) فلا رمز (none) ويُقال ذلك، ولا يُطبع ملصق لا يُقرأ.
 import { code128Modules } from './code128.ts';
 import { qrMatrix } from './qr.ts';
+import { t } from '../i18n/t.ts';
 
 export type Area = { x: number; y: number; w: number; h: number };
 export type LabelSize = { id: string; name: string; w: number; h: number; code: Area; text: Area };
 
 export const SIZES: readonly LabelSize[] = [
   // ذيل الفأر: جناح للرمز وجناح للوزن والعيار واسم المتجر، والذيل فارغ. والإزاحة (label_dx) لمعايرة لفّة بعينها.
-  { id: '72x10', name: 'ذيل الفأر 72×10 ملم', w: 72, h: 10, code: { x: 1, y: 0.5, w: 21, h: 9 }, text: { x: 23, y: 0.5, w: 21, h: 9 } },
-  { id: '40x25', name: '40×25 ملم', w: 40, h: 25, code: { x: 1.5, y: 1.5, w: 37, h: 13 }, text: { x: 1.5, y: 15, w: 37, h: 8.5 } },
-  { id: '50x30', name: '50×30 ملم', w: 50, h: 30, code: { x: 2, y: 2, w: 46, h: 16 }, text: { x: 2, y: 19, w: 46, h: 9 } },
+  { id: '72x10', name: t('lbl.size_72x10'), w: 72, h: 10, code: { x: 1, y: 0.5, w: 21, h: 9 }, text: { x: 23, y: 0.5, w: 21, h: 9 } },
+  { id: '40x25', name: t('lbl.size_40x25'), w: 40, h: 25, code: { x: 1.5, y: 1.5, w: 37, h: 13 }, text: { x: 1.5, y: 15, w: 37, h: 8.5 } },
+  { id: '50x30', name: t('lbl.size_50x30'), w: 50, h: 30, code: { x: 2, y: 2, w: 46, h: 16 }, text: { x: 2, y: 19, w: 46, h: 9 } },
 ];
 export const CODES = ['auto', 'code128', 'qr'] as const;
 export type CodeChoice = (typeof CODES)[number];
@@ -29,9 +30,9 @@ export type Fit =
   | { kind: 'qr'; why: 'chosen' | 'not_ascii' | 'too_wide'; matrix: boolean[][]; dots: number; moduleMm: number; sideMm: number }
   | { kind: 'none'; why: 'too_long' };
 export const WHY: Record<'not_ascii' | 'too_wide' | 'too_long', string> = {
-  not_ascii: 'في الباركود حرف لا يكتبه Code128، فيُطبع QR',
-  too_wide: 'Code128 لا يتّسع لهذا الباركود في هذا المقاس، فيُطبع QR',
-  too_long: 'الباركود أطول من أن يتّسع رمزه في هذا المقاس، فلا يُطبع له ملصق. اختر مقاساً أكبر',
+  not_ascii: t('lbl.not_ascii'),
+  too_wide: t('lbl.too_wide'),
+  too_long: t('lbl.too_long'),
 };
 
 /** QR في مساحة الرمز بأعرض وحدة تتّسع (حتى ست نقاط)، أو none حين لا يتّسع. */

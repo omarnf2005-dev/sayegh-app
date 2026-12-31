@@ -3,6 +3,7 @@ import { type Op, type State, type Storage, load, uid, update } from './store.ts
 import { auLabel } from './labels.ts';
 import { ApiError } from './api.ts';
 import { clockNow, entOf, readSaved, writeVerdict } from './entitlement.ts';
+import { t } from '../i18n/t.ts';
 
 /** يضيف عملية إلى الطابور كما يفعل enq في core.js (ومعها سطر في سجل الجهاز auL)، ويعيدها. ومنذ M3.1.1 لا تُكتب عملية بلا متجر
  *  (مراجعة #199): بلا دخول ولا متجر على الجهاز يرمي ولا يكتب شيئاً، ولا يعطي متجراً لاحقاً كما يفعل finishLogin لعمليات القديمة. */
@@ -21,7 +22,7 @@ export function enqueue(storage: Storage, type: string, payload: unknown, label:
 }
 function push(s: State, type: string, payload: unknown, label: string, detail: string): Op {
   const sid = (s.auth && s.auth.store_id) || s.sid || '';
-  if (!sid) throw new Error('لا متجر لهذه العملية: سجّل الدخول أولاً');
+  if (!sid) throw new Error(t('sync.no_store'));
   const op: Op = { op_id: uid(), type, payload, t: Date.now(), sid };
   s.outbox.push(op);
   s.auL.unshift({ t: op.t, type: label, user: s.auth ? s.auth.user.name : '', det: detail || String((payload as { detail?: unknown } | null)?.detail ?? '') });

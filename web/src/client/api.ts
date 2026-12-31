@@ -1,6 +1,7 @@
 // M3.0: طلبات الخادم كما api() في core.js: JSON، ورمز الجلسة في authorization، ومؤشّر الصفحة التالية من x-next-cursor (M1.6.12)،
 // وخطأ بالحالة والرمز ورسالة الخادم، وانقطاع الشبكة خطأ net. ولا يحفظ شيئاً. ومنذ M3.9.6 محاكاة الانقطاع (sim.ts) خطأ net قبل الإرسال.
 import { simulating } from './sim.ts';
+import { t } from '../i18n/t.ts';
 
 export class ApiError extends Error {
   status: number;
@@ -22,12 +23,12 @@ export type Api = (method: string, path: string, body?: unknown) => Promise<ApiR
 export function createApi(fetchFn: Fetch, token: () => string | null, base = ''): Api {
   return async (method, path, body) => {
     if (simulating()) throw new ApiError('net', 0, '', true);
-    const t = token();
+    const tok = token();
     let r;
     try {
       r = await fetchFn(base + path, {
         method,
-        headers: { 'content-type': 'application/json', ...(t ? { authorization: 'Bearer ' + t } : {}) },
+        headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
     } catch {
@@ -36,7 +37,7 @@ export function createApi(fetchFn: Fetch, token: () => string | null, base = '')
     let j: unknown = {};
     try { j = await r.json(); } catch { j = {}; }
     const obj = (j && typeof j === 'object' ? j : {}) as Record<string, unknown>;
-    if (!r.ok) throw new ApiError(typeof obj.message === 'string' ? obj.message : 'خطأ', r.status, typeof obj.error === 'string' ? obj.error : '');
+    if (!r.ok) throw new ApiError(typeof obj.message === 'string' ? obj.message : t('common.error'), r.status, typeof obj.error === 'string' ? obj.error : '');
     return { body: obj, next: r.headers.get('x-next-cursor') };
   };
 }

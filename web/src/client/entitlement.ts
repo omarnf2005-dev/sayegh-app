@@ -9,6 +9,7 @@
 // والتصريح بعد valid_until لا يمنع الكتابة هنا (لا يُضعَف العمل دون اتصال)، ويُعرف بـ stale فيقول الشريط متى آخر تحقق.
 import type { Storage } from './store.ts';
 import { ApiError } from './api.ts';
+import { t } from '../i18n/t.ts';
 
 export const ENT_KEY = 'dhahab_ent_v1';
 const DAY = 864e5, MIN = 6e4;
@@ -81,14 +82,14 @@ export function offlineStatus(e: Ent, now: number): Status {
   return lapsed(e.cancel_at_period_end ? pe : ge);
 }
 
-export const RO_MSG = 'الاشتراك في وضع القراءة فقط — جدّد اشتراكك لمتابعة العمل (بياناتك محفوظة ويمكن تصديرها)';
-export const FEATURE_MSG = 'هذه الميزة غير متاحة في باقتك الحالية — رقِّ اشتراكك لاستخدامها';
-export const REACCEPT_MSG = 'نُشرت شروط جديدة تنتظر موافقتك — راجعها ووافق عليها لمتابعة التعديل. البيع والمزامنة مستمرّان';
+export const RO_MSG = t('ent.readonly');
+export const FEATURE_MSG = t('ent.feature');
+export const REACCEPT_MSG = t('ent.reaccept');
 
 export type Verdict = { ok: true } | { ok: false; code: 'SUBSCRIPTION_READONLY' | 'FEATURE_LOCKED'; message: string };
 /** P3-U.5: ميزات العمليات كما OP_FEATURES في billing.ts حرفياً، ورسالة guardOp للعملية (بلا «رقِّ اشتراكك» التي في رسالة المسار). */
 export const OP_FEATURES: [RegExp, string][] = [[/^workshop\.|^workorder\./, 'workshop'], [/^supplier\.|^po\./, 'suppliers'], [/^amanah\./, 'amanat'], [/^customer\./, 'customers']];
-export const OP_FEATURE_MSG = 'هذه الميزة غير متاحة في باقتك الحالية';
+export const OP_FEATURE_MSG = t('ent.op_feature');
 /** ميزة العملية أو null. */
 export const opFeature = (type: string): string | null => { const f = OP_FEATURES.find(([re]) => re.test(type)); return f ? f[1] : null; };
 /** هل الميزة في باقة المتجر بحسب التصريح؟ وبلا تصريح نعم: الخادم يحكم. */
@@ -117,5 +118,5 @@ const SUB_CODES: Record<string, string> = { SUBSCRIPTION_READONLY: RO_MSG, FEATU
 /** رسالة رفض الاشتراك والميزة وإعادة القبول بالعربية كما قالها الخادم، وبالنص نفسه إن جاء الرد بلا رسالة. وغيرها null. */
 export function subscriptionMessage(e: unknown): string | null {
   if (!(e instanceof ApiError) || !(e.code in SUB_CODES)) return null;
-  return e.message && e.message !== 'خطأ' ? e.message : (SUB_CODES[e.code] as string);
+  return e.message && e.message !== t('common.error') ? e.message : (SUB_CODES[e.code] as string);
 }
