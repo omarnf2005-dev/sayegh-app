@@ -9,7 +9,6 @@
  "lib/api/router.ts": 3,
  "lib/api/routes/apikeys.ts": 3,
  "lib/api/routes/archive.ts": 1,
- "lib/api/routes/auth.ts": 2,
  "lib/api/routes/customers.ts": 3,
  "lib/api/routes/export.ts": 2,
  "lib/api/routes/legal.ts": 4,
@@ -17,8 +16,7 @@
  "lib/api/routes/prices.ts": 6,
  "lib/api/routes/reports.ts": 17,
  "lib/api/routes/sync.ts": 3,
- "lib/api/routes/users.ts": 1,
- "lib/auth/google.ts": 13,
+ "lib/auth/google.ts": 1,
  "lib/auth/keys.ts": 9,
  "lib/db/adapters/postgres.ts": 3,
  "lib/db/adapters/sqlite.ts": 2,
@@ -42,6 +40,6 @@
  "lib/domain/payments.ts": 51,
  "lib/domain/prices.ts": 21,
  "lib/domain/snapshots.ts": 9,
- "lib/domain/users.ts": 57,
+ "lib/domain/users.ts": 15,
  "server.js": 1
 }
