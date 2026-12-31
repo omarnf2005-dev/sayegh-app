@@ -6,7 +6,7 @@ import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Link } from '../ui/Link.tsx';
 import { MessageView } from '../msg/MessageView.tsx';
-import { bannerOf, unreadOf } from './notices.ts';
+import { bannerOf, shownOf, unreadOf } from './notices.ts';
 import { dismissOne, useNotices } from './useNotices.ts';
 import { msg } from './session.ts';
 import { t } from '../i18n/t.ts';
@@ -43,7 +43,7 @@ export function NoticeBanner({ sid }: { sid: string }) {
   if (!shown.length && !err) return null;
   return (
     <section id="nb" aria-label={t('noticebar.3')} className="flex flex-col gap-2 border-b border-line px-4 py-2 md:px-6">
-      {shown.map((m) => <MessageView key={m.id} m={m} compact actions={m.dismissible ? <Close id={m.id} onErr={setErr} /> : null} />)}
+      {shown.map((m) => <MessageView key={m.id} m={shownOf(m)} compact actions={m.dismissible ? <Close id={m.id} onErr={setErr} /> : null} />)}
       {more ? <Link to="/notices" className="text-[14px]">{t('common.and')}{more} {t('noticebar.4')}</Link> : null}
       {err ? <Alert tone="bad">{err}</Alert> : null}
     </section>

@@ -11,7 +11,7 @@ import { KINDS, KIND_LABEL } from '../msg/kinds.ts';
 import { can, SL, type Admin } from './labels.ts';
 import { adminApi } from './useAdmin.ts';
 import { Tag } from './parts.tsx';
-import { MODE, SOURCE, STATES, STATUS, bgdt, bodyOf, emptyForm, formOf, inBanner, previewOf, targetOf, targetText, type AdminMsg, type Form, type Mode } from './messages.ts';
+import { MODE, SOURCE, STATES, STATUS, bgdt, bodyOf, emptyForm, formOf, inBanner, previewCkbOf, previewOf, targetOf, targetText, type AdminMsg, type Form, type Mode } from './messages.ts';
 import { t } from '../i18n/ar-admin.ts';
 
 type Note = { tone: 'ok' | 'bad'; text: string } | null;
@@ -60,7 +60,7 @@ function Compose({ plans, start, editing, onDone, onCancel }: { plans: Plan[]; s
     } catch (x) { setNote({ tone: 'bad', text: err(x) }); }
     setBusy(false);
   }
-  const pv = previewOf(f);
+  const pv = previewOf(f), pk = previewCkbOf(f);
   return (
     <section id="mg_form" aria-labelledby="mg_form_t" className={BOX}>
       <h2 id="mg_form_t" className="text-[18px] font-extrabold">{editing ? t('adm_messages.10') : t('adm_messages.11')}</h2>
@@ -69,6 +69,12 @@ function Compose({ plans, start, editing, onDone, onCancel }: { plans: Plan[]; s
           <Field ref={first} id="mg_title" label={t('adm_messages.12')} value={f.title} onChange={(e) => set({ title: e.target.value })} />
           <label htmlFor="mg_body" className="flex flex-col gap-1 text-[13px] text-muted">{t('adm_messages.13')}
             <textarea id="mg_body" rows={6} className="rounded-ctl border border-line bg-bg p-3 text-[15px] text-ink" value={f.body} onChange={(e) => set({ body: e.target.value })} />
+          </label>
+          {/* L.12.18: العنوان والنص بالكردية، اختياريان معاً */}
+          <p className="text-[13px] text-muted">{t('adm_messages.51')}</p>
+          <Field id="mg_title_ckb" lang="ckb" label={t('adm_messages.49')} value={f.title_ckb} onChange={(e) => set({ title_ckb: e.target.value })} />
+          <label htmlFor="mg_body_ckb" className="flex flex-col gap-1 text-[13px] text-muted">{t('adm_messages.50')}
+            <textarea id="mg_body_ckb" lang="ckb" rows={4} className="rounded-ctl border border-line bg-bg p-3 text-[15px] text-ink" value={f.body_ckb} onChange={(e) => set({ body_ckb: e.target.value })} />
           </label>
           <label htmlFor="mg_kind" className="flex flex-col gap-1 text-[13px] text-muted">{t('adm_messages.14')}
             <select id="mg_kind" className="min-h-[46px] rounded-ctl border border-line bg-bg px-3 text-ink" value={f.kind} onChange={(e) => set({ kind: e.target.value })}>
@@ -104,6 +110,7 @@ function Compose({ plans, start, editing, onDone, onCancel }: { plans: Plan[]; s
           {inBanner(f.kind) ? <><p className="text-[13px] text-muted">{t('adm_messages.21')}</p><MessageView m={pv} compact actions={f.dismissible ? <span className="rounded-ctl border border-line px-2 text-[13px]">{t('common.close')}</span> : null} /></> : <p className="text-[13px] text-muted">{t('adm_messages.22')}</p>}
           <p className="text-[13px] text-muted">{t('adm_messages.23')}</p>
           <MessageView m={pv} />
+          {pk ? <><p className="text-[13px] text-muted">{t('adm_messages.52')}</p><div lang="ckb"><MessageView m={pk} /></div></> : null}
         </div>
       </div>
       {note ? <Alert tone={note.tone}>{note.text}</Alert> : null}

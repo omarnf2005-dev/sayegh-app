@@ -354,5 +354,9 @@ export const SRV = {
   'messages.target_invalid': 'الاستهداف غير صالح',
   'messages.target_one_kind': 'الاستهداف: نوع واحد (الكل، أو باقات، أو حالات، أو متاجر)',
   'messages.target_state_unknown': 'حالة اشتراك غير معروفة',
+  // L.12.18: العنوان والنص بالكردية في رسالة المنصة، اختياريان معاً
+  'messages.ckb_pair': 'العنوان والنص بالكردية: اكتبهما معاً أو اتركهما فارغين',
+  'messages.label_title_ckb': 'العنوان بالكردية',
+  'messages.label_body_ckb': 'النص بالكردية',
 } as const;
 export type SrvKey = keyof typeof SRV;

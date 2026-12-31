@@ -339,4 +339,7 @@ export const ckb: Readonly<Record<string, string>> = {
   'messages.target_invalid': 'ئامانجگرتن دروست نییە',
   'messages.target_one_kind': 'ئامانجگرتن: یەک جۆر (هەموو، یان پاکێجەکان، یان دۆخەکان، یان فرۆشگاکان)',
   'messages.target_state_unknown': 'دۆخی ئابوونەی نەناسراو',
+  'messages.ckb_pair': 'ناونیشان و دەق بە کوردی: هەردووکیان پێکەوە بنووسە یان هەردووکیان بەتاڵ بهێڵەوە',
+  'messages.label_title_ckb': 'ناونیشان بە کوردی',
+  'messages.label_body_ckb': 'دەق بە کوردی',
 };

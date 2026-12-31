@@ -1,12 +1,16 @@
 // P4-U.1 (docs/migration-plan.md «P4-U: PR plan»): رسائل المنصة في المتجر بلا React: ما يعيده GET /messages، وغير المقروء، والشريط، وترتيب
 // القائمة، وما يُسجَّل مقروءاً (ما ظهر في القائمة وحده، كما يطلب phase-4.md)، والإغلاق. والخادم يحسب read وbanner، والواجهة تتبعه.
 // ولا تُحفظ الرسائل في التخزين، ولا تمنع المزامنة ولا العمل.
+import { lang } from '../i18n/lang.ts';
 export type Notice = {
   id: string; title: string; body: string; kind: string; starts_at: number; ends_at: number | null; dismissible: boolean;
   delivered_at: number; read: boolean; dismissed: boolean; banner: boolean;
+  title_ckb?: string; body_ckb?: string; // L.12.18: بالكردية، اختياريان معاً
 };
 type Call = (method: string, path: string, body?: unknown) => Promise<{ body: unknown }>;
 
+/** L.12.18: ما يُعرض من الرسالة بلغة الشاشة: بالكردية عنوانها ونصها الكرديان إن كُتبا معاً، وإلا العربية كما هي. */
+export const shownOf = (m: Notice, l: string = lang()): Notice => (l === 'ckb' && m.title_ckb && m.body_ckb ? { ...m, title: m.title_ckb, body: m.body_ckb } : m);
 export const READ_MAX = 100; // READ_MAX في lib/domain/messages.ts
 export const BANNER_MAX = 3;
 
