@@ -95,6 +95,10 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run test:pg
+        env:
+          # P8a.5: test-pg/pg-backup.test.js runs pg_dump and pg_restore inside the service container, so they match the server
+          # major (the runner's client is newer, and a newer pg_restore writes settings an older server rejects).
+          PG_TOOLS_CONTAINER: ${{ job.services.postgres.id }}
 
   # M1.2b batch 2, PR E: the 375 tests of `npm test`, unedited, on PostgreSQL through the
   # test-only synchronous bridge (test-pg/preload.cjs). Since PR G this job is a gate: it fails when the
