@@ -106,6 +106,12 @@ const PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAA
  assert.equal(s.$('#rc_pay').textContent,'کارت / بطاقة: مصرف الرافدين · ژمارەکانی کۆتایی / تنتهي بـ 4242 · کرداری ئامێر / عملية الجهاز POS-71 · وەرگرتن پشتڕاستکراوە / القبض مؤكد ✓');
  assert.equal(s.lines()[0][0],`خاتم ذهب · 4 گ / غ · عەیار / عيار 21 · ${T}`);assert.equal(s.$('#rc_policy').textContent,'الاستبدال خلال 7 أيام بالفاتورة','the policy as typed');
  assert.ok(s.rtext().includes('کۆی گشتی / الإجمالي')&&s.rtext().includes('کۆپییەکی دیجیتاڵی کە ناگۆڕدرێت.\nنسخة رقمية غير قابلة للتعديل.'));
- assert.ok(s.btn('طباعة'),'the print button in the screen language');s.w.close();
+ assert.ok(s.btn('طباعة'),'the print button in the screen language');assert.ok(s.rc().querySelector('[data-verify]'),'the QR, shown by default');s.w.close();
+ // 0025: المالك يخفي رمز QR فلا يُطبع على الإيصال نفسه، ورمزه وصفحته باقيان
+ C.enqueue(ns,'invoice_info.set',{qr:false});assert.equal((await C.pushAll(ns,napi)).applied,1);
+ s=await screen(seedFor(r),'/app/invoices');assert.ok(await until(()=>JSON.parse(s.w.localStorage.getItem('dhahab_invinfo_v1')||'null')?.info.qr===false),'the setting read');
+ assert.ok(await until(()=>s.d.querySelector(`[data-op="${op.op_id}"]`)));await s.press(s.btn('عرض / طباعة',s.d.querySelector(`[data-op="${op.op_id}"]`)));
+ assert.ok(await until(()=>s.rc()));assert.equal(s.rc().querySelector('[data-verify]'),null,'no QR on the paper');assert.ok(!s.rtext().includes('امسح الرمز للتحقق'),'nor its line');
+ assert.equal((await fetch(base+'/r/'+sv.verify_token)).status,200,'the page still works');s.w.close();
  srv.close();console.log('app-invoice-print OK');process.exit(0);
 })().catch(e=>{console.error('FAIL',e);process.exit(1)});

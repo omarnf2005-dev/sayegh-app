@@ -91,7 +91,7 @@ export function Receipt({ inv, onClose, closeLabel = t('common.close') }: { inv:
       {no ? null : <p className="whitespace-pre-line text-[13px] text-muted">{T('receipt.26')}</p>}
       <p className="whitespace-pre-line text-[13px] text-muted">{T('receipt.27')}</p>
       {st.price_source === 'iqwealth' ? <p className="text-[13px] text-muted">{T('receipt.28')}</p> : null}
-      <VerifyQr token={vt} l={L} />
+      {info0.qr ? <VerifyQr token={vt} l={L} /> : null}
       {sent ? <div className="no-print"><Alert tone={sent.ok ? 'ok' : 'bad'}>{sent.message}</Alert></div> : null}
       <div className="no-print mt-2 grid grid-cols-2 gap-2">
         <Button tone="primary" onClick={() => print()}>{t('receipt.29')}</Button>

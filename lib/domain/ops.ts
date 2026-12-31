@@ -303,7 +303,7 @@ const H: Rec = {
   },
   // INV.1: «معلومات الفاتورة» للمالك وحده. ما لا يُرسل يبقى، والفارغ يمحو الحقل. والقيمة غير الصالحة ترفض العملية كلها.
   async 'invoice_info.set'(c?: any, p?: any) {
-    const cur = await c.tx.one('SELECT inv_address,inv_phone,inv_license,inv_tax_no,inv_policy,inv_stamp,inv_show,inv_kurdistan FROM stores WHERE id=?', [c.store]);
+    const cur = await c.tx.one('SELECT inv_address,inv_phone,inv_license,inv_tax_no,inv_policy,inv_stamp,inv_show,inv_kurdistan,inv_qr FROM stores WHERE id=?', [c.store]);
     const next = { ...cur }, diff: string[] = [];
     for (const [col, key, label, max] of INV_TEXTS) {
       const v = p[key];
@@ -335,8 +335,14 @@ const H: Rec = {
       if (+p.kurdistan !== cur.inv_kurdistan) diff.push('إقليم كوردستان: ' + (p.kurdistan ? 'نعم' : 'لا'));
       next.inv_kurdistan = +p.kurdistan;
     }
-    await c.tx.run('UPDATE stores SET inv_address=?,inv_phone=?,inv_license=?,inv_tax_no=?,inv_policy=?,inv_stamp=?,inv_show=?,inv_kurdistan=? WHERE id=?',
-      [next.inv_address, next.inv_phone, next.inv_license, next.inv_tax_no, next.inv_policy, next.inv_stamp, next.inv_show, next.inv_kurdistan, c.store]);
+    // 0025 (طلب المالك 2026-12-31): إظهار رمز QR للتحقق على الإيصالات المطبوعة، والإخفاء لا يمسّ verify_token ولا صفحة /r/
+    if (p.qr !== undefined) {
+      if (typeof p.qr !== 'boolean') throw bad(srv('ops.qr_yes_no'));
+      if (+p.qr !== cur.inv_qr) diff.push(String(p.qr ? srv('ops.qr_shown') : srv('ops.qr_hidden')));
+      next.inv_qr = +p.qr;
+    }
+    await c.tx.run('UPDATE stores SET inv_address=?,inv_phone=?,inv_license=?,inv_tax_no=?,inv_policy=?,inv_stamp=?,inv_show=?,inv_kurdistan=?,inv_qr=? WHERE id=?',
+      [next.inv_address, next.inv_phone, next.inv_license, next.inv_tax_no, next.inv_policy, next.inv_stamp, next.inv_show, next.inv_kurdistan, next.inv_qr, c.store]);
     if (diff.length) await audit(c.db, c.store, c.user, 'معلومات الفاتورة', diff.join(' · '), c.t, c.tx);
     return { status: 'applied' };
   },
