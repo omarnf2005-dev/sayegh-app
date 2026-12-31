@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import { createRequire } from 'node:module';
+import { DB_MSG } from '../lib/db/open.ts';
 const require = createRequire(import.meta.url);
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -130,6 +131,7 @@ out('::add-mask::' + pw);
 try {
   const [{ n }] = await admin`SELECT count(*)::int AS n FROM pg_roles WHERE rolname = 'dhahab_server'`;
   if (n) await admin.unsafe(`ALTER ROLE dhahab_server LOGIN PASSWORD '${pw}'`);
+  if (n) await admin.unsafe('ALTER ROLE dhahab_server RESET role'); // set again below, after the checks of the startup parameter
   else await admin.unsafe(`CREATE ROLE dhahab_server LOGIN PASSWORD '${pw}' IN ROLE dhahab_app`);
   const [{ m }] = await admin`SELECT count(*)::int AS m FROM pg_auth_members a JOIN pg_roles g ON g.oid = a.roleid JOIN pg_roles s ON s.oid = a.member WHERE s.rolname = 'dhahab_server'`;
   step('app role dhahab_server (member of dhahab_app only)', m === 1, `memberships ${m}`);
@@ -150,9 +152,13 @@ try {
     // trigger functions (forbid_change) are left out of the count: PostgreSQL never lets a trigger function be called directly
     const f = await one(`SELECT count(*) FILTER (WHERE p.prorettype <> 'trigger'::regtype)::int AS n, count(*) FILTER (WHERE p.prorettype = 'trigger'::regtype)::int AS trg
       FROM pg_proc p JOIN pg_namespace s ON s.oid = p.pronamespace WHERE s.nspname = 'public' AND has_function_privilege($1, p.oid, 'EXECUTE')`, ro);
-    const d = await one(`SELECT count(*)::int AS n FROM pg_default_acl a JOIN pg_namespace s ON s.oid = a.defaclnamespace
+    // default grants in public: of the roles that create our objects (the migrations user, dhahab_definer), which must be none,
+    // and of Supabase's own roles (supabase_admin), which create nothing of ours
+    const d = await one(`SELECT count(*) FILTER (WHERE a.defaclrole IN (CURRENT_USER::regrole, 'dhahab_definer'::regrole))::int AS ours, count(*)::int AS n
+      FROM pg_default_acl a JOIN pg_namespace s ON s.oid = a.defaclnamespace
       WHERE s.nspname = 'public' AND array_to_string(a.defaclacl, ',') ~ ('(^|,)' || $1 || '=')`, ro);
-    step(`SEC-9: ${ro} has no privilege on our tables, sequences or functions`, t.n === 0 && f.n === 0, `tables ${t.n}, functions ${f.n}, trigger functions ${f.trg}, default grants ${d.n}`);
+    step(`SEC-9: ${ro} has no privilege on our tables, sequences or functions`, t.n === 0 && f.n === 0 && d.ours === 0,
+      `tables ${t.n}, functions ${f.n}, trigger functions ${f.trg}, default grants: ours ${d.ours}, Supabase's own roles ${d.n - d.ours}`);
   }
   if (!roles.length) step('SEC-9: no anon or authenticated role on this server', true, 'n/a');
   const me = await one('SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user');
@@ -170,6 +176,24 @@ try {
   step('the app connection is dhahab_server', who === 'dhahab_server');
 } catch (e) { step('app connection over the pooler', false, pgCode(e)); }
 await app.end({ timeout: 5 }).catch(() => {});
+// The server connects with the startup parameter role=dhahab_app (lib/db/open.ts). Whether the pooler passes it on, as a line
+// that fails nothing; then the role's own setting (docs/operations.md §11 step 5), which makes every session of dhahab_server
+// start as dhahab_app whatever the pooler passes, and its check.
+const sp = postgres(APP, { max: 1, onnotice: () => {}, connection: { role: 'dhahab_app' } });
+try {
+  const [{ who }] = await sp`SELECT current_user AS who`;
+  line('the pooler and the startup parameter role=dhahab_app', true, 'current_user ' + (who === 'dhahab_app' ? 'dhahab_app (passed on)' : who === 'dhahab_server' ? 'dhahab_server (dropped)' : 'another role'));
+} catch (e) { line('the pooler and the startup parameter role=dhahab_app', false, 'refused ' + pgCode(e)); }
+await sp.end({ timeout: 5 }).catch(() => {});
+try {
+  await admin.unsafe("ALTER ROLE dhahab_server SET role = 'dhahab_app'");
+  const a2 = postgres(APP, { max: 1, onnotice: () => {} });
+  try {
+    const [{ cu, su }] = await a2`SELECT current_user AS cu, session_user AS su`;
+    step("ALTER ROLE dhahab_server SET role = 'dhahab_app': a session starts as dhahab_app", cu === 'dhahab_app' && su === 'dhahab_server',
+      `current_user ${cu === 'dhahab_app' ? 'dhahab_app' : 'not dhahab_app'}, session_user ${su === 'dhahab_server' ? 'dhahab_server' : 'other'}`);
+  } finally { await a2.end({ timeout: 5 }).catch(() => {}); }
+} catch (e) { step("ALTER ROLE dhahab_server SET role = 'dhahab_app'", false, pgCode(e)); }
 
 // 7. the real server on APP_DATABASE_URL, as production starts it (as test-pg/pg-server.test.js does locally)
 const smoke = async () => {
@@ -191,7 +215,9 @@ const smoke = async () => {
   try {
     let up = false;
     for (const until = Date.now() + 45000; !exited && !up && Date.now() < until;) { try { up = (await fetch(base + '/health')).status === 200; } catch { await sleep(200); } }
-    if (!step('server boots on APP_DATABASE_URL (role, migrations, fingerprint)', up, up ? '' : (exited ? 'exited' : 'timeout'))) return;
+    // on a refusal, which of the server's own start-up messages (lib/db/open.ts DB_MSG) its log holds: a name, never the log
+    const why = () => { const k = Object.entries(DB_MSG).filter(([n]) => n !== 'pgBackups').find(([, m]) => log.includes(typeof m === 'function' ? String(m(0)).split('(')[0] : m)); return k ? 'refused: ' + k[0] : 'no start-up message'; };
+    if (!step('server boots on APP_DATABASE_URL (role, migrations, fingerprint)', up, up ? '' : (exited ? 'exited, ' + why() : 'timeout'))) return;
     const tag = randomBytes(3).toString('hex'), pass = randomBytes(12).toString('base64url');
     const reg = await call('POST', '/auth/register', null, { store_name: 'متجر اختبار ' + tag, name: 'المالك', password: pass, password_confirm: pass });
     if (!step('register a test store', reg.s === 200, 'HTTP ' + reg.s)) return;
