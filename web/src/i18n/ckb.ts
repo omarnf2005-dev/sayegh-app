@@ -522,7 +522,7 @@ export const ckb: Readonly<Partial<Record<Key, string>>> = {
   'customers.37': 'بەستەری دەروازە',
   'customers.38': 'کۆی خەرجکردن',
   'customers.39': 'پسوولەکان',
-  'customers.40': 'ناوەندی کێش',
+  'customers.40': 'تێکڕای کێش',
   'customers.41': 'گ',
   'customers.42': 'دوایین سەردان',
   'customers.43': 'حەزی لە',
