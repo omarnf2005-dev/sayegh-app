@@ -9,6 +9,7 @@ import { AppShell } from './AppShell.tsx';
 import { canSee, done, ERRS_SHOWN, HEAD, importRows, readRows, summary, type Kind, type Read } from './import.ts';
 import { changed, hasRead, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
+import { t } from '../i18n/t.ts';
 
 const BOX = 'flex flex-col gap-3 rounded-[14px] border border-line bg-card p-4';
 
@@ -18,7 +19,7 @@ function Block({ kind, ready, onDone }: { kind: Kind; ready: boolean; onDone: (t
     setErr(''); if (!f) return;
     const r = new FileReader();
     r.onload = () => setD(readRows(s, kind, String(r.result || '')));
-    r.onerror = () => setErr('تعذّرت قراءة الملف');
+    r.onerror = () => setErr(t('import.1'));
     r.readAsText(f, 'utf-8');
   };
   const go = () => {
@@ -30,14 +31,14 @@ function Block({ kind, ready, onDone }: { kind: Kind; ready: boolean; onDone: (t
   return (
     <section aria-labelledby={'im_' + kind} className={BOX}>
       <h2 id={'im_' + kind} className="text-title font-bold">{h.title}</h2>
-      <p className="text-[13px] text-muted">ملف CSV (يمكن حفظ Excel بصيغة CSV). الأعمدة بالترتيب: <b>{h.cols}</b><br />مثال: <span dir="auto">{h.ex}</span></p>
-      <label htmlFor={'imf_' + kind} className="text-[13px] text-muted">ملف {h.title}</label>
+      <p className="text-[13px] text-muted">{t('import.2')} <b>{h.cols}</b><br />{t('import.3')} <span dir="auto">{h.ex}</span></p>
+      <label htmlFor={'imf_' + kind} className="text-[13px] text-muted">{t('import.4')} {h.title}</label>
       <input ref={input} id={'imf_' + kind} type="file" accept=".csv,.txt,.tsv" disabled={!ready} onChange={(e) => read(e.target.files?.[0])} className="min-h-[46px]" />
       {err ? <Alert tone="bad">{err}</Alert> : null}
       {d ? <>
         <Alert tone={d.errs.length ? 'warn' : 'ok'}>{summary(d)}</Alert>
         {d.errs.length ? <ul className="text-[13px] text-muted">{d.errs.slice(0, ERRS_SHOWN).map((e, i) => <li key={i}>• {e}</li>)}</ul> : null}
-        {d.rows.length ? <Button write type="button" tone="primary" className="self-start" onClick={go}>استيراد {d.rows.length} سجل</Button> : null}
+        {d.rows.length ? <Button write type="button" tone="primary" className="self-start" onClick={go}>{t('import.5')} {d.rows.length} {t('import.6')}</Button> : null}
       </> : null}
     </section>
   );
@@ -45,17 +46,17 @@ function Block({ kind, ready, onDone }: { kind: Kind; ready: boolean; onDone: (t
 
 export function ImportData() {
   const s = useStored(), [note, setNote] = useState('');
-  const head = <><p><Link to="/settings">الإدارة</Link></p><h1 className="text-screen font-extrabold">استيراد البيانات من الورق/Excel</h1></>;
-  if (!canSee(s)) return <AppShell section="admin">{head}<p className="text-muted">المالك وحده يستورد البيانات.</p></AppShell>;
+  const head = <><p><Link to="/settings">{t('import.7')}</Link></p><h1 className="text-screen font-extrabold">{t('import.8')}</h1></>;
+  if (!canSee(s)) return <AppShell section="admin">{head}<p className="text-muted">{t('import.9')}</p></AppShell>;
   const ready = hasRead(s);
   return (
     <AppShell section="admin">
       {head}
       {note ? <Alert tone="ok">{note}</Alert> : null}
-      {ready ? null : <Alert>تُقرأ حالة المتجر أولاً، ثم يمكن اختيار الملف.</Alert>}
+      {ready ? null : <Alert>{t('import.10')}</Alert>}
       <Block kind="inv" ready={ready} onDone={setNote} />
       <Block kind="cu" ready={ready} onDone={setNote} />
-      <Alert>ننصح بتشغيل النظام بالتوازي مع الدفتر الورقي أسبوعين ثم إيقاف الدفتر. المنشأ يجب أن يكون معرَّفاً ومفعَّلاً في الأسعار والأجور.</Alert>
+      <Alert>{t('import.11')}</Alert>
     </AppShell>
   );
 }

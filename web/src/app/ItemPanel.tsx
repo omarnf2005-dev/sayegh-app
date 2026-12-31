@@ -21,9 +21,10 @@ import { current, navigate } from './route.ts';
 import { pickProblem } from './sale.ts';
 import { changed, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
+import { t } from '../i18n/t.ts';
 
 /** عدد المرات بالعربية: مرة واحدة، مرتين، ثلاث مرات … */
-export const times = (n: number): string => (n === 1 ? 'مرة واحدة' : n === 2 ? 'مرتين' : n <= 10 ? `${n} مرات` : `${n} مرة`);
+export const times = (n: number): string => (n === 1 ? t('item.1') : n === 2 ? t('item.2') : n <= 10 ? t('item.3', { n }) : t('item.4', { n }));
 
 const Row = ({ k, v }: { k: string; v: string }) => <div className="flex justify-between gap-2 py-0.5 text-[14px]"><span className="text-muted">{k}</span><span className="num">{v}</span></div>;
 
@@ -36,7 +37,7 @@ export function setStatus(i: Item, status: string, note: string): void {
 
 export function stampItem(i: Item, no: string): void {
   const n = no.trim();
-  const op = enqueue(localStorage, 'item.stamp', { item_id: i.id, stamp_no: n }, undefined, `${i.name} · وسمة ${n}`);
+  const op = enqueue(localStorage, 'item.stamp', { item_id: i.id, stamp_no: n }, undefined, t('item.5', { name: i.name, n }));
   update(localStorage, (x) => { x.items = withQueued(x.items, [op]); });
   changed(); requestSync();
 }
@@ -57,12 +58,12 @@ export function ItemPanel({ item, onClose }: { item: Item; onClose: () => void }
   const sell = () => { const c = getCart(sid); setCart(sid, c.ids.includes(item.id) ? c : { ...c, ids: [...c.ids, item.id], ok: false, us: false }); navigate('/sale'); };
   const act = (status: string, note: string, ok: string) => { setStatus(item, status, note); setErr(''); setCust(''); setDone(ok); };
   const stamp = (e: FormEvent) => { e.preventDefault();
-    if (!sno.trim()) { setSerr('أدخل رقم الوسمة'); return; }
-    stampItem(item, sno); setSerr(''); setDone('سُجّل الوسم برقم ' + sno.trim()); setSno('');
+    if (!sno.trim()) { setSerr(t('item.6')); return; }
+    stampItem(item, sno); setSerr(''); setDone(t('item.7') + ' ' + sno.trim()); setSno('');
   };
   const hold = (e: FormEvent) => { e.preventDefault();
-    if (!cust.trim()) { setErr('اكتب اسم الزبون'); return; }
-    act('محجوزة', cust, 'حُجزت القطعة لـ ' + cust.trim());
+    if (!cust.trim()) { setErr(t('item.8')); return; }
+    act('محجوزة', cust, t('item.9') + ' ' + cust.trim());
   };
   // لوحة واحدة: من الأسفل على الهاتف، وبجانب الجدول على الحاسوب (md)، فلا يحتاج العرض إلى معرفة حجم الشاشة
   return (
@@ -73,48 +74,48 @@ export function ItemPanel({ item, onClose }: { item: Item; onClose: () => void }
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2 id="ip_t" className="text-title font-extrabold">{item.name}</h2>
-            <p className="text-[13px] text-muted">{item.barcode}{item.stamp_no ? ' · وسمة ' + item.stamp_no : ''}</p>
+            <p className="text-[13px] text-muted">{item.barcode}{item.stamp_no ? ' ' + t('item.10') + ' ' + item.stamp_no : ''}</p>
           </div>
-          <button type="button" aria-label="إغلاق" onClick={onClose} className="flex size-9 items-center justify-center rounded-ctl border border-line bg-card text-[18px]">×</button>
+          <button type="button" aria-label={t('common.close')} onClick={onClose} className="flex size-9 items-center justify-center rounded-ctl border border-line bg-card text-[18px]">×</button>
         </div>
         <p className="flex flex-wrap gap-1.5 text-[12px] font-bold">
           <span className="rounded-full border border-line px-2.5">{item.status}{item.note ? ' · ' + item.note : ''}</span>
-          <span className={'rounded-full border px-2.5 ' + (item.stamped ? 'border-ok text-ok' : 'border-warn text-warn')}>{item.stamped ? 'موسومة ✓' : 'غير موسومة ⚠'}</span>
+          <span className={'rounded-full border px-2.5 ' + (item.stamped ? 'border-ok text-ok' : 'border-warn text-warn')}>{item.stamped ? t('item.11') : t('item.12')}</span>
         </p>
         <div className="border-t border-line pt-1.5">
-          <Row k="الوزن" v={`${g(item.w)} غ · ${mq(s, item.w)} مثقال`} />
-          <Row k="العيار / المنشأ" v={`${item.k} · ${item.origin}`} />
-          {p ? <><Row k="معدن" v={f(p.metal)} /><Row k="مصنعية" v={f(p.wage)} /><Row k="وسم" v={f(p.stamp)} /></> : null}
+          <Row k={t('item.13')} v={t('item.14', { v0: g(item.w), v1: mq(s, item.w) })} />
+          <Row k={t('item.15')} v={`${item.k} · ${item.origin}`} />
+          {p ? <><Row k={t('item.16')} v={f(p.metal)} /><Row k={t('item.17')} v={f(p.wage)} /><Row k={t('item.18')} v={f(p.stamp)} /></> : null}
         </div>
         {p
-          ? <div className="flex justify-between border-t border-dashed border-line pt-1.5 text-[20px] font-extrabold text-gold-ink"><span>السعر المتوقع</span><span className="num">{f(p.total)}</span></div>
-          : <Alert tone="warn">لا سعر لعيار {item.k}: أدخله من «سعر اليوم» قبل البيع.</Alert>}
+          ? <div className="flex justify-between border-t border-dashed border-line pt-1.5 text-[20px] font-extrabold text-gold-ink"><span>{t('item.19')}</span><span className="num">{f(p.total)}</span></div>
+          : <Alert tone="warn">{t('item.20')} {item.k}{t('item.21')}</Alert>}
         {done ? <Alert tone="ok">{done}</Alert> : null}
-        {can && item.status === 'جديد' && !pickProblem(item) ? <Button tone="primary" onClick={sell}>بيع هذه القطعة</Button> : null}
+        {can && item.status === 'جديد' && !pickProblem(item) ? <Button tone="primary" onClick={sell}>{t('item.22')}</Button> : null}
         {can && lab.settings.on ? (
           <div className="flex flex-wrap items-center gap-2">
-            <Button id="ip_lbl" onClick={label}>{pr ? 'إعادة طباعة الملصق' : 'طباعة ملصق'}</Button>
-            {pr ? <span className="text-[13px] text-muted">طُبع ملصقها {times(pr.n)}، آخرها {dt(pr.t)}</span> : null}
+            <Button id="ip_lbl" onClick={label}>{pr ? t('item.23') : t('item.24')}</Button>
+            {pr ? <span className="text-[13px] text-muted">{t('item.25')} {times(pr.n)}{t('item.26')} {dt(pr.t)}</span> : null}
           </div>
         ) : null}
         {owner && !item.stamped ? (
           <form noValidate onSubmit={stamp} className="flex flex-wrap items-end gap-2">
-            <Field id="ip_sn" label="رقم الوسمة" value={sno} {...(serr ? { error: serr } : {})} onChange={(e) => setSno(e.target.value)} />
-            <Button write type="submit">تم الوسم</Button>
+            <Field id="ip_sn" label={t('item.27')} value={sno} {...(serr ? { error: serr } : {})} onChange={(e) => setSno(e.target.value)} />
+            <Button write type="submit">{t('item.28')}</Button>
           </form>
         ) : null}
         {can && item.status === 'جديد' ? (
           <form noValidate onSubmit={hold} className="flex flex-col gap-2">
-            <Field id="ip_c" label="اسم الزبون للحجز" value={cust} {...(err ? { error: err } : {})} onChange={(e) => setCust(e.target.value)} />
+            <Field id="ip_c" label={t('item.29')} value={cust} {...(err ? { error: err } : {})} onChange={(e) => setCust(e.target.value)} />
             <div className="grid grid-cols-2 gap-1.5">
-              <Button write type="submit">حجز لزبون</Button>
-              <Button write onClick={() => act('عند الورشة', '', 'أُرسلت القطعة للورشة')}>إرسال للورشة</Button>
+              <Button write type="submit">{t('item.30')}</Button>
+              <Button write onClick={() => act('عند الورشة', '', t('item.31'))}>{t('item.32')}</Button>
             </div>
           </form>
         ) : null}
-        {can && item.status === 'محجوزة' ? <Button write tone="primary" onClick={() => act('جديد', '', 'أُلغي الحجز')}>إلغاء الحجز</Button> : null}
-        {can && item.status === 'عند الورشة' ? <Button write tone="primary" onClick={() => act('جديد', '', 'عادت القطعة من الورشة')}>عودة من الورشة</Button> : null}
-        {item.added_at ? <p className="text-[13px] text-muted">أُضيفت {dt(item.added_at)}</p> : null}
+        {can && item.status === 'محجوزة' ? <Button write tone="primary" onClick={() => act('جديد', '', t('item.33'))}>{t('item.34')}</Button> : null}
+        {can && item.status === 'عند الورشة' ? <Button write tone="primary" onClick={() => act('جديد', '', t('item.35'))}>{t('item.36')}</Button> : null}
+        {item.added_at ? <p className="text-[13px] text-muted">{t('item.37')} {dt(item.added_at)}</p> : null}
       </section>
     </>
   );
