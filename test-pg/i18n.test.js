@@ -140,7 +140,8 @@ test('L.12.11 every Kurdish part catalogue is loaded with the main one, and a pa
   const L = require('../web/src/i18n/lang.ts');
   const W = require('../web/src/i18n/ar-workshop.ts'), K = require('../web/src/i18n/ckb-workshop.ts').ckb;
   await L.useLang('ckb');
-  try { assert.equal(W.t('workshop.2'), K['workshop.2'], 'a workshop text in Kurdish'); } finally { await L.useLang('ar'); }
+  const P = require('../web/src/i18n/ar-reports.ts'), KR = require('../web/src/i18n/ckb-reports.ts').ckb;
+  try { assert.equal(W.t('workshop.2'), K['workshop.2'], 'a workshop text in Kurdish'); assert.equal(P.t('reports.46'), KR['reports.46'], 'a reports text in Kurdish'); } finally { await L.useLang('ar'); }
   assert.equal(W.t('workshop.2'), W.ar['workshop.2'], 'back in Arabic');
 });
 

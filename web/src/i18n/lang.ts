@@ -12,6 +12,7 @@ export type Catalogue = Readonly<Partial<Record<string, string>>>;
 const CKB_PARTS: ReadonlyArray<() => Promise<{ ckb: Catalogue }>> = [
   () => import('./ckb-workshop.ts'),
   () => import('./ckb-suppliers.ts'),
+  () => import('./ckb-reports.ts'),
 ];
 
 let cur: Lang = 'ar';
