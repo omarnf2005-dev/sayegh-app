@@ -116,3 +116,13 @@ test('L.12.0 Kurdish catalogue: every key is an Arabic key with the same {slots}
   assert.equal(partT({ 'x.one': 'نص' }, { 'x.one': 'دەق' })('x.one'), 'نص', 'in Arabic the Kurdish part text is not used');
 });
 
+test('L.12.5 the entry sets the language before any module that reads a text at load', () => {
+  const main = fs.readFileSync(path.join(ROOT, 'web', 'src', 'main.tsx'), 'utf8');
+  const imports = [...main.matchAll(/^import\s+(?:[^'"]+from\s+)?['"]([^'"]+)['"]/gm)].map((m) => m[1]);
+  assert.deepEqual(imports, ['./index.css', './i18n/lang.ts'], 'main.tsx imports only the styles and the language module');
+  assert.match(main, /startLang\(\)\.then\(\(\) => import\('\.\/boot\.tsx'\)\)/, 'the interface loads after startLang()');
+  const lang = fs.readFileSync(path.join(I18N, 'lang.ts'), 'utf8');
+  const limps = [...lang.matchAll(/^import\s+(type\s+)?[^'"]*from\s+['"]([^'"]+)['"]/gm)];
+  assert.ok(limps.every((m) => m[1]), 'lang.ts imports types only, so nothing reads a text before the language is set');
+});
+
