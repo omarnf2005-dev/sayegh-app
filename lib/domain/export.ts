@@ -10,6 +10,8 @@ import { eventOut } from './subscription.ts';
 type Rec = Record<string, any>;
 type Spec = { cols: string[]; key: string[]; order?: string; hide?: Record<string, string>; batch?: number; from?: 'id' | 'order'; map?: (r: Rec) => Rec };
 const PORTAL = 'رمز رابط البوابة: يفتحها لمن يحمله، ويُنشأ من جديد في التطبيق';
+// L.13.3: رمز التحقق من الإيصال يفتح صفحته العامة لمن يحمله، كرمز البوابة، فلا يخرج في ملف التصدير
+const VERIFY = 'receipt verification code (L.13.3): it opens the public receipt page for whoever holds it, so it stays on the printed paper';
 
 // الترتيب: المتجر وإعداده، ثم المخزون والبيع، ثم الزبائن والموردون والورشة، ثم السجلات والاشتراك والمدفوعات
 const SPEC: Record<string, Spec> = {
@@ -29,9 +31,9 @@ const SPEC: Record<string, Spec> = {
   item_labels: { key: ['item_id'], cols: ['item_id', 't', 'by', 'n'] },
   message_deliveries: { key: ['message_id', 'channel'], cols: ['message_id', 'channel', 'delivered_at'] }, // P4-S.1
   message_reads: { key: ['message_id', 'user_id', 'action'], cols: ['message_id', 'user_id', 'action', 't'] },
-  invoices: { key: ['id'], cols: ['id', 'no', 'type', 't', 'by', 'lines', 'total', 'pay', 'card_no', 'received', 'customer', 'ex_ref', 'device', 'cust_id', 'branch_id', 'aml_flag', 'print_mode', 'card_bank', 'card_last4', 'recorded_at'] },
+  invoices: { key: ['id'], cols: ['id', 'no', 'type', 't', 'by', 'lines', 'total', 'pay', 'card_no', 'received', 'customer', 'ex_ref', 'device', 'cust_id', 'branch_id', 'aml_flag', 'print_mode', 'card_bank', 'card_last4', 'recorded_at'], hide: { verify_token: VERIFY } },
   invoice_lines: { key: ['invoice_id', 'line_no'], cols: ['invoice_id', 'line_no', 'item_id', 'gp', 'gp_t', 'wage_override', 'fee', 'cost', 'metal', 'wage', 'stamp', 'total', 'detail'] },
-  sale_returns: { key: ['id'], cols: ['id', 'no', 'invoice_id', 't', 'by', 'total', 'branch_id', 'device', 'recorded_at'] }, // INV.4؛ وrecorded_at منذ INV.8
+  sale_returns: { key: ['id'], cols: ['id', 'no', 'invoice_id', 't', 'by', 'total', 'branch_id', 'device', 'recorded_at'], hide: { verify_token: VERIFY } }, // INV.4؛ وrecorded_at منذ INV.8
   sale_return_lines: { key: ['return_id', 'line_no'], cols: ['return_id', 'line_no', 'invoice_id', 'item_id', 'total'] },
   pos_tx: { key: ['tx_id'], cols: ['tx_id', 'amount', 't', 'used_by'] },
   goaml: { key: ['invoice_no'], cols: ['invoice_no', 'status', 'ref', 't', 'by'] },

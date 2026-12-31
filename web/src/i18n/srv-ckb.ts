@@ -76,6 +76,7 @@ export const ckb: Readonly<Record<string, string>> = {
   'ops.carat_price_required': 'نرخی عەیاری {k} پێویستە',
   'ops.card_bank_invalid': 'بانک یان ئامێر: یەک دێڕ تا 40 پیت بێ HTML',
   'ops.card_last4': 'تەنها دوایین 4 ژمارەی کارتەکە بنووسە',
+  'ops.verify_token_invalid': 'کۆدی پشتڕاستکردنەوەی پسوولە دروست نییە',
   'ops.card_only': 'زانیاریی کارت تەنها بۆ پارەدان بە کارتە',
   'ops.display_invalid': 'شێوەی پیشاندان دروست نییە',
   'ops.due_required': 'بەرواری وادە پێویستە',

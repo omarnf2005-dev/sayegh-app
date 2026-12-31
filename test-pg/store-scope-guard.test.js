@@ -66,6 +66,7 @@ const ALLOW = [
   ['db.js', 'UPDATE items SET added_at=updated_at WHERE added_at IS NULL', 'one-off startup backfill of the SQLite database (addCols migration): it must repair the rows of every store'],
   ['db.js', 'INSERT INTO origins(store_id,name,active) SELECT DISTINCT store_id, origin, 1 FROM wages', 'one-off startup backfill of the SQLite database: it copies the wage origins of every store into origins'],
   ['lib/api/public.ts', 'SELECT * FROM customers WHERE token=? AND active=1', 'customer portal: the 32-hex token (UNIQUE index ux_cust_token) identifies the customer and therefore the store; the store is derived from the row, not given'],
+  ['lib/api/public.ts', "SELECT 'invoice' AS kind, store_id, id FROM invoices WHERE verify_token=? UNION ALL SELECT 'return' AS kind, store_id, id FROM sale_returns WHERE verify_token=?", 'receipt verification page (L.13.3): the 32-hex code (UNIQUE indexes ux_inv_verify and ux_ret_verify) identifies the document and therefore the store; the page reads the rest in that store\'s context (withStore); on PostgreSQL through dhahab_receipt_by_token (0024)'],
   ['lib/api/public.ts', 'SELECT * FROM workshops WHERE token=? AND active=1', 'workshop portal: the 32-hex token (UNIQUE index ux_ws_token) identifies the workshop and therefore the store; the store is derived from the row, not given'],
 ];
 const allowed = (s) => ALLOW.find(([file, prefix]) => s.file === file && flat(s.sql).startsWith(flat(prefix)));

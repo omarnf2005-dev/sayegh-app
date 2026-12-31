@@ -37,6 +37,14 @@ const INV_SHOW = ['address', 'phone', 'license', 'tax_no', 'policy', 'stamp'], S
 const STAMP_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/, MARKUP = /<\s*[a-zA-Z!/?]/, CONTROL = /[\u0000-\u001f\u007f]/; // eslint-disable-line no-control-regex
 const sha = (s?: any) => crypto.createHash('sha256').update(s).digest('hex');
 const bad = (m?: any) => new Reject('INVALID', m);
+// L.13.3 (0024_verify_token.sql): رمز التحقق من الإيصال، 128 بتاً عشوائياً بـ 32 حرفاً ست عشرياً، يصنعه الجهاز فتحمله الورقة المطبوعة دون
+// اتصال، أو الخادم حين لا يرسله التطبيق (نسخة أقدم). ويُكتب مرة عند الإدراج، والفهرس الفريد يرفض المكرّر
+const VERIFY_RE = /^[0-9a-f]{32}$/;
+function verifyToken(p?: any): string {
+  if (p.verify_token === undefined || p.verify_token === null) return crypto.randomBytes(16).toString('hex');
+  if (typeof p.verify_token !== 'string' || !VERIFY_RE.test(p.verify_token)) throw bad(srv('ops.verify_token_invalid'));
+  return p.verify_token;
+}
 const SOLD_RACE = Symbol('3b: حارس البيع'); // علامة داخلية لنطاق حارس البيع المتداخل (sale)، لا تخرج منه
 // M1.2b-H3: the existence checks of the handlers are scoped by store_id, and the SQLite schema still has a global PRIMARY KEY(id).
 // An id that another store already uses therefore passes the check and reaches the INSERT; a UNIQUE violation there is a clean
@@ -371,6 +379,7 @@ const H: Rec = {
     if (cardBank !== null && (typeof cardBank !== 'string' || !cardBank.trim() || cardBank.trim().length > 40 || MARKUP.test(cardBank) || CONTROL.test(cardBank))) throw bad(srv('ops.card_bank_invalid'));
     if (last4 !== null && !(typeof last4 === 'string' && /^[0-9]{4}$/.test(last4))) throw bad(srv('ops.card_last4'));
     if (new Set(rows.map((r?: any) => r.branch_id)).size > 1) throw new Reject('MIXED_BRANCH', srv('ops.mixed_branches'));
+    const vt = verifyToken(p);
     const branch = rows[0].branch_id;
     if (c.role !== 'owner' && branch !== c.branch) throw new Reject('WRONG_BRANCH', srv('ops.item_other_branch'));
     let exNo = null;
@@ -413,8 +422,8 @@ const H: Rec = {
     } catch (e) { if (e !== SOLD_RACE) throw e; }
     if (lost) { const m = srv('ops.sold_already', { names: lost.name }); return { status: 'conflict', reason: 'ITEM_ALREADY_SOLD', message: String(m), ...srvFields(m) }; }
     const no = await docNo(c, 'S', branch);
-    await c.tx.run('INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,card_no,received,customer,ex_ref,device,cust_id,branch_id,aml_flag,print_mode,card_bank,card_last4,recorded_at) VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?)',
-      ['inv-' + c.op.op_id, c.store, no, 'sale', c.t, c.user, JSON.stringify(lines), total, p.pay, p.card_no || null, p.customer ? JSON.stringify(p.customer) : null, exNo ? exNo.no : null, c.op.device || null, cid, branch, aml.reason, mode, cardBank && cardBank.trim(), last4, c.now]);
+    await insertScoped(c.tx, 'INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,card_no,received,customer,ex_ref,device,cust_id,branch_id,aml_flag,print_mode,card_bank,card_last4,recorded_at,verify_token) VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?)',
+      ['inv-' + c.op.op_id, c.store, no, 'sale', c.t, c.user, JSON.stringify(lines), total, p.pay, p.card_no || null, p.customer ? JSON.stringify(p.customer) : null, exNo ? exNo.no : null, c.op.device || null, cid, branch, aml.reason, mode, cardBank && cardBank.trim(), last4, c.now, vt], srv('ops.verify_token_invalid')); // L.13.3: رمز مكرّر رفض نظيف لا خطأ داخلي
     await writeLines(c.tx, c.store, 'inv-' + c.op.op_id, lines);
     if (aml.flagged) await audit(c.db, c.store, c.user, 'تنبيه امتثال', `${no} · ${aml.reason} · ${total} ${st.currency} · بلا هوية الزبون (قاعدة الهوية معطّلة)`, c.t, c.tx);
     for (const r of rows) await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, r.id, c.tx)), c.tx);
@@ -437,6 +446,7 @@ const H: Rec = {
     if (p.pay && p.pay !== 'cash') throw new Reject('RIBA_DEFERRED', srv('engine.riba_deferred'));
     E.checkPayment({ pay: 'cash', received: p.received });
     // M1.2b-H1b: total محدود دائماً بـ needPos (الوزن ≤ 1e5 والسعر ≤ 1e9 ⇒ ≤ 1e14 < 2^53) فلا حاجة لفحص سلامة إضافي؛ سعر الغرام الكسري (N22) قرار مالك معلّق
+    const vt = verifyToken(p);
     const id = 'ks-' + c.op.op_id, total = Math.round(p.w * p.price), br = await pickBranch(c, p), no = await docNo(c, 'KS', br);
     const sst = await c.tx.one('SELECT aml_usd,usd_rate,aml_enforce FROM stores WHERE id=?', [c.store]);
     const aml = E.checkAml(total, { amlUsd: sst.aml_usd, usdRate: sst.usd_rate, enforce: !!sst.aml_enforce }, p.customer);
@@ -444,8 +454,8 @@ const H: Rec = {
     await c.tx.run("INSERT INTO items(id,store_id,name,w,k,origin,status,stamped,barcode,updated_at,added_at,branch_id) VALUES(?,?,?,?,?,?,?,1,?,?,?,?)",
       [id, c.store, 'كسر', p.w, p.k, E.SCRAP, E.SCRAP, 'KS' + no.slice(3), c.t, c.t, br]);
     const line = { item: itemOut(await getItem(c.db, c.store, id, c.tx)), gp: p.price, metal: total, wage: 0, stamp: 0, total };
-    await c.tx.run('INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,received,customer,device,cust_id,branch_id,aml_flag,recorded_at) VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?)',
-      ['inv-' + c.op.op_id, c.store, no, 'scrap', c.t, c.user, JSON.stringify([line]), total, 'cash', p.customer ? JSON.stringify(p.customer) : null, c.op.device || null, cid, br, aml.reason, c.now]);
+    await insertScoped(c.tx, 'INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,received,customer,device,cust_id,branch_id,aml_flag,recorded_at,verify_token) VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?)',
+      ['inv-' + c.op.op_id, c.store, no, 'scrap', c.t, c.user, JSON.stringify([line]), total, 'cash', p.customer ? JSON.stringify(p.customer) : null, c.op.device || null, cid, br, aml.reason, c.now, vt], srv('ops.verify_token_invalid')); // L.13.3: رمز مكرّر رفض نظيف لا خطأ داخلي
     await writeLines(c.tx, c.store, 'inv-' + c.op.op_id, [line]);
     if (aml.flagged) await audit(c.db, c.store, c.user, 'تنبيه امتثال', `${no} · ${aml.reason} · ${total} د.ع · بلا هوية الزبون (قاعدة الهوية معطّلة)`, c.t, c.tx);
     await chg(c.db, c.store, 'item', line.item, c.tx);
@@ -471,8 +481,9 @@ const H: Rec = {
     }
     const total = ids.reduce((s: number, id: string) => s + Number(sold.get(id).total), 0);
     if (!Number.isSafeInteger(total) || total < 0) throw bad(srv('ops.return_amount_invalid'));
+    const vt = verifyToken(p);
     const id = 'ret-' + c.op.op_id, no = await docNo(c, 'R', br), cur = (await c.tx.one('SELECT currency FROM stores WHERE id=?', [c.store])).currency;
-    await c.tx.run('INSERT INTO sale_returns(id,store_id,no,invoice_id,t,by,total,branch_id,device,recorded_at) VALUES(?,?,?,?,?,?,?,?,?,?)', [id, c.store, no, inv.id, c.t, c.user, total, br, c.op.device || null, c.now]);
+    await insertScoped(c.tx, 'INSERT INTO sale_returns(id,store_id,no,invoice_id,t,by,total,branch_id,device,recorded_at,verify_token) VALUES(?,?,?,?,?,?,?,?,?,?,?)', [id, c.store, no, inv.id, c.t, c.user, total, br, c.op.device || null, c.now, vt], srv('ops.verify_token_invalid')); // L.13.3: رمز مكرّر رفض نظيف لا خطأ داخلي
     for (const [i, it] of ids.entries()) {
       await c.tx.run('INSERT INTO sale_return_lines(return_id,line_no,store_id,invoice_id,item_id,total) VALUES(?,?,?,?,?,?)', [id, i + 1, c.store, inv.id, it, Number(sold.get(it).total)]);
       const up = await c.tx.run("UPDATE items SET ver=ver+1,status='جديد',updated_at=? WHERE id=? AND store_id=? AND status='مباع'", [c.t, it, c.store]);

@@ -39,7 +39,7 @@ const { createApp } = require('../server');
 const APP = 'dhahab_app';
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const caught = async (p) => { try { await p; return null; } catch (e) { return e; } };
-const TOKEN_C = 'cd'.repeat(16), TOKEN_W = 'ef'.repeat(16), TOKEN_OFF = '0f'.repeat(16);
+const TOKEN_C = 'cd'.repeat(16), TOKEN_W = 'ef'.repeat(16), TOKEN_OFF = '0f'.repeat(16), TOKEN_INV = 'a1'.repeat(16), TOKEN_RET = 'b2'.repeat(16); // L.13.3: رمزا تحقق
 
 // Data every case below reads: two stores, users with a Google id in both, an API key, a customer and a workshop token.
 async function seed(ha, sql) {
@@ -68,7 +68,8 @@ async function seed(ha, sql) {
   await sql`UPDATE users SET last_login_at=80 WHERE store_id='S1'`;
   await sql`UPDATE items SET updated_at=70 WHERE store_id='S2' AND id='i1'`;
   await sql`INSERT INTO conflicts (store_id, op_id, reason, op, status, t) VALUES ('S1', 'c1', 'r', '{}', 'open', 1), ('S1', 'c2', 'r', '{}', 'open', 1), ('S2', 'c3', 'r', '{}', 'resolved', 1)`;
-  await sql`INSERT INTO invoices (id, store_id, no, type, t, by, lines, total, pay, received) VALUES ('inv-1', 'S1', 'N1', 'sale', ${Date.now() - 86400e3}, 'م', '[]', 0, 'cash', 1)`;
+  await sql`INSERT INTO invoices (id, store_id, no, type, t, by, lines, total, pay, received, verify_token) VALUES ('inv-1', 'S1', 'N1', 'sale', ${Date.now() - 86400e3}, 'م', '[]', 0, 'cash', 1, ${TOKEN_INV})`;
+  await sql`INSERT INTO sale_returns (id, store_id, no, invoice_id, t, by, total, verify_token) VALUES ('ret-1', 'S1', 'R1', 'inv-1', ${Date.now() - 3600e3}, 'م', 0, ${TOKEN_RET})`; // L.13.3
   await sql`INSERT INTO audit (store_id, t, type, actor, det, prev, hash) VALUES ('S1', 5, 'x', 'م', 'd', 'GENESIS', 'h')`;
   await sql`INSERT INTO store_meta (store_id, tags, governorate) VALUES ('S1', '["vip"]', 'بغداد')`;
   // P4-S.1: two messages, delivered to both stores, read in both and dismissed in one
@@ -100,6 +101,10 @@ const CASES = () => [
   ['one', 'dhahab_customer_by_token', [TOKEN_C], 'SELECT * FROM customers WHERE token=? AND active=1', [TOKEN_C]],
   ['one', 'dhahab_customer_by_token', [TOKEN_OFF], 'SELECT * FROM customers WHERE token=? AND active=1', [TOKEN_OFF], false],
   ['one', 'dhahab_workshop_by_token', [TOKEN_W], 'SELECT * FROM workshops WHERE token=? AND active=1', [TOKEN_W]],
+  // L.13.3 (0024): the receipt verification page finds an invoice or a return by its code
+  ['one', 'dhahab_receipt_by_token', [TOKEN_INV], "SELECT 'invoice' AS kind, store_id, id FROM invoices WHERE verify_token=? UNION ALL SELECT 'return' AS kind, store_id, id FROM sale_returns WHERE verify_token=?", [TOKEN_INV, TOKEN_INV]],
+  ['one', 'dhahab_receipt_by_token', [TOKEN_RET], "SELECT 'invoice' AS kind, store_id, id FROM invoices WHERE verify_token=? UNION ALL SELECT 'return' AS kind, store_id, id FROM sale_returns WHERE verify_token=?", [TOKEN_RET, TOKEN_RET]],
+  ['one', 'dhahab_receipt_by_token', ['c3'.repeat(16)], "SELECT 'invoice' AS kind, store_id, id FROM invoices WHERE verify_token=? UNION ALL SELECT 'return' AS kind, store_id, id FROM sale_returns WHERE verify_token=?", ['c3'.repeat(16), 'c3'.repeat(16)], false],
   // 4.8b
   ['all', 'dhahab_admin_branch_counts', [], 'SELECT store_id k, COUNT(*) c FROM branches WHERE active=1 GROUP BY store_id', [], true, true],
   ['all', 'dhahab_admin_user_counts', [], 'SELECT store_id k, COUNT(*) c FROM users WHERE active=1 GROUP BY store_id', [], true, true],
@@ -256,6 +261,9 @@ test('production paths as dhahab_app under RLS: sign-in, an API key request, bot
       assert.equal((await pcall('/c/' + TOKEN_C)).status, 200);
       assert.equal((await pcall('/w/' + TOKEN_W)).status, 200);
       assert.equal((await pcall('/c/' + 'ab'.repeat(16))).status, 404);
+      // L.13.3: the receipt verification page finds the invoice and the return through its function, the rest in the store's context
+      for (const [tk, want] of [[TOKEN_INV, 'N1'], [TOKEN_RET, 'R1']]) { const r = await pcall('/r/' + tk); assert.equal(r.status, 200, String(r.body).slice(0, 300)); assert.ok(String(r.body).includes(want), want); }
+      assert.equal((await pcall('/r/' + 'c3'.repeat(16))).status, 404);
       await sql`INSERT INTO invoices (id, store_id, no, type, t, by, lines, total, pay, received) VALUES ('inv-a', 'S2', 'S-1', 'sale', ${Date.UTC(2026, 0, 15)}, 'م', '[]', 0, 'cash', 1)`;
       await R.archiveMonths(hApp, dir, Date.UTC(2026, 3, 1));
       assert.ok(fs.existsSync(path.join(dir, 'S2', '2026-01.json')), 'the archive job lists the stores through its function');

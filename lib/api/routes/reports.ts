@@ -101,17 +101,17 @@ function registerCore(R?: any, { db, need }: any = {}) {
     // مطابقةً تامة، بقيود الدور والفرع نفسها. وفارغاً كالغائب، ورقم لا يطابق شيئاً يعيد قائمة فارغة، فلا نص رفض جديد
     const byNo = typeof q.no === 'string' && q.no.trim() ? q.no.trim() : null;
     const own = a.role === 'seller', mgr = a.role === 'manager' || a.role === 'accountant', noCost = own || a.role === 'manager', to = toIn || Date.now() + 1, cap = to - (own ? 62 : 366) * 864e5, from = Math.max(fromIn || (byNo ? cap : to - 7 * 864e5), cap);
-    const rows = await clientOf(db).all(`SELECT id,no,type,t,by,lines,total,pay,card_no,customer,cust_id,branch_id,ex_ref,print_mode,card_bank,card_last4 FROM invoices WHERE store_id=? AND t>=? AND t<? ${own ? 'AND (by=? OR by IN (SELECT name FROM user_names WHERE store_id=? AND user_id=?))' : ''}${mgr ? 'AND branch_id=?' : ''}${byNo ? ' AND no=?' : ''} ORDER BY t DESC LIMIT 1000`, [a.store_id, from, to, ...(own ? [a.name, a.store_id, a.id] : []), ...(mgr ? [a.branch_id || 'main'] : []), ...(byNo ? [byNo] : [])]); // BM.5: «فواتيري» بكل أسماء البائع
+    const rows = await clientOf(db).all(`SELECT id,no,type,t,by,lines,total,pay,card_no,customer,cust_id,branch_id,ex_ref,print_mode,card_bank,card_last4,verify_token FROM invoices WHERE store_id=? AND t>=? AND t<? ${own ? 'AND (by=? OR by IN (SELECT name FROM user_names WHERE store_id=? AND user_id=?))' : ''}${mgr ? 'AND branch_id=?' : ''}${byNo ? ' AND no=?' : ''} ORDER BY t DESC LIMIT 1000`, [a.store_id, from, to, ...(own ? [a.name, a.store_id, a.id] : []), ...(mgr ? [a.branch_id || 'main'] : []), ...(byNo ? [byNo] : [])]); // BM.5: «فواتيري» بكل أسماء البائع
     // INV.4: ومع ?op=1 مرتجعات كل فاتورة بيع (رقمها ووقتها ومبلغها وقطعها)، فتعرف الشاشة ما أُرجع منها
     const rets = new Map<string, any[]>();
     if (withOp && rows.length) {
-      for (const x of await clientOf(db).all('SELECT r.invoice_id,r.no,r.t,r.total,l.item_id FROM sale_returns r JOIN sale_return_lines l ON l.store_id=r.store_id AND l.return_id=r.id JOIN invoices i ON i.store_id=r.store_id AND i.id=r.invoice_id WHERE r.store_id=? AND i.t>=? AND i.t<? ORDER BY r.t,r.id,l.line_no', [a.store_id, from, to]) as any[]) {
+      for (const x of await clientOf(db).all('SELECT r.invoice_id,r.no,r.t,r.total,r.verify_token,l.item_id FROM sale_returns r JOIN sale_return_lines l ON l.store_id=r.store_id AND l.return_id=r.id JOIN invoices i ON i.store_id=r.store_id AND i.id=r.invoice_id WHERE r.store_id=? AND i.t>=? AND i.t<? ORDER BY r.t,r.id,l.line_no', [a.store_id, from, to]) as any[]) {
         const list = rets.get(x.invoice_id) || [], last = list[list.length - 1];
-        if (last && last.no === x.no) last.items.push(x.item_id); else list.push({ no: x.no, t: x.t, total: x.total, items: [x.item_id] });
+        if (last && last.no === x.no) last.items.push(x.item_id); else list.push({ no: x.no, t: x.t, total: x.total, items: [x.item_id], ...(x.verify_token ? { verify_token: x.verify_token } : {}) }); // L.13.3: رمز التحقق لإعادة طباعة المرتجع
         rets.set(x.invoice_id, list);
       }
     }
-    return { rows: rows.map(({ id, print_mode, card_bank, card_last4, ...r }: any) => ({ ...r, lines: JSON.parse(r.lines).map((l?: any) => (noCost ? (({ cost, ...x }) => x)(l) : l)), customer: r.customer ? JSON.parse(r.customer) : null, ...(withOp ? { op_id: String(id).slice(4), print_mode, card_bank, card_last4, ...(r.type === 'sale' ? { returns: rets.get(id) || [] } : {}) } : {}) })) };
+    return { rows: rows.map(({ id, print_mode, card_bank, card_last4, verify_token, ...r }: any) => ({ ...r, lines: JSON.parse(r.lines).map((l?: any) => (noCost ? (({ cost, ...x }) => x)(l) : l)), customer: r.customer ? JSON.parse(r.customer) : null, ...(withOp ? { op_id: String(id).slice(4), print_mode, card_bank, card_last4, ...(verify_token ? { verify_token } : {}), ...(r.type === 'sale' ? { returns: rets.get(id) || [] } : {}) } : {}) })) };
   });
   // INV.4b: مرتجعات البيع في فترة بوقت المرتجع (لا وقت الفاتورة)، للمالك والمحاسب ومدير الفرع، والمحاسب والمدير فرعهما وحده كالفواتير.
   // الفترة كـ /invoices: سبعة أيام افتراضاً وحتى سنة، والأحدث أولاً حتى 1000

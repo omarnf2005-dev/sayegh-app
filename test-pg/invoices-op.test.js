@@ -50,9 +50,11 @@ test('?op=1 carries each invoice\'s operation id, and the rest of the row is unc
   withOp.forEach((r, i) => {
     // INV.3: ?op=1 also carries the invoice's print mode and card fields after op_id (test-pg/invoice-fields.test.js)
     // INV.4: and a sale invoice's returns last (test-pg/sale-return.test.js)
-    const { op_id, print_mode, card_bank, card_last4, returns, ...rest } = r;
+    // L.13.3: and the receipt's verification code, after the card fields (test-pg/receipt-verify.test.js)
+    const { op_id, print_mode, card_bank, card_last4, verify_token, returns, ...rest } = r;
     assert.deepEqual(rest, plain[i], 'the same row');
-    assert.deepEqual(Object.keys(r).slice(-4 - (r.type === 'sale' ? 1 : 0)), ['op_id', 'print_mode', 'card_bank', 'card_last4', ...(r.type === 'sale' ? ['returns'] : [])], 'extra last fields');
+    assert.deepEqual(Object.keys(r).slice(-5 - (r.type === 'sale' ? 1 : 0)), ['op_id', 'print_mode', 'card_bank', 'card_last4', 'verify_token', ...(r.type === 'sale' ? ['returns'] : [])], 'extra last fields');
+    assert.match(verify_token, /^[0-9a-f]{32}$/, 'made by the server: these operations send none');
     assert.deepEqual(returns, r.type === 'sale' ? [] : undefined, 'no return yet');
     assert.deepEqual([print_mode, card_bank, card_last4], ['detailed', null, null]);
   });
