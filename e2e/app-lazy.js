@@ -23,5 +23,7 @@ const DIST=path.join(__dirname,'..','web','dist');
  const shell=JSON.parse(swText.match(/SHELL = (\[[^\]]*\])/)[1]);
  for(const [,e] of Object.entries(m))if(/\.(js|css)$/.test(e.file)){assert.ok(shell.includes('/app/'+e.file),'stored at install: '+e.file);assert.equal((await fetch(base+'/app/'+e.file)).status,200,e.file)}
  assert.ok(Object.values(m).filter(e=>e.isDynamicEntry).length>=4,'the parts are dynamic entries');
+ // L.12.0: القاموس الكردي جزء يُحمَّل عند الطلب، لا في الرئيسي
+ assert.ok((main.dynamicImports||[]).includes('src/i18n/ckb.ts'),'the Kurdish catalogue is loaded on demand');
  srv.close();console.log('app-lazy OK');process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1)});
