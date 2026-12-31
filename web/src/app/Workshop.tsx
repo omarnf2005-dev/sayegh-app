@@ -21,6 +21,7 @@ import {
 } from './workshop.ts';
 import { cur as curOf } from './currency.ts';
 import { t } from '../i18n/ar-workshop.ts';
+import { vlabel } from '../i18n/values.ts'; // L.11.6: القيمة المخزّنة بتسميتها
 
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
 const IN = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3 text-ink';
@@ -106,7 +107,7 @@ function NewOrder({ onDone, onClose }: { onDone: (text: string) => void; onClose
         <ul className="max-h-[170px] overflow-auto rounded-ctl border border-line px-2.5 py-1">
           {list.length ? list.map((i: Item) => (
             <li key={i.id}><label className="flex min-h-[36px] items-center gap-2"><input type="checkbox" checked={form.item_ids.includes(i.id)} onChange={() => pick(i.id)} className="size-4" />
-              <span className="num">{i.name} · {g(i.w)}{t('workshop.31')}{i.k} · {i.origin} · {i.status}</span></label></li>
+              <span className="num">{i.name} · {g(i.w)}{t('workshop.31')}{i.k} · {i.origin} · {vlabel(i.status)}</span></label></li>
           )) : <li className="py-1 text-muted">{t('workshop.32')}</li>}
         </ul>
       </fieldset>

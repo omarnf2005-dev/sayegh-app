@@ -19,6 +19,7 @@ import { labelsOf } from '../labels/state.ts';
 import { navigate } from './route.ts';
 import { findByBarcode } from '../labels/scan.ts';
 import { t } from '../i18n/t.ts';
+import { vlabel } from '../i18n/values.ts'; // L.11.6: القيمة المخزّنة بتسميتها
 
 // ومنذ M3.4c.3، والملصقات مفعّلة ولغير المحاسب: خانة اختيار لكل قطعة، و«طباعة المحددة» و«طباعة غير المطبوعة» (من القائمة المصفّاة، وما
 // طُبع من item_labels وطابور الجهاز في labelsOf)، و«طباعة ملصقها» بعد إضافة قطعة. وهي معطّلة لا خانة ولا زر، والشاشة كما كانت.
@@ -35,7 +36,7 @@ const weight = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits:
 function Status({ i }: { i: Item }) {
   return (
     <span className="flex flex-wrap gap-1">
-      <span className={TAG + ' ' + (TONE[i.status] ?? 'border-line text-muted')}>{i.status}</span>
+      <span className={TAG + ' ' + (TONE[i.status] ?? 'border-line text-muted')}>{vlabel(i.status)}</span>
       {i.stamped ? null : <span className={TAG + ' border-warn text-warn'}>{t('inv.1')}</span>}
     </span>
   );
