@@ -180,7 +180,7 @@ test('the three refusals carry the server\'s Arabic message, word for word, and 
   const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   const lit = (f, name) => { const m = src(f).match(new RegExp(`const ${name} = '([^']+)'`)); assert.ok(m, name); return m[1]; };
   assert.equal(E.RO_MSG, lit('lib/domain/billing.ts', 'RO_MSG'));
-  assert.equal(E.REACCEPT_MSG, lit('lib/api/router.ts', 'REACCEPT_MSG'));
+  assert.equal(E.REACCEPT_MSG, require('../lib/i18n/srv-ar.ts').SRV['http.reaccept']); // L.11: نص الخادم في قاموسه
   assert.ok(src('lib/domain/billing.ts').includes(`code: 'FEATURE_LOCKED', message: '${E.FEATURE_MSG}'`));
   const err = (code, msg = 'خطأ', st = 402) => new C.ApiError(msg, st, code);
   assert.equal(E.subscriptionMessage(err('SUBSCRIPTION_READONLY', 'نص الخادم')), 'نص الخادم');

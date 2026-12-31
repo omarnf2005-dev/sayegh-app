@@ -14,10 +14,15 @@ export const HOLD_STATUSES: readonly string[] = ['جديد', 'محجوزة', 'ع
 const PAYMENTS: ReadonlySet<unknown> = new Set(['cash', 'card']);
 const NETTING_KEYS = ['diff', 'difference', 'net', 'balance', 'الفرق'] as const;
 
+// L.11: رمز الرسالة وخاناتها من نص srv() (lib/i18n/srv.ts) بلا استيراد، فالوحدة نقية تبقى (test-pg/domain-ts.test.js)
+const carryKey = (err: Error, m: unknown): void => {
+  const x = m as { key?: unknown; vars?: unknown } | null;
+  if (x instanceof String && typeof x.key === 'string') Object.assign(err, { key: x.key, ...(x.vars ? { vars: x.vars } : {}) });
+};
 export class Reject extends Error {
   // declare: لا حقل صنف يُهيَّأ قبل المُنشئ؛ الخاصية code تُضبط في المُنشئ كما كانت.
   declare code: string;
-  constructor(code: string, message: string) { super(message); this.code = code; }
+  constructor(code: string, message: string | String) { super(message as string); this.code = code; carryKey(this, message); } // L.11: رمز الرسالة
 }
 
 export const MSG = {

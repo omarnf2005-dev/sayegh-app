@@ -114,9 +114,10 @@ test('P8a.2 the body limit: 64 KB on every store POST route but the sync (2 MB) 
 
 test('P8a.2 a 500 carries no internal detail: store routes, /admin/api and the public API', async () => {
   const SERVER = { error: 'SERVER', message: 'خطأ داخلي' };
+  const STORE = { ...SERVER, key: 'http.internal' }; // L.11: a store route adds the message key (not /admin/api, not the public API)
   // a body of null reaches the handler and throws a TypeError (router-rules.test.js): its message stays on the server
   const nul = await call('POST', '/auth/register', { raw: 'null', ip: '10.6.0.1' });
-  assert.equal(nul.s, 500); assert.equal(nul.raw, JSON.stringify(SERVER), 'exactly the generic body');
+  assert.equal(nul.s, 500); assert.equal(nul.raw, JSON.stringify(STORE), 'exactly the generic body');
   // a database whose tables are gone: neither its message («no such table») nor a stack reaches the client
   const bad = await dbjs.open(':memory:');
   const s2 = http.createServer(createApp(bad, { googleClientId: '' })); await new Promise((r) => s2.listen(0, '127.0.0.1', r)); const b2 = `http://127.0.0.1:${s2.address().port}`;
@@ -127,7 +128,7 @@ test('P8a.2 a 500 carries no internal detail: store routes, /admin/api and the p
       const r = await fetch(b2 + p, { method, headers: { 'content-type': 'application/json', ...headers }, body: body ? JSON.stringify(body) : undefined });
       const t = await r.text();
       assert.equal(r.status, 500, p);
-      assert.deepEqual(JSON.parse(t), SERVER, p + ': the generic body');
+      assert.deepEqual(JSON.parse(t), p.startsWith('/auth/') ? STORE : SERVER, p + ': the generic body');
       assert.doesNotMatch(t, /no such|table|login_guard|api_keys|sqlite|\.ts|\.js|\bat\s|Error/, p + ': no internal detail');
     }
   } finally { console.error = errLog; await new Promise((r) => s2.close(r)); }

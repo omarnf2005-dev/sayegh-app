@@ -9,6 +9,7 @@ import { withStoreTx } from '../db/store-lock.ts';
 import { withStore } from '../db/store-context.ts';
 import { cross, crossDo } from '../db/cross-store.ts';
 import { capabilities, assertCan } from './capabilities.ts'; // P3-S.1: حراس الإجراءات من دالة واحدة
+import { carry } from '../i18n/srv.ts';
 
 type Rec = Record<string, any>;
 
@@ -41,7 +42,7 @@ const RANGES: Rec = { trial_days: [0, 365], grace_days: [0, 60], readonly_retent
 
 class BillingError extends Error {
   declare code: string; declare status: number; declare details: any;
-  constructor(code?: any, message?: any, status: any = 400, details?: any) { super(message); this.code = code; this.status = status; this.details = details; }
+  constructor(code?: any, message?: any, status: any = 400, details?: any) { super(message); this.code = code; this.status = status; this.details = details; carry(this, message); } // L.11
 }
 const jp = (s?: any, d?: any) => { try { return JSON.parse(s); } catch { return d; } };
 // M1.5.7 (SEC-1، الملاحظة (ب) من M1.5.6): بلا مزوّد يقرأ الجذر نفسه من lib/auth/keys.ts، بدل 'dev-only-secret' الثابت

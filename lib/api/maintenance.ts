@@ -4,7 +4,6 @@
 let active = false, busy = 0;
 let wake: (() => void) | null = null;
 
-export const MAINTENANCE_MSG = 'الخادم في صيانة قصيرة. أعد المحاولة بعد دقيقة.';
 /** هل الخادم في وضع الصيانة الآن. */
 export const inMaintenance = (): boolean => active;
 /** عدد الأعمال الجارية المعدودة (للاختبارات). */

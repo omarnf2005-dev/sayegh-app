@@ -2,6 +2,7 @@
 // يستوردها server.js، ويمرّر HttpErr وneed إلى register في routes.js كما كان.
 // M1.6.7: ومعها sha وjp وesc من routes.js، يستعملها routes.js وlib/api/public.ts.
 import crypto from 'node:crypto';
+import { carry } from '../i18n/srv.ts';
 
 // عنوان IP للطلب، يُحفظ مع كل موافقة على الشروط دليلاً عليها (موافقة المالك الصريحة 2026-12-23). الافتراضي عنوان الاتصال نفسه،
 // فلا يستطيع العميل تزويره. خلف وكيل موثوق (Caddy أو Cloudflare) يُضبط TRUST_PROXY=1 فيُؤخذ آخر عنوان في X-Forwarded-For، وهو
@@ -29,7 +30,8 @@ function proxyProblem(env: any = process.env) {
   return null;
 }
 
-class HttpErr extends Error { declare s: any; declare code: any; constructor(s?: any, m?: any, code?: any) { super(m); this.s = s; this.code = code; } }
+// L.11: رسالة من srv() تحمل رمزها إلى الخطأ (lib/i18n/srv.ts)، والنص العربي في message كما كان
+class HttpErr extends Error { declare s: any; declare code: any; constructor(s?: any, m?: any, code?: any) { super(m); this.s = s; this.code = code; carry(this, m); } }
 const need = (c?: any, m?: any) => { if (!c) throw new HttpErr(400, m, 'INVALID'); };
 // الحالة HTTP لكل رمز Reject من users.js (هذا الجدول هو الوحيد الذي يعرف الحالات لتلك الرموز)
 const REJECT_STATUS: any = { INVALID: 400, LEGAL_REQUIRED: 400, AUTH: 401, TOTP_REQUIRED: 401, FORBIDDEN: 403, NO_ACCOUNT: 404, NAME_TAKEN: 409, EXISTS: 409, LOCKED: 429 };
