@@ -134,3 +134,13 @@ test('L.12.8 the import reader takes the Kurdish yes that the Kurdish file examp
   assert.equal(M.yes(ckb['import_m.3'].split(',')[4]), true, 'the stamp cell of the Kurdish example row reads as stamped');
 });
 
+test('L.12.11 every Kurdish part catalogue is loaded with the main one, and a part text shows in Kurdish', async () => {
+  const lang = fs.readFileSync(path.join(I18N, 'lang.ts'), 'utf8');
+  for (const f of fs.readdirSync(I18N).filter((x) => /^ckb-[\w-]+\.ts$/.test(x))) assert.ok(lang.includes(`import('./${f}')`), f + ' is in CKB_PARTS');
+  const L = require('../web/src/i18n/lang.ts');
+  const W = require('../web/src/i18n/ar-workshop.ts'), K = require('../web/src/i18n/ckb-workshop.ts').ckb;
+  await L.useLang('ckb');
+  try { assert.equal(W.t('workshop.2'), K['workshop.2'], 'a workshop text in Kurdish'); } finally { await L.useLang('ar'); }
+  assert.equal(W.t('workshop.2'), W.ar['workshop.2'], 'back in Arabic');
+});
+
