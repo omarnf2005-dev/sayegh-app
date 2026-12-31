@@ -4,13 +4,14 @@
 // الفاتورة. والفحص قبل الطابور برسائل الخادم (lib/domain/ops.ts) حرفياً، والخادم الحكم.
 import type { Api, Op, State, Storage } from '../client/index.ts';
 import { load } from '../client/index.ts';
+import { t } from '../i18n/t.ts';
 
 export const IKEY = 'dhahab_invinfo_v1';
 export type ShowKey = 'address' | 'phone' | 'license' | 'tax_no' | 'policy' | 'stamp';
 export type Info = { address: string; phone: string; license: string; tax_no: string; policy: string; stamp: string; show: Record<ShowKey, boolean>; kurdistan: boolean };
 export const SHOW_KEYS: ShowKey[] = ['address', 'phone', 'license', 'tax_no', 'policy', 'stamp'];
 /** [المفتاح، التسمية كما في الخادم، أقصى طول]. */
-export const TEXTS: [Exclude<ShowKey, 'stamp'>, string, number][] = [['address', 'العنوان', 200], ['phone', 'الهاتف', 30], ['license', 'رقم الإجازة', 60], ['tax_no', 'الرقم الضريبي', 60], ['policy', 'سياسة الإرجاع والاستبدال', 200]];
+export const TEXTS: [Exclude<ShowKey, 'stamp'>, string, number][] = [['address', t('info.address'), 200], ['phone', t('info.phone'), 30], ['license', t('info.license'), 60], ['tax_no', t('info.tax_no'), 60], ['policy', t('info.policy'), 200]];
 export const STAMP_MAX = 400000, STAMP_SIDE = 400;
 const NONE: Record<ShowKey, boolean> = { address: false, phone: false, license: false, tax_no: false, policy: false, stamp: false };
 export const DEFAULT: Info = { address: '', phone: '', license: '', tax_no: '', policy: '', stamp: '', show: NONE, kurdistan: false };
@@ -30,13 +31,13 @@ export function infoProblem(p: Partial<Info>): string | null {
   for (const [k, label, max] of TEXTS) {
     const v = p[k];
     if (v === undefined) continue;
-    const t = v.trim();
-    if (t.length > max) return `${label}: حتى ${max} حرف`;
-    if (MARKUP.test(t)) return label + ': لا يُقبل HTML، اكتب نصاً عادياً';
-    if (CONTROL.test(t)) return label + ': سطر واحد بلا محارف خاصة';
-    if (k === 'phone' && t && !PHONE_RE.test(t)) return 'الهاتف: أرقام ومسافات وشرطة، و+ في أوله إن شئت';
+    const s = v.trim();
+    if (s.length > max) return t('info.max', { label, max });
+    if (MARKUP.test(s)) return t('info.markup', { label });
+    if (CONTROL.test(s)) return t('info.control', { label });
+    if (k === 'phone' && s && !PHONE_RE.test(s)) return t('info.phone_bad');
   }
-  if (p.stamp !== undefined && p.stamp && (p.stamp.length > STAMP_MAX || !STAMP_RE.test(p.stamp))) return 'ختم المحل: صورة PNG أو JPEG أو WebP صغيرة';
+  if (p.stamp !== undefined && p.stamp && (p.stamp.length > STAMP_MAX || !STAMP_RE.test(p.stamp))) return t('info.stamp_bad');
   return null;
 }
 
@@ -69,9 +70,9 @@ export function infoOf(storage: Storage): Info {
 export function printed(info: Info): { lines: string[]; policy: string; stamp: string } {
   const lines: string[] = [];
   if (info.show.address && info.address) lines.push(info.address);
-  if (info.show.phone && info.phone) lines.push('هاتف ' + info.phone);
-  if (info.show.license && info.license) lines.push('رقم الإجازة ' + info.license);
-  if (info.show.tax_no && info.tax_no) lines.push('الرقم الضريبي ' + info.tax_no);
+  if (info.show.phone && info.phone) lines.push(t('info.p_phone', { v: info.phone }));
+  if (info.show.license && info.license) lines.push(t('info.p_license', { v: info.license }));
+  if (info.show.tax_no && info.tax_no) lines.push(t('info.p_tax', { v: info.tax_no }));
   return { lines, policy: info.show.policy ? info.policy : '', stamp: info.show.stamp ? info.stamp : '' };
 }
 

@@ -2,6 +2,7 @@
 // عمليات الطابور التي بلا متجر تأخذ متجر الجهاز (أو متجر الدخول)، والدخول إلى متجر آخر يمسح بيانات المتجر السابق (لا الطابور)،
 // ثم sid وlastStore وlastUser وexpired وauth. فبعد الدخول بالواجهة الجديدة تفتح القديمة داخلةً.
 import { type Auth, type Storage, update } from './store.ts';
+import { t } from '../i18n/t.ts';
 
 export type LoginResult = { token: string; user: Auth['user']; store_id: string; store_name?: string };
 export type StoreChoice = { store_id: string; store_name: string; role?: string; created_at?: number | string };
@@ -25,4 +26,4 @@ export function applyLogin(storage: Storage, r: LoginResult): void {
 }
 
 /** أسماء الأدوار كما RL في core.js، ومعها مدير الفرع (BM.6). */
-export const ROLE: Record<string, string> = { owner: 'مالك', seller: 'بائع', accountant: 'محاسب', manager: 'مدير فرع' };
+export const ROLE: Record<string, string> = { owner: t('role.owner'), seller: t('role.seller'), accountant: t('role.accountant'), manager: t('role.manager') };

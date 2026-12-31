@@ -4,6 +4,7 @@
 import type { Api } from './api.ts';
 import { type Op, type Storage, load, update } from './store.ts';
 import { mine } from './outbox.ts';
+import { t } from '../i18n/t.ts';
 
 export type OpResult = { status: string; message?: string; code?: string; invoice_no?: string | number };
 export type PushSummary = { sent: number; applied: number; rejected: OpResult[] };
@@ -18,7 +19,7 @@ export async function pushAll(storage: Storage, api: Api, label: (type: string) 
     if (!batch.length) return sum;
     const { body } = await api('POST', '/sync/push', { device: s.dev, ops: batch });
     const results = (Array.isArray(body.results) ? body.results : []) as OpResult[];
-    if (results.length !== batch.length) throw new Error('عدد نتائج المزامنة لا يطابق العمليات المرسلة');
+    if (results.length !== batch.length) throw new Error(t('sync.count_mismatch'));
     update(storage, (st) => {
       const done = new Set(batch.map((o) => o.op_id));
       results.forEach((x, i) => {

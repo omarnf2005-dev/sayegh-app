@@ -3,6 +3,7 @@
 // Code128 ومربّعات QR بوحدات الرمز، وقاعدة @page بمقاس الملصق، وتقسيم label.printed إلى دفعات من 500 كما يقبلها الخادم (lib/domain/ops.ts).
 import { dotMm, fit, QR_QUIET, QUIET, type Fit, type LabelSize } from './sizes.ts';
 import type { Settings } from './state.ts';
+import { t } from '../i18n/t.ts';
 
 export type LabelItem = { id: string; name: string; barcode: string; w: number; k: number };
 export type Planned = { item: LabelItem; fit: Exclude<Fit, { kind: 'none' }> };
@@ -71,4 +72,4 @@ export function batches(ids: readonly string[]): string[][] {
 }
 
 /** ملصق تجريبي للمعايرة بباركود القطعة العادي (GD وثمانية أحرف)، لا يُسجَّل. */
-export const SAMPLE: LabelItem = { id: '', name: 'ملصق تجريبي', barcode: 'GD3f2a1b9c', w: 12.5, k: 21 };
+export const SAMPLE: LabelItem = { id: '', name: t('lbl.sample'), barcode: 'GD3f2a1b9c', w: 12.5, k: 21 };
