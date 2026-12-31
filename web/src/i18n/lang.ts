@@ -14,6 +14,7 @@ const CKB_PARTS: ReadonlyArray<() => Promise<{ ckb: Catalogue }>> = [
   () => import('./ckb-suppliers.ts'),
   () => import('./ckb-reports.ts'),
   () => import('./ckb-analytics.ts'),
+  () => import('./ckb-admin.ts'),
 ];
 
 let cur: Lang = 'ar';
