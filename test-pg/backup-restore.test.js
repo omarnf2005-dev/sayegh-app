@@ -47,9 +47,9 @@ after(async () => { await new Promise((r) => srv.close(r)); fs.rmSync(dir, { rec
 test('BK.3 the refusals change nothing: roles, name, the typed word, the TOTP code, and the file checks', async () => {
   const was = stores();
   for (const role of ['support', 'finance']) { const t = A.makeToken(await A.createAdmin(db, { name: role + '-rs-' + (++n), password: 'admin-pass-12345', role }), Date.now()); assert.equal((await restore(daily, ok(), t)).s, 403, role); }
-  assert.deepEqual((await restore('dhahab-2026-01-01.db', ok())).j, { error: 'NOT_FOUND', message: 'النسخة غير موجودة' });
-  for (const confirm of [undefined, '', 'استعاده', 'restore', ' استعادة']) { const r = await restore(daily, { ...ok(), confirm }); assert.equal(r.s, 400, String(confirm)); assert.deepEqual(r.j, { error: 'CONFIRM', message: 'اكتب «استعادة» للتأكيد.' }); }
-  for (const code of [undefined, '', '000000', String((Number(totp(ownerSecret)) + 1) % 1e6).padStart(6, '0')]) { const r = await restore(daily, { confirm: 'استعادة', code }); assert.equal(r.s, 400, String(code)); assert.deepEqual(r.j, { error: 'BAD_TOTP', message: 'رمز التحقق غير صحيح' }); }
+  assert.deepEqual((await restore('dhahab-2026-01-01.db', ok())).j, { error: 'NOT_FOUND', message: 'النسخة غير موجودة', key: 'console.backup_missing' }); // L.11: with the message key
+  for (const confirm of [undefined, '', 'استعاده', 'restore', ' استعادة']) { const r = await restore(daily, { ...ok(), confirm }); assert.equal(r.s, 400, String(confirm)); assert.deepEqual(r.j, { error: 'CONFIRM', message: 'اكتب «استعادة» للتأكيد.', key: 'console.restore_confirm' }); }
+  for (const code of [undefined, '', '000000', String((Number(totp(ownerSecret)) + 1) % 1e6).padStart(6, '0')]) { const r = await restore(daily, { confirm: 'استعادة', code }); assert.equal(r.s, 400, String(code)); assert.deepEqual(r.j, { error: 'BAD_TOTP', message: 'رمز التحقق غير صحيح', key: 'auth.totp_wrong' }); }
   fs.writeFileSync(path.join(bdir, 'dhahab-2026-01-02.db'), 'not a database at all, but long enough');
   const damaged = copyOf('dhahab-2026-01-03.db'); { const b = fs.readFileSync(damaged); for (let i = 4096 * 2; i < 4096 * 2 + 2000; i++) b[i] = 0x5a; fs.writeFileSync(damaged, b); }
   const freelist = copyOf('dhahab-2026-01-09.db'); { const b = fs.readFileSync(freelist); b.writeUInt32BE(5, 36); fs.writeFileSync(freelist, b); } // integrity_check answers, not throws
@@ -76,7 +76,7 @@ test('BK.3 maintenance: while other work runs past the wait, the restore is refu
   await new Promise((r) => app2.listen(0, '127.0.0.1', r));
   try {
     const r = await fetch(`http://127.0.0.1:${app2.address().port}/admin/api/backups/${daily}/restore`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + owner }, body: JSON.stringify(ok()) });
-    assert.equal(r.status, 503); assert.deepEqual(await r.json(), { error: 'BUSY', message: 'الخادم مشغول الآن، أعد المحاولة بعد قليل.' });
+    assert.equal(r.status, 503); assert.deepEqual(await r.json(), { error: 'BUSY', message: 'الخادم مشغول الآن، أعد المحاولة بعد قليل.', key: 'console.server_busy' }); // L.11: with the message key
   } finally { end(); await job; await new Promise((r) => app2.close(r)); }
   assert.equal(M.inMaintenance(), false); assert.deepEqual(stores(), was);
   assert.equal(Bk.listBackups(bdir).filter((b) => b.kind === 'pre_restore').length, 0);

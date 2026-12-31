@@ -17,6 +17,7 @@ import { clientOf } from '../db/client-of.ts';
 import { withStoreTx } from '../db/store-lock.ts';
 import { cross } from '../db/cross-store.ts';
 import { pageOf } from './cursor.ts';
+import { srv, type SrvText } from '../i18n/srv.ts';
 
 type Rec = Record<string, any>;
 const DAY = 86400e3;
@@ -26,8 +27,8 @@ export const TITLE_MAX = 120, BODY_MAX = 2000, TARGET_MAX = 500, READ_MAX = 100;
 const ADMIN_PAGE = 100, STORE_MAX = 200;
 const BANNER = new Set(['critical', 'warning']);
 
-const err = (code: string, message: string, status = 400) => new billing.BillingError(code, message, status);
-const need = (c: unknown, code: string, message: string, status = 400) => { if (!c) throw err(code, message, status); };
+const err = (code: string, message: string | SrvText, status = 400) => new billing.BillingError(code, message, status); // L.11: نص srv() برمزه
+const need = (c: unknown, code: string, message: string | SrvText, status = 400) => { if (!c) throw err(code, message, status); };
 const jp = (s: unknown, d: any) => { try { return JSON.parse(String(s)); } catch { return d; } };
 const safeInt = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 // ما يشبه وسم HTML (<a أو </ أو <! أو <?)، ومحارف التحكم إلا السطر الجديد (وحده في النص)
@@ -35,25 +36,25 @@ const MARKUP = /<\s*[a-zA-Z!/?]/;
 const CONTROL = /[\u0000-\u0009\u000b-\u001f\u007f]/; // eslint-disable-line no-control-regex
 
 function checkText(v: unknown, label: string, max: number, lines: boolean): string {
-  need(typeof v === 'string', 'BAD_TEXT', `${label}: نص`);
+  need(typeof v === 'string', 'BAD_TEXT', srv('messages.field_text', { label }));
   const s = (v as string).replace(/\r\n?/g, '\n').trim();
-  need(s.length >= 1 && s.length <= max, 'BAD_TEXT', `${label}: من 1 إلى ${max} حرف`);
-  need(!MARKUP.test(s), 'MARKUP', `${label}: لا يُقبل HTML، اكتب نصاً عادياً`);
-  need(!CONTROL.test(s) && (lines || !s.includes('\n')), 'BAD_TEXT', `${label}: محارف غير مقبولة`);
+  need(s.length >= 1 && s.length <= max, 'BAD_TEXT', srv('messages.field_len', { label, max }));
+  need(!MARKUP.test(s), 'MARKUP', srv('messages.field_markup', { label }));
+  need(!CONTROL.test(s) && (lines || !s.includes('\n')), 'BAD_TEXT', srv('messages.field_chars', { label }));
   return s;
 }
 
 /** الاستهداف المخزّن: مفتاح واحد بقائمة غير فارغة، أو all. */
 export function parseTarget(v: unknown): Rec {
-  need(v && typeof v === 'object' && !Array.isArray(v), 'BAD_TARGET', 'الاستهداف غير صالح');
+  need(v && typeof v === 'object' && !Array.isArray(v), 'BAD_TARGET', srv('messages.target_invalid'));
   const keys = Object.keys(v as Rec);
-  need(keys.length === 1, 'BAD_TARGET', 'الاستهداف: نوع واحد (الكل، أو باقات، أو حالات، أو متاجر)');
+  need(keys.length === 1, 'BAD_TARGET', srv('messages.target_one_kind'));
   const [k] = keys, x = (v as Rec)[k as string];
-  if (k === 'all') { need(x === true, 'BAD_TARGET', 'الاستهداف غير صالح'); return { all: true }; }
-  need(['plans', 'states', 'stores'].includes(k as string), 'BAD_TARGET', 'الاستهداف غير صالح');
-  need(Array.isArray(x) && x.length >= 1 && x.length <= TARGET_MAX, 'BAD_TARGET', `الاستهداف: من 1 إلى ${TARGET_MAX}`);
-  need((x as unknown[]).every((s) => typeof s === 'string' && s.length >= 1 && s.length <= 100), 'BAD_TARGET', 'الاستهداف غير صالح');
-  if (k === 'states') need((x as string[]).every((s) => STATES.includes(s)), 'BAD_TARGET', 'حالة اشتراك غير معروفة');
+  if (k === 'all') { need(x === true, 'BAD_TARGET', srv('messages.target_invalid')); return { all: true }; }
+  need(['plans', 'states', 'stores'].includes(k as string), 'BAD_TARGET', srv('messages.target_invalid'));
+  need(Array.isArray(x) && x.length >= 1 && x.length <= TARGET_MAX, 'BAD_TARGET', srv('messages.target_count', { max: TARGET_MAX }));
+  need((x as unknown[]).every((s) => typeof s === 'string' && s.length >= 1 && s.length <= 100), 'BAD_TARGET', srv('messages.target_invalid'));
+  if (k === 'states') need((x as string[]).every((s) => STATES.includes(s)), 'BAD_TARGET', srv('messages.target_state_unknown'));
   return { [k as string]: [...new Set(x as string[])].sort() };
 }
 
@@ -76,15 +77,15 @@ export function effectiveStatus(m: Rec, now: number): string {
 
 /** مدخل الإنشاء والتعديل، بعد التحقق. البداية الغائبة الآن، والنهاية الغائبة بلا نهاية. */
 export function validate(b: Rec, now: number): Rec {
-  need(b && typeof b === 'object', 'BAD_REQUEST', 'طلب غير صالح');
+  need(b && typeof b === 'object', 'BAD_REQUEST', srv('messages.request_invalid'));
   const title = checkText(b.title, 'العنوان', TITLE_MAX, false), body = checkText(b.body, 'النص', BODY_MAX, true);
-  need(KINDS.includes(b.kind), 'BAD_KIND', 'نوع الرسالة غير صالح');
+  need(KINDS.includes(b.kind), 'BAD_KIND', srv('ext.message_kind_invalid'));
   const target = parseTarget(b.target === undefined ? { all: true } : b.target);
   const starts_at = b.starts_at === undefined || b.starts_at === null ? now : b.starts_at;
-  need(safeInt(starts_at), 'BAD_TIME', 'وقت البداية غير صالح');
+  need(safeInt(starts_at), 'BAD_TIME', srv('messages.start_invalid'));
   const ends_at = b.ends_at === undefined || b.ends_at === null ? null : b.ends_at;
-  need(ends_at === null || (safeInt(ends_at) && ends_at > starts_at), 'BAD_TIME', 'وقت النهاية بعد البداية');
-  need(b.dismissible === undefined || typeof b.dismissible === 'boolean', 'BAD_REQUEST', 'قابلية الإغلاق: نعم أو لا');
+  need(ends_at === null || (safeInt(ends_at) && ends_at > starts_at), 'BAD_TIME', srv('messages.end_after_start'));
+  need(b.dismissible === undefined || typeof b.dismissible === 'boolean', 'BAD_REQUEST', srv('messages.dismissible_yes_no'));
   const dismissible = b.dismissible !== false; // يختارها مالك المنصة؛ والافتراض قابلة للإغلاق
   return { title, body, kind: b.kind, target, starts_at, ends_at, dismissible };
 }
@@ -97,7 +98,7 @@ const out = (m: Rec, now: number, stats?: Rec) => ({
 
 async function getRow(db: any, id: unknown, tx?: any) {
   const m = await (tx || clientOf(db)).one('SELECT * FROM platform_messages WHERE id=?', [String(id ?? '')]);
-  need(m, 'NOT_FOUND', 'الرسالة غير موجودة', 404);
+  need(m, 'NOT_FOUND', srv('ext.message_missing'), 404);
   return m;
 }
 
@@ -115,21 +116,21 @@ export async function update(db: any, id: unknown, b: Rec, now: number) {
   const v = validate(b, now);
   const r = await clientOf(db).run("UPDATE platform_messages SET title=?,body=?,kind=?,target=?,starts_at=?,ends_at=?,dismissible=?,updated_at=? WHERE id=? AND status='draft' AND source='admin'",
     [v.title, v.body, v.kind, JSON.stringify(v.target), v.starts_at, v.ends_at, v.dismissible ? 1 : 0, now, String(id ?? '')]);
-  if (Number(r.changes) !== 1) { await getRow(db, id); throw err('NOT_DRAFT', 'لا تُعدَّل إلا المسودة'); }
+  if (Number(r.changes) !== 1) { await getRow(db, id); throw err('NOT_DRAFT', srv('messages.edit_draft_only')); }
   return out(await getRow(db, id), now);
 }
 
 /** نشر المسودة: تظهر للمتاجر من starts_at. */
 export async function publish(db: any, id: unknown, now: number) {
   const r = await clientOf(db).run("UPDATE platform_messages SET status='scheduled',updated_at=? WHERE id=? AND status='draft'", [now, String(id ?? '')]);
-  if (Number(r.changes) !== 1) { await getRow(db, id); throw err('NOT_DRAFT', 'لا تُنشر إلا المسودة'); }
+  if (Number(r.changes) !== 1) { await getRow(db, id); throw err('NOT_DRAFT', srv('messages.publish_draft_only')); }
   return out(await getRow(db, id), now);
 }
 
 /** إلغاء: تختفي من المتاجر فوراً، ويبقى سجلّها وإحصاؤها. */
 export async function cancel(db: any, id: unknown, now: number) {
   const r = await clientOf(db).run("UPDATE platform_messages SET status='cancelled',updated_at=? WHERE id=? AND status!='cancelled'", [now, String(id ?? '')]);
-  if (Number(r.changes) !== 1) { await getRow(db, id); throw err('CANCELLED', 'الرسالة ملغاة من قبل'); }
+  if (Number(r.changes) !== 1) { await getRow(db, id); throw err('CANCELLED', srv('messages.cancelled')); }
   return out(await getRow(db, id), now);
 }
 
@@ -206,7 +207,7 @@ export async function storeMessages(db: any, store: string, userId: string, now:
 
 /** ما عُرض في قائمة المستخدم: قراءة لكل رسالة سُلّمت إلى متجره. */
 export async function markRead(db: any, store: string, userId: string, ids: unknown, now: number) {
-  need(Array.isArray(ids) && ids.length >= 1 && ids.length <= READ_MAX && ids.every((x) => typeof x === 'string' && x.length <= 100), 'BAD_REQUEST', `الرسائل: من 1 إلى ${READ_MAX}`);
+  need(Array.isArray(ids) && ids.length >= 1 && ids.length <= READ_MAX && ids.every((x) => typeof x === 'string' && x.length <= 100), 'BAD_REQUEST', srv('messages.read_count', { max: READ_MAX }));
   return withStoreTx(db, store, null, async (tx: any) => {
     let n = 0;
     for (const id of new Set(ids as string[])) {
@@ -219,11 +220,11 @@ export async function markRead(db: any, store: string, userId: string, ids: unkn
 
 /** إغلاق رسالة قابلة للإغلاق وصلت المتجر: تختفي من الشريط لهذا المستخدم، وتُعدّ مقروءة. */
 export async function dismiss(db: any, store: string, userId: string, id: unknown, now: number) {
-  need(typeof id === 'string' && id.length >= 1 && id.length <= 100, 'BAD_REQUEST', 'الرسالة غير صالحة');
+  need(typeof id === 'string' && id.length >= 1 && id.length <= 100, 'BAD_REQUEST', srv('messages.message_invalid'));
   return withStoreTx(db, store, null, async (tx: any) => {
-    need(await tx.one('SELECT 1 FROM message_deliveries WHERE store_id=? AND message_id=?', [store, id]), 'NOT_FOUND', 'الرسالة غير موجودة', 404);
+    need(await tx.one('SELECT 1 FROM message_deliveries WHERE store_id=? AND message_id=?', [store, id]), 'NOT_FOUND', srv('ext.message_missing'), 404);
     const m = await tx.one('SELECT dismissible FROM platform_messages WHERE id=?', [id]);
-    need(m && m.dismissible, 'NOT_DISMISSIBLE', 'هذه الرسالة لا تُغلق');
+    need(m && m.dismissible, 'NOT_DISMISSIBLE', srv('messages.not_dismissible'));
     for (const action of ['read', 'dismissed']) await tx.run('INSERT INTO message_reads(store_id,message_id,user_id,action,t) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING', [store, id, userId, action, now]);
     return { ok: true };
   });

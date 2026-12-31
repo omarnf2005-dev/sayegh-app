@@ -18,7 +18,7 @@ import '../db/errors.ts'; // M1.6.8: dbErrorKind تستعمله المسارات
 import { strictNum } from '../../validate.js';
 // M1.6.8: رمز جلسة المدير في lib/auth/admin-token.ts، ويُعاد تصديره من هنا بالاسمين نفسيهما (جدول الصادرات)
 import { makeToken, readToken } from '../auth/admin-token.ts';
-import { carry } from '../i18n/srv.ts';
+import { carry, srv } from '../i18n/srv.ts';
 
 type Rec = Record<string, any>;
 
@@ -40,10 +40,10 @@ const DUMMY_ADMIN: Rec = { salt: '00112233445566778899aabbccddeeff' }; DUMMY_ADM
 function newTotpSecret() { return b32enc(crypto.randomBytes(20)); }
 const otpauth = (name?: any, secret?: any) => `otpauth://totp/Dhahab-Admin:${encodeURIComponent(name)}?secret=${secret}&issuer=Dhahab-Admin`;
 async function createAdmin(db: any, { name, password, role = 'owner' }: any, now: any = Date.now(), tx?: any) { // tx اختياري (داخل معاملة مفتوحة يُمرَّر)
-  name = String(name || '').trim(); need(name.length >= 3 && name.length <= 40, 'اسم المدير من 3 إلى 40 حرفاً', 'BAD_NAME');
-  need(['owner', 'support', 'finance'].includes(role), 'دور غير صالح', 'BAD_ROLE'); need(String(password || '').length >= 10, 'كلمة المرور 10 أحرف على الأقل', 'WEAK_PASSWORD');
+  name = String(name || '').trim(); need(name.length >= 3 && name.length <= 40, srv('admin.admin_name_len'), 'BAD_NAME');
+  need(['owner', 'support', 'finance'].includes(role), srv('admin.role_invalid'), 'BAD_ROLE'); need(String(password || '').length >= 10, srv('admin.weak_password'), 'WEAK_PASSWORD');
   return withTx(db, tx, async (t?: any) => { // R5: فحص الاسم ثم الإدراج معاملة واحدة (كانا متزامنين بلا await بينهما)
-    if (await t.one('SELECT 1 FROM platform_admins WHERE name=?', [name])) throw new AdminError(409, 'EXISTS', 'اسم المدير مستخدم');
+    if (await t.one('SELECT 1 FROM platform_admins WHERE name=?', [name])) throw new AdminError(409, 'EXISTS', srv('admin.admin_name_taken'));
     const id = crypto.randomUUID(), salt = crypto.randomBytes(16).toString('hex'), secret = newTotpSecret();
     await t.run('INSERT INTO platform_admins(id,name,salt,hash,role,totp_secret,active,created_at) VALUES(?,?,?,?,?,?,1,?)', [id, name, salt, await hashPw(password, salt), role, sealSeed(secret), now]); // FX.7b (SEC-6): مشفّرة في الراحة، والصريحة تُعاد مرة واحدة
     return { id, name, role, totp_secret: secret, otpauth: otpauth(name, secret) };
@@ -87,25 +87,25 @@ function filterSubs(rows?: any, q?: any, now?: any) {
 async function validatePlan(db?: any, b?: any, existing?: any) {
   const out: Rec = {};
   const code = String(b.code ?? (existing && existing.code) ?? '').trim();
-  need(/^[a-z0-9_-]{2,30}$/.test(code), 'رمز الباقة: حروف إنجليزية صغيرة وأرقام و - _ (2 إلى 30)', 'BAD_CODE');
-  if (existing) need(code === existing.code, 'لا يمكن تغيير رمز الباقة', 'CODE_LOCKED');
-  else if (await clientOf(db).one('SELECT 1 FROM plans WHERE code=?', [code])) throw new AdminError(409, 'EXISTS', 'رمز الباقة مستخدم');
+  need(/^[a-z0-9_-]{2,30}$/.test(code), srv('admin.plan_code_invalid'), 'BAD_CODE');
+  if (existing) need(code === existing.code, srv('admin.code_locked'), 'CODE_LOCKED');
+  else if (await clientOf(db).one('SELECT 1 FROM plans WHERE code=?', [code])) throw new AdminError(409, 'EXISTS', srv('admin.plan_code_taken'));
   out.code = code;
-  const name = String(b.name ?? (existing && existing.name) ?? '').trim(); need(name.length >= 2 && name.length <= 60, 'اسم الباقة من 2 إلى 60 حرفاً', 'BAD_NAME'); out.name = name;
+  const name = String(b.name ?? (existing && existing.name) ?? '').trim(); need(name.length >= 2 && name.length <= 60, srv('admin.plan_name_len'), 'BAD_NAME'); out.name = name;
   out.description = String(b.description ?? (existing ? existing.description : '')).slice(0, 300);
   for (const k of ['active', 'visible', 'trial_eligible']) out[k] = (k in b ? !!b[k] : existing ? existing[k] : k !== 'trial_eligible' || true) ? 1 : 0;
-  out.sort = 'sort' in b ? strictNum(b.sort) : existing ? existing.sort : 100; need(Number.isInteger(out.sort) && out.sort >= 0 && out.sort <= 100000, 'ترتيب غير صالح', 'BAD_SORT');
+  out.sort = 'sort' in b ? strictNum(b.sort) : existing ? existing.sort : 100; need(Number.isInteger(out.sort) && out.sort >= 0 && out.sort <= 100000, srv('payments.sort_invalid'), 'BAD_SORT');
   for (const k of ['max_branches', 'max_users']) {
     const v = k in b ? b[k] : existing ? existing[k] : null;
-    if (v === null || v === '' || v === undefined) out[k] = null; else { const n = Number(v); need(Number.isInteger(n) && n >= 1 && n <= 100000, `${k === 'max_branches' ? 'حد الفروع' : 'حد المستخدمين'}: عدد صحيح من 1 (أو فارغ = بلا حد)`, 'BAD_LIMIT'); out[k] = n; }
+    if (v === null || v === '' || v === undefined) out[k] = null; else { const n = Number(v); need(Number.isInteger(n) && n >= 1 && n <= 100000, (k === 'max_branches' ? srv('admin.limit_branches_invalid') : srv('admin.limit_users_invalid')), 'BAD_LIMIT'); out[k] = n; }
   }
-  const feats = 'features' in b ? b.features : existing ? existing.features : {}; need(feats && typeof feats === 'object', 'الميزات غير صالحة', 'BAD_FEATURES');
+  const feats = 'features' in b ? b.features : existing ? existing.features : {}; need(feats && typeof feats === 'object', srv('admin.features_invalid'), 'BAD_FEATURES');
   out.features = Object.fromEntries(FEATURES.map((f?: any) => [f, !!feats[f]]));
   if ('prices' in b) {
-    need(b.prices && typeof b.prices === 'object', 'الأسعار غير صالحة', 'BAD_PRICE'); out.prices = {};
+    need(b.prices && typeof b.prices === 'object', srv('admin.prices_invalid'), 'BAD_PRICE'); out.prices = {};
     for (const [per, v] of Object.entries(b.prices)) {
-      need(PERIODS[per], 'مدة غير صالحة: ' + per, 'BAD_PERIOD');
-      if (v === null || v === '') out.prices[per] = null; else { const n = Number(v); need(Number.isInteger(n) && n >= 0 && n <= 1e9, 'السعر عدد صحيح بالدينار (0 إلى مليار)', 'BAD_PRICE'); out.prices[per] = n; }
+      need(PERIODS[per], srv('admin.period_invalid', { per }), 'BAD_PERIOD');
+      if (v === null || v === '') out.prices[per] = null; else { const n = Number(v); need(Number.isInteger(n) && n >= 0 && n <= 1e9, srv('admin.price_integer'), 'BAD_PRICE'); out.prices[per] = n; }
     }
   }
   return out;
