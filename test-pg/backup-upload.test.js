@@ -86,7 +86,7 @@ test('BK.5 the upload: in the list as «upload», byte for byte, audited, the li
   const aud = db.prepare("SELECT admin_name,role,target,after FROM platform_audit WHERE action='backup.upload'").all();
   assert.deepEqual(aud.map((x) => ({ ...x, after: JSON.parse(x.after) })), [{ admin_name: 'owner-up', role: 'owner', target: r.j.name, after: { size: dailyBytes.length } }]);
   assert.deepEqual(stores(), st, 'uploading changes nothing in the live database');
-  const g = await fetch(base + '/admin/api/backups/' + r.j.name, { headers: { authorization: 'Bearer ' + owner } });
+  const g = await fetch(base + '/admin/api/backups/' + r.j.name, { headers: { authorization: 'Bearer ' + owner, 'x-totp': totp(ownerSecret) } }); // L3: with the 2FA code
   assert.equal(g.status, 200); assert.ok(Buffer.from(await g.arrayBuffer()).equals(dailyBytes), 'downloads as uploaded');
   const rs = await fetch(base + '/admin/api/backups/' + r.j.name + '/restore', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + owner }, body: JSON.stringify({ confirm: 'استعادة', code: totp(ownerSecret) }) });
   assert.equal(rs.status, 200); assert.deepEqual(stores(), ['متجر قبل النسخة'], 'restored from the uploaded file');
