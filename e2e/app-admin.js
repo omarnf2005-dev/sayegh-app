@@ -55,7 +55,10 @@ const {cspWatch}=require('./csp-watch.js');
   const csp=label=>{watch.scan();assert.deepEqual(v,[],'CSP ('+label+'): '+v.join(' | '))};
   const nav=()=>[...d.querySelectorAll('nav[aria-label="أقسام المنصة"] a')].map(a=>[a.textContent,a.getAttribute('href')]);
   return {dom,w,d,$,text,type,click,submit,alert,csp,nav}};
- const sessionOf=async(name,a)=>{const r=await call('POST','/admin/api/login',{name,password:'admin-pass-123',code:totp(a.totp_secret)});return {token:r.token,admin:r.admin}};
+ // L4: a code signs in once (platform_admins.totp_step); this script signs the same admins in several times within one 30-second
+ // step, so each sign-in first clears the stored step, as if the next step had come
+ const fresh=async()=>{await db.prepare('UPDATE platform_admins SET totp_step=0').run()};
+ const sessionOf=async(name,a)=>{await fresh();const r=await call('POST','/admin/api/login',{name,password:'admin-pass-123',code:totp(a.totp_secret)});return {token:r.token,admin:r.admin}};
 
  // 1) بلا جلسة: /app/admin يفتح الدخول؛ الحقول والفحص قبل الإرسال ورسالة الخادم
  let s=await screen('/app/admin');
@@ -120,7 +123,7 @@ const {cspWatch}=require('./csp-watch.js');
  assert.ok(await until(()=>s.w.location.pathname==='/app/admin/login'&&s.text().includes('انتهت الجلسة — سجّل الدخول من جديد')),'expired: the login with the message');
  assert.equal(s.w.sessionStorage.getItem('adm_token'),null);s.csp('expired');
  // والرسالة مرة واحدة: بعد دخول جديد ثم «خروج» لا تعود
- s.type('#ln','owner1');s.type('#lp','admin-pass-123');s.type('#lc',totp(owner.totp_secret));s.submit();
+ await fresh(); s.type('#ln','owner1');s.type('#lp','admin-pass-123');s.type('#lc',totp(owner.totp_secret));s.submit();
  assert.ok(await until(()=>s.w.location.pathname==='/app/admin'&&s.$('nav[aria-label="أقسام المنصة"]')),'signed in again');
  s.click([...s.d.querySelectorAll('button')].find(b=>b.textContent==='خروج'));
  assert.ok(await until(()=>s.w.location.pathname==='/app/admin/login'&&s.$('#lc')),'logged out');await wait(100);

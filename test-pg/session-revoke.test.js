@@ -99,7 +99,9 @@ test('FX.6 platform admins: each change ends the admin\'s sessions; the owner ed
   const me = await A.createAdmin(db, { name: 'owner-sess', password: 'admin-pass-12345', role: 'owner' });
   const other = await A.createAdmin(db, { name: 'support-sess', password: 'admin-pass-12345', role: 'support' });
   let secret = other.totp_secret, pw = 'admin-pass-12345', nm = 'support-sess';
-  const alog = async (name, password, sec) => (await call('POST', '/admin/api/login', null, { name, password, code: totp(sec) })).token;
+  // L4: a code signs in once (platform_admins.totp_step); this test signs the same admins in several times within one 30-second
+  // step, so each sign-in first clears the stored step, as if the next step had come
+  const alog = async (name, password, sec) => { db.prepare('UPDATE platform_admins SET totp_step=0').run(); return (await call('POST', '/admin/api/login', null, { name, password, code: totp(sec) })).token; };
   const ownTok = await alog('owner-sess', 'admin-pass-12345', me.totp_secret), meA = async (t) => (await call('GET', '/admin/api/me', t));
   const edit = (body) => call('POST', '/admin/api/admins/' + other.id, ownTok, body);
   let tok = await alog(nm, pw, secret);
