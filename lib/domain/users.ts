@@ -148,23 +148,61 @@ async function googleRegister(db?: any, g?: any, rawStoreName?: any, body?: any,
   return { user, storeName: store };
 }
 // Google: دخول بحساب مرتبط. تُرجع { choose } أو { user, storeName }
-async function googleLogin(db?: any, sub?: any, storeRef?: any) {
+// H3 (المراجعة الهندسية 2027-01-01): Google لا يتخطّى التحقق الثنائي. للمستخدم المفعّل له يُطلب الرمز كما في الدخول بكلمة المرور
+// (TOTP_REQUIRED ثم الرمز مع اعتماد Google نفسه)، والرمز الخاطئ محاولة فاشلة في عدّاد حسابه (وعنوانه إن وُجد)، وخمس تقفله كما في الدخول
+async function googleLogin(db?: any, sub?: any, storeRef?: any, code: any = undefined, ip: any = undefined) {
   const rows = await cross(clientOf(db), 'all', 'dhahab_google_users', [sub], 'SELECT u.id,u.store_id,u.name,u.role,u.salt,u.hash,u.active,u.branch_id,u.totp_secret,u.totp_on,u.email,u.google_sub,u.has_pw, s.name AS sname FROM users u JOIN stores s ON s.id=u.store_id WHERE u.google_sub=? AND u.active=1 ORDER BY u.id', [sub]);
   if (!rows.length) throw new Reject('NO_ACCOUNT', srv('auth.google_no_account'));
   let u: any = rows[0];
   if (rows.length > 1) { u = rows.find((r?: any) => r.store_id === storeRef); if (!u) return { choose: rows.map((r?: any) => ({ store_id: r.store_id, store_name: r.sname, role: r.role })) }; }
+  if (u.totp_on) {
+    const gk = [acctKey('g:' + u.store_id + '|' + u.id), ...guardKeys(ip, 'g:' + u.store_id + '|' + u.id)];
+    if (await isLocked(db, gk, Date.now())) throw new Reject('LOCKED', srv('auth.locked'));
+    if (!code) throw new Reject('TOTP_REQUIRED', srv('auth.totp_required'));
+    if (!seedOk(u.totp_secret, code)) { await recordFail(db, gk, Date.now()); throw new Reject('AUTH', srv('auth.totp_wrong')); }
+    await clearPair(db, gk);
+  }
   await stampLogin(db, u);
   return { user: u, storeName: u.sname };
 }
 // Google: ربط حساب Google بالمستخدم الحالي
-async function googleLink(db?: any, a?: any, g?: any) {
+// H3: الربط يطلب كلمة المرور الحالية (ورمز التحقق الثنائي حين يكون مفعّلاً)، فمن يجد جلسة مفتوحة لا يربط حسابه في Google باباً خلفياً.
+// والخطأ في عدّاد الفشل نفسه الذي في الإعداد والإيقاف (totp|<المستخدم>)، وخمس محاولات تقفله دقيقة. وبعد الربط تُنهى جلسات المستخدم الأخرى
+// (sess_ver) وتبقى هذه. والتحقق داخل المعاملة المقفلة كما في totpDisable، فقفل المتجر أول عبارة فيها
+async function reauth(t?: any, fails?: any, a?: any, body?: any) {
+  const u = await t.one('SELECT id,store_id,name,role,salt,hash,active,branch_id,totp_secret,totp_on,email,google_sub,has_pw FROM users WHERE id=?', [a.id]);
+  const key = 'totp|' + a.id, f = fails.get(key) || { n: 0, until: 0 };
+  assertNotLocked(f);
+  if (u.has_pw && !(await passwordMatches(u, body && body.password))) { failLock(fails, key, f); throw new Reject('AUTH', srv('auth.password_wrong')); }
+  if (u.totp_on) {
+    if (!body || !body.code) throw new Reject('TOTP_REQUIRED', srv('auth.totp_required'));
+    if (!seedOk(u.totp_secret, body.code)) { failLock(fails, key, f); throw new Reject('AUTH', srv('auth.totp_wrong')); }
+  }
+  fails.delete(key);
+  return u;
+}
+async function googleLink(db?: any, a?: any, g?: any, body: any = {}, fails: any = new Map()) {
   // الفحص والتحديث والتدقيق في معاملة واحدة مقفلة (3b PR 7): لا قيد UNIQUE على google_sub، فالقفل وحده يمنع ربطين متوازيين
   await withStoreTx(db, a.store_id, null, async (t?: any) => {
+    await reauth(t, fails, a, body);
     if (await t.one('SELECT 1 FROM users WHERE store_id=? AND google_sub=? AND id!=?', [a.store_id, g.sub, a.id])) throw new Reject('EXISTS', srv('auth.google_linked_other'));
-    await t.run('UPDATE users SET google_sub=?, email=COALESCE(email,?) WHERE id=?', [g.sub, g.email, a.id]);
+    await t.run('UPDATE users SET google_sub=?, email=COALESCE(email,?) WHERE id=?', [g.sub, g.email, a.id]); await bumpSess(t, a.store_id, a.id, a.sid);
     await audit(db, a.store_id, a.name, 'مستخدم', 'ربط حساب Google (' + g.email + ')', undefined, t);
   });
   return { ok: true, email: g.email };
+}
+
+// H3: فكّ الربط بكلمة المرور الحالية (ورمز التحقق الثنائي حين يكون مفعّلاً)، بعدّاد الفشل نفسه. لمن له كلمة مرور وحده، وإلا لا يبقى له
+// طريق للدخول (الشاشة تخفي الزر عنه). وتُنهى جلسات المستخدم الأخرى، فجلسة فتحها حساب Google المفكوك لا تبقى
+async function googleUnlink(db?: any, a?: any, body: any = {}, fails: any = new Map()) {
+  await withStoreTx(db, a.store_id, null, async (t?: any) => {
+    const u = await t.one('SELECT has_pw FROM users WHERE id=?', [a.id]);
+    if (!u || !u.has_pw) throw new Reject('FORBIDDEN', srv('auth.forbidden'));
+    await reauth(t, fails, a, body);
+    const up = await t.run('UPDATE users SET google_sub=NULL WHERE id=? AND store_id=? AND google_sub IS NOT NULL', [a.id, a.store_id]);
+    if (Number(up.changes)) { await bumpSess(t, a.store_id, a.id, a.sid); await audit(db, a.store_id, a.name, String(srv('users.audit_kind')), String(srv('auth.google_unlinked_audit')), undefined, t); }
+  });
+  return { ok: true };
 }
 
 // ===== إدارة المستخدمين =====
@@ -243,7 +281,9 @@ async function updateUser(db?: any, a?: any, body?: any) {
   if (body.password !== undefined) {
     need(String(body.password).length >= 8, srv('auth.password_len'));
     const salt = crypto.randomBytes(16).toString('hex'), hash = await hashPw(String(body.password), salt); // scrypt قبل فتح المعاملة
-    await locked(async (t?: any) => { await t.run('UPDATE users SET salt=?,hash=? WHERE id=?', [salt, hash, u.id]); await bump(t); await audit(db, a.store_id, a.name, 'مستخدم', `إعادة تعيين كلمة مرور ${u.name}`, undefined, t); });
+    await locked(async (t?: any) => { await t.run('UPDATE users SET salt=?,hash=? WHERE id=?', [salt, hash, u.id]); await bump(t); await audit(db, a.store_id, a.name, 'مستخدم', `إعادة تعيين كلمة مرور ${u.name}`, undefined, t);
+      // H3: إعادة التعيين تفكّ ربط Google أيضاً، فمن ربط حسابه في Google بجلسة مأخوذة لا يبقى له باب بعد أن يستعيد المالك الحساب
+      if (Number((await t.run('UPDATE users SET google_sub=NULL WHERE id=? AND store_id=? AND google_sub IS NOT NULL', [u.id, a.store_id])).changes)) await audit(db, a.store_id, a.name, String(srv('users.audit_kind')), String(srv('auth.google_unlinked_by_reset')) + ' (' + u.name + ')', undefined, t); });
   }
   return { ok: true };
 }
@@ -331,11 +371,11 @@ const ofA = (i?: any) => (...args: any[]) => args[i].store_id;
 const listUsersX = inStore(listUsers, (db?: any, storeId?: any) => storeId);
 // @ts-expect-error TS6133: db غير مستعمل في دالة المتجر لـ listUsersPage
 const listUsersPageX = inStore(listUsersPage, (db?: any, storeId?: any) => storeId);
-const googleLinkX = inStore(googleLink, ofA(1)), insertUserX = inStore(insertUser, ofA(1)), updateUserX = inStore(updateUser, ofA(1));
+const googleLinkX = inStore(googleLink, ofA(1)), googleUnlinkX = inStore(googleUnlink, ofA(1)), insertUserX = inStore(insertUser, ofA(1)), updateUserX = inStore(updateUser, ofA(1));
 const totpSetupX = inStore(totpSetup, ofA(2)), totpEnableX = inStore(totpEnable, ofA(1)), totpDisableX = inStore(totpDisable, ofA(2)), changePasswordX = inStore(changePassword, ofA(2));
 export {
   Reject, need, hashPw, passwordMatches, b32enc, b32dec, totp, verifyTotp,
-  normName, nameTaken, mkUser, createStore, register, login, googleRegister, googleLogin, googleLinkX as googleLink,
+  normName, nameTaken, mkUser, createStore, register, login, googleRegister, googleLogin, googleLinkX as googleLink, googleUnlinkX as googleUnlink,
   listUsersX as listUsers, listUsersPageX as listUsersPage, validateNewUser, insertUserX as insertUser, updateUserX as updateUser,
   totpSetupX as totpSetup, totpEnableX as totpEnable, totpDisableX as totpDisable, changePasswordX as changePassword,
   resolveSession, assertRole, sessVerOf,

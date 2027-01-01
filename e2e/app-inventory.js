@@ -56,8 +56,8 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  let s=await screen(seedFor(r));
  assert.ok(await until(()=>s.rows().length===7),'six items and the amanah, after the first read');
  assert.ok(!/لم تُقرأ بيانات المتجر/.test(s.text()),'read');
- assert.deepEqual(s.cells('inv-001'),['قلادة سلسلة فينيسي GD3A91F0','18.4 غ 3.68 مثقال','21',T,'جديد','2,246,800'],'metal 2,226,400 + wage 18,400 + stamp 2,000');
- assert.deepEqual(s.cells('inv-004'),['محبس رجالي '+'GD'+'inv-004'.slice(0,8),'9.1 غ 1.82 مثقال','18',I2,'جديد غير موسومة','904,720'],'metal 891,800 + wage 10,920 + stamp 2,000');
+ assert.deepEqual(s.cells('inv-001'),['قلادة سلسلة فينيسي GD3A91F0','18.4 غ 3.68 مثقال','21',T,'','2,246,800'],'metal 2,226,400 + wage 18,400 + stamp 2,000');
+ assert.deepEqual(s.cells('inv-004'),['محبس رجالي '+'GD'+'inv-004'.slice(0,8),'9.1 غ 1.82 مثقال','18',I2,'غير موسومة','904,720'],'metal 891,800 + wage 10,920 + stamp 2,000');
  assert.deepEqual(s.cells('inv-002').slice(4),['محجوزة','1,466,000']);assert.deepEqual(s.cells('inv-005').slice(4),['عند الورشة','5,946,920']);
  assert.equal(s.cells('inv-006')[5],'لا سعر لعيار 9','a carat with no price');
  const am=s.rows().map(tr=>tr.dataset.id).find(id=>!id.startsWith('inv-'));assert.deepEqual(s.cells(am).slice(3,6),['غير محدد','أمانة','847,000'],'the amanah: stamp 0, as calc');

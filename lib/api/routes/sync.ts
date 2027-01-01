@@ -8,6 +8,7 @@ import { latestPrices } from '../../domain/latest-price.ts';
 import { optInt } from '../../../validate.js';
 import { clientOf } from '../../db/client-of.ts';
 import { branchScope } from '../http.ts';
+import { srv, srvFields } from '../../i18n/srv.ts';
 
 const isPlain = (v: any): boolean => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -47,7 +48,12 @@ function register(R?: any, { db, need }: any = {}) {
     need(Array.isArray(body.ops) && body.ops.length <= 200, 'ops مطلوبة (حتى 200)');
     const results = []; // بالتسلسل وبالترتيب نفسه (لا Promise.all): كل عملية تكتمل قبل التالية
     const device = typeof body.device === 'string' ? body.device : undefined; // M6: جهاز ليس نصاً لا يصل إلى عمود device
-    for (const op of body.ops) results.push(await applyOp(db, { store: a.store_id, user: a }, { ...(isPlain(op) ? op : {}), device })); // M6: عنصر ليس كائناً يُرفض بمعرّف غير صالح لا 500
+    for (const op of body.ops) {
+      // H4 (المراجعة الهندسية 2027-01-01): عملية كتبها مستخدم آخر على الجهاز (uid غير مستخدم الجلسة) لا تُنفَّذ بصلاحية هذه الجلسة، ولا تُحفظ
+      // نتيجتها، فتُرسل سليمة حين يدخل صاحبها. والعملية بلا uid (قبل H4) كما كانت
+      if (isPlain(op) && op.uid !== undefined && op.uid !== a.id) { const m = srv('ops.forbidden'); results.push({ op_id: typeof op.op_id === 'string' ? op.op_id : null, status: 'rejected', code: 'OTHER_USER', message: String(m), ...srvFields(m) }); continue; }
+      results.push(await applyOp(db, { store: a.store_id, user: a }, { ...(isPlain(op) ? op : {}), device })); // M6: عنصر ليس كائناً يُرفض بمعرّف غير صالح لا 500
+    }
     return { results, cursor: (await clientOf(db).one('SELECT COALESCE(MAX(cursor),0) c FROM changes WHERE store_id=?', [a.store_id]) as any).c };
   });
   // @ts-expect-error TS6133: q وb غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
