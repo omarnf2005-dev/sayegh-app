@@ -83,7 +83,7 @@ async function register(db?: any, body?: any, ip: any = null) {
   need(name.length >= 2 && name.length <= 60, NAME_LEN);
   need(pw.length >= 8, srv('auth.password_len'));
   need(body.password_confirm === undefined || body.password_confirm === pw, srv('auth.password_confirm'));
-  need(!email || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email), srv('auth.email_invalid'));
+  need(!email || (email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)), srv('auth.email_invalid')); // M7: الطول أولاً (254، حد RFC 5321)، فالتعبير تربيعي على نص طويل
   if (await nameTaken(db, store)) throw new Reject('NAME_TAKEN', srv('auth.store_name_taken'));
   const docs = await legalRequired(db, body), sid = await createStore(db, store, name, pw, { email: email || null });
   if (docs.length) await withStoreTx(db, sid, null, (t?: any) => recordLegal(db, sid, docs, t, ip));

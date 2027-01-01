@@ -1667,4 +1667,5 @@ export const ckb: Readonly<Partial<Record<Key, string>>> = {
   'suppliers_m.28': 'بڕەکە بنووسە',
   'suppliers_m.29': 'بڕەکە دروست نییە',
   'suppliers_m.30': 'دابینکەرەکە بوونی نییە',
+  'load.slow': 'بارکردن لە ئاسایی زیاتر دەخایەنێت',
 };

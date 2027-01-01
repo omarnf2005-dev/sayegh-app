@@ -2,8 +2,9 @@
 // المزامنة (sl) في التخزين المشترك، فـ «تمت المراجعة» تحذفها من المشترك وتختفي في الواجهتين. وتعارضات الخادم المفتوحة (cf و_n_cf) للمالك.
 import { ApiError, label, load, pullState, update, type Api, type State, type Storage } from '../client/index.ts';
 import { t } from '../i18n/t.ts';
+import type { RejInv } from '../client/index.ts';
 
-export type Rej = { t: number; type: string; status: string; msg?: string; key?: string; vars?: Readonly<Record<string, string | number>> };
+export type Rej = { t: number; type: string; status: string; msg?: string; key?: string; vars?: Readonly<Record<string, string | number>>; inv?: RejInv };
 export type Sl = { t: number; type: string; status: string; msg?: string; key?: string; vars?: Readonly<Record<string, string | number>> };
 export type Cf = { id: number; op_id?: string; reason: string; op: { type?: string }; t: number; status?: string };
 export const SL_SHOWN = 25;

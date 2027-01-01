@@ -1723,6 +1723,7 @@ export const ar = {
   'val.audit.high_waste': 'هدر مرتفع',
   'val.audit.workshop': 'ورشة',
   'val.audit.item_tag': 'وسم قطعة',
+  'load.slow': 'يستغرق التحميل وقتاً أطول من المعتاد',
 } as const;
 
 export type Key = keyof typeof ar;
