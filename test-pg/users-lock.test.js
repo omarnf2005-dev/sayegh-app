@@ -84,7 +84,7 @@ test('two parallel Google links of one Google account to two users: one link, th
     const a = await prep(sql, ha, 10);
     const x = await withStore('S1', () => U.mkUser(ha, 'S1', 'سارة', 'seller', 'seller-pass-1'));
     const g = { sub: 'google-sub-1', email: 'shop@example.com' };
-    const rs = await Promise.all([settle(U.googleLink(ha, a, g)), settle(U.googleLink(hb, { store_id: 'S1', id: x.id, name: 'سارة' }, g))]);
+    const rs = await Promise.all([settle(U.googleLink(ha, a, g, { password: PW })), settle(U.googleLink(hb, { store_id: 'S1', id: x.id, name: 'سارة' }, g, { password: 'seller-pass-1' }))]); // H3: الربط بكلمة المرور
     assert.deepEqual(codes(rs), ['EXISTS', 'OK']);
     assert.equal(await count(sql, "SELECT COUNT(*) n FROM users WHERE store_id='S1' AND google_sub='google-sub-1'"), 1);
     assert.equal((await O.verifyAudit(ha, 'S1')).ok, true);
@@ -124,7 +124,8 @@ test('account operations: the store lock is the first statement of each transact
     await step('updateUser.active', () => U.updateUser(h, a, { id: x.id, active: false }));
     await step('updateUser.totp_reset', () => U.updateUser(h, a, { id: x.id, totp_reset: true }));
     await step('updateUser.password', () => U.updateUser(h, a, { id: x.id, password: 'new-pass-123' }));
-    await step('googleLink', () => U.googleLink(h, a, { sub: 'g-1', email: 'o@example.com' }));
+    await step('googleLink', () => U.googleLink(h, a, { sub: 'g-1', email: 'o@example.com' }, { password: PW }));
+    await step('googleUnlink', () => U.googleUnlink(h, a, { password: PW })); // H3
     let setup;
     await step('totpSetup', async () => { setup = await U.totpSetup(h, fails, a, {}); });
     await step('totpEnable', () => U.totpEnable(h, a, { code: U.totp(setup.secret) }));

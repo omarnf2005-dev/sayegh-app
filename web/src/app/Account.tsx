@@ -29,22 +29,36 @@ export function Account() {
   const [pwNote, setPwNote] = useState<Note>(null), [busy, setBusy] = useState(false);
   const [gid, setGid] = useState<string | null | undefined>(undefined), [gNote, setGNote] = useState<Note>(null);
   const gEl = useRef<HTMLDivElement>(null);
+  // H3: الربط وفكّه بكلمة المرور الحالية، ورمز التحقق الثنائي حين يكون مفعّلاً (الحقلان بنصوص موجودة: login.password وlogin.code)
+  const [gPw, setGPw] = useState(''), [gCode, setGCode] = useState('');
+  const gAuth = () => ({ password: gPw || undefined, code: s.totp ? gCode.trim() || undefined : undefined });
   const [theme, setTh] = useState<Theme>(() => themeOf(sessionStorage));
   const [pinCur, setPinCur] = useState(''), [pinNew, setPinNew] = useState(''), [pinNote, setPinNote] = useState<Note>(null);
 
   useEffect(() => { void googleClientId().then(setGid); }, []);
   useEffect(() => {
     if (!gid || !gEl.current) return; // مربوط: لا عنصر للزر
-    googleButton(gEl.current, gid, (cred) => void link(cred), 'continue_with').catch(() => setGNote({ bad: true, text: t('account.1') }));
+    googleButton(gEl.current, gid, (cred) => void linkRef.current(cred), 'continue_with').catch(() => setGNote({ bad: true, text: t('account.1') }));
   }, [gid, me?.google]);
 
   async function link(credential: string) {
     setGNote(null);
     try {
-      const { body } = await api('POST', '/auth/google/link', { credential });
-      await pullState(localStorage, api); changed();
+      const { body } = await api('POST', '/auth/google/link', { credential, ...gAuth() });
+      setGPw(''); setGCode(''); await pullState(localStorage, api); changed();
       setGNote({ bad: false, text: t('account.2') + ' ' + String(body.email || '') });
     } catch (x) { setGNote({ bad: true, text: msg(x) }); }
+  }
+
+  const linkRef = useRef(link); linkRef.current = link; // زر Google يُنشأ مرة، فيقرأ كلمة المرور والرمز كما هما عند الضغط
+
+  async function unlink() {
+    setGNote(null); setBusy(true);
+    try {
+      await api('POST', '/auth/google/unlink', gAuth());
+      setGPw(''); setGCode(''); await pullState(localStorage, api); changed();
+      setGNote({ bad: false, text: t('account.50') });
+    } catch (x) { setGNote({ bad: true, text: msg(x) }); } finally { setBusy(false); }
   }
 
   async function savePw(e: FormEvent) {
@@ -96,8 +110,14 @@ export function Account() {
       <section aria-labelledby="h_g" className={BOX}>
         <h2 id="h_g" className="text-title font-bold">{t('account.21')}</h2>
         {me?.google ? <p><b className="text-ok">{t('account.22')}</b> <span dir="ltr">{me.email || ''}</span></p>
-          : gid ? <><p className="text-[13px] text-muted">{t('account.23')}</p><div ref={gEl} /></>
+          : gid ? <p className="text-[13px] text-muted">{t('account.23')}</p>
           : gid === null ? <p className="text-[13px] text-muted">{t('account.24')}</p> : null}
+        {(me?.google && hasPw) || (!me?.google && gid) ? <>
+          {hasPw ? <PasswordField id="g_pw" label={t('login.password')} autoComplete="current-password" value={gPw} onChange={(e) => setGPw(e.target.value)} /> : null}
+          {s.totp ? <Field id="g_code" label={t('login.code')} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={gCode} onChange={(e) => setGCode(e.target.value)} className="num" /> : null}
+        </> : null}
+        {me?.google ? (hasPw ? <Button className="self-start" disabled={busy} onClick={() => void unlink()}>{t('account.49')}</Button> : null)
+          : gid ? <div ref={gEl} /> : null}
         {gNote ? <Alert tone={gNote.bad ? 'bad' : 'ok'}>{gNote.text}</Alert> : null}
       </section>
 
