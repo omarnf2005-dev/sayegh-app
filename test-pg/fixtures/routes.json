@@ -457,6 +457,19 @@
     },
     {
       "method": "GET",
+      "path": "/ready",
+      "open": true,
+      "anon": "200",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant",
+        "manager"
+      ],
+      "sub": "open"
+    },
+    {
+      "method": "GET",
       "path": "/refunds",
       "open": false,
       "anon": "401 AUTH غير مصرّح",

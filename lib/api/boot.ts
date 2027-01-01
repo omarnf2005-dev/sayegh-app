@@ -66,7 +66,7 @@ async function run() {
   sn(); setInterval(() => background(sn), 3600e3).unref();
   const ps = () => pricesMod.syncAll(db).catch((e?: any) => console.error('[أسعار] فشل:', e.message)); // جلب أسعار IQWealth للمتاجر المفعَّلة (يحترم الفاصل والحد اليومي)
   setTimeout(() => background(ps), 5000).unref(); setInterval(() => background(ps), 5 * 60e3).unref();
-  return { db, app: createApp(db) };
+  return { db, app: createApp(db), close: opened.close }; // L14: close ends the PostgreSQL pool (nothing to end on SQLite)
 }
 
 const ONCE = Symbol.for('dhahab.boot');
