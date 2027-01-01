@@ -21,6 +21,8 @@ import {
 } from './workshop.ts';
 import { cur as curOf } from './currency.ts';
 import { t } from '../i18n/ar-workshop.ts';
+import { useReadPhase } from './read-state.ts';
+import { Skeleton } from '../ui/Skeleton.tsx';
 import { vlabel } from '../i18n/values.ts'; // L.11.6: القيمة المخزّنة بتسميتها
 
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
@@ -127,6 +129,7 @@ function NewOrder({ onDone, onClose }: { onDone: (text: string) => void; onClose
 
 export function Workshop() {
   const s = useStored(), role = s.auth?.user.role;
+  const phase = useReadPhase(s); // U1: هيكل حتى أول قراءة، لا أصفار
   const { loading, read, after } = useOps();
   const [wsOpen, setWsOpen] = useState(false), [woOpen, setWoOpen] = useState(false), [rv, setRv] = useState('');
   const [wn, setWn] = useState(''), [wp, setWp] = useState(''), [wErr, setWErr] = useState(''), [note, setNote] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
@@ -169,6 +172,7 @@ export function Workshop() {
       </div>
       {e ? <Alert tone="bad">{t('workshop.52')} {e}</Alert> : null}
       {v.eval_error ? <Alert tone="warn">{t('workshop.53')}</Alert> : null}
+      {phase === 'loading' ? <Skeleton kind="list" /> : <>
       {!hasRead(s) ? <Alert tone="warn">{t('workshop.54')}</Alert> : null}
       {note ? <Alert tone={note.tone}>{note.text}</Alert> : null}
       {write && wsOpen ? (
@@ -254,6 +258,7 @@ export function Workshop() {
         </div>
         <p className="mt-2 text-[13px] text-muted">{t('workshop.93')} {max}{t('workshop.94')}</p>
       </section>
+      </>}
     </AppShell>
   );
 }
