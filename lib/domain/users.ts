@@ -217,6 +217,13 @@ async function googleUnlink(db?: any, a?: any, body: any = {}, fails: any = new 
   return { ok: true };
 }
 
+// L2 (المراجعة الهندسية 2027-01-01): الخروج ينهي الجلسة في الخادم أيضاً، وكان الرمز يبقى صالحاً 12 ساعة بعد الخروج. الجلسات مربوطة بإصدار
+// الحساب (sess_ver)، فرفعه ينهي جلسات المستخدم كلها، على كل أجهزته، ولا يُبقي هذه (sess_keep فارغ). وما في طوابير الأجهزة يبقى حتى الدخول
+async function logout(db?: any, a?: any) {
+  await withStoreTx(db, a.store_id, null, (t?: any) => bumpSess(t, a.store_id, a.id, null));
+  return { ok: true };
+}
+
 // ===== إدارة المستخدمين =====
 async function listUsers(db?: any, storeId?: any) {
   return clientOf(db).all('SELECT id,name,role,active,branch_id,totp_on FROM users WHERE store_id=? ORDER BY rowid', [storeId]);
@@ -383,11 +390,11 @@ const ofA = (i?: any) => (...args: any[]) => args[i].store_id;
 const listUsersX = inStore(listUsers, (db?: any, storeId?: any) => storeId);
 // @ts-expect-error TS6133: db غير مستعمل في دالة المتجر لـ listUsersPage
 const listUsersPageX = inStore(listUsersPage, (db?: any, storeId?: any) => storeId);
-const googleLinkX = inStore(googleLink, ofA(1)), googleUnlinkX = inStore(googleUnlink, ofA(1)), insertUserX = inStore(insertUser, ofA(1)), updateUserX = inStore(updateUser, ofA(1));
+const googleLinkX = inStore(googleLink, ofA(1)), googleUnlinkX = inStore(googleUnlink, ofA(1)), logoutX = inStore(logout, ofA(1)), insertUserX = inStore(insertUser, ofA(1)), updateUserX = inStore(updateUser, ofA(1));
 const totpSetupX = inStore(totpSetup, ofA(2)), totpEnableX = inStore(totpEnable, ofA(1)), totpDisableX = inStore(totpDisable, ofA(2)), changePasswordX = inStore(changePassword, ofA(2));
 export {
   Reject, need, hashPw, passwordMatches, b32enc, b32dec, totp, verifyTotp,
-  normName, nameTaken, mkUser, createStore, register, login, googleRegister, googleLogin, googleLinkX as googleLink, googleUnlinkX as googleUnlink,
+  normName, nameTaken, mkUser, createStore, register, login, googleRegister, googleLogin, googleLinkX as googleLink, googleUnlinkX as googleUnlink, logoutX as logout,
   listUsersX as listUsers, listUsersPageX as listUsersPage, validateNewUser, insertUserX as insertUser, updateUserX as updateUser,
   totpSetupX as totpSetup, totpEnableX as totpEnable, totpDisableX as totpDisable, changePasswordX as changePassword,
   resolveSession, assertRole, sessVerOf,

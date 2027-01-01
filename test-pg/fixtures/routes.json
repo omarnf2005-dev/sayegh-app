@@ -817,6 +817,24 @@
     },
     {
       "method": "POST",
+      "path": "/auth/logout",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant",
+        "manager"
+      ],
+      "bodyLimit": 65536,
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
+    },
+    {
+      "method": "POST",
       "path": "/auth/password",
       "open": false,
       "anon": "401 AUTH غير مصرّح",

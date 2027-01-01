@@ -185,6 +185,7 @@ const RATE: Record<string, { by: 'ip' | 'user' | 'store'; max: number; win: numb
   'POST /auth/totp/disable': { by: 'user', max: 20, win: 10 * MIN },
   'POST /auth/google/link': { by: 'user', max: 20, win: 10 * MIN },
   'POST /auth/google/unlink': { by: 'user', max: 20, win: 10 * MIN }, // H3
+  'POST /auth/logout': { by: 'user', max: 30, win: 10 * MIN }, // L2
   'POST /payments/orders': { by: 'store', max: 60, win: 60 * MIN },
   'POST /payments/orders/submit': { by: 'store', max: 60, win: 60 * MIN },
   'POST /payments/orders/cancel': { by: 'store', max: 60, win: 60 * MIN },
