@@ -72,7 +72,7 @@ test('with a document waiting: every owner POST route is refused but the allowed
     if (refused(r)) { assert.equal(r.j.message, MSG, p); blocked.push(p); }
     assert.equal(refused(r), !allowed, p + (allowed ? ' is allowed' : ' must be refused') + ': ' + r.text.slice(0, 160));
   }
-  assert.deepEqual(blocked, ['/apikeys', '/apikeys/revoke', '/archive/run', '/assistant', '/conflicts/resolve', '/prices/apply-pending', '/prices/source', '/prices/sync-now', '/prices/test', '/users', '/users/update']);
+  assert.deepEqual(blocked, ['/apikeys', '/apikeys/revoke', '/archive/run', '/assistant', '/conflicts/resolve', '/prices/apply-pending', '/prices/source', '/prices/sync-now', '/prices/test', '/store-logo', '/users', '/users/update']); // L.1: /store-logo too
   for (const r of TABLE.store.filter((x) => x.method === 'GET' && !x.open && x.roles.includes('owner') && !/:/.test(x.path))) assert.ok(!refused(await call('GET', r.path, s.owner)), 'GET ' + r.path);
   // /sync/push: never refused for the terms, and an owner's operation still applies (d6)
   const push = await call('POST', '/sync/push', s.owner, { device: 'd1', ops: [op('origin.set', { name: 'تركي', active: true })] });

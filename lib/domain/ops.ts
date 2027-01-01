@@ -330,7 +330,7 @@ const H: Rec = {
   },
   // INV.1: «معلومات الفاتورة» للمالك وحده. ما لا يُرسل يبقى، والفارغ يمحو الحقل. والقيمة غير الصالحة ترفض العملية كلها.
   async 'invoice_info.set'(c?: any, p?: any) {
-    const cur = await c.tx.one('SELECT inv_address,inv_phone,inv_license,inv_tax_no,inv_policy,inv_stamp,inv_show,inv_kurdistan,inv_qr FROM stores WHERE id=?', [c.store]);
+    const cur = await c.tx.one('SELECT inv_address,inv_phone,inv_license,inv_tax_no,inv_policy,inv_stamp,inv_show,inv_kurdistan,inv_qr,logo_docs,logo_header,logo_grey FROM stores WHERE id=?', [c.store]);
     const next = { ...cur }, diff: string[] = [];
     for (const [col, key, label, max] of INV_TEXTS) {
       const v = p[key];
@@ -368,8 +368,16 @@ const H: Rec = {
       if (+p.qr !== cur.inv_qr) diff.push(String(p.qr ? srv('ops.qr_shown') : srv('ops.qr_hidden')));
       next.inv_qr = +p.qr;
     }
-    await c.tx.run('UPDATE stores SET inv_address=?,inv_phone=?,inv_license=?,inv_tax_no=?,inv_policy=?,inv_stamp=?,inv_show=?,inv_kurdistan=?,inv_qr=? WHERE id=?',
-      [next.inv_address, next.inv_phone, next.inv_license, next.inv_tax_no, next.inv_policy, next.inv_stamp, next.inv_show, next.inv_kurdistan, next.inv_qr, c.store]);
+    // L.1 (0027): مفاتيح الشعار الثلاثة، والصورة نفسها بمسار /store-logo لا بهذه العملية (لا تبقى 100 كيلوبايت في الطابور)
+    for (const k of ['logo_docs', 'logo_header', 'logo_grey'] as const) {
+      if (p[k] === undefined) continue;
+      if (typeof p[k] !== 'boolean') throw bad(srv('ops.logo_yes_no'));
+      const L = String(srv('ops.logo_display'));
+      if (+p[k] !== cur[k] && !diff.includes(L)) diff.push(L);
+      next[k] = +p[k];
+    }
+    await c.tx.run('UPDATE stores SET inv_address=?,inv_phone=?,inv_license=?,inv_tax_no=?,inv_policy=?,inv_stamp=?,inv_show=?,inv_kurdistan=?,inv_qr=?,logo_docs=?,logo_header=?,logo_grey=? WHERE id=?',
+      [next.inv_address, next.inv_phone, next.inv_license, next.inv_tax_no, next.inv_policy, next.inv_stamp, next.inv_show, next.inv_kurdistan, next.inv_qr, next.logo_docs, next.logo_header, next.logo_grey, c.store]);
     if (diff.length) await audit(c.db, c.store, c.user, 'معلومات الفاتورة', diff.join(' · '), c.t, c.tx);
     return { status: 'applied' };
   },

@@ -16,7 +16,7 @@ import '../db/store-lock.ts';
 import { withStore } from '../db/store-context.ts';
 import '../db/cross-store.ts';
 import '../domain/latest-price.ts';
-import { sha, jp, HttpErr, need, REJECT_STATUS, clientIp, STREAM, readText } from './http.ts';
+import { sha, jp, HttpErr, need, REJECT_STATUS, clientIp, STREAM, FILE, readText } from './http.ts';
 import { hitRate } from '../auth/guard.ts'; // P8a.2: حدّ المعدل في login_guard
 import { nextHeaders } from './page.ts';
 import '../domain/archive.ts';
@@ -28,6 +28,7 @@ import * as apiPrices from './routes/prices.ts';
 import * as apiKeys from './routes/apikeys.ts';
 import * as apiLabels from './routes/labels.ts'; // M3.4c.0: ملصقات الباركود
 import * as apiInvoiceInfo from './routes/invoice-info.ts'; // INV.1: معلومات الفاتورة
+import * as apiLogo from './routes/logo.ts'; // L.1: شعار المحل
 import { publicHandler } from './public.ts';
 import { secure, isPublicApi } from './headers.ts'; // P8a.3; L.11: isPublicApi
 import * as billing from '../domain/billing.ts';
@@ -65,6 +66,7 @@ function register(R?: any, { db, need, HttpErr, archiveDir }: any = {}) {
   apiKeys.register(R, ctx);
   apiLabels.register(R, ctx); // M3.4c.0
   apiInvoiceInfo.register(R, ctx); // INV.1
+  apiLogo.register(R, ctx); // L.1
 }
 
 const STATIC: any = {
@@ -189,7 +191,7 @@ const RATE: Record<string, { by: 'ip' | 'user' | 'store'; max: number; win: numb
 };
 // P8a.2: حدّ الجسم لكل مسار: 64 KB لكل مسار POST في المتجر (أجسامها نماذج صغيرة)، إلا المزامنة (2 MB: دفعة عمليات قد تحمل صور هوية
 // واستيراد Excel) وإرسال إثبات الدفع (3.2 MB: صورة الإيصال). كان 2 MB لكل مسار.
-const BODY_MAX: Record<string, number> = { '/sync/push': 2e6, '/payments/orders/submit': 3.2e6 };
+const BODY_MAX: Record<string, number> = { '/sync/push': 2e6, '/payments/orders/submit': 3.2e6, '/store-logo': 140000 }; // L.1: أطول نص data: مقبول مع هامش
 const BODY_DEFAULT = 65536;
 
 function createApp(db?: any, opts: any = {}) {
@@ -278,8 +280,9 @@ function createApp(db?: any, opts: any = {}) {
           const max = BODY_MAX[url.pathname] || BODY_DEFAULT, raw = await readText(req, max, () => new HttpErr(413, srv('http.too_big'), 'TOO_BIG'));
           try { body = raw ? JSON.parse(raw) : {}; } catch { throw new HttpErr(400, 'JSON غير صالح', 'INVALID'); } // بلا رمز: الواجهة لا ترسل JSON غير صالح، وجوابه كله يثبته test8.js
         }
-        const out = await r.fn(Object.fromEntries(url.searchParams), body, a, { ip: clientIp(req) });
+        const out = await r.fn(Object.fromEntries(url.searchParams), body, a, { ip: clientIp(req), inm: req.headers['if-none-match'] });
         if (out && out[STREAM]) return pipeOut(res, out[STREAM]); // P3-S.3: التصدير مجرىً، في سياق المتجر نفسه
+        if (out && out[FILE]) { const f = out[FILE]; res.writeHead(f.status, { 'x-content-type-options': 'nosniff', ...f.headers }); return res.end(f.body); } // L.1: صورة الشعار
         send(200, out, nextHeaders(out)); // M1.6.12 (PERF-6): الترويسة حين علّق المعالج مؤشّراً، والجسم كما هو
       };
       await (a ? withStore(a.store_id, rest) : rest());

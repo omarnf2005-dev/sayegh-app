@@ -15,7 +15,8 @@ const EXTRA = {
     'label_dpi INTEGER NOT NULL DEFAULT 203', 'label_dx INTEGER NOT NULL DEFAULT 0',
     // INV.1: «معلومات الفاتورة»، كلها اختيارية بإظهار لكل حقل (أجوبة المالك 2026-12-29)، و0012_invoice_info.sql في PostgreSQL
     "inv_address TEXT NOT NULL DEFAULT ''", "inv_phone TEXT NOT NULL DEFAULT ''", "inv_license TEXT NOT NULL DEFAULT ''", "inv_tax_no TEXT NOT NULL DEFAULT ''",
-    "inv_policy TEXT NOT NULL DEFAULT ''", "inv_stamp TEXT NOT NULL DEFAULT ''", "inv_show TEXT NOT NULL DEFAULT '{}'", 'inv_kurdistan INTEGER NOT NULL DEFAULT 0', 'inv_qr INTEGER NOT NULL DEFAULT 1'],
+    "inv_policy TEXT NOT NULL DEFAULT ''", "inv_stamp TEXT NOT NULL DEFAULT ''", "inv_show TEXT NOT NULL DEFAULT '{}'", 'inv_kurdistan INTEGER NOT NULL DEFAULT 0', 'inv_qr INTEGER NOT NULL DEFAULT 1',
+    "logo_ver TEXT NOT NULL DEFAULT ''", 'logo_docs INTEGER NOT NULL DEFAULT 1', 'logo_header INTEGER NOT NULL DEFAULT 1', 'logo_grey INTEGER NOT NULL DEFAULT 0'], // L.1 (0027_store_logo.sql)
   items: ['cost TEXT', 'added_at INTEGER', "branch_id TEXT NOT NULL DEFAULT 'main'", 'pub INTEGER NOT NULL DEFAULT 0'],
   invoices: ['cust_id TEXT', "branch_id TEXT NOT NULL DEFAULT 'main'", 'aml_flag TEXT',
     "print_mode TEXT NOT NULL DEFAULT 'detailed'", 'card_bank TEXT', 'card_last4 TEXT', 'recorded_at INTEGER', 'verify_token TEXT'], // INV.3 (0013_invoice_fields.sql): طريقة العرض والبطاقة؛ INV.8 (0018_recorded_at.sql): وقت تسجيل الخادم
@@ -218,6 +219,12 @@ CREATE TABLE IF NOT EXISTS doc_counters(
   store_id TEXT NOT NULL REFERENCES stores(id), branch_id TEXT NOT NULL, kind TEXT NOT NULL, year INTEGER NOT NULL, n INTEGER NOT NULL,
   PRIMARY KEY(store_id, branch_id, kind, year));
 CREATE TRIGGER IF NOT EXISTS dcount_no_delete BEFORE DELETE ON doc_counters BEGIN SELECT RAISE(ABORT,'document counters are never deleted'); END;
+-- L.1 (0027_store_logo.sql): the store's optional logo, one row per store off stores, never deleted: removing sets bytes NULL, size 0, ver ''
+CREATE TABLE IF NOT EXISTS store_logos(
+  store_id TEXT NOT NULL PRIMARY KEY REFERENCES stores(id), mime TEXT NOT NULL DEFAULT '' CHECK(mime IN ('','image/png','image/jpeg','image/webp')),
+  bytes BLOB, ver TEXT NOT NULL DEFAULT '', size INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL,
+  CHECK((bytes IS NULL AND mime='' AND ver='' AND size=0) OR (bytes IS NOT NULL AND mime<>'' AND length(ver)=16 AND size=length(bytes) AND size BETWEEN 1 AND 102400)));
+CREATE TRIGGER IF NOT EXISTS slogo_no_delete BEFORE DELETE ON store_logos BEGIN SELECT RAISE(ABORT,'store logos are replaced, never deleted'); END;
 -- INV.4 (0017_sale_returns.sql): مرتجع البيع مستند جديد برقم R، وسطر لكل قطعة مرتجعة بمبلغها، للإضافة فقط، والقطعة لمرتجع واحد
 CREATE TABLE IF NOT EXISTS sale_returns(
   id TEXT NOT NULL, store_id TEXT NOT NULL REFERENCES stores(id), no TEXT NOT NULL, invoice_id TEXT NOT NULL, t INTEGER NOT NULL,
