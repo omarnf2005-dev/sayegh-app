@@ -130,7 +130,7 @@ async function compute(db: Db, store: string, opts: Rec = {}): Promise<Rec> {
   const deadValue = sum(dead, (d: any) => d.value);
 
   // ---- الهوامش الحقيقية لكل غرام حسب المنشأ
-  const marg: Rec = {}, cutPrev = now - 2 * W * DAY;
+  const marg: Rec = Object.create(null), cutPrev = now - 2 * W * DAY;
   for (const l of lines(sales, cutPrev)) {
     const o = l.item.origin, m = (marg[o] ||= { w: 0, total: 0, cost: 0, est: false, cur: { w: 0, net: 0 }, prev: { w: 0, net: 0 } });
     const cost = l.cost != null ? l.cost : (l.est = true, l.metal), net = l.total - cost;
@@ -186,9 +186,9 @@ async function compute(db: Db, store: string, opts: Rec = {}): Promise<Rec> {
   for (const [lab, arr] of [['المخزون', concentration.stock], ['المبيعات', concentration.sales], ['الموردين', concentration.suppliers], ['الزبائن', concentration.customers]] as [string, Rec[]][]) if (arr[0] && arr[0].pct > st.conc_pct && (arr.length > 1 || lab === 'المخزون' || lab === 'المبيعات')) concentration.alerts.push(X(`تركّز ${lab}: ${arr[0].name} = ${arr[0].pct}% (الحد ${st.conc_pct}%) — نوّع نحو مصادر/أصناف أخرى.`, 'conc', { lab: CONC_CKB[lab], name: arr[0].name, pct: arr[0].pct, limit: st.conc_pct }));
 
   // ---- تفضيلات الزبائن والتوصيات
-  const prefs: Rec = {}; for (const i of sales.filter((x: any) => x.cust_id)) { const p = (prefs[i.cust_id] ||= { n: 0, spent: 0, o: {}, k: {}, last: 0 }); p.n++; p.spent += i.total; p.last = Math.max(p.last, i.t); for (const l of i.lines) { p.o[l.item.origin] = (p.o[l.item.origin] || 0) + l.item.w; p.k[l.item.k] = (p.k[l.item.k] || 0) + l.item.w; } }
+  const prefs: Rec = Object.create(null); for (const i of sales.filter((x: any) => x.cust_id)) { const p = (prefs[i.cust_id] ||= { n: 0, spent: 0, o: {}, k: {}, last: 0 }); p.n++; p.spent += i.total; p.last = Math.max(p.last, i.t); for (const l of i.lines) { p.o[l.item.origin] = (p.o[l.item.origin] || 0) + l.item.w; p.k[l.item.k] = (p.k[l.item.k] || 0) + l.item.w; } }
   const top = (m: any): any => Object.entries(m).sort((a: any, b: any) => b[1] - a[1])[0]?.[0] ?? null;
-  const custStats: Rec = {}; for (const [id, p] of Object.entries(prefs)) custStats[id] = { n: p.n, spent: p.spent, last_t: p.last, pref_origin: top(p.o), pref_k: top(p.k) ? +top(p.k) : null };
+  const custStats: Rec = Object.create(null); for (const [id, p] of Object.entries(prefs)) custStats[id] = { n: p.n, spent: p.spent, last_t: p.last, pref_origin: top(p.o), pref_k: top(p.k) ? +top(p.k) : null };
   const interested: Rec = {}; for (const s of Object.values(custStats)) if (s.pref_origin && s.pref_k) { const c = catKey(s.pref_origin, s.pref_k); interested[c] = (interested[c] || 0) + 1; }
   const fb = await clientOf(db).all('SELECT cat,AVG(accepted) a,COUNT(*) n FROM rec_feedback WHERE store_id=? GROUP BY cat', [store]), fbm = Object.fromEntries(fb.map((f: any) => [f.cat, f.a]));
   const recs = cats.map((c: any) => { const t = turnover.find((x: any) => x.cat === c)!, f = forecast.find((x: any) => x.cat === c), n = interested[c] || 0; let sc = n * 2 + (t.cover_days !== null && t.cover_days < 14 ? 3 : 0) + (f ? f.f / 10 : 0); sc *= 0.5 + (fbm[c] ?? 0.5); return { cat: c, origin: t.origin, k: t.k, interested: n, cover_days: t.cover_days, forecast_g: f ? f.f : 0, score: r1(sc), reason: X(`${n} زبوناً يفضّلون هذا الصنف${t.cover_days !== null ? ` · يكفي المخزون ${t.cover_days} يوماً` : ''}`, 'rec', { n, cover: t.cover_days !== null ? ak('rec_cover', { d: t.cover_days }) : '' }) }; }).filter((r: any) => r.score > 0).sort((a: any, b: any) => b.score - a.score).slice(0, 8);
@@ -197,7 +197,7 @@ async function compute(db: Db, store: string, opts: Rec = {}): Promise<Rec> {
   const anomalies: any[] = [], daily: Rec = {};
   for (const i of sales.filter((x: any) => x.t >= now - 60 * DAY)) { const d = new Date(i.t).toISOString().slice(0, 10); daily[d] = (daily[d] || 0) + i.total; }
   const dv = Object.values(daily); if (dv.length >= 14) { const m = mean(dv), s = std(dv); for (const [d, v] of Object.entries(daily)) { const z = s ? (v - m) / s : 0; if (z > 2.5) anomalies.push({ type: 'opportunity', title: X('يوم مبيعات مرتفع جداً', 'high_day'), detail: X(`${d}: ${Math.round(v).toLocaleString('en-US')} (المتوسط ${Math.round(m).toLocaleString('en-US')})`, 'high_day_d', { d, v: Math.round(v).toLocaleString('en-US'), m: Math.round(m).toLocaleString('en-US') }), t: Date.parse(d) }); else if (z < -2.5) anomalies.push({ type: 'error', title: X('يوم مبيعات منخفض بشكل غير معتاد', 'low_day'), detail: X(`${d}: ${Math.round(v).toLocaleString('en-US')} — تحقق من تعطل النظام أو غياب الفواتير`, 'low_day_d', { d, v: Math.round(v).toLocaleString('en-US') }), t: Date.parse(d) }); } }
-  const bySeller: Rec = {}; for (const i of sales.filter((x: any) => x.t >= now - 30 * DAY)) { const s = (bySeller[i.by] ||= { n: 0, ov: 0, odd: 0 }); s.n++; if (i.lines.some((l: any) => l.wage_override)) s.ov++; const h = new Date(i.t).getHours(); if (h < 6 || h >= 23) s.odd++; for (const l of i.lines) if (l.wage_override && l.fee < 0.5 * ((await clientOf(db).one('SELECT fee FROM wages WHERE store_id=? AND origin=? AND k=?', [store, l.item.origin, l.item.k]) as Rec | undefined)?.fee || 0)) anomalies.push({ type: 'fraud', title: X('أجرة مصنعية معدّلة بشكل كبير', 'wage_cut'), detail: X(`${i.no} · ${i.by} · ${l.item.name}: الأجرة ${l.fee} (أقل من نصف الجدول)`, 'wage_cut_d', { no: i.no, by: i.by, name: l.item.name, fee: l.fee }), t: i.t }); }
+  const bySeller: Rec = Object.create(null); for (const i of sales.filter((x: any) => x.t >= now - 30 * DAY)) { const s = (bySeller[i.by] ||= { n: 0, ov: 0, odd: 0 }); s.n++; if (i.lines.some((l: any) => l.wage_override)) s.ov++; const h = new Date(i.t).getHours(); if (h < 6 || h >= 23) s.odd++; for (const l of i.lines) if (l.wage_override && l.fee < 0.5 * ((await clientOf(db).one('SELECT fee FROM wages WHERE store_id=? AND origin=? AND k=?', [store, l.item.origin, l.item.k]) as Rec | undefined)?.fee || 0)) anomalies.push({ type: 'fraud', title: X('أجرة مصنعية معدّلة بشكل كبير', 'wage_cut'), detail: X(`${i.no} · ${i.by} · ${l.item.name}: الأجرة ${l.fee} (أقل من نصف الجدول)`, 'wage_cut_d', { no: i.no, by: i.by, name: l.item.name, fee: l.fee }), t: i.t }); }
   for (const [u, s] of Object.entries(bySeller)) { if (s.n >= 5 && s.ov / s.n > 0.3) anomalies.push({ type: 'fraud', title: X('كثرة تعديل الأجرة عند بائع', 'wage_often'), detail: X(`${u}: ${s.ov} من ${s.n} فاتورة معدّلة الأجرة`, 'wage_often_d', { u, ov: s.ov, n: s.n }), t: now }); if (s.odd >= 3) anomalies.push({ type: 'fraud', title: X('بيع في ساعات غير معتادة', 'odd_hours'), detail: X(`${u}: ${s.odd} فواتير بين 11م و6ص`, 'odd_hours_d', { u, n: s.odd }), t: now }); }
   const att: Rec[] = await clientOf(db).all("SELECT user,COUNT(*) n FROM audit WHERE store_id=? AND type='محاولة منع' AND t>=? GROUP BY user ORDER BY user", [store, now - 30 * DAY]); for (const a of att) if (a.n >= 5) anomalies.push({ type: 'fraud', title: X('محاولات منع متكررة', 'blocked'), detail: X(`${a.user}: ${a.n} محاولة ممنوعة آخر 30 يوماً`, 'blocked_d', { u: a.user, n: a.n }), t: now });
   const mv: Rec[] = await clientOf(db).all("SELECT user,COUNT(*) n FROM audit WHERE store_id=? AND type IN('تغيير حالة','نقل مخزون') AND t>=? GROUP BY user ORDER BY user", [store, now - 7 * DAY]); for (const a of mv) if (a.n >= 10) anomalies.push({ type: 'error', title: X('حركات مخزون كثيرة', 'moves'), detail: X(`${a.user}: ${a.n} تغيير حالة/نقل خلال 7 أيام`, 'moves_d', { u: a.user, n: a.n }), t: now });
@@ -300,12 +300,12 @@ async function answerCkb(db: Db, store: string, question: unknown, now: number, 
 
 // إحصاءات الزبائن (تفضيل المنشأ والعيار وإجمالي الإنفاق) من كل الفواتير
 async function customerStats(db: Db, store: string): Promise<Rec> {
-  const prefs: Rec = {};
+  const prefs: Rec = Object.create(null);
   for (const r of await clientOf(db).all("SELECT t,total,lines,cust_id FROM invoices WHERE store_id=? AND type='sale' AND cust_id IS NOT NULL ORDER BY t, no", [store]) as Rec[]) {
     const p = (prefs[r.cust_id] ||= { n: 0, spent: 0, o: {}, k: {}, w: 0, last: 0 }); p.n++; p.spent += r.total; p.last = Math.max(p.last, r.t);
     for (const l of jp(r.lines, [])) { p.o[l.item.origin] = (p.o[l.item.origin] || 0) + l.item.w; p.k[l.item.k] = (p.k[l.item.k] || 0) + l.item.w; p.w += l.item.w; }
   }
-  const top = (m: any): any => Object.entries(m).sort((a: any, b: any) => b[1] - a[1])[0]?.[0] ?? null, out: Rec = {};
+  const top = (m: any): any => Object.entries(m).sort((a: any, b: any) => b[1] - a[1])[0]?.[0] ?? null, out: Rec = Object.create(null);
   for (const [id, p] of Object.entries(prefs)) out[id] = { n: p.n, spent: p.spent, last_t: p.last, pref_origin: top(p.o), pref_k: top(p.k) ? +top(p.k) : null, avg_w: r1(p.w / p.n) };
   return out;
 }

@@ -69,7 +69,7 @@ function registerCore(R?: any, { db, need }: any = {}) {
     const [from, to, day] = dayRange(q.date); need(Number.isFinite(from), 'تاريخ غير صالح'); // FX.3: يوم بغداد
     const br = branchScope(a); // BM.4
     const inv: any[] = await clientOf(db).all(`SELECT * FROM invoices WHERE store_id=? AND t>=? AND t<?${br ? ' AND branch_id=?' : ''} ORDER BY t`, [a.store_id, from, to, ...(br ? [br] : [])]);
-    const sales = inv.filter((i?: any) => i.type === 'sale'), by: any = { k: {}, origin: {}, pay: { cash: 0, card: 0 } };
+    const sales = inv.filter((i?: any) => i.type === 'sale'), by: any = { k: Object.create(null), origin: Object.create(null), pay: { cash: 0, card: 0 } };
     for (const i of sales) { by.pay[i.pay] += i.total; for (const l of JSON.parse(i.lines)) for (const [key, v] of [['k', l.item.k], ['origin', l.item.origin]]) { const x = (by[key][v] ||= { grams: 0, total: 0 }); x.grams += l.item.w; x.total += l.total; } }
     const sc = inv.filter((i?: any) => i.type === 'scrap');
     // المردود نقداً لمرتجعات البيع في اليوم نفسه بوقت المرتجع لا وقت الفاتورة، وبنطاق الفرع نفسه، كما يطرحه «مطابقة الصندوق» في الشاشة

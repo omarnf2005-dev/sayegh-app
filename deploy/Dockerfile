@@ -34,4 +34,5 @@ RUN mkdir -p /data && chown node:node /data
 VOLUME /data
 EXPOSE 8787
 USER node
-CMD ["node", "--disable-warning=ExperimentalWarning", "server.js"]
+# SEC-C1 (eng-review 2027-01-01): no __proto__ accessor in the server process, a second line of defence against prototype pollution
+CMD ["node", "--disable-warning=ExperimentalWarning", "--disable-proto=delete", "server.js"]

@@ -17,7 +17,7 @@ function register(R?: any, { db, need }: any = {}) {
     const { items, wages, prices, prices_t, pt, cursor, st, origins, amanat, customers, branches, wa } = await clientOf(db).tx(async (tx?: any) => {
       const rowsI = await tx.all(`SELECT * FROM items WHERE store_id=? AND status NOT IN('مباع','مُسلَّمة')${br ? ' AND branch_id=?' : ''} ORDER BY added_at NULLS FIRST, id`, br ? [s, br] : [s]);
       const items = rowsI.map(priv ? itemFull : itemOut);
-      const wages: any = {}; (await tx.all('SELECT origin,k,fee FROM wages WHERE store_id=? ORDER BY origin, k', [s])).forEach((r?: any) => ((wages[r.origin] ||= {})[r.k] = r.fee));
+      const wages: any = Object.create(null); (await tx.all('SELECT origin,k,fee FROM wages WHERE store_id=? ORDER BY origin, k', [s])).forEach((r?: any) => ((wages[r.origin] ||= {})[r.k] = r.fee));
       const prices: any = {}, prices_t: any = {}; let pt = 0;
       const latest = await latestPrices(tx, s); // PERF-3 (M1.4.10): عبارة واحدة لكل العيارات بدل عبارة لكل عيار، والاختيار عند التساوي نفسه
       for (const k of CARATS) { const r = latest[k]; if (r) { prices[k] = r.price; prices_t[k] = r.t; pt = Math.max(pt, r.t); } }
