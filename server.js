@@ -46,8 +46,20 @@ const { boot, backup } = require('./lib/api/boot.ts');
 if (require.main === module) {
   (async () => {
     const port = process.env.PORT || 8787;
-    const { app } = await boot(); // فحص السر، وفتح القاعدة، والمهام الخلفية، وcreateApp (lib/api/boot.ts)
-    http.createServer(app).listen(port, () => console.log('ذَهَب API → http://localhost:' + port));
+    const { app, close } = await boot(); // فحص السر، وفتح القاعدة، والمهام الخلفية، وcreateApp (lib/api/boot.ts)
+    const srv = http.createServer(app).listen(port, () => console.log('ذَهَب API → http://localhost:' + port));
+    // L14 (eng review 2027-01-01): on SIGTERM (docker stop, a redeploy) or SIGINT, stop taking new connections, let the requests
+    // under way finish, then end the database pool and exit. Compose waits 10 s before it kills the container, so after 8 s
+    // the rest are cut and the process exits anyway. Idle keep-alive connections are closed at once so they do not hold it open.
+    let stopping = false;
+    const stop = (sig) => {
+      if (stopping) return; stopping = true;
+      console.log(`[shutdown] ${sig}: closing`);
+      setTimeout(() => { console.error('[shutdown] requests still open after 8 s, exiting'); process.exit(0); }, 8000).unref();
+      srv.close(async () => { try { await close(); } catch (e) { console.error('[shutdown] database close:', e.message); } process.exit(0); });
+      srv.closeIdleConnections();
+    };
+    process.on('SIGTERM', () => stop('SIGTERM')); process.on('SIGINT', () => stop('SIGINT'));
   })().catch((e) => { console.error(e); process.exit(1); });
 }
 module.exports = { createApp, backup, totp, verifyTotp, b32enc, loadSecret };

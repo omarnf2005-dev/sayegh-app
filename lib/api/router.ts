@@ -218,7 +218,7 @@ function createApp(db?: any, opts: any = {}) {
 
   routes.register(R, { db, need, HttpErr, archiveDir });
   const pub = routes.publicHandler(db), adm = require('./admin.ts').handler(db, { uploadDir, backupDir: opts.backupDir, quiesceMs: opts.quiesceMs, uploadMax: opts.uploadMax }); // BK.2 وBK.3 وBK.5: backupDir (وإلا BACKUP_DIR) ومهلة الصيانة وحد الرفع للاختبارات // M1.6.8: معالج /admin/api في lib/api/admin.ts
-  const open_ = new Set(['/auth/register', '/auth/login', '/health', '/auth/config', '/auth/google/register', '/auth/google/login', '/legal/current']);
+  const open_ = new Set(['/auth/register', '/auth/login', '/health', '/ready', '/auth/config', '/auth/google/register', '/auth/google/login', '/legal/current']);
   return async (req?: any, res?: any) => track(async () => { // BK.1: كل طلب عمل جارٍ يعدّه وضع الصيانة
     secure(res); // P8a.3 (SEC-5): ترويسات الأمان على كل جواب من أي معالج بعده (lib/api/headers.ts)
     const send = (s?: any, o?: any, extra: any = {}) => { res.writeHead(s, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra }); res.end(JSON.stringify(o)); }; // M1.6.12 (PERF-6): مؤشّر الصفحة التالية في x-next-cursor. وP8a.3: بلا CORS، فالتطبيق من الأصل نفسه ويقرأ كل الترويسات
