@@ -40,6 +40,14 @@ function scalarFieldsOk(p: any): boolean {
 // M11 (المراجعة الهندسية 2027-01-01): غير المالك يعمل على قطع فرعه وحده، كما في sale وsale.return، بالرفض والرسالة نفسيهما
 const otherBranch = (c: any, it: any): boolean => c.role !== 'owner' && (it.branch_id || 'main') !== c.branch;
 const needOwnBranch = (c: any, it: any): void => { if (otherBranch(c, it)) throw new Reject('WRONG_BRANCH', srv('ops.item_other_branch')); };
+// H1 (المراجعة الهندسية 2027-01-01؛ المدة قرار المالك 2027-01-01 «1أ»): أقدم عملية يقبلها الخادم 72 ساعة قبل وصولها. كان op.t بلا حد أدنى، فبيعٌ
+// بتاريخ قديم يُسعَّر بسعر ذلك اليوم ويُرقَّم في سنته المغلقة، ويتجاوز وضع القراءة فقط. الحد في الإنتاج (NODE_ENV=production) كحارس السر،
+// ويضبطه OFFLINE_MAX_HOURS في أي بيئة (0 يعطّله)؛ وخارج الإنتاج بلا متغير لا حد، لأن الاختبارات الـ 412 واللقطات الذهبية تبني تاريخاً بأوقات قديمة
+function offlineMaxH(env: NodeJS.ProcessEnv = process.env): number {
+  const v = env['OFFLINE_MAX_HOURS'];
+  if (v !== undefined && v !== '') { const n = Number(v); return Number.isSafeInteger(n) && n >= 0 ? n : 72; }
+  return env['NODE_ENV'] === 'production' ? 72 : 0;
+}
 // M3.4c.0: مقاسات الملصقات وأنواع الرمز، كما في web/src/labels/sizes.ts (يطابقها اختبار test-pg/labels.test.js)
 const LABEL_SIZES = ['72x10', '40x25', '50x30'], LABEL_CODES = ['auto', 'code128', 'qr'];
 // INV.1: «معلومات الفاتورة» (أجوبة المالك 1 إلى 4 و8 و22 و25، 2026-12-29): كل نص اختياري، ويُطبع حين يُكتب ويُظهر.
@@ -554,6 +562,7 @@ async function applyOp(db?: any, ctx?: any, op?: any, parent?: any) {
       if (!H[op.type]) throw bad(srv('ops.op_type_unknown'));
       if (badT) throw bad(srv('ops.op_time_invalid'));
       if (!scalarFieldsOk(op.payload)) throw bad(srv('common.value_invalid')); // M6: كائن أو مصفوفة في خانة نص كان يصل إلى الربط فيرد 500 ويعلق الطابور // M1.2b-H1b: بعد فحص الصلاحية ونوع العملية (غير المخوَّل يتلقى FORBIDDEN لا رسالة الوقت) وقبل guardOp
+      const maxH = offlineMaxH(); if (maxH && tIn && now - tIn > maxH * 3600e3) throw new Reject('OP_TOO_OLD', srv('ops.op_too_old', { h: maxH })); // H1
       const gd = await require('./billing.ts').guardOp(db, ctx.store, op, t, now, tx); // الاشتراك: قراءة فقط/ميزة/حد الفروع
       if (gd) throw Object.assign(new Reject(gd.code, gd.message), srvFields(gd)); // L.11: رمز رسالة الحارس
       res = await tx.tx(async (h?: any) => H[op.type]({ ...c, tx: h }, op.payload || {}));
