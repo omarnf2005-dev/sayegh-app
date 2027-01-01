@@ -64,7 +64,8 @@ async function run() {
   // L3: النسخة المشفّرة خارج الخادم (lib/domain/offsite.ts) بعد كل دورة نسخ، ومعطّلة حتى تُضبط متغيراتها؛ والأولى لا تُنتظر قبل الاستماع
   const updir = process.env.UPLOAD_DIR || path.join(path.dirname(path.resolve(process.env.DB_FILE || './dhahab.db')), 'uploads');
   const off = () => offsiteTick({ backupDir: bdir, uploadDir: updir, archiveDir: adir }).catch((e?: any) => console.error('[offsite]', e.message));
-  await bk2(); setInterval(() => background(async () => { await bk2(); await off(); }).catch((e?: any) => console.error('[أرشفة] فشل:', e.message)), 6 * 3600e3).unref(); // archiveMonths غير متزامنة (M1.2b-3a PR 7b): الأولى تُنتظر قبل الاستماع كما كانت، والمؤقّت بـ .catch
+  const bk3 = async () => { await bk2(); await off(); };
+  await bk2(); setInterval(() => background(bk3).catch((e?: any) => console.error('[أرشفة] فشل:', e.message)), 6 * 3600e3).unref(); // archiveMonths غير متزامنة (M1.2b-3a PR 7b): الأولى تُنتظر قبل الاستماع كما كانت، والمؤقّت بـ .catch
   void background(off);
   const tk = () => billing.tick(db).then(() => payments.expireOrders(db)).then(() => msgs.lifecycleTick(db)).then(() => pruneGuard(db, Date.now())).catch((e?: any) => console.error('[اشتراكات] tick:', e.message)); // FX.5b: ومعه حذف عدّادات الدخول التي لم تُلمس 24 ساعة // تسجيل انتقالات حالة الاشتراك
   tk(); setInterval(() => background(tk), 10 * 60e3).unref(); // BK.1: المهام الخلفية تتخطّى دورتها أثناء الصيانة

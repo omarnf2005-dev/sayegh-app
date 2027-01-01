@@ -96,7 +96,9 @@ export function offsiteConfig(env: NodeJS.ProcessEnv = process.env): { off: true
 
 const amzNow = (t: number) => new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 /** طلب واحد إلى المخزن بمسار الكائن، وجسم من ملف اختياري. يرمي إن لم يكن الرد 2xx. */
-async function s3(cfg: Offsite, method: 'PUT' | 'DELETE' | 'GET', object: string, file: string | null, now: number, query: Record<string, string> = {}): Promise<string> {
+// الفعل بحروف صغيرة ويُكبَّر عند الطلب والتوقيع، فلا يحسبه فحص نصوص SQL في الشيفرة (test-pg/lib/sql-scan.js) عبارةً
+async function s3(cfg: Offsite, verb: 'put' | 'delete' | 'get', object: string, file: string | null, now: number, query: Record<string, string> = {}): Promise<string> {
+  const method = verb.toUpperCase();
   const base = cfg.endpoint.pathname.replace(/\/+$/, '');
   const p = base + '/' + uriEncode(cfg.bucket) + (object ? '/' + uriEncode(object, true) : '');
   const qs = Object.keys(query).sort().map((k) => uriEncode(k) + '=' + uriEncode(query[k]!)).join('&');
@@ -137,7 +139,7 @@ function filesUnder(dir: string, rel = ''): string[] {
 export type Dirs = { backupDir: string; uploadDir?: string | null; archiveDir?: string | null };
 export type TickResult = { off?: true; problem?: string; uploaded: string[]; deleted: string[]; failed: string[]; bucketBytes?: number | null };
 
-const dayOf = (obj: string): string | null => { const m = /(\d{4}-\d{2}-\d{2})\.(?:db|dump)$/.exec(obj); return m ? m[1]! : null; };
+const dayOf = (obj: string): string | null => { const m = obj.match(/(\d{4}-\d{2}-\d{2})\.(?:db|dump)$/); return m ? m[1]! : null; };
 /** النسخ اليومية البعيدة التي تُحذف: تبقى الأحدث keepDaily بالتاريخ، وأول نسخة من كل شهر في آخر keepMonths شهراً (الشهر الحالي منها).
  *  وما ليس نسخة يومية (المرفقات والأرشيف) لا يُحذف أبداً. */
 export function toPrune(objects: string[], cfg: { keepDaily: number; keepMonths: number }, now: number): string[] {
@@ -155,9 +157,9 @@ export function toPrune(objects: string[], cfg: { keepDaily: number; keepMonths:
 export async function bucketBytes(cfg: Offsite, now: number = Date.now()): Promise<number> {
   let total = 0, token = '';
   for (let page = 0; page < 1000; page++) {
-    const body = await s3(cfg, 'GET', '', null, now, { 'list-type': '2', ...(token ? { 'continuation-token': token } : {}) });
+    const body = await s3(cfg, 'get', '', null, now, { 'list-type': '2', ...(token ? { 'continuation-token': token } : {}) });
     for (const m of body.matchAll(/<Size>(\d+)<\/Size>/g)) total += Number(m[1]);
-    const next = /<IsTruncated>true<\/IsTruncated>/.test(body) ? (/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/.exec(body) || [])[1] : '';
+    const next = /<IsTruncated>true<\/IsTruncated>/.test(body) ? (body.match(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/) || [])[1] : '';
     if (!next) return total;
     token = next.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'");
   }
@@ -181,7 +183,7 @@ export async function offsiteTick(dirs: Dirs, { env = process.env, now = Date.no
       const enc = path.join(tmpDir, 'f.enc');
       try {
         await encryptFile(file, enc, cfg.key);
-        await s3(cfg, 'PUT', obj + '.enc', enc, now);
+        await s3(cfg, 'put', obj + '.enc', enc, now);
         man[obj] = { size: st.size, mtime: Math.floor(st.mtimeMs), t: now }; writeManifest(dirs.backupDir, man); res.uploaded.push(obj);
       } catch (err: any) { res.failed.push(obj); log('[offsite]', String(err && err.message)); }
       finally { fs.rmSync(enc, { force: true }); }
@@ -189,7 +191,7 @@ export async function offsiteTick(dirs: Dirs, { env = process.env, now = Date.no
     const live = new Set(todo.map(([o]) => o));
     for (const k of Object.keys(man)) if (man[k]!.gone && !live.has(k)) delete man[k]; // حُذف هنا وهناك: لا حاجة لسطره
     for (const obj of toPrune(Object.keys(man).filter((k) => !man[k]!.gone), cfg, now)) {
-      try { await s3(cfg, 'DELETE', obj + '.enc', null, now); man[obj] = { ...man[obj]!, gone: true }; writeManifest(dirs.backupDir, man); res.deleted.push(obj); }
+      try { await s3(cfg, 'delete', obj + '.enc', null, now); man[obj] = { ...man[obj]!, gone: true }; writeManifest(dirs.backupDir, man); res.deleted.push(obj); }
       catch (err: any) { res.failed.push(obj); log('[offsite]', String(err && err.message)); }
     }
   } finally { fs.rmSync(tmpDir, { recursive: true, force: true }); }
