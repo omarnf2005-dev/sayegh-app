@@ -53,7 +53,9 @@ const call = async (m, p, tok, body) => {
   const r = await fetch(base + p, { method: m, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
   return { s: r.status, ...(await r.json().catch(() => ({}))) };
 };
-const login = (name, password, code) => call('POST', '/auth/login', null, { store_id: sid, name, password, code });
+// L4: a code signs in once (users.totp_step); these tests sign the same user in several times within one 30-second step, so each
+// sign-in first clears the stored step, as if the next step had come
+const login = (name, password, code) => { db.prepare('UPDATE users SET totp_step=0').run(); return call('POST', '/auth/login', null, { store_id: sid, name, password, code }); };
 const col = (name) => db.prepare('SELECT totp_secret FROM users WHERE store_id=? AND name=?').get(sid, name).totp_secret;
 before(async () => {
   db = await dbjs.open(':memory:');
@@ -95,7 +97,7 @@ test('FX.7 platform admins: creation and TOTP reset seal, sign-in reads the seal
   const me = await A.createAdmin(db, { name: 'owner-seed', password: 'admin-pass-12345', role: 'owner' });
   const raw = () => db.prepare('SELECT totp_secret FROM platform_admins WHERE id=?').get(me.id).totp_secret;
   assert.ok(T.isSealed(raw()) && !raw().includes(me.totp_secret)); assert.equal(T.openSeed(raw()), me.totp_secret, 'creation answers the seed once and stores the seal');
-  const alog = async (sec) => call('POST', '/admin/api/login', null, { name: 'owner-seed', password: 'admin-pass-12345', code: T.totp(sec) });
+  const alog = async (sec) => { db.prepare('UPDATE platform_admins SET totp_step=0').run(); return call('POST', '/admin/api/login', null, { name: 'owner-seed', password: 'admin-pass-12345', code: T.totp(sec) }); }; // L4, as login above
   const l = await alog(me.totp_secret); assert.equal(l.s, 200);
   const other = await A.createAdmin(db, { name: 'fin-seed', password: 'admin-pass-12345', role: 'finance' });
   const rt = await call('POST', '/admin/api/admins/' + other.id, l.token, { reset_totp: true }); assert.equal(rt.s, 200);
