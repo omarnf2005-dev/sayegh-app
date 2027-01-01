@@ -167,7 +167,7 @@ export function Sale() {
           {c.ids.length ? (
             <>
               <button type="button" onClick={() => setMore(true)} className="min-h-[46px] rounded-ctl border border-dashed border-line px-4 text-start font-bold md:hidden">{t('sale.47')}</button>
-              <div className="sticky bottom-[76px] flex flex-col gap-2.5 bg-card md:static">
+              <div className="sticky bottom-[var(--nav-h)] flex flex-col gap-2.5 bg-card md:static">
                 <div className="flex justify-between border-t border-dashed border-line pt-2 text-[24px] font-extrabold text-gold-ink"><span>{t('sale.48')}</span><span className="num">{f(total)} {CUR}</span></div>
                 <div role="group" aria-label={t('sale.49')} className="grid grid-cols-2 gap-2">
                   <Button tone={c.pay === 'cash' ? 'primary' : 'plain'} aria-pressed={c.pay === 'cash'} onClick={() => setC((x) => ({ ...x, pay: 'cash' }))}>{t('sale.50')}</Button>
@@ -257,7 +257,7 @@ export function Sale() {
         </section>
         {more && c.ids.length ? (
           // U2 (ع3): على الهاتف وأثناء «+ إضافة قطعة أخرى» شريط ثابت فوق شريط التنقل بعدد القطع والإجمالي وزر يعيد الفاتورة، فلا تمرير
-          <div id="sl_bar" className="fixed inset-x-0 bottom-[76px] z-20 flex items-center gap-3 border-t border-line bg-card px-4 py-2.5 md:hidden">
+          <div id="sl_bar" className="fixed inset-x-0 bottom-[var(--nav-h)] z-20 flex items-center gap-3 border-t border-line bg-card px-4 py-2.5 md:hidden">
             <span className="flex-1 font-extrabold"><span className="num">{c.ids.length}</span> {t('sale.27')} · <span className="num text-gold-ink">{f(total)} {CUR}</span></span>
             <Button tone="primary" className="min-h-[44px]" onClick={() => { setMore(false); scrollTo({ top: 0 }); }}>{t('sale.show_inv')}</Button>
           </div>

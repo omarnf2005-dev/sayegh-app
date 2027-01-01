@@ -27,7 +27,7 @@ export function StatusStrip({ by, total, current, onPick }: { by: Record<string,
   const box = (on: boolean) => 'rounded-[14px] border bg-card px-3 py-2.5 text-start text-ink no-underline ' + (on ? 'border-gold outline outline-2 outline-gold' : 'border-line');
   const body = (x: { label: string; status: string; count: number }) => (<>
     <span className="block text-[13px] text-muted">{x.label}</span>
-    <span className={'num block text-[20px] font-extrabold ' + (COUNT[x.status] || '')}>{x.count}</span>
+    <span className={'num block text-[20px] font-extrabold ' + (x.count ? COUNT[x.status] || '' : '')}>{x.count}</span>
   </>);
   return (
     <nav aria-label={t('adm_parts.1')} className="m-stagger grid grid-cols-3 gap-2 md:grid-cols-7">

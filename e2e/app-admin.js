@@ -93,6 +93,8 @@ const {cspWatch}=require('./csp-watch.js');
  s.csp('menu');
  // «خروج»: يمحو المفتاحين وحدهما ويفتح الدخول
  s.w.sessionStorage.setItem('other','x');
+ const side=s.d.querySelector('nav.md\\:flex');assert.ok(side&&[...side.querySelectorAll('button')].some(b=>b.textContent==='خروج'),'U5 n5: «خروج» at the foot of the side menu');
+ s.click(menu);assert.ok(await until(()=>s.$('#adm_menu')&&[...s.$('#adm_menu').querySelectorAll('button')].some(b=>b.textContent==='خروج')),'and at the end of the phone menu');s.click(menu);
  s.click([...s.d.querySelectorAll('button')].find(b=>b.textContent==='خروج'));
  assert.ok(await until(()=>s.w.location.pathname==='/app/admin/login'&&s.$('#lc')),'logged out: the login');
  assert.equal(s.w.sessionStorage.getItem('adm_token'),null);assert.equal(s.w.sessionStorage.getItem('adm_admin'),null);assert.equal(s.w.sessionStorage.getItem('other'),'x','other keys stay');
