@@ -39,6 +39,7 @@
 | `DHAHAB_BUILD_ID` | بصمة الواجهة المبنية | اسم ذاكرة التطبيق في المتصفح لكل إصدار (`--build-arg` في `docker build`) |
 | `DATABASE_URL` | لا شيء | لأوامر الترحيل (`npm run db:migrate:status` و`db:migrate:apply`) و`npm run db:bootstrap` والاختبارات على PostgreSQL؛ **لا يقرؤه الخادم** |
 | `APP_DATABASE_URL` | لا شيء | يجعل الخادم يعمل على PostgreSQL بدور `dhahab_app`. مستخدم دخول عضو في `dhahab_app` وحده، وسلسلة مباشرة أو Supavisor بوضع الجلسة على 5432 (`sslmode=require`). القسم 11 |
+| `OFFLINE_MAX_HOURS` | 72 في الإنتاج، ولا حد خارجه | H1 (المراجعة الهندسية 2027-01-01، وقرار المالك 2027-01-01 «1أ»): أقدم عملية يقبلها الخادم بالساعات عند وصولها، وما قبلها يُرفض `OP_TOO_OLD` برسالة تذكر المدة. 0 يعطّله |
 | `PGBACKUP_URL`، `PG_MAJOR`، `BACKUP_REMOTE` | — | لخدمة `pgbackup` وحدها حين تكون القاعدة PostgreSQL (`docs/user-guide.md` ٦-ز) |
 
 ## 3) سر الخادم وتدوير الأسرار
