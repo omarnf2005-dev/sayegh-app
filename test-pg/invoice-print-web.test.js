@@ -95,7 +95,7 @@ test('above the limit without an ID: confirm last; with the ID none; the rule on
   const on = state({ aml_enforce: 1 });
   assert.equal(S.amlWarn(on, big, S.cartTotal(on, big).t), false, 'the rule on: no warning, the ID is required');
   assert.equal(S.saleProblem(on, { ...big, aw: true }), 'تجاوزت العملية الحد القانوني: اسم الزبون ورقم هويته إلزاميان.');
-  const sc = { w: 10, k: 21, price: 1000000, cn: '', ci: '' };
+  const sc = { w: 10, k: 21, price: 1000000, cn: '', ci: '', pw: true }; // pw: L8's confirm (this price is above the store's scrap price)
   assert.equal(S.scrapProblem(s, sc), S.AML_CONFIRM);
   assert.equal(S.scrapProblem(s, { ...sc, aw: true }), null);
   assert.equal(S.scrapProblem(s, { ...sc, w: 1 }), null, 'under the limit');

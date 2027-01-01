@@ -12,7 +12,7 @@ import { setCart } from './cart.ts';
 import { CAR, f } from './format.ts';
 import { Receipt, type Invoice } from './Receipt.tsx';
 import { navigate } from './route.ts';
-import { aboveLimit, amlWarn, buyScrap, emptyCart, over, scrapDefault, scrapProblem, scrapTotal, threshold } from './sale.ts';
+import { aboveLimit, amlWarn, buyScrap, emptyCart, over, scrapAbove, scrapDefault, scrapProblem, scrapTotal, threshold } from './sale.ts';
 import { SaleTabs } from './SaleTabs.tsx';
 import { changed, hasRead, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
@@ -31,9 +31,9 @@ export function Exchange() {
   // السعر المقترح يتبع سعر اليوم ما لم يكتب البائع سعراً (null)، فيظهر حين تصل الأسعار بعد فتح الشاشة.
   const [w, setW] = useState(''), [k, setK] = useState(21), [typed, setTyped] = useState<string | null>(null);
   const price = typed ?? String(scrapDefault(s, k));
-  const [cn, setCn] = useState(''), [ci, setCi] = useState(''), [ok, setOk] = useState(false), [aw, setAw] = useState(false), [err, setErr] = useState('');
+  const [cn, setCn] = useState(''), [ci, setCi] = useState(''), [ok, setOk] = useState(false), [aw, setAw] = useState(false), [pw, setPw] = useState(false), [err, setErr] = useState('');
   const [done, setDone] = useState<{ inv: Invoice; op: string } | null>(null);
-  const x = { w: Number(w), k, price: Number(price), cn, ci, aw };
+  const x = { w: Number(w), k, price: Number(price), cn, ci, aw, pw }, above = scrapAbove(s, x);
   const total = Number.isFinite(x.w * x.price) ? scrapTotal(x.w || 0, x.price || 0) : 0;
   const problem = scrapProblem(s, x);
 
@@ -58,13 +58,13 @@ export function Exchange() {
             <div className="flex flex-col gap-1"><label htmlFor="ex_w" className="text-[13px] text-muted">{t('exch.8')}</label>
               <input id="ex_w" inputMode="decimal" value={w} onChange={(e) => { setW(e.target.value); setOk(false); setAw(false); }} className={IN + ' num'} /></div>
             <div className="flex flex-col gap-1"><label htmlFor="ex_k" className="text-[13px] text-muted">{t('exch.9')}</label>
-              <select id="ex_k" value={k} onChange={(e) => { const v = Number(e.target.value); setK(v); setTyped(null); setOk(false); }} className={IN}>
+              <select id="ex_k" value={k} onChange={(e) => { const v = Number(e.target.value); setK(v); setTyped(null); setOk(false); setPw(false); }} className={IN}>
                 {CAR.map((c) => <option key={c} value={c}>{c}</option>)}
               </select></div>
             <div className="flex flex-col gap-1"><label htmlFor="ex_st" className="text-[13px] text-muted">{t('exch.10')}</label>
               <input id="ex_st" value="كسر" disabled className={IN + ' opacity-70'} /></div>
             <div className="flex flex-col gap-1"><label htmlFor="ex_g" className="text-[13px] text-muted">{t('exch.11')}{pct}{t('exch.12')}</label>
-              <input id="ex_g" inputMode="numeric" value={price} onChange={(e) => { setTyped(e.target.value); setOk(false); setAw(false); }} className={IN + ' num'} /></div>
+              <input id="ex_g" inputMode="numeric" value={price} onChange={(e) => { setTyped(e.target.value); setOk(false); setAw(false); setPw(false); }} className={IN + ' num'} /></div>
           </div>
           <div className="flex justify-between border-t border-dashed border-line pt-2 text-[22px] font-extrabold text-gold-ink"><span>{t('exch.13')}</span><span className="num">{f(total)} {CUR}</span></div>
           {aboveLimit(s, total) ? (
@@ -85,6 +85,15 @@ export function Exchange() {
               <p className="font-bold">{t('exch.19')}<span className="num">{f(threshold(s))}</span> {CUR}{t('exch.20')}</p>
               <label className="flex items-center gap-2.5 font-bold">
                 <input id="ex_aw" type="checkbox" checked={aw} onChange={(e) => setAw(e.target.checked)} className="size-[22px] accent-gold" />
+                <span>{t('exch.21')}</span>
+              </label>
+            </div>
+          ) : null}
+          {above ? (
+            <div id="ex_pw_box" className="flex flex-col gap-2 rounded-ctl border border-warn px-3 py-2.5 text-warn">
+              <p className="font-bold">{t('exch.24', { k, v0: f(above), IQD: CUR })}</p>
+              <label className="flex items-center gap-2.5 font-bold">
+                <input id="ex_pw" type="checkbox" checked={pw} onChange={(e) => setPw(e.target.checked)} className="size-[22px] accent-gold" />
                 <span>{t('exch.21')}</span>
               </label>
             </div>

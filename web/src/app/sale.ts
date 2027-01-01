@@ -175,7 +175,13 @@ export function scrapDefault(s: State, k: number): number {
 /** ثمن الكسر كما يحسبه scrap.buy في الخادم وexBuy في القديمة. */
 export const scrapTotal = (w: number, price: number): number => Math.round(w * price);
 
-export type Scrap = { w: number; k: number; price: number; cn: string; ci: string; /** INV.6: تأكيد الإتمام فوق حد الإبلاغ بلا هوية */ aw?: boolean };
+export type Scrap = { w: number; k: number; price: number; cn: string; ci: string; /** INV.6: تأكيد الإتمام فوق حد الإبلاغ بلا هوية */ aw?: boolean; /** L8: تأكيد الشراء فوق سعر المحل */ pw?: boolean };
+/** L8 (قرار المالك «2أ» 2027-01-01): سعر المحل للكسر (ما يقترحه scrapDefault) حين يكتب البائع سعر غرام أعلى منه، وإلا 0. تنبيه وتأكيد لا منع. */
+export function scrapAbove(s: State, x: Pick<Scrap, 'k' | 'price'>): number {
+  const d = scrapDefault(s, x.k);
+  return d > 0 && x.price > d ? d : 0;
+}
+export const SCRAP_PRICE_CONFIRM = t('sale_m.26');
 /** ما يمنع شراء الكسر، كما scrap.buy في الخادم (needPos وneedCarat وcheckAml) وexBuy في القديمة، بلا تقريب للسعر (القرار 4). */
 export function scrapProblem(s: State, x: Scrap): string | null {
   if (!(x.w > 0) || !(x.price > 0)) return t('sale_m.20');
@@ -186,7 +192,8 @@ export function scrapProblem(s: State, x: Scrap): string | null {
   const tv = scrapTotal(x.w, x.price), st = obj(s.st);
   const aml = reason(() => checkAml(tv, { amlUsd: st.aml_usd as number, usdRate: st.usd_rate as number, enforce: !!st.aml_enforce }, customerOf(s, x, tv)));
   if (aml) return aml;
-  return amlWarn(s, x, tv) && !x.aw ? AML_CONFIRM : null;
+  if (amlWarn(s, x, tv) && !x.aw) return AML_CONFIRM;
+  return scrapAbove(s, x) && !x.pw ? SCRAP_PRICE_CONFIRM : null; // L8
 }
 
 /** يضع شراء الكسر في الطابور كما exBuy() في core.js: الحمولة والوصف، وقطعة الكسر المحلية، والفاتورة المحلية. ويرمي إن منعه شيء. */

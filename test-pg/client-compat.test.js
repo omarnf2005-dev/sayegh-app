@@ -562,7 +562,8 @@ test('buyScrap() queues scrap.buy, its scrap item and its local invoice as exBuy
       + (x.enforce ? `$('#xcn').value=${JSON.stringify(x.cn)};$('#xci').value=${JSON.stringify(x.ci)};` : '')
       + "exBuy();JSON.stringify({op:D.outbox[D.outbox.length-1],au:D.auL[0],inv:D.invL[0],it:D.items[0],ex:P_.exOp})"));
     // INV.6: فوق حد الإبلاغ بلا هوية تأكيد على الشاشة وحدها (aw)، والقديمة بلا تأكيد
-    const sc = { w: x.w, k: x.k, price: x.price, cn: x.cn || '', ci: x.ci || '', aw: true };
+    // L8: above the store's scrap price, a confirm on the screen alone (pw), as aw; the old app has none
+    const sc = { w: x.w, k: x.k, price: x.price, cn: x.cn || '', ci: x.ci || '', aw: true, pw: true };
     assert.equal(S.scrapProblem(s, sc), null);
     const storage = newStorage(s), { op, inv } = S.buyScrap(storage, s, sc), after = C.load(storage);
     assert.equal(old.ex, old.op.op_id, 'step 2 sells with this operation');

@@ -34,7 +34,7 @@
  "lib/domain/legal.ts": 21,
  "lib/domain/messages.ts": 6,
  "lib/domain/metrics.ts": 6,
- "lib/domain/ops.ts": 54,
+ "lib/domain/ops.ts": 55,
  "lib/domain/payments.ts": 5,
  "lib/domain/prices.ts": 21,
  "lib/domain/snapshots.ts": 9,

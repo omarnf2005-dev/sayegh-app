@@ -529,7 +529,7 @@ const H: Rec = {
     // M1.2b-H1b: total محدود دائماً بـ needPos (الوزن ≤ 1e5 والسعر ≤ 1e9 ⇒ ≤ 1e14 < 2^53) فلا حاجة لفحص سلامة إضافي؛ سعر الغرام الكسري (N22) قرار مالك معلّق
     const vt = verifyToken(p);
     const id = 'ks-' + c.op.op_id, total = Math.round(p.w * p.price), br = await pickBranch(c, p), no = await docNo(c, 'KS', br);
-    const sst = await c.tx.one('SELECT aml_usd,usd_rate,aml_enforce FROM stores WHERE id=?', [c.store]);
+    const sst = await c.tx.one('SELECT aml_usd,usd_rate,aml_enforce,scrap_pct FROM stores WHERE id=?', [c.store]);
     const aml = E.checkAml(total, { amlUsd: sst.aml_usd, usdRate: sst.usd_rate, enforce: !!sst.aml_enforce }, p.customer);
     const cid = p.cust_id && (await c.tx.one('SELECT 1 FROM customers WHERE id=? AND store_id=?', [p.cust_id, c.store])) ? p.cust_id : null;
     // L12 (المراجعة الهندسية 2027-01-01): على SQLite معرّف القطعة مفتاح عام، فمعرّف عملية استعمله متجر آخر رفضٌ نظيف لا 500
@@ -543,6 +543,10 @@ const H: Rec = {
     await chg(c.db, c.store, 'item', line.item, c.tx);
     await chg(c.db, c.store, 'invoice', { no, type: 'scrap', t: c.t, total, pay: 'cash', by: c.user }, c.tx);
     await audit(c.db, c.store, c.user, 'شراء كسر', `${no} · ${p.w}غ عيار ${p.k} · ${total} د.ع`, c.t, c.tx);
+    // L8 (قرار المالك «2أ» ونصوصه «أوافق» 2027-01-01): سعر غرام فوق سعر المحل للكسر (سعر العيار عند الشراء × scrap_pct، مقرّباً كما يقترحه الجهاز)
+    // يُسجَّل ولا يُرفض؛ والجهاز ينبّه قبله ويطلب التأكيد. بلا سعر للعيار لا مقارنة
+    const storeGp = Math.round((await priceAt(c.db, c.store, p.k, c.t, c.tx)) * (Number(sst.scrap_pct) || 93) / 100);
+    if (storeGp > 0 && p.price > storeGp) await audit(c.db, c.store, c.user, 'تنبيه سعر الكسر', `شراء كسر فوق سعر المحل · ${no} · ${p.w}غ عيار ${p.k} · ${p.price} للغرام وسعر المحل ${storeGp}`, c.t, c.tx);
     return { status: 'applied', invoice_no: no, total, item_id: id, ...reissued(vt, vtUsed) };
   },
   // INV.4 (جواب المالك ق2، 2026-12-30): مرتجع البيع مستند جديد برقم R من عدّاد فرع الفاتورة وسنة بغداد، ولا يمسّ الفاتورة ولا بنودها.
