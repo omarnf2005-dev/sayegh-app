@@ -262,9 +262,10 @@ const TRIGGERS = [
   ['dcount_no_delete', 'doc_counters'], // INV.2 (0016_doc_counters.sql, and db.js): a counter row is never deleted
   ['ret_no_update', 'sale_returns'], ['ret_no_delete', 'sale_returns'], ['retl_no_update', 'sale_return_lines'], ['retl_no_delete', 'sale_return_lines'], // INV.4 (0017)
   ['cpn_terms', 'coupons'], ['cpn_no_delete', 'coupons'], ['cred_move', 'coupon_redemptions'], ['cred_no_delete', 'coupon_redemptions'], // C.1 (0026_coupons.sql, and db.js)
+  ['slogo_no_delete', 'store_logos'], // L.1 (0027_store_logo.sql, and db.js): a logo row is replaced, never deleted
 ];
 
-test('all 31 triggers (12 converted, 2 on invoice_lines from PR 4.7, 2 on store_daily_snapshots from P5-S1.1, 4 on the message tables from P4-S.1, 2 on user_names from BM.2, 1 on doc_counters from INV.2, 4 on the sale returns from INV.4) exist, are BEFORE row triggers, and match db.js trigger names', async () => {
+test('all 32 triggers (12 converted, 2 on invoice_lines from PR 4.7, 2 on store_daily_snapshots from P5-S1.1, 4 on the message tables from P4-S.1, 2 on user_names from BM.2, 1 on doc_counters from INV.2, 4 on the sale returns from INV.4) exist, are BEFORE row triggers, and match db.js trigger names', async () => {
   await withDb(async (sql) => {
     const rows = await sql`
       SELECT t.tgname AS name, c.relname AS tbl, (t.tgtype & 2) <> 0 AS is_before, (t.tgtype & 1) <> 0 AS is_row
@@ -419,6 +420,7 @@ test('D27: column-type families (time and money BIGINT, REAL -> double, TEXT -> 
         let want;
         if (c.type === 'REAL') want = 'double precision';
         else if (c.type === 'TEXT') want = 'text';
+        else if (c.type === 'BLOB') want = 'bytea'; // L.1: store_logos.bytes, the one binary column
         else if (c.type === 'INTEGER') {
           const idt = IDENTITY.some(([it, ic]) => it === t && ic === name);
           want = (BIGINT_TIME.has(name) || BIGINT_MONEY.has(name) || BIGINT_COUNTER.has(name) || idt || (t === 'coupons' && name === 'value')) ? 'bigint' : 'integer'; // C.1: coupons.value is IQD or a percent

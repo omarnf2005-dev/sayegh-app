@@ -584,6 +584,23 @@
     },
     {
       "method": "GET",
+      "path": "/store-logo",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant",
+        "manager"
+      ],
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
+    },
+    {
+      "method": "GET",
       "path": "/subscription",
       "open": false,
       "anon": "401 AUTH غير مصرّح",
@@ -1051,6 +1068,21 @@
         "feature": "pass",
         "readonly": "pass",
         "reaccept": "pass"
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/store-logo",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner"
+      ],
+      "bodyLimit": 140000,
+      "sub": {
+        "feature": "pass",
+        "readonly": "block",
+        "reaccept": "block"
       }
     },
     {

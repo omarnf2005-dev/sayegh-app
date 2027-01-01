@@ -91,7 +91,7 @@ const IKEY='dhahab_invinfo_v1',PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUg
  assert.ok(await until(()=>JSON.stringify(s.pv())===JSON.stringify(KPV)),'the preview in both: '+JSON.stringify(s.pv()));
  // 5) يُرسل حين يعود الاتصال، ويُدقَّق، والنموذج يتبع ما قُرئ
  s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.stored().outbox.length===0),'sent');
- assert.deepEqual(await call('GET','/invoice-info',null,r.token),SAVED,'on the server');
+ {const {logo,...got}=await call('GET','/invoice-info',null,r.token);assert.deepEqual(got,SAVED,'on the server');assert.deepEqual(logo,{ver:'',docs:true,header:true,grey:false},'L.1: no logo, the toggles by default');}
  assert.ok(await until(()=>s.inf().info.kurdistan===true),'read back');assert.deepEqual(s.inf().info,SAVED);
  // حذف الختم
  s.click(s.btn('حذف الختم'));assert.ok(await until(()=>!s.$('#ii_stamp_img')),'removed on screen');await s.save();
