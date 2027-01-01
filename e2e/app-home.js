@@ -3,7 +3,7 @@
 // الموسومة)، و«يحتاجك الآن» بأماناته المستحقة والمتأخرة والمرفوضة وغير الموسومة وروابطها، وأن رابط غير الموسومة يفتح المخزون بشريحتها،
 // و«إضافة قطعة» يفتح نموذج الإضافة، وآخر خمس فواتير، وشارة الأمانات المستحقة، وتنبيه الأسعار، والأدوار (البائع بلا الخزينة، والمحاسب بلا
 // أزرار ولا روابط لا يفتحها)، وتنبيه ما قبل القراءة الأولى.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),H=require('../web/src/app/home.ts');
 const {cspWatch}=require('./csp-watch.js'),CSPV=[]; // M4.1.3: CSP التطبيق (APP_CSP)، كل نافذة تُراقَب، ولا خرق في آخر الملف
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -37,10 +37,10 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
  C.enqueue(O.s,'amanah.add',{customer:'زينب',w:5,k:21,due:day(5),reason:'فحص',name:'حلق أمانة'});
  let pr=await C.pushAll(O.s,O.api);assert.equal(pr.applied,22,JSON.stringify(pr));
  const Se=client(se);C.enqueue(Se.s,'sale',{item_ids:['home-s4'],pay:'cash',received:true});assert.equal((await C.pushAll(Se.s,Se.api)).applied,1);
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,off=false,at='/app/')=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=off;w.fetch=(u,o)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed);w.__csp=cspWatch(w,base,CSPV,{google:true})}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);w.__csp.scan();
   const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));

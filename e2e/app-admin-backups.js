@@ -4,7 +4,7 @@
 // الخادم لرمز خاطئ بلا أثر، و«إلغاء»)، ثم الاستعادة نفسها: المتجر اللاحق يختفي، ونسخة ما قبل الاستعادة في الجدول، ورسالة النجاح، والتدقيق
 // بتسميته في سجل التدقيق. ثم رفع نسخة من خارج الخادم (BK.5): ملف ليس نسخة مرفوض برسالة الخادم بلا أثر، والنسخة في القائمة «مرفوعة»،
 // ولا رفع على PostgreSQL. ومراقب CSP لا يلتقط شيئاً.
-const http=require('http'),fs=require('fs'),os=require('os'),path=require('path'),{JSDOM,ResourceLoader,VirtualConsole}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),os=require('os'),path=require('path'),{JSDOM,requestInterceptor,VirtualConsole}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp,backup}=require('../server'),{totp}=require('../lib/auth/totp.ts'),A=require('../admin');
 const {cspWatch}=require('./csp-watch.js');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -22,12 +22,12 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  const stores=()=>db.prepare('SELECT name FROM stores ORDER BY name').all().map(r=>r.name);
  await reg('متجر قبل النسخة');const daily=path.basename(await backup(db,bdir));await reg('متجر بعد النسخة');
 
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(p,seed)=>{
   const html=(await (await fetch(base+p)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const vc=new VirtualConsole(),v=[],reqs=[],blobs=[],clicks=[];vc.on('jsdomError',e=>{if(!/navigation/i.test(e.message))console.error(e)});
   let watch;
-  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
    w.fetch=async(u,o)=>{reqs.push(((o&&o.method)||'GET')+' '+u);if(o&&o.body&&typeof o.body!=='string')o={...o,body:await new Promise((ok,no)=>{const fr=new w.FileReader();fr.onload=()=>ok(Buffer.from(fr.result));fr.onerror=no;fr.readAsArrayBuffer(o.body)})};const r=await fetch(new URL(u,base+'/'),o);if(seed.pg&&String(u).endsWith('/admin/api/backups')){const j=await r.json();j.restore=false;return new Response(JSON.stringify(j),{status:200,headers:{'content-type':'application/json'}})}return r};
    w.URL.createObjectURL=b=>{blobs.push(b);return 'blob:'+base+'/x'+blobs.length};w.URL.revokeObjectURL=()=>{};
    w.HTMLAnchorElement.prototype.click=function(){clicks.push(this.download)};

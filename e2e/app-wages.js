@@ -3,7 +3,7 @@
 // مع التحديث المحلي، ورفض الأجرة غير الصحيحة بلا تقريب مع إعادة الخانة، والحفظ بـ Enter، وإضافة منشأ (addO: ست wage.set بأجرة 0)
 // بتحقّق الاسم، والتفعيل والتعطيل (togO: origin.set)، ثم وصول كل ذلك إلى الخادم وآخر تعديل من التدقيق، وأن غير المالك لا يرى الأجور،
 // وبطاقتها في «الإدارة» ورابطها في القديمة.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -17,10 +17,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const A=(await call('POST','/auth/register',{store_name:'مجوهرات الأجور',name:'أحمد',password:'owner-pass-1'})).store_id;
  const r=await call('POST','/auth/login',{store_id:A,name:'أحمد',password:'owner-pass-1'});
  const seedFor=x=>{const s=mem();C.applyLogin(s,x);return s.getItem(C.KEY)};
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,at='/app/wages',off=false)=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=off;w.fetch=(u,o)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const type=(el,v)=>{Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(el,v);el.dispatchEvent(new w.Event('input',{bubbles:true}))};

@@ -5,7 +5,7 @@
 // تُرفض برسالة الخادم ولا تُكتب، وتُقبل في الدقائق الخمس بعد بدء القراءة؛ وأن إرجاع ساعة الجهاز دون اتصال لا يفتح الكتابة؛ وأن
 // التصريح بعد valid_until يقول متى آخر تحقق؛ وأن الجهاز يتبع الخادم متى قرأ منه (تجديد على جهاز آخر يفتح الكتابة). ومنذ P3-U.5
 // أزرار الكتابة معطّلة في القراءة فقط بسببها، والميزة التي ليست في الباقة بشارة في الأقسام وملاحظة في شاشتها وأزرارها معطّلة.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),B=require('../billing');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -30,10 +30,10 @@ const bgd=t=>new Date(t).toLocaleDateString('en-GB',{timeZone:'Asia/Baghdad',day
  };
  const subSet=(id,cols)=>{const k=Object.keys(cols);db.prepare('UPDATE subscriptions SET '+k.map(c=>c+'=?').join(',')+' WHERE store_id=?').run(...k.map(c=>cols[c]),id)};
  const seedFor=(x,f)=>{const s=mem();C.applyLogin(s,x);if(f)C.update(s,f);return s.getItem(C.KEY)};
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(p,seed,{off=false,ent=null,clock=null}={})=>{
   const html=(await (await fetch(base+p)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=off;w.__push=0;w.fetch=(u,o)=>{if(w.__off)return Promise.reject(new TypeError('offline'));if(String(u).endsWith('/sync/push'))w.__push++;return fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};
    if(clock!=null){const D=w.Date;w.__clock=clock;w.Date.now=()=>w.__clock}
    w.confirm=()=>true;if(seed)w.localStorage.setItem(C.KEY,seed);if(ent)w.localStorage.setItem(C.ENT_KEY,ent)}});

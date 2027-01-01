@@ -2,7 +2,7 @@
 // web/dist-e2e/. يثبت: الزر لغير المحاسب وللقطعة الجديدة وحدها (لا للمحجوزة ولا لعند الورشة ولا للكسر ولا للأمانة)، وأنه يضيف القطعة إلى
 // السلة مرة واحدة ويفتح شاشة البيع، وأن إضافة قطعة ثانية ترفع تأكيد القبض كما pick، وأن البيع يتم منها؛ ورابط «جرّب الشاشة الجديدة» في
 // البيع والاستبدال والفواتير بالقديمة (لا في الخطوة الثانية من استبدالها، لأن سلتها لا تنتقل).
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -27,10 +27,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  C.enqueue(ns,'amanah.add',{customer:'أبو حسن',w:7,k:21,due:'2030-01-01',reason:'فحص',name:'سلسلة للفحص'});
  const pr=await C.pushAll(ns,napi);assert.equal(pr.applied,9,JSON.stringify(pr));
  const am=(await call('GET','/state',null,r.token)).items.find(i=>i.name==='سلسلة للفحص');assert.ok(am,'the amanah item');
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,at='/app/inventory')=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=false;w.print=()=>{};w.open=()=>null;w.fetch=(u,o)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));

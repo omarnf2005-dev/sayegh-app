@@ -5,7 +5,7 @@
 // وCSP (طلب المنسّق على #275): jsdom لا يطبّقها، فيراقب cspWatch كل ما تمنعه لو حدث (سكربت مضمّن أو من أصل آخر، وعنصر style، وسمة حدث
 // مضمّنة، ورابط بمخطط javascript، وeval وnew Function وسلسلة في setTimeout، وصورة أو نمط أو طلب من أصل غير مسموح) على كل حالة،
 // ويُثبت أولاً أنه يلتقط كل نوع. وتجربة متصفح حقيقي (حدث securitypolicyviolation) تبقى قبل الإطلاق.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader,VirtualConsole}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor,VirtualConsole}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),{totp}=require('../lib/auth/totp.ts'),A=require('../admin');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -35,14 +35,14 @@ const {cspWatch}=require('./csp-watch.js');
  // ترويسات الصفحة: ترويسات /admin وCSP على الدخول والأقسام (القرار 5)
  for(const p of ['/app/admin','/app/admin/login','/app/admin/payments']){const r=await fetch(base+p);await r.text();assert.equal(r.headers.get('content-security-policy'),CSP,p);assert.equal(r.headers.get('x-frame-options'),'DENY',p);assert.equal(r.headers.get('cache-control'),'no-store',p);assert.equal(r.headers.get('referrer-policy'),'no-referrer',p)}
 
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const pages=[];
  // يفتح مساراً تحت /app/admin بجلسة مبدئية في sessionStorage (اختيارية)، ومعه مراقب CSP. net: يرفض طلبات /admin/api كانقطاع الشبكة.
  const screen=async(p,seed,net=false)=>{
   const html=(await (await fetch(base+p)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const vc=new VirtualConsole(),v=[];vc.on('jsdomError',e=>{if(!/navigation/i.test(e.message))console.error(e)});
   let watch;
-  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
    w.fetch=(u,o)=>net&&String(u).startsWith('/admin/api')?Promise.reject(new TypeError('Failed to fetch')):fetch(new URL(u,base+'/'),o);
    if(seed){w.sessionStorage.setItem('adm_token',seed.token);w.sessionStorage.setItem('adm_admin',JSON.stringify(seed.admin))}
    watch=cspWatch(w,base,v)}});

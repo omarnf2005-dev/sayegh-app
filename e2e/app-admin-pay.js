@@ -4,7 +4,7 @@
 // الخادم، و«قبول وتفعيل» بتأكيد، و«التالي» واحداً واحداً حتى لا يبقى غيره، وEscape؛ والاسترداد: الأعلام، والمبلغ الكسري قبل الطلب وحدّ الخادم،
 // والاعتماد بأثره على الاشتراك، والرفض بسبب إلزامي؛ وطرق الاستلام: آخر 4 أرقام وحدها، والإضافة والتعديل للمالك، ولا يبقى الرقم في الصفحة؛
 // والأدوار (المالية بلا تعديل الطرق، والدعم بلا القسم ولا طلب)، وروابط طوابير الرئيسية. ومراقب CSP لا يلتقط شيئاً في أي حالة.
-const http=require('http'),crypto=require('crypto'),fs=require('fs'),os=require('os'),path=require('path'),{JSDOM,ResourceLoader,VirtualConsole}=require('jsdom'),assert=require('assert');
+const http=require('http'),crypto=require('crypto'),fs=require('fs'),os=require('os'),path=require('path'),{JSDOM,requestInterceptor,VirtualConsole}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),{totp}=require('../lib/auth/totp.ts'),A=require('../admin'),B=require('../billing');
 const {cspWatch}=require('./csp-watch.js');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -26,12 +26,12 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  const o1=await pay(s1,'pro',null,'REF-AAA1');await wait(5);const o2=await pay(s2,'basic',20000,'REF-BBB2');await wait(5);const o3=await pay(s3,'pro',null,'REF-CCC3',PDF());
  const st=id=>db.prepare('SELECT status,receipt_no FROM payment_orders WHERE id=?').get(id);
 
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(p,seed)=>{
   const html=(await (await fetch(base+p)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const vc=new VirtualConsole(),v=[],blobs=[],revoked=[],reqs=[],confirms=[];vc.on('jsdomError',e=>{if(!/navigation/i.test(e.message))console.error(e)});
   let watch;
-  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
    w.fetch=(u,o)=>{reqs.push(((o&&o.method)||'GET')+' '+u);return fetch(new URL(u,base+'/'),o)};w.confirm=m=>{confirms.push(m);return w.__confirm!==false};
    w.URL.createObjectURL=b=>{blobs.push(b);return 'blob:'+base+'/x'+blobs.length};w.URL.revokeObjectURL=u=>{revoked.push(u)};
    w.sessionStorage.setItem('adm_token',seed.token);w.sessionStorage.setItem('adm_admin',JSON.stringify(seed.admin));

@@ -2,7 +2,7 @@
 // يثبت: الحقول والتحقق قبل الإرسال وإظهار كلمة المرور ورسالة الخادم، والدخول يكتب ما يكتبه finishLogin فتفتح الواجهة القديمة داخلةً،
 // وتذكّر آخر متجر ومستخدم (بطاقة و«تغيير»)، وتنبيه العمليات غير المرسلة ثم إرسال عمليات المتجر وحدها بعد الدخول، والرمز الثنائي خطوةً
 // ثانية، وGoogle (زر Google وهمي بدل سكربته) واختيار المتجر حين يرتبط الحساب بمتجرين، ورابط «جرّب الدخول الجديد» في القديمة حين يوجد البناء.
-const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),{JSDOM,ResourceLoader,VirtualConsole}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),{JSDOM,requestInterceptor,VirtualConsole}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),{totp}=require('../lib/auth/totp.ts'),C=require('../web/src/client/index.ts');
 const {cspWatch}=require('./csp-watch.js'),CSPV=[]; // M4.1.3: CSP التطبيق (APP_CSP)، كل نافذة تُراقَب، ولا خرق في آخر الملف
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -25,12 +25,12 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  const G2=(await call('POST','/auth/google/register',{credential:gTok('g-two'),store_name:'متجر قوقل 2',accept_legal:true})).store_id;
  assert.ok(G1&&G2&&G1!==G2,'one Google account in two stores');
 
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  // يفتح /app/login بتخزين مبدئي وزر Google وهمي، ويسجّل محاولة الانتقال إلى / (jsdom لا ينفّذ الانتقال بين الصفحات)
  const screen=async seed=>{
   const html=(await (await fetch(base+'/app/login')).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const vc=new VirtualConsole(),nav=[];vc.on('jsdomError',e=>{if(/navigation/i.test(e.message))nav.push(e.message);else console.error(e)});
-  const dom=new JSDOM(html,{url:base+'/app/login',runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+'/app/login',runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
    w.fetch=(u,o)=>fetch(new URL(u,base+'/'),o); // jsdom بلا fetch
    if(seed)w.localStorage.setItem(C.KEY,seed);
    w.google={accounts:{id:{initialize(o){w.__gcb=o.callback},renderButton(el){const b=w.document.createElement('button');b.type='button';b.id='gfake';b.textContent='Google';b.onclick=()=>w.__gcb({credential:w.__cred});el.appendChild(b)}}}};w.__csp=cspWatch(w,base,CSPV,{google:true})}});

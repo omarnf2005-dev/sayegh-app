@@ -3,7 +3,7 @@
 // مفتاح التخزين المستقل dhahab_labels_v1 (ولا شيء منه في dhahab_client_v1)، ولا نموذج قبل قراءته، والافتراضي معطّل (40×25، تلقائي،
 // 203، إزاحة 0)، وجملة الرمز لكل اختيار (QR في المقاسين الصغيرين وCode128 في 50×30)، ورفض الإزاحة بلا تقريب، وlabels.set في الطابور
 // بالقيم كلها دون اتصال والنموذج يتبعه، ثم وصوله إلى الخادم وتدقيقه، وجهاز آخر يقرؤه، وغير المالك لا يرى القسم.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -20,10 +20,10 @@ const LKEY='dhahab_labels_v1';
  await call('POST','/users',{name:'علي',role:'seller',password:'seller-pass-1'},r.token);
  const se=await call('POST','/auth/login',{store_id:A,name:'علي',password:'seller-pass-1'});
  const seedFor=(x,fn)=>{const s=mem();C.applyLogin(s,x);if(!fn)return s.getItem(C.KEY);const o=JSON.parse(s.getItem(C.KEY));fn(o);return JSON.stringify(o)};
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,off=false,labels=null)=>{
   const at='/app/store-settings',html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=off;w.__seen=[];w.__badLabels=false;w.fetch=(u,o)=>{if(w.__off)return Promise.reject(new TypeError('offline'));w.__seen.push(String(u));
    if(w.__badLabels&&String(u).startsWith('/labels'))return Promise.resolve(new Response(JSON.stringify({error:'BOOM',message:'عطل في الملصقات'}),{status:500,headers:{'content-type':'application/json'}}));return fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};
    w.localStorage.setItem(C.KEY,seed);if(labels)w.localStorage.setItem(LKEY,labels)}});

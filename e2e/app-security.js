@@ -2,7 +2,7 @@
 // يثبت: بلا دخول يفتح الدخول (هيكل التطبيق منذ M3.2.0)، والحالة من الخادم، والإعداد بالمفتاح ورابط otpauth ثم التفعيل برمز (والخاطئ يُرفض)، وأن الدخول صار
 // يطلب الرمز، والإيقاف بكلمة المرور ورمز التحقق الحالي منذ FX.1 (والخاطئ منهما يُرفض)، وكتابة totp في التخزين المشترك، وحساب Google بلا كلمة مرور يُنبَّه ولا يُعرض له
 // الإيقاف، ورابط «جرّب الشاشة الجديدة» في إعدادات الواجهة القديمة.
-const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),{totp}=require('../lib/auth/totp.ts'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -18,10 +18,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  await new Promise(r=>srv.listen(0,r));const base='http://localhost:'+srv.address().port;
  const call=async(m,p,b,t)=>{const r=await fetch(base+p,{method:m,headers:{'content-type':'application/json',...(t?{authorization:'Bearer '+t}:{})},body:b?JSON.stringify(b):undefined});return r.json()};
  const seedFor=r=>{const s=mem();C.applyLogin(s,r);return s.getItem(C.KEY)};
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async seed=>{
   const html=(await (await fetch(base+'/app/security')).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+'/app/security',runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+'/app/security',runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.fetch=(u,o)=>fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});if(seed)w.localStorage.setItem(C.KEY,seed);
    Object.defineProperty(w.navigator,'clipboard',{value:{writeText:async t=>{w.__copied=t}}})}});
   const w=dom.window,d=w.document,$=s=>d.querySelector(s);assert.ok(await until(()=>$('h1')),'rendered');

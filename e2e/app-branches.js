@@ -2,7 +2,7 @@
 // المملوكة ووزنها وقيمتها بسعر اليوم (القطعة بلا سعر لعيارها لا تُحتسب، ويقال ذلك تحت الجدول، والأمانة ليست منها)، ولكل قطع الجهاز لا
 // للفرع المختار، و«+ فرع» والرفض قبل الطابور برسائل الخادم وتنبيه الرمز الموجود، و«تعطيل» (لا زر للرئيسي) والمعطَّل لا يُنقل إليه، ونقل
 // قطعة كـ brMove والرفض إلى الفرع نفسه، ثم الخادم، والبائع بلا شاشة، ولا كتابة قبل القراءة الأولى.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),I=require('../web/src/app/items.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -28,10 +28,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.equal((await C.pushAll(ns,napi)).applied,8);C.enqueue(ns,'item.transfer',{item_id:iB,to:'basra'});assert.equal((await C.pushAll(ns,napi)).applied,1);
  await C.pullState(ns,napi);const S0=C.load(ns),val=id=>{const e=I.expected(S0,S0.items.find(i=>i.id===id));return e.metal+e.wage};
  assert.ok(val(i1)>10*121000,'the wage is in the value');assert.equal(I.expected(S0,S0.items.find(i=>i.id===i9)),null,'no price for 9 carat, though it has a wage');
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,url='/app/branches',off=false)=>{
   const html=(await (await fetch(base+url)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+url,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+url,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=off;w.fetch=(u,o)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const set=(q,v)=>{const el=$(q),P=el.tagName==='SELECT'?w.HTMLSelectElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(P,'value').set.call(el,v);el.dispatchEvent(new w.Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}))};

@@ -3,7 +3,7 @@
 // و«تصدير Excel» بأسطر csv() و«طباعة» برأس المتجر والفترة، و«هذا الشهر» من /invoices، والفترة المخصّصة ورفضها قبل أي طلب ورسالة الاتصال،
 // وحد الألف، والقبض غير المؤكد و«تمت المراجعة» للمالك دون اتصال ثم في الخادم، والمحاولات بنوعها، وتبويب التدقيق إلى القديمة حتى M3.7.3
 // (والامتثال في e2e/app-compliance.js منذ M3.7.2)، والمحاسب بلا أزرار، والبائع بلا تقارير ولا طلب.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),RP=require('../web/src/app/reports.ts'),FM=require('../web/src/app/format.ts'),I=require('../web/src/app/items.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -32,10 +32,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  C.enqueue(O.s,'attempt.log',{kind:'abandoned',detail:'خاتم بلا قبض'});C.enqueue(O.s,'attempt.log',{kind:'later',detail:'طلب تقسيط'});C.enqueue(O.s,'attempt.log',{kind:'blocked_item',detail:'قطعة محجوزة'});
  assert.equal((await C.pushAll(O.s,O.api)).applied,12);
  const Se=client(se);C.enqueue(Se.s,'sale',{item_ids:[id.ear],pay:'cash',received:true});assert.equal((await C.pushAll(Se.s,Se.api)).applied,1);
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,off=false,at='/app/reports')=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=off;w.__printed=0;w.__calls=[];w.__inv=null;w.__au=null;w.__csv=[];w.print=()=>{w.__printed++};
    w.Blob=class{constructor(p){w.__csv.push(p.join(''))}};w.URL.createObjectURL=()=>'blob:x';w.HTMLAnchorElement.prototype.click=function(){w.__dl=this.download};
    w.fetch=(u,o)=>{w.__calls.push(String(u));if(w.__off)return Promise.reject(new TypeError('offline'));

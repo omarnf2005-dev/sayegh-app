@@ -4,12 +4,14 @@
 // wa.mark ورابط واتساب ثم الخادم، و«نسخ النص»؛ و«التنبؤ والشراء» بالاقتراحات والمورد الأفضل، و«موافقة» بنموذج أمر الشراء نفسه بافتراضيات
 // sugPO ورفض poProblem بموضعه ثم po.create وrec.feedback في الخادم، و«رفض»؛ ودون اتصال آخر قراءة مع تنبيه؛ وفرعاً آخر بلا قراءته؛ وخطأ
 // القراءة؛ و?tab=؛ والطباعة؛ والمحاسب بلا كتابة وبتبويباته الثلاثة، والبائع بلا شاشة ولا قراءة.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),AN=require('../web/src/app/analytics.ts'),FM=require('../web/src/app/format.ts'),I=require('../web/src/app/items.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
 const DIST=path.join(__dirname,'..','web','dist-e2e');
 const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v))}};
+// L16: a width as the DOM writes it back (jsdom 31 keeps six significant digits, as browsers round too)
+const css=(s,w)=>{const i=s.d.createElement('i');i.style.width=w;return i.style.width};
 (async()=>{
  if(!fs.existsSync(path.join(DIST,'index.html')))throw new Error('لا نسخة اختبار في web/dist-e2e/: شغّل npm run build:web:e2e أولاً');
  const db=await open(':memory:'),srv=http.createServer(createApp(db,{webDir:DIST}));await new Promise(r=>srv.listen(0,r));
@@ -30,10 +32,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const an=JSON.parse(JSON.stringify(golden).split('التركي').join(orgs[2]).split('السعودي').join(orgs[0]).split('الإماراتي').join(orgs[1]));
  an.dead=Array.from({length:10},(_,i)=>({...golden.dead[0],id:'d'+i,name:'قطعة راكدة '+i}));
  const need=AN.needs(an);
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,at='/app/analytics',off=false,lang=null)=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=off;w.__anFail=false;w.__calls=[];w.__printed=0;w.__opened=[];w.__copied=[];w.print=()=>{w.__printed++};w.open=(u)=>{w.__opened.push(u);return null};
    Object.defineProperty(w.navigator,'clipboard',{value:{writeText:async t=>{w.__copied.push(t)}}});
    w.fetch=(u,o)=>{w.__calls.push(String(u));if(w.__off)return Promise.reject(new TypeError('offline'));
@@ -75,10 +77,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const red=[...s.d.querySelectorAll('table[aria-label="دوران المخزون"] tbody tr')].find(tr=>tr.children[5].textContent==='نفاد قريب');assert.ok(red.children[5].firstChild.className.includes('text-bad'),'red: bad');
  const bars=id=>[...s.d.querySelectorAll(`#${id} ~ ul li`)].filter(li=>li.querySelector('i')).map(li=>[li.children[0].textContent,li.querySelector('i').style.width,li.lastChild.textContent]);
  const mA=AN.maxOf(an.aging.map(x=>x.value));
- assert.deepEqual(bars('an_ag'),an.aging.map(x=>[x.label+' يوم',AN.barPct(x.value,mA)+'%',`${x.count} قطعة · ${I.g(x.grams)}غ · ${FM.f(x.value)}`]),'aging, the same widths');
+ assert.deepEqual(bars('an_ag'),an.aging.map(x=>[x.label+' يوم',css(s,AN.barPct(x.value,mA)+'%'),`${x.count} قطعة · ${I.g(x.grams)}غ · ${FM.f(x.value)}`]),'aging, the same widths');
  assert.equal(s.d.querySelectorAll('#an_dead li').length,Math.min(8,an.dead.length));
  const ms=AN.months(an),mM=AN.maxOf(ms.map(x=>x.total));
- assert.deepEqual(bars('an_ms'),ms.map(x=>[x.m,AN.barPct(x.total,mM)+'%',FM.f(x.total)+(x.occ.length?' · '+x.occ.join('، '):'')]),'14 months');
+ assert.deepEqual(bars('an_ms'),ms.map(x=>[x.m,css(s,AN.barPct(x.total,mM)+'%'),FM.f(x.total)+(x.occ.length?' · '+x.occ.join('، '):'')]),'14 months');
  assert.deepEqual(s.rows('المقارنة السنوية'),AN.yoyRows(an).map(x=>[x.m,FM.f(x.total),FM.f(x.prev_total),I.g(x.change)+'%']));
  assert.deepEqual(s.rows('هامش الربح').map(x=>x[0]),an.margins.map(x=>x.origin));
  assert.ok(s.text().includes(an.season_tip));

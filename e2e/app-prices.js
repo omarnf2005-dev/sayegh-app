@@ -2,7 +2,7 @@
 // تنبيه غياب العيارات الإلزامية، وتحقّق savePr (الإلزامي، وغير الصالح، والكسر مرفوض بلا تقريب)، وprice.set في الطابور بشكل core.js (الحمولة واسم السجل
 // وتفصيله) مع التحديث المحلي (prices وptk وpt وph)، ثم وصوله إلى الخادم، والأسعار بالغرام والمثقال (mithqal_g)، وتنبيه السعر القديم،
 // والمخطط والسجل، وأن غير المالك يرى بلا نموذج تعديل، وشريحة السعر في الترويسة، وبطاقة «الإدارة»، ورابط القديمة.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -16,10 +16,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const A=(await call('POST','/auth/register',{store_name:'مجوهرات الأسعار',name:'أحمد',password:'owner-pass-1'})).store_id;
  const r=await call('POST','/auth/login',{store_id:A,name:'أحمد',password:'owner-pass-1'});
  const seedFor=(x,f)=>{const s=mem();C.applyLogin(s,x);if(f)C.update(s,f);return s.getItem(C.KEY)};
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,off)=>{
   const html=(await (await fetch(base+'/app/prices')).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+'/app/prices',runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+'/app/prices',runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=!!off;w.fetch=(u,o)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')&&$('h1').textContent==='سعر اليوم'),'rendered');await wait(100);// تُربط مستمعات React (useEffect) بعد الرسم
   const type=(q,v)=>{const el=$(q);Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(el,v);el.dispatchEvent(new w.Event('input',{bubbles:true}))};

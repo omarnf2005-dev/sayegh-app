@@ -2,7 +2,7 @@
 // (مفاتيح API والاستيراد للمالك، والمراجعة بعددها للمالك والبائع، ولا شيء منها للمحاسب) وكلٌّ يفتح شاشته، وسطرا «يحتاجك الآن» في
 // الرئيسية (المرفوضة والرسائل) إلى الشاشتين الجديدتين، و«الفروع» و«استيراد من Excel» في ترويسة المخزون للمالك، و«جرّب الشاشة
 // الجديدة» في الشاشات الست بالقديمة (الزبائن ورسائل واتساب والفروع والمراجعة وAPI المفتوح والاستيراد) إلى الشاشة نفسها.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -20,10 +20,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const q=await call('POST','/sync/push',{ops:[{op_id:C.uid(),type:'wa.queue',payload:{id:C.uid(),phone:'9647701112233',text:'مرحبا',kind:'custom'},t:Date.now()}]},r.token);assert.equal(q.results[0].status,'applied',JSON.stringify(q));
  const seedFor=(x,fn)=>{const s=mem();C.applyLogin(s,x);if(fn)C.update(s,fn);return s.getItem(C.KEY)};
  const rej=x=>{x.rej=[{t:Date.now(),type:'بيع',status:'conflict',msg:'بيعت مسبقاً: قلادة'},{t:Date.now(),type:'customer.set',status:'rejected',msg:'رقم واتساب غير صالح'}]};
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,url)=>{
   const html=(await (await fetch(base+url)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+url,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){w.fetch=(u,o)=>fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed)}});
+  const dom=new JSDOM(html,{url:base+url,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){w.fetch=(u,o)=>fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));
   const links=()=>[...d.querySelectorAll('main a')].map(a=>[a.textContent.replace(/\s+/g,' ').trim(),a.getAttribute('href')]);

@@ -3,7 +3,7 @@
 // (ولا شيء منها في dhahab_client_v1)، ولا نموذج قبل قراءتها، والفارغ افتراضياً بلا إظهار، والفحص قبل الطابور برسائل الخادم حرفياً،
 // والختم يُصغَّر إلى 400 بكسل PNG، والمعاينة لا تُظهر إلا المكتوب والمُظهر، وinvoice_info.set في الطابور دون اتصال بالقيم كلها، ثم الخادم
 // وتدقيقه، وحذف الختم، وجهاز آخر يقرؤه، ومعلومات متجر آخر على الجهاز لا تُعدّ قراءة، وغير المالك لا يرى النموذج، وبطاقتها في «الإدارة».
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -20,10 +20,10 @@ const IKEY='dhahab_invinfo_v1',PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUg
  await call('POST','/users',{name:'علي',role:'seller',password:'seller-pass-1'},r.token);
  const se=await call('POST','/auth/login',{store_id:A,name:'علي',password:'seller-pass-1'});
  const seedFor=(x,fn)=>{const s=mem();C.applyLogin(s,x);if(!fn)return s.getItem(C.KEY);const o=JSON.parse(s.getItem(C.KEY));fn(o);return JSON.stringify(o)};
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,off=false,info=null,at='/app/invoice-info')=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=off;w.__seen=[];w.fetch=(u,o)=>{if(w.__off)return Promise.reject(new TypeError('offline'));w.__seen.push(String(u));return fetch(new URL(u,base),o)};
    // jsdom بلا canvas: صورة وهمية 800×600، وما يرسمه canvas يُسجَّل
    w.Image=class{set src(v){this._s=v;this.width=800;this.height=600;setTimeout(()=>this.onload&&this.onload())}get src(){return this._s}};

@@ -2,7 +2,7 @@
 // يثبت: التبويبان بين الشاشتين بلا إعادة تحميل، والتحقق قبل الإرسال بترتيب registerSubmit في core.js، وقوة كلمة المرور وتطابقها،
 // والمستندات القانونية المنشورة (نافذتها، واشتراط الموافقة)، ورسالة الخادم لاسم مستخدم، والتسجيل ثم الدخول إلى المتجر الجديد كما
 // finishLogin، وGoogle (زر وهمي) يشترط اسم المتجر والموافقة. وبلا مستندات منشورة لا مربّع موافقة ويُقبل التسجيل.
-const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),{JSDOM,ResourceLoader,VirtualConsole}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),{JSDOM,requestInterceptor,VirtualConsole}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),{clientOf}=require('../lib/db/client-of.ts'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -16,10 +16,10 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  const opts={webDir:DIST,googleClientId:CLIENT,googleFetch:async()=>({ok:true,headers:new Headers({'cache-control':'max-age=3600'}),json:async()=>({keys:[jwk]})})};
  const start=async db=>{const srv=http.createServer(createApp(db,opts));await new Promise(r=>srv.listen(0,r));return {srv,base:'http://localhost:'+srv.address().port}};
  const screen=async(base,p='/app/register')=>{
-  class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+  const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
   const html=(await (await fetch(base+p)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const vc=new VirtualConsole(),nav=[];vc.on('jsdomError',e=>{if(/navigation/i.test(e.message))nav.push(e.message);else console.error(e)});
-  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
    w.__reqs=[];w.fetch=(u,o)=>{w.__reqs.push(String(u));return fetch(new URL(u,base+'/'),o)};
    w.google={accounts:{id:{initialize(o){w.__gcb=o.callback},renderButton(el,o){w.__gtext=o.text;const b=w.document.createElement('button');b.type='button';b.id='gfake';b.textContent='Google';b.onclick=()=>w.__gcb({credential:w.__cred});el.appendChild(b)}}}}}});
   const w=dom.window,d=w.document,$=s=>d.querySelector(s);assert.ok(await until(()=>$('#lp')||$('#rp')),'rendered '+p);
