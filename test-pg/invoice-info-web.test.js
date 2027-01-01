@@ -77,16 +77,20 @@ test('infoOf: the default, then what was read, then this store\'s queue on top, 
   C.enqueue(s, 'invoice_info.set', { phone: 'خطأ', address: 'ضائع' }); // the server refuses it whole
   C.enqueue(s, 'invoice_info.set', { stamp: PNG, kurdistan: true, show: { address: false } });
   const o = JSON.parse(s.getItem(C.KEY)); o.outbox.push({ op_id: 'x', type: 'invoice_info.set', sid: 'S2', t: 1, payload: { policy: 'متجر آخر' } }); s.setItem(C.KEY, JSON.stringify(o));
-  assert.deepEqual(I.infoOf(s), { address: 'بغداد', phone: '0770 123 4567', license: '', tax_no: '', policy: '', stamp: PNG, show: { address: false, phone: true, license: false, tax_no: false, policy: false, stamp: false }, kurdistan: true, qr: true });
+  assert.deepEqual(I.infoOf(s), { address: 'بغداد', phone: '0770 123 4567', license: '', tax_no: '', policy: '', stamp: PNG, show: { address: false, phone: true, license: false, tax_no: false, policy: false, stamp: false }, kurdistan: true, qr: true, logo: I.NO_LOGO });
 });
 
 test('printed: only what is written and shown', () => {
   const all = { address: 'بغداد', phone: '0770', license: 'L', tax_no: 'T', policy: 'سياسة', stamp: PNG, kurdistan: false };
   const on = { address: true, phone: true, license: true, tax_no: true, policy: true, stamp: true };
-  assert.deepEqual(I.printed({ ...all, show: on }), { lines: ['بغداد', 'هاتف 0770', 'رقم الإجازة L', 'الرقم الضريبي T'], policy: 'سياسة', stamp: PNG });
-  assert.deepEqual(I.printed({ ...all, show: I.DEFAULT.show }), { lines: [], policy: '', stamp: '' }, 'written, not shown');
-  assert.deepEqual(I.printed({ ...I.DEFAULT, show: on }), { lines: [], policy: '', stamp: '' }, 'shown, not written');
-  assert.deepEqual(I.printed({ ...all, show: { ...I.DEFAULT.show, tax_no: true, policy: true } }), { lines: ['الرقم الضريبي T'], policy: 'سياسة', stamp: '' });
+  assert.deepEqual(I.printed({ ...all, show: on }), { lines: ['بغداد', 'هاتف 0770', 'رقم الإجازة L', 'الرقم الضريبي T'], policy: 'سياسة', stamp: PNG, logo: '', grey: false }); // L.2: no logo
+  assert.deepEqual(I.printed({ ...all, show: I.DEFAULT.show }), { lines: [], policy: '', stamp: '', logo: '', grey: false }, 'written, not shown');
+  assert.deepEqual(I.printed({ ...I.DEFAULT, show: on }), { lines: [], policy: '', stamp: '', logo: '', grey: false }, 'shown, not written');
+  assert.deepEqual(I.printed({ ...all, show: { ...I.DEFAULT.show, tax_no: true, policy: true } }), { lines: ['الرقم الضريبي T'], policy: 'سياسة', stamp: '', logo: '', grey: false });
+  // L.2: the logo on the documents when it is there and shown, grey when asked
+  const lg = { ver: 'v1', docs: true, header: false, grey: true, data: PNG };
+  assert.deepEqual(I.printed({ ...all, show: I.DEFAULT.show, logo: lg }), { lines: [], policy: '', stamp: '', logo: PNG, grey: true });
+  assert.deepEqual(I.printed({ ...all, show: I.DEFAULT.show, logo: { ...lg, docs: false } }).logo, '', 'hidden from the documents');
 });
 
 test('pullInvoiceInfo: its own key for the session\'s store, and nothing if the store changed meanwhile', async () => {
@@ -104,4 +108,29 @@ test('pullInvoiceInfo: its own key for the session\'s store, and nothing if the 
   const swap = async () => { C.applyLogin(t, { token: 'o', store_id: 'OTHER', user: { id: 'v', name: 'غيره', role: 'owner' }, store: { id: 'OTHER', name: 'آخر' } }); return { body: await call('GET', '/invoice-info', O) }; };
   await I.pullInvoiceInfo(t, swap);
   assert.equal(t.getItem(I.IKEY), null, 'store changed while reading: nothing written');
+});
+
+test('L.2 pullInvoiceInfo: the logo image by its version, once; a new version fetches again; a failed fetch is tried at the next sync', async () => {
+  const s = mem();
+  C.applyLogin(s, { token: 'tok', store_id: 'S9', user: { id: 'u', name: 'مالك', role: 'owner' }, store: { id: 'S9', name: 'متجر' } });
+  let ver = 'aaaaaaaaaaaaaaaa', fail = false;
+  const api = async () => ({ body: { ...I.DEFAULT, logo: { ver, docs: true, header: true, grey: false } } });
+  const asked = [];
+  const get = async (v, tok) => { asked.push([v, tok]); if (fail) throw new Error('net'); return 'data:image/webp;base64,' + v; };
+  await I.pullInvoiceInfo(s, api, get);
+  assert.deepEqual(asked, [['aaaaaaaaaaaaaaaa', 'tok']], 'fetched with the session token');
+  assert.deepEqual(I.infoOf(s).logo, { ver, docs: true, header: true, grey: false, data: 'data:image/webp;base64,' + ver });
+  await I.pullInvoiceInfo(s, api, get);
+  assert.equal(asked.length, 1, 'the same version is not fetched again');
+  ver = 'bbbbbbbbbbbbbbbb'; fail = true;
+  await I.pullInvoiceInfo(s, api, get);
+  assert.deepEqual([I.infoOf(s).logo.ver, I.infoOf(s).logo.data], [ver, ''], 'a new version drops the old image; the failure leaves it empty');
+  fail = false;
+  await I.pullInvoiceInfo(s, api, get);
+  assert.equal(I.infoOf(s).logo.data, 'data:image/webp;base64,' + ver, 'fetched at the next sync');
+  ver = '';
+  await I.pullInvoiceInfo(s, api, get);
+  assert.deepEqual([I.infoOf(s).logo.ver, I.infoOf(s).logo.data, asked.length], ['', '', 3], 'removed: nothing fetched, nothing kept');
+  C.enqueue(s, 'invoice_info.set', { logo_docs: false, logo_grey: true });
+  assert.deepEqual([I.infoOf(s).logo.docs, I.infoOf(s).logo.grey], [false, true], 'the queued toggles on top');
 });

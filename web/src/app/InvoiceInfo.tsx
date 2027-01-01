@@ -5,7 +5,9 @@
 // على جهاز آخر. والختم يُصغَّر على الجهاز إلى 400 بكسل PNG، والفحص قبل الطابور برسائل الخادم.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { enqueue } from '../client/index.ts';
-import { infoOf, infoProblem, infoRead, printed, STAMP_MAX, STAMP_SIDE, TEXTS, type Info, type ShowKey } from '../invoice/info.ts';
+import { infoOf, infoProblem, infoRead, printed, pullInvoiceInfo, STAMP_MAX, STAMP_SIDE, TEXTS, type Info, type Logo, type ShowKey } from '../invoice/info.ts';
+import { shrinkLogo } from '../invoice/logo.ts';
+import { api, msg as errText } from './session.ts';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Field } from '../ui/Field.tsx';
@@ -62,13 +64,36 @@ export function InvoiceInfo() {
       set({ stamp: d, show: { ...v.show, stamp: true } });
     } catch (e) { setMsg({ bad: true, text: (e as Error).message }); }
   }
+  const [lgNew, setLgNew] = useState(''), [lgMsg, setLgMsg] = useState<{ bad: boolean; text: string } | null>(null), [lgBusy, setLgBusy] = useState(false);
+  const lgSet = (o: Partial<Logo>) => { touched.current = true; setMsg(null); setV((x) => ({ ...x, logo: { ...x.logo, ...o } })); };
+  async function pickLogo(file: File | undefined) {
+    setLgMsg(null); setLgNew('');
+    if (!file) return;
+    try { setLgNew(await shrinkLogo(file)); } catch (e) { setLgMsg({ bad: true, text: (e as Error).message }); }
+  }
+  // الرفع والحذف متصلاً بمسار /store-logo، ثم قراءة معلومات الفاتورة لتصل الصورة إلى ذاكرة الجهاز
+  async function sendLogo(logo: string) {
+    setLgMsg(null); setLgBusy(true);
+    try {
+      await api('POST', '/store-logo', { logo });
+      await pullInvoiceInfo(localStorage, api); changed();
+      const now = infoOf(localStorage).logo;
+      setV((x) => ({ ...x, logo: { ...x.logo, ver: now.ver, data: now.data } }));
+      setLgNew(''); setLgMsg({ bad: false, text: logo ? t('invinfo.31') : t('invinfo.32') });
+    } catch (e) {
+      const x = e as { net?: boolean };
+      setLgMsg({ bad: true, text: x && x.net ? t('invinfo.40') : errText(e) });
+    } finally { setLgBusy(false); }
+  }
   function save(e: FormEvent) {
     e.preventDefault(); setMsg(null);
     const p: Info = { ...v, show: { ...v.show } };
     for (const [k] of TEXTS) p[k] = v[k].trim();
     const bad = infoProblem(p);
     if (bad) { setMsg({ bad: true, text: bad }); return; }
-    enqueue(localStorage, 'invoice_info.set', p, undefined, t('invinfo.4'));
+    // L.2: الشعار نفسه بمساره، ومفاتيحه الثلاثة في العملية؛ فلا تدخل الصورة الطابور
+    const { logo, ...rest } = p;
+    enqueue(localStorage, 'invoice_info.set', { ...rest, logo_docs: logo.docs, logo_header: logo.header, logo_grey: logo.grey }, undefined, t('invinfo.4'));
     setV(p); touched.current = false; changed(); requestSync(); setMsg({ bad: false, text: t('invinfo.5') });
   }
 
@@ -98,6 +123,26 @@ export function InvoiceInfo() {
               <label className="flex items-center gap-2 text-[14px]"><input id="ii_show_stamp" type="checkbox" checked={v.show.stamp} onChange={(e) => show('stamp', e.target.checked)} /> {t('invinfo.11')}</label>
             </div>
           </section>
+          <section aria-labelledby="ii_lg" className={box}>
+            <h2 id="ii_lg" className="text-title font-bold">{t('invinfo.25')}</h2>
+            <p className="text-[13px] text-muted">{t('invinfo.27')}</p>
+            {lgNew || v.logo.data ? (
+              <figure className="flex flex-col items-start gap-1">
+                <img id="ii_logo_img" src={lgNew || v.logo.data} alt={t('invinfo.25')} className="h-16 max-w-[220px] rounded-ctl border border-line bg-bg object-contain p-1" />
+                {lgNew ? <figcaption className="text-[13px] text-muted">{t('invinfo.28')}</figcaption> : null}
+              </figure>
+            ) : null}
+            <label htmlFor="ii_logo" className="text-[13px] text-muted">{t('invinfo.26')}</label>
+            <input id="ii_logo" type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => void pickLogo(e.target.files?.[0])} />
+            <div className="flex flex-wrap gap-2">
+              {lgNew ? <Button id="ii_logo_save" tone="primary" disabled={lgBusy} onClick={() => void sendLogo(lgNew)}>{t('invinfo.29')}</Button> : null}
+              {v.logo.data && !lgNew ? <Button id="ii_logo_del" disabled={lgBusy} onClick={() => void sendLogo('')}>{t('invinfo.30')}</Button> : null}
+            </div>
+            {lgMsg ? <Alert tone={lgMsg.bad ? 'bad' : 'ok'}>{lgMsg.text}</Alert> : null}
+            <label className="flex items-center gap-2 text-[14px]"><input id="ii_logo_header" type="checkbox" checked={v.logo.header} onChange={(e) => lgSet({ header: e.target.checked })} /> {t('invinfo.33')}</label>
+            <label className="flex items-center gap-2 text-[14px]"><input id="ii_logo_docs" type="checkbox" checked={v.logo.docs} onChange={(e) => lgSet({ docs: e.target.checked })} /> {t('invinfo.34')}</label>
+            <label className="flex items-center gap-2 text-[14px]"><input id="ii_logo_grey" type="checkbox" checked={v.logo.grey} onChange={(e) => lgSet({ grey: e.target.checked })} /> {t('invinfo.35')}</label>
+          </section>
           <section aria-labelledby="ii_k" className={box}>
             <h2 id="ii_k" className="text-title font-bold">{t('invinfo.15')}</h2>
             <label className="flex items-start gap-2"><input id="ii_kurd" type="checkbox" className="mt-1" checked={v.kurdistan} onChange={(e) => set({ kurdistan: e.target.checked })} /> {t('invinfo.16')}</label>
@@ -111,6 +156,7 @@ export function InvoiceInfo() {
           <section aria-labelledby="ii_pv" id="ii_preview" className={box}>
             <h2 id="ii_pv" className="text-title font-bold">{t('invinfo.18')}</h2>
             <div className="flex flex-col items-center gap-1 rounded-ctl border border-dashed border-line p-3 text-center">
+              {pv.logo ? <img id="ii_pv_logo" src={pv.logo} alt="" className={'logo-doc h-14 max-w-[200px] object-contain' + (pv.grey ? ' logo-grey' : '')} /> : null}
               {pv.stamp ? <img src={pv.stamp} alt="" className="h-16 w-16 object-contain" /> : null}
               <p className="font-brand text-[24px] leading-none text-gold-ink">{st.name || it(L, 'invinfo.19')}</p>
               {pv.lines.map((l, i) => <p key={i} className="text-[13px] text-muted">{l}</p>)}

@@ -27,6 +27,7 @@ export function ReturnNote({ inv, ret, onClose }: { inv: Invoice; ret: InvRet; o
   const row = 'flex justify-between gap-3 text-[14px]';
   return (
     <section aria-labelledby="rn_t" className={'print-area flex flex-col gap-1.5 rounded-[14px] border border-line bg-card p-4' + (L === 'ckb_ar' ? ' inv-ckb' : '')} data-inv-lang={L}>
+      {info.logo ? <img id="rn_logo" src={info.logo} alt={t('invinfo.25')} className={'logo-doc mx-auto h-14 max-w-[220px] object-contain' + (info.grey ? ' logo-grey' : '')} /> : null}
       {info.stamp ? <img src={info.stamp} alt={t('retnote.2')} className="mx-auto h-16 w-16 object-contain" /> : null}
       <p className="text-center font-brand text-[30px] leading-none text-gold-ink">{st.name || T('retnote.3')}</p>
       {branch ? <p className="text-center text-[13px] text-muted">{T('retnote.4')} {branch}</p> : null}

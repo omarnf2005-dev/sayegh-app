@@ -42,7 +42,8 @@ const IKEY='dhahab_invinfo_v1',PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUg
   return {w,d,$,set,click,btn,save,notes,pick,stored,inf,pv};
  };
  const NONE={address:false,phone:false,license:false,tax_no:false,policy:false,stamp:false};
- const EMPTY={address:'',phone:'',license:'',tax_no:'',policy:'',stamp:'',show:NONE,kurdistan:false,qr:true};
+ const NOLOGO={ver:'',docs:true,header:true,grey:false,data:''},LOGO_OP={logo_docs:true,logo_header:true,logo_grey:false}; // L.2: الشعار في معلوماته، ومفاتيحه في العملية
+ const EMPTY={address:'',phone:'',license:'',tax_no:'',policy:'',stamp:'',show:NONE,kurdistan:false,qr:true,logo:NOLOGO};
 
  // 1) تُقرأ بعد المزامنة إلى مفتاحها المستقل، وفارغة بلا إظهار، والمعاينة اسم المتجر وحده
  let s=await screen(seedFor(r));assert.ok(await until(()=>s.$('#ii_address')),'the form once read');
@@ -52,7 +53,7 @@ const IKEY='dhahab_invinfo_v1',PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUg
  assert.deepEqual(['address','phone','license','tax_no','policy'].map(k=>[s.$('#ii_'+k).value,s.$('#ii_show_'+k).checked]),Array(5).fill(['',false]));
  assert.equal(s.$('#ii_show_stamp').checked,false);assert.equal(s.$('#ii_stamp_img'),null,'no stamp');
  assert.deepEqual([...s.d.querySelectorAll('main label')].map(l=>l.textContent.trim()).filter(t=>!/^إظهار/.test(t)),
-  ['العنوان','الهاتف','رقم الإجازة','الرقم الضريبي','سياسة الإرجاع والاستبدال (سطر واحد)','ختم المحل (صورة)','المحل في إقليم كوردستان (الفاتورة بالكوردية والعربية)']);
+  ['العنوان','الهاتف','رقم الإجازة','الرقم الضريبي','سياسة الإرجاع والاستبدال (سطر واحد)','ختم المحل (صورة)','اختر صورة الشعار (PNG أو JPEG أو WebP، حتى 5 ميغابايت)','طباعة الشعار بالأبيض والأسود (للطابعات الحرارية)','المحل في إقليم كوردستان (الفاتورة بالكوردية والعربية)']);
  assert.deepEqual(s.pv(),['مجوهرات الرافدين','…','نسخة رقمية غير قابلة للتعديل.'],'nothing written: the store name alone');
  // 2) المعاينة تتبع المكتوب والمُظهر وحده
  s.set('#ii_address','بغداد، شارع النهر');s.set('#ii_phone','+964 770 123 4567');
@@ -83,7 +84,7 @@ const IKEY='dhahab_invinfo_v1',PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUg
  assert.ok(await until(()=>s.stored().outbox.length===1),'queued');assert.ok(s.notes().includes('تم الحفظ'));
  let op=s.stored().outbox[0];
  const SAVED={address:'بغداد، شارع النهر',phone:'+964 770 123 4567',license:'12345',tax_no:'',policy:'الاستبدال خلال 7 أيام بالفاتورة',stamp:PNG,show:{address:true,phone:true,license:true,tax_no:false,policy:true,stamp:true},kurdistan:true,qr:true};
- assert.deepStrictEqual([op.type,op.payload,op.sid],['invoice_info.set',SAVED,A],'every value, trimmed');
+ assert.deepStrictEqual([op.type,op.payload,op.sid],['invoice_info.set',{...SAVED,...LOGO_OP},A],'every value, trimmed, and the logo toggles without the image');
  assert.deepEqual([s.stored().auL[0].type,s.stored().auL[0].det],['معلومات الفاتورة','معلومات الفاتورة']);
  assert.equal(s.$('#ii_address').value,'بغداد، شارع النهر','the form follows the queue');
  // L.13.1: والمربع مشغّل فالمعاينة بالكوردية ثم العربية، وما كتبه المالك كما كتبه
@@ -92,7 +93,7 @@ const IKEY='dhahab_invinfo_v1',PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUg
  // 5) يُرسل حين يعود الاتصال، ويُدقَّق، والنموذج يتبع ما قُرئ
  s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.stored().outbox.length===0),'sent');
  {const {logo,...got}=await call('GET','/invoice-info',null,r.token);assert.deepEqual(got,SAVED,'on the server');assert.deepEqual(logo,{ver:'',docs:true,header:true,grey:false},'L.1: no logo, the toggles by default');}
- assert.ok(await until(()=>s.inf().info.kurdistan===true),'read back');assert.deepEqual(s.inf().info,SAVED);
+ assert.ok(await until(()=>s.inf().info.kurdistan===true),'read back');assert.deepEqual(s.inf().info,{...SAVED,logo:NOLOGO});
  // حذف الختم
  s.click(s.btn('حذف الختم'));assert.ok(await until(()=>!s.$('#ii_stamp_img')),'removed on screen');await s.save();
  assert.ok(await until(()=>s.stored().outbox.length===0&&s.inf().info.stamp===''),'removed on the server');
