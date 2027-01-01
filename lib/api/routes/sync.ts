@@ -63,7 +63,18 @@ function register(R?: any, { db, need }: any = {}) {
     const sinceIn = optInt(q.since); need(!Number.isNaN(sinceIn), 'since يجب أن يكون عدداً صحيحاً'); // القاعدة R (H1): الغائب 0، والكسر/النص مرفوض
     const since = sinceIn || 0;
     const rows: any[] = await clientOf(db).all('SELECT cursor,entity,data FROM changes WHERE store_id=? AND cursor>? ORDER BY cursor LIMIT 500', [a.store_id, since]);
-    return { changes: rows.map((r?: any) => ({ cursor: r.cursor, entity: r.entity, data: JSON.parse(r.data) })), cursor: rows.length ? rows[rows.length - 1].cursor : since };
+    // M10 (المراجعة الهندسية 2027-01-01؛ قرار المالك «فرعه وحده» 2026-12-29): غير المالك لا يرى قطع الفروع الأخرى ولا فواتيرها، كما في /state.
+    // القطعة بفرعها في بياناتها، والفاتورة بفرعها في جدول الفواتير (سطور changes القديمة بلا فرع)، وما سواهما للمتجر كله. والمؤشّر آخر سطر
+    // قُرئ لا آخر سطر أُعيد، فلا يعود الجهاز إلى ما حُجب
+    const br = branchScope(a), all = rows.map((r?: any) => ({ cursor: r.cursor, entity: r.entity, data: JSON.parse(r.data) }));
+    let out = all;
+    if (br) {
+      const nos = [...new Set(all.filter((c) => c.entity === 'invoice' && c.data && c.data.no != null).map((c) => String(c.data.no)))];
+      const of = new Map<string, string>();
+      for (const no of nos) { const r: any = await clientOf(db).one('SELECT branch_id FROM invoices WHERE store_id=? AND no=?', [a.store_id, no]); if (r) of.set(no, r.branch_id || 'main'); } // المفتاح (store_id, no)
+      out = all.filter((c) => (c.entity === 'item' ? (c.data?.branch || 'main') === br : c.entity === 'invoice' ? of.get(String(c.data?.no)) === br : true));
+    }
+    return { changes: out, cursor: rows.length ? rows[rows.length - 1].cursor : since };
   });
 }
 
