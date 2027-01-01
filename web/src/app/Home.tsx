@@ -12,6 +12,8 @@ import { g, mithqal, mq } from './items.ts';
 import { hasRead, useStored } from './store-hook.ts';
 import { useCur } from './currency.ts';
 import { t } from '../i18n/t.ts';
+import { useReadPhase } from './read-state.ts';
+import { Skeleton } from '../ui/Skeleton.tsx';
 
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
 const BTN = 'inline-flex min-h-[46px] items-center justify-center rounded-ctl border px-[18px] font-bold no-underline ';
@@ -25,6 +27,7 @@ const To = ({ to, className, children }: { to: string | null; className: string;
 export function Home() {
   const CUR = useCur();
   const s = useStored();
+  const phase = useReadPhase(s); // U1: هيكل حتى أول قراءة، لا أصفار
   const role = s.auth?.user.role, owner = role === 'owner', mine = role === 'seller', mgr = role === 'manager', seller = mine || mgr, acc = role === 'accountant'; // BM.7: مدير الفرع كالبائع، ومبيعاته مبيعات فرعه
   const prices = (s.prices || {}) as Record<string, number>, mg = mithqal(s);
   const ph = (Array.isArray(s.ph) ? s.ph : []) as { t: number; by: string }[], pt = typeof s.pt === 'number' ? s.pt : 0;
@@ -43,6 +46,7 @@ export function Home() {
           </div>
         )}
       </div>
+      {phase === 'loading' ? <Skeleton kind="home" /> : <>
       {!hasRead(s) ? <Alert tone="warn">{t('home.6')}</Alert> : null}
       {alert === 'missing'
         ? <Alert tone="bad">{t('home.7')}{owner ? <> — <Link to="/prices">{t('home.8')}</Link></> : t('home.9')}</Alert>
@@ -125,6 +129,7 @@ export function Home() {
         </section>
       </div>
       <Alert>{t('home.49')}</Alert>
+      </>}
     </AppShell>
   );
 }
