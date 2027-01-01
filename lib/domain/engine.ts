@@ -97,6 +97,24 @@ export function checkAml(total: unknown, { amlUsd, usdRate, enforce }: AmlSettin
   return { flagged, reason: flagged ? reason : null };
 }
 
+// L9 (eng review 2027-01-01, owner's decision «3أ» 2027-01-01): weight × price rounded to the nearest dinar, halves up, computed
+// exactly. Math.round(w * p) works on the binary float of the product, which lands just under .5 in some ties and rounds down one
+// dinar (892 of 120,000 weight and price pairs). Each input is taken at its shortest decimal form (the number as written: 12.345 g,
+// 97500.5 IQD) and multiplied as integers in BigInt, so the half is exact. Not the separate, still open, rounding to 250.
+const decimal = (x: number): { n: bigint; s: number } => {
+  const [m, e = '0'] = String(x).toLowerCase().split('e');
+  const [i = '0', f = ''] = (m as string).split('.');
+  const s = f.length - Number(e);
+  const n = BigInt((i as string) + f);
+  return s >= 0 ? { n, s } : { n: n * 10n ** BigInt(-s), s: 0 };
+};
+export function mulRound(a: number, b: number): number {
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return Math.round(a * b); // NaN and Infinity as before; callers reject them
+  const x = decimal(a), y = decimal(b), p = x.n * y.n, d = 10n ** BigInt(x.s + y.s);
+  const r = p >= 0n ? (2n * p + d) / (2n * d) : -((-2n * p + d - 1n) / (2n * d)); // halves up, as Math.round does
+  return r === 0n && p < 0n ? -0 : Number(r); // -0 for a small negative product, as Math.round gives it
+}
+
 /** القطعة للتسعير: الوزن والمنشأ. */
 export interface PricedItem { w: number; origin?: unknown }
 export interface ItemPrice { metal: number; wage: number; stamp: number; total: number }
@@ -106,7 +124,7 @@ export interface ItemPrice { metal: number; wage: number; stamp: number; total: 
 export function priceItem(item: PricedItem, gramPrice: number, wagePerMithqal: number | null | undefined, stampFee: number, mithqal: number = 5): ItemPrice {
   if (!(gramPrice > 0)) throw new Reject('PRICE_NOT_SET', keyed('engine.price_not_set', MSG.PRICE));
   const scrap = item.origin === SCRAP;
-  const metal = Math.round(item.w * gramPrice);
+  const metal = mulRound(item.w, gramPrice); // L9: exact, halves up
   const wage = scrap ? 0 : Math.round((wagePerMithqal || 0) * item.w / (mithqal || 5));
   const stamp = scrap || item.origin === UNKNOWN_ORIGIN ? 0 : stampFee;
   return { metal, wage, stamp, total: metal + wage + stamp };
