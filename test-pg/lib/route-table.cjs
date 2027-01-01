@@ -63,7 +63,7 @@ async function buildTable() {
       tokens[role] = await login('مستخدم ' + role, role + '-pass-1');
     }
     const ROLES = ['owner', 'seller', 'accountant', 'manager']; // BM.3
-    // L2: POST /auth/logout ends the caller's sessions, so each token it is probed with is minted again right after
+    // L2: POST /auth/logout ends the calling session, so each token it is probed with is minted again right after
     const PW = { owner: ['المالك', 'owner-pass-1'], seller: ['مستخدم seller', 'seller-pass-1'], accountant: ['مستخدم accountant', 'accountant-pass-1'], manager: ['مستخدم manager', 'manager-pass-1'] };
     const relog = async (p, role) => { if (p === '/auth/logout') tokens[role] = await login(...PW[role]); };
     const closedMsg = (await call(base, 'GET', '/state')).message; // what a closed route answers without a token

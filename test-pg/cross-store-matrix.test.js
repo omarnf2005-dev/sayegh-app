@@ -54,7 +54,7 @@ const ROUTES = () => {
 };
 // open routes that only add accounts or sign in (no store of the caller to cross from)
 const OPEN = new Set(['POST /auth/register', 'POST /auth/login', 'POST /auth/google/register', 'POST /auth/google/login', 'GET /health', 'GET /auth/config']);
-// L2: POST /auth/logout ends the caller's own sessions (S1's), which would stop the rest of the sweep; it takes no id and touches no other
+// L2: POST /auth/logout ends the caller's session (S1's token), which would stop the rest of the sweep; it takes no id and touches no other
 // store, and test-pg/logout.test.js proves another user's session is untouched
 OPEN.add('POST /auth/logout');
 
