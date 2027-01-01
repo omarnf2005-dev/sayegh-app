@@ -66,11 +66,14 @@ test('P8a.3: لوحة المنصة تبقي no-referrer، والتطبيق stric
   assert.equal((await call('GET', '/app/assets/index-AbC123.js')).h['content-security-policy'], undefined); // ملف لا صفحة
 });
 
-test('P8a.3: صفحة HTML بلا CSP (البوابتان) تأخذ frame-ancestors none، وJSON بلا CSP', async () => {
-  for (const p of ['/c/' + '0'.repeat(32), '/w/' + '0'.repeat(32)]) {
+test('P8a.3 وL6: البوابتان وصفحة /r/ بسياسة صارمة برمز الجواب (ومعها frame-ancestors none)، وJSON بلا CSP', async () => {
+  for (const p of ['/c/' + '0'.repeat(32), '/w/' + '0'.repeat(32), '/r/' + '0'.repeat(32)]) {
     const r = await call('GET', p);
     assert.match(r.h['content-type'], /^text\/html/, p);
-    assert.equal(r.h['content-security-policy'], H.HTML_FRAME, p);
+    const csp = r.h['content-security-policy'], n = (/script-src 'nonce-([^']+)'/.exec(csp) || [])[1];
+    assert.ok(n, p + ': ' + csp);
+    assert.equal(csp, `default-src 'none'; style-src 'nonce-${n}'; script-src 'nonce-${n}'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, p);
+    assert.notEqual((await call('GET', p)).h['content-security-policy'], csp, p + ': a new nonce each answer');
   }
   assert.equal((await call('GET', '/health')).h['content-security-policy'], undefined);
 });

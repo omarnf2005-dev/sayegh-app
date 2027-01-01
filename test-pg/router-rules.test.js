@@ -158,7 +158,7 @@ test('public handler: the customer portal answers GET only; the workshop portal 
   const w = await call('GET', '/w/' + wtok);
   assert.equal(w.s, 200);
   const ws = await call('GET', '/w/' + wtok + '/status');
-  assert.equal(ws.s, 200, 'GET on /status shows the page'); assert.equal(ws.text, w.text);
+  assert.equal(ws.s, 200, 'GET on /status shows the page'); assert.equal(ws.text.replace(/ nonce="[^"]+"/g, ''), w.text.replace(/ nonce="[^"]+"/g, '')); // L6: a nonce each answer
   for (const status of ['received', 'x', undefined]) assert.deepEqual((await call('POST', '/w/' + wtok + '/status', { body: { id: 'none', status } })).j, { error: 'INVALID' }, String(status));
 });
 

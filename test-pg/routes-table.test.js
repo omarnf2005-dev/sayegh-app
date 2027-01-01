@@ -29,7 +29,7 @@ test('the live route table is the recorded one (store routes, /admin/api, public
 
 test('the table is not empty by accident: every source of routes was read', async () => {
   const want = JSON.parse(fs.readFileSync(FIXTURE, 'utf8'));
-  assert.equal(want.store.length, 79, 'store routes of server.js (40) and routes.js (21), POST /auth/google/unlink (H3), GET and POST /store-logo (L.1), GET /labels (M3.4c.0), the six of the subscription page (P3-S.2), GET /export/data (P3-S.3), the three of the platform messages (P4-S.2), and GET /invoice-info (INV.1), GET /returns (INV.4b), GET /reports/register (INV.8), and GET /ready (L13)');
+  assert.equal(want.store.length, 80, 'store routes of server.js (40) and routes.js (21), POST /auth/google/unlink (H3), POST /auth/logout (L2), GET and POST /store-logo (L.1), GET /labels (M3.4c.0), the six of the subscription page (P3-S.2), GET /export/data (P3-S.3), the three of the platform messages (P4-S.2), and GET /invoice-info (INV.1), GET /returns (INV.4b), GET /reports/register (INV.8), and GET /ready (L13)');
   assert.equal(want.admin.length, 63, 'routes of /admin/api (the four of the coupons since C.1, the eight of the platform messages since P4-S.2, the eleven of the analytics and the snapshot correction since P5-S2.4, the four of the backups since BK.2, BK.3 and BK.5, and the database size since M1)');
   assert.equal(want.public.length, 6, 'paths of the public handler');
   assert.deepEqual([...new Set(want.store.filter((r) => r.method === 'POST').map((r) => r.bodyLimit))].sort((x, y) => x - y), [65536, 140000, 2e6, 3.2e6]); // L.1: 140 KB for /store-logo (one logo of 100 KB in base64). P8a.2: 64 KB إلا المزامنة (2 MB) وإثبات الدفع (3.2 MB)

@@ -63,6 +63,9 @@ async function buildTable() {
       tokens[role] = await login('مستخدم ' + role, role + '-pass-1');
     }
     const ROLES = ['owner', 'seller', 'accountant', 'manager']; // BM.3
+    // L2: POST /auth/logout ends the calling session, so each token it is probed with is minted again right after
+    const PW = { owner: ['المالك', 'owner-pass-1'], seller: ['مستخدم seller', 'seller-pass-1'], accountant: ['مستخدم accountant', 'accountant-pass-1'], manager: ['مستخدم manager', 'manager-pass-1'] };
+    const relog = async (p, role) => { if (p === '/auth/logout') tokens[role] = await login(...PW[role]); };
     const closedMsg = (await call(base, 'GET', '/state')).message; // what a closed route answers without a token
     const src = sources();
 
@@ -74,7 +77,7 @@ async function buildTable() {
       const anon = `${a0.s} ${a0.error || ''} ${a0.message || ''}`.trim();
       const open = !(a0.s === 401 && a0.error === 'AUTH' && a0.message === closedMsg);
       const roles = [];
-      for (const role of ROLES) { const x = await call(base, method, p, { token: tokens[role], ...(method === 'POST' ? { body: {} } : {}) }); if (x.s !== 403 || x.error !== 'FORBIDDEN') roles.push(role); }
+      for (const role of ROLES) { const x = await call(base, method, p, { token: tokens[role], ...(method === 'POST' ? { body: {} } : {}) }); await relog(p, role); if (x.s !== 403 || x.error !== 'FORBIDDEN') roles.push(role); }
       let bodyLimit = null;
       if (method === 'POST') {
         const token = open ? undefined : tokens[roles[0]];
@@ -82,6 +85,7 @@ async function buildTable() {
           if ((await call(base, method, p, { token, raw: pad(L + 1) })).s === 413) { bodyLimit = (await call(base, method, p, { token, raw: pad(L) })).s === 413 ? 'below ' + L : L; break; }
         }
         if (bodyLimit === null) bodyLimit = 'none up to 3200001';
+        if (!open) await relog(p, roles[0]);
       }
       store.push({ method, path: p, open, anon, roles, ...(method === 'POST' ? { bodyLimit } : {}) });
     }

@@ -80,6 +80,7 @@ async function liveMatrix(routes) {
         v.period_end ?? null, v.grace_ends_at ?? null, v.cancel || 0, v.suspended || 0, v.suspended ? now - DAY : null, sid);
       db.prepare("UPDATE users SET active=1 WHERE store_id=?").run(sid); // an empty body never deactivates anyone, but the matrix does not rely on it
       for (const id of users) db.prepare('UPDATE users SET sess_ver=0, sess_keep=NULL WHERE id=?').run(id);
+      db.prepare("DELETE FROM login_guard WHERE k LIKE 'rev:%'").run(); // L2: POST /auth/logout revokes the calling session; each cell starts with it live
     };
     const out = {};
     for (const state of Object.keys(STATES)) {
