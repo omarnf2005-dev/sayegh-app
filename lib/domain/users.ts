@@ -13,7 +13,7 @@ const need = (c?: any, m?: any) => { if (!c) throw new Reject('INVALID', m); };
 
 // M1.5.3: hashPw وpasswordMatches نُقلتا إلى lib/auth/password.ts، وB32 وb32enc وb32dec وtotp وverifyTotp إلى lib/auth/totp.ts
 // (نقلاً لا حذفاً)، ويستوردها هذا الملف ويعيد تصديرها بالأسماء نفسها
-import { hashPw, passwordMatches } from '../auth/password.ts';
+import { hashPw, passwordMatches, newSalt, needsRehash, strongHashing, STRONG } from '../auth/password.ts';
 import { guardKeys, isLocked, recordFail, clearPair, acctKey } from '../auth/guard.ts'; // FX.5b: لكل IP ولكل زوج في القاعدة، وFX.5c: ولكل حساب
 import { needed as turnstileNeeded } from '../auth/turnstile.ts'; // ENG-M9
 import { b32enc, b32dec, totp, verifyTotp, isSealed, sealSeed, seedOk } from '../auth/totp.ts'; // FX.7: seedOk وsealSeed للبذرة المشفَّرة
@@ -45,7 +45,7 @@ const nameMaxOk = (x?: any) => String(x || '').trim().length <= 60;
 const nameTaken = async (db?: any, n?: any) => !!(await cross(clientOf(db), 'one', 'dhahab_store_name_taken', [n], 'SELECT 1 FROM stores WHERE lower(name)=lower(?)', [n]));
 
 async function mkUser(db?: any, store?: any, name?: any, role?: any, pw?: any, extra: any = {}, tx?: any) { // pw=null لحساب Google بلا كلمة مرور (يمكن تعيينها لاحقاً)
-  const salt = crypto.randomBytes(16).toString('hex'), id = crypto.randomUUID();
+  const salt = newSalt(), id = crypto.randomUUID(); // L5: الكلفة مع الملح
   await (tx || clientOf(db)).run('INSERT INTO users(id,store_id,name,role,salt,hash,email,google_sub,has_pw) VALUES(?,?,?,?,?,?,?,?,?)',
     [id, store, name, role, salt, await hashPw(pw === null ? crypto.randomBytes(24).toString('hex') : pw, salt), extra.email || null, extra.google_sub || null, pw === null ? 0 : 1]);
   return { id, name, role };
@@ -95,7 +95,8 @@ async function register(db?: any, body?: any, ip: any = null) {
 // is computed once, on first use.
 const DUMMY_SALT = '8f1c2a0e5b7d4936a1e0c4f2d9b6a873';
 let dummyUser: Promise<{ salt: string; hash: string }> | null = null;
-const dummy = () => (dummyUser ??= hashPw('dummy-store-password', DUMMY_SALT).then((hash) => ({ salt: DUMMY_SALT, hash })));
+// L5: بكلفة الملح الجديد حين تكون مفعّلة، فاسم غير موجود يأخذ وقت حساب جديد (L1)
+const dummy = () => (dummyUser ??= (async () => { const salt = (strongHashing() ? STRONG : '') + DUMMY_SALT; return { salt, hash: await hashPw('dummy-store-password', salt) }; })());
 // L7: no real store or user name is longer than this (80 and 60 at sign-up), so a longer one fails at once, before any
 // login_guard row is written with its key (keys were up to 64 KB long).
 const LOGIN_MAX = 100;
@@ -135,13 +136,17 @@ async function login(db?: any, _fails?: any, body?: any, ip?: any, captcha: { on
     if (!seedOk(u.totp_secret, body.code)) { await recordFail(db, gk, Date.now()); throw new Reject('AUTH', srv('auth.totp_wrong')); }
   }
   await clearPair(db, gk); // يمحو عدّاد الحساب والزوج
-  await stampLogin(db, u);
+  await stampLogin(db, u, Date.now(), needsRehash(u.salt) ? String(body.password) : undefined);
   return { user: u, storeName: st.name };
 }
 // P5-S2.3: وقت آخر دخول ناجح، تحت قفل المتجر، لدرجة الصحة («آخر دخول» بجانب «آخر نشاط»، قرار المنسّق التقني بتفويض المالك العام)
 // FX.7 (SEC-6): وفي المعاملة نفسها تُعاد كتابة البذرة الصريحة القديمة مشفّرة، بشرط أنها لم تتغيّر منذ قُرئت
-async function stampLogin(db?: any, u?: any, now: number = Date.now()) {
+// L5: وكلمة مرور دخل بها صاحبها بتجزئة قديمة تُحسب بالكلفة الجديدة (scrypt قبل فتح المعاملة)، وتُكتب بشرط أن التجزئة لم تتغيّر منذ قُرئت،
+// ولا تُنهى جلسة: كلمة المرور نفسها
+async function stampLogin(db?: any, u?: any, now: number = Date.now(), pw: string | undefined = undefined) {
+  const re = pw === undefined ? null : await (async () => { const salt = newSalt(); return { salt, hash: await hashPw(pw, salt) }; })();
   await withStoreTx(db, u.store_id, null, async (t?: any) => {
+    if (re) await t.run('UPDATE users SET salt=?, hash=? WHERE store_id=? AND id=? AND hash=?', [re.salt, re.hash, u.store_id, u.id, u.hash]);
     await t.run('UPDATE users SET last_login_at=? WHERE store_id=? AND id=?', [now, u.store_id, u.id]);
     if (typeof u.totp_secret === 'string' && u.totp_secret && !isSealed(u.totp_secret))
       await t.run('UPDATE users SET totp_secret=? WHERE store_id=? AND id=? AND totp_secret=?', [sealSeed(u.totp_secret), u.store_id, u.id, u.totp_secret]);
@@ -292,7 +297,7 @@ async function updateUser(db?: any, a?: any, body?: any) {
   if (body.totp_reset === true) await locked(async (t?: any) => { await t.run('UPDATE users SET totp_on=0,totp_secret=NULL WHERE id=?', [u.id]); await bump(t); await audit(db, a.store_id, a.name, 'مستخدم', `إعادة ضبط التحقق الثنائي لـ ${u.name}`, undefined, t); });
   if (body.password !== undefined) {
     need(String(body.password).length >= 8, srv('auth.password_len'));
-    const salt = crypto.randomBytes(16).toString('hex'), hash = await hashPw(String(body.password), salt); // scrypt قبل فتح المعاملة
+    const salt = newSalt(), hash = await hashPw(String(body.password), salt); // scrypt قبل فتح المعاملة؛ L5: الكلفة مع الملح
     await locked(async (t?: any) => { await t.run('UPDATE users SET salt=?,hash=? WHERE id=?', [salt, hash, u.id]); await bump(t); await audit(db, a.store_id, a.name, 'مستخدم', `إعادة تعيين كلمة مرور ${u.name}`, undefined, t);
       // H3: إعادة التعيين تفكّ ربط Google أيضاً، فمن ربط حسابه في Google بجلسة مأخوذة لا يبقى له باب بعد أن يستعيد المالك الحساب
       if (Number((await t.run('UPDATE users SET google_sub=NULL WHERE id=? AND store_id=? AND google_sub IS NOT NULL', [u.id, a.store_id])).changes)) await audit(db, a.store_id, a.name, String(srv('users.audit_kind')), String(srv('auth.google_unlinked_by_reset')) + ' (' + u.name + ')', undefined, t); });
@@ -350,7 +355,7 @@ async function changePassword(db?: any, fails?: any, a?: any, body?: any) {
     assertNotLocked(f);
     if (u.has_pw && !(await passwordMatches(u, body.old))) { failLock(fails, k, f); throw new Reject('AUTH', srv('auth.password_current_wrong')); }
     need(String(body.new || '').length >= 8, srv('auth.password_new_len'));
-    const salt = crypto.randomBytes(16).toString('hex'); await t.run('UPDATE users SET salt=?,hash=?,has_pw=1 WHERE id=?', [salt, await hashPw(String(body.new), salt), a.id]); await bumpSess(t, a.store_id, a.id, a.sid);
+    const salt = newSalt(); await t.run('UPDATE users SET salt=?,hash=?,has_pw=1 WHERE id=?', [salt, await hashPw(String(body.new), salt), a.id]); await bumpSess(t, a.store_id, a.id, a.sid);
     await audit(db, a.store_id, a.name, 'مستخدم', 'تغيير كلمة المرور', undefined, t); return { ok: true };
   });
 }
