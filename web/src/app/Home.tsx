@@ -105,17 +105,17 @@ export function Home() {
           <div className="mb-1 flex items-center justify-between"><h2 id="hm_i" className="text-[16px] font-extrabold">{t('home.36')}</h2><Link to="/invoices" className="text-[13px] font-bold">{t('home.37')}</Link></div>
           {!inv.length ? <p className="text-muted">{t('home.38')}</p> : (
             <div className="overflow-x-auto">
-              <table className="w-full border-separate border-spacing-0 text-[14px]">
+              <table className="tcards w-full border-separate border-spacing-0 text-[14px]">
                 <caption className="sr-only">{t('home.36')}</caption>
                 <thead><tr className="text-muted">{[t('home.39'), t('home.40'), t('home.41'), t('home.42'), t('home.43')].map((h) => <th key={h} scope="col" className="border-b border-line px-2.5 py-2 text-start font-bold">{h}</th>)}</tr></thead>
                 <tbody>
                   {inv.map((x, i) => (
                     <tr key={x.op_id || x.no || i} data-op={x.op_id || ''}>
-                      <td className="num border-b border-line px-2.5 py-2">{x.no || t('home.44')}</td>
-                      <td className="num border-b border-line px-2.5 py-2">{tm(x.t)}</td>
-                      <td className="border-b border-line px-2.5 py-2">{x.type === 'scrap' ? t('home.45') + ' ' : ''}{(Array.isArray(x.lines) ? x.lines : []).map((l) => l.item.name + ' ' + g(l.item.w) + ' ' + t('home.46')).join('، ')}</td>
-                      <td className="num border-b border-line px-2.5 py-2 font-bold">{f(x.total)}</td>
-                      <td className="border-b border-line px-2.5 py-2">{x.pay === 'card' ? t('home.47') : t('home.48')}</td>
+                      <td data-label={t('home.39')} className="num border-b border-line px-2.5 py-2 max-md:font-bold">{x.no || t('home.44')}</td>
+                      <td data-label={t('home.40')} className="num border-b border-line px-2.5 py-2">{tm(x.t)}</td>
+                      <td data-label={t('home.41')} className="border-b border-line px-2.5 py-2">{x.type === 'scrap' ? t('home.45') + ' ' : ''}{(Array.isArray(x.lines) ? x.lines : []).map((l) => l.item.name + ' ' + g(l.item.w) + ' ' + t('home.46')).join('، ')}</td>
+                      <td data-label={t('home.42')} className="num border-b border-line px-2.5 py-2 font-bold">{f(x.total)}</td>
+                      <td data-label={t('home.43')} className="border-b border-line px-2.5 py-2">{x.pay === 'card' ? t('home.47') : t('home.48')}</td>
                     </tr>
                   ))}
                 </tbody>

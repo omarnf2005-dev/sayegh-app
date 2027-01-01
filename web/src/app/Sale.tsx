@@ -101,7 +101,7 @@ export function Sale() {
       {note ? <Alert tone={note.tone}>{note.text}</Alert> : null}
       {done ? <Receipt inv={done} onClose={() => setDone(null)} closeLabel={t('sale.2')} /> : (
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_470px] md:items-start">
-        <section aria-label={t('sale.13')} className={(more || !c.ids.length ? 'flex' : 'hidden') + ' min-w-0 flex-col gap-2.5 md:flex'}>
+        <section aria-label={t('sale.13')} className={(more || !c.ids.length ? 'flex' : 'hidden') + (more && c.ids.length ? ' pb-16 md:pb-0' : '') + ' min-w-0 flex-col gap-2.5 md:flex'}>
           <input type="search" aria-label={t('sale.14')} placeholder={t('sale.15')} value={q} autoFocus
             onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); scan(); } }} className={IN + ' min-h-[52px] text-[17px]'} />
           <ul className="flex flex-col rounded-[14px] border border-line bg-card px-4">
@@ -125,7 +125,7 @@ export function Sale() {
             }) : <li className="py-3 text-muted">{t('sale.25')}</li>}
           </ul>
         </section>
-        <section aria-labelledby="sl_t" className="flex flex-col gap-2.5 rounded-[14px] border border-line bg-card p-4">
+        <section id="sl_cart" aria-labelledby="sl_t" className={(more && c.ids.length ? 'hidden md:flex' : 'flex') + ' flex-col gap-2.5 rounded-[14px] border border-line bg-card p-4'}>
           <div className="flex items-center justify-between">
             <h2 id="sl_t" className="text-[18px] font-extrabold">{t('sale.26')} {c.ids.length ? c.ids.length + ' ' + t('sale.27') : t('sale.28')}</h2>
             {c.ids.length ? <button type="button" onClick={cancel} className="text-[13px] text-gold-ink underline">{t('sale.29')}</button> : null}
@@ -250,6 +250,13 @@ export function Sale() {
             </>
           ) : null}
         </section>
+        {more && c.ids.length ? (
+          // U2 (ع3): على الهاتف وأثناء «+ إضافة قطعة أخرى» شريط ثابت فوق شريط التنقل بعدد القطع والإجمالي وزر يعيد الفاتورة، فلا تمرير
+          <div id="sl_bar" className="fixed inset-x-0 bottom-[76px] z-20 flex items-center gap-3 border-t border-line bg-card px-4 py-2.5 md:hidden">
+            <span className="flex-1 font-extrabold"><span className="num">{c.ids.length}</span> {t('sale.27')} · <span className="num text-gold-ink">{f(total)} {CUR}</span></span>
+            <Button tone="primary" className="min-h-[44px]" onClick={() => { setMore(false); scrollTo({ top: 0 }); }}>{t('sale.show_inv')}</Button>
+          </div>
+        ) : null}
       </div>
       )}
     </AppShell>
