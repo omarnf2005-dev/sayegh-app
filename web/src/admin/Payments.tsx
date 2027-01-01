@@ -60,7 +60,7 @@ function OrdersTab() {
               <td className="num whitespace-nowrap p-2.5">{dt(x.created_at)}</td>
               <td className="p-2.5"><Open onClick={() => { setOrder(r.rows.map((y) => y.id)); setOpen(x.id); }}>{x.store_name}</Open></td>
               <td className="p-2.5">{KL[x.kind]} · {x.plan_name || ''} · {PL[x.period]}</td>
-              <td className="num p-2.5">{money(x.amount_iqd)}</td><td className="num p-2.5">{x.amount_claimed == null ? '—' : money(x.amount_claimed)}</td>
+              <td className="num p-2.5">{money(x.amount_iqd)}{x.discount_iqd ? <span className="block text-[13px] text-muted" dir="ltr">{x.coupon_code} −{money(x.discount_iqd)}</span> : null}</td><td className="num p-2.5">{x.amount_claimed == null ? '—' : money(x.amount_claimed)}</td>
               <td className="p-2.5">{x.method || '—'} <span dir="ltr">{x.reference_no || ''}</span></td>
               <td className="p-2.5"><span className="flex flex-wrap gap-1">{x.flags.map((g) => <Tag key={g} tone="grace">{FLG[g] || g}</Tag>)}</span></td>
               <td className="p-2.5"><Tag tone={PCOL[x.status] || ''}>{PS[x.status] || x.status}</Tag></td>

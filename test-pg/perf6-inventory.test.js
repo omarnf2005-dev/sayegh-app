@@ -82,6 +82,8 @@ const INVENTORY = {
     '/analytics/retention.csv': { kind: 'bounded', note: 'one cohort a month, twelve months at most (P5-S2.4)' },
     '/analytics/snapshots': { kind: 'page', today: "pages over one day's snapshot rows (P5-S2.4)" },
     '/audit': { kind: 'page', today: 'LIMIT 2000, then pages' },
+    '/coupons': { kind: 'cursor', today: '100 a page, newest first (created_at DESC, id DESC; C.1)' },
+    '/coupons/:id': { kind: 'single', note: 'uses LIMIT 200 (C.1)' },
     '/legal': { kind: 'cursor', today: '200 documents a page (kind, version DESC)' },
     '/legal/:id': { kind: 'single' },
     '/me': { kind: 'single' },
