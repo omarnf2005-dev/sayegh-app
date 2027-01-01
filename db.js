@@ -16,7 +16,7 @@ const EXTRA = {
     // INV.1: «معلومات الفاتورة»، كلها اختيارية بإظهار لكل حقل (أجوبة المالك 2026-12-29)، و0012_invoice_info.sql في PostgreSQL
     "inv_address TEXT NOT NULL DEFAULT ''", "inv_phone TEXT NOT NULL DEFAULT ''", "inv_license TEXT NOT NULL DEFAULT ''", "inv_tax_no TEXT NOT NULL DEFAULT ''",
     "inv_policy TEXT NOT NULL DEFAULT ''", "inv_stamp TEXT NOT NULL DEFAULT ''", "inv_show TEXT NOT NULL DEFAULT '{}'", 'inv_kurdistan INTEGER NOT NULL DEFAULT 0', 'inv_qr INTEGER NOT NULL DEFAULT 1',
-    "logo_ver TEXT NOT NULL DEFAULT ''", 'logo_docs INTEGER NOT NULL DEFAULT 1', 'logo_header INTEGER NOT NULL DEFAULT 1', 'logo_grey INTEGER NOT NULL DEFAULT 0'], // L.1 (0027_store_logo.sql)
+    "logo_ver TEXT NOT NULL DEFAULT ''", 'logo_docs INTEGER NOT NULL DEFAULT 1', 'logo_header INTEGER NOT NULL DEFAULT 1', 'logo_grey INTEGER NOT NULL DEFAULT 0', 'iqw_review INTEGER NOT NULL DEFAULT 1'], // L.1 (0027_store_logo.sql)؛ iqw_review (0028_price_review.sql)
   items: ['cost TEXT', 'added_at INTEGER', "branch_id TEXT NOT NULL DEFAULT 'main'", 'pub INTEGER NOT NULL DEFAULT 0'],
   invoices: ['cust_id TEXT', "branch_id TEXT NOT NULL DEFAULT 'main'", 'aml_flag TEXT',
     "print_mode TEXT NOT NULL DEFAULT 'detailed'", 'card_bank TEXT', 'card_last4 TEXT', 'recorded_at INTEGER', 'verify_token TEXT'], // INV.3 (0013_invoice_fields.sql): طريقة العرض والبطاقة؛ INV.8 (0018_recorded_at.sql): وقت تسجيل الخادم

@@ -67,7 +67,7 @@ export function Home() {
           ))}
         </div>
       </section>
-      <section aria-label={t('home.19')} className={'grid grid-cols-2 gap-3 ' + (seller ? 'md:grid-cols-3' : 'md:grid-cols-4')}>
+      <section aria-label={t('home.19')} className={'m-stagger grid grid-cols-2 gap-3 ' + (seller ? 'md:grid-cols-3' : 'md:grid-cols-4')}>
         <To to={mine ? '/invoices' : '/reports'} className={CARD + ' text-ink no-underline'}>
           <div className="text-[13px] text-muted">{t('home.20')}{mine ? ' ' + t('home.21') : mgr ? ' ' + t('home.22') : ''}</div>
           <div className="num text-[24px] font-extrabold">{f(sa.total)} <small className="text-[13px] text-muted">{CUR}</small></div>

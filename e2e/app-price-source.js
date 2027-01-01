@@ -62,7 +62,8 @@ const GOOD={gold:{karat_24:{gram:120000,mithqal:600000},karat_22:{gram:110000,mi
  assert.deepEqual([...res.querySelectorAll('tbody tr')].map(t=>[...t.children].map(c=>c.textContent)),[['عيار 24','120,000','600,000'],['عيار 22','110,000','550,000'],['عيار 21','105,000','525,000'],['عيار 18','90,000','450,000']],'the parsed prices');
  assert.ok(/وقت المصدر: 2026-12-24T08:00:00Z/.test(res.textContent));assert.ok(/نص الاستجابة كما وصل/.test(res.textContent));assert.ok(/طلبات اليوم: \d+\/100/.test(res.textContent));
  s.click([...res.querySelectorAll('button')].find(b=>b.textContent==='إغلاق'));assert.ok(await until(()=>!s.$('section[aria-labelledby=tr]')),'closed');
- // 4) الحفظ ثم الجلب تلقائياً
+ // 4) الحفظ ثم الجلب تلقائياً (بطريقة «تلقائي مع الحماية»؛ والمراجعة قبل الاعتماد، الافتراضية، في 8ب)
+ assert.equal(s.$('#iq_rv').value,'review','review before apply by default');s.set('#iq_rv','auto');
  await s.press('حفظ');await say(s,'تم جلب الأسعار وتطبيقها','saved, then fetched');
  let sv=await call('GET','/state',null,r.token);
  assert.deepEqual([sv.store.price_source,sv.store.iqw_interval,sv.store.iqw_override_h,!!sv.store.iqw_license,sv.prices['21']],['iqwealth',45,6,true,105000],'on the server');
@@ -96,7 +97,21 @@ const GOOD={gold:{karat_24:{gram:120000,mithqal:600000},karat_22:{gram:110000,mi
  assert.deepEqual([sv.store.iqw_interval,!!sv.store.iqw_license],[45,true],'the other settings kept');
  assert.equal(sv.store.iqw_has_key,true,'the saved key is kept');
  s.set('#iq_src','iqwealth');await s.press('حفظ');
- assert.ok(await until(async()=>(await call('GET','/state',null,r.token)).store.price_source==='iqwealth'),'automatic again with the kept key');assert.ok(!('api_key' in s.w.__sent.at(-1)));s.w.close();
+ assert.ok(await until(async()=>(await call('GET','/state',null,r.token)).store.price_source==='iqwealth'),'automatic again with the kept key');assert.ok(!('api_key' in s.w.__sent.at(-1)));
+ // 8ب) مراجعة قبل الاعتماد: الجلب ينتظر بجانب الحالي، والبيع بالحالي، ثم الاعتماد بعد تعديل
+ assert.equal(s.$('#iq_rv').value,'auto','the saved mode read back');
+ await call('POST','/sync/push',{device:'d',ops:[{op_id:C.uid(),type:'price.set',payload:{prices:{18:90000,21:105000,22:110000,24:120000}},t:Date.now()}]},r.token);
+ s.set('#iq_rv','review');await s.press('حفظ');
+ assert.ok(await until(async()=>(await call('GET','/state',null,r.token)).store.iqw_status.review===true),'review saved');
+ body={gold:{karat_24:{gram:124000},karat_22:{gram:113000},karat_21:{gram:108000},karat_18:{gram:93000}}};
+ await s.press('جلب الآن');await say(s,'أسعار جديدة بانتظار اعتمادك','fetched, waiting');
+ assert.ok(await until(()=>s.$('section[aria-labelledby=iq_pend]')),'the review section');
+ const pend=s.$('section[aria-labelledby=iq_pend]');
+ assert.deepEqual([...pend.querySelectorAll('li')].map(x=>x.textContent),['عيار 24: 120,000 ← 124,000','عيار 22: 110,000 ← 113,000','عيار 21: 105,000 ← 108,000','عيار 18: 90,000 ← 93,000'],'current beside fetched');
+ assert.ok(/يبقى البيع بالأسعار الحالية حتى تعتمد/.test(pend.textContent));assert.equal(s.stored().prices['21'],105000,'sales keep the current price');
+ s.click(s.$('#iq_edit'));assert.ok(await until(()=>s.$('#iq_ed_21')),'edit fields');assert.equal(s.$('#iq_ed_21').value,'108000');
+ s.set('#iq_ed_21','107500');await s.press('اعتماد الأسعار الجديدة');await say(s,'اعتُمدت الأسعار','approved after editing');
+ assert.ok(await until(()=>s.stored().prices['21']===107500&&s.stored().prices['24']===124000&&!s.$('section[aria-labelledby=iq_pend]')),'applied as edited');body=null;s.w.close();
  // 9) غير المالك
  await call('POST','/users',{name:'بائع',role:'seller',password:'seller-pass-1'},r.token);
  const sr=await call('POST','/auth/login',{store_id:A,name:'بائع',password:'seller-pass-1'});

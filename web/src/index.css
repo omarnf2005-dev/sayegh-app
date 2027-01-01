@@ -140,3 +140,45 @@ input:not([type=checkbox]):not([type=radio]):not([type=file]):not([aria-invalid=
 @media (prefers-reduced-motion:no-preference){#boot i{animation:boot-spin .9s linear infinite}}
 @keyframes boot-spin{to{transform:rotate(360deg)}}
 @media (prefers-color-scheme:dark){#boot{background:#0d0c09;color:#ecc96a}#boot i{border-color:#d8b440;border-top-color:transparent}}
+
+/* U4 (تقرير التصميم، «الحركة»): حركة قصيرة تؤكد ما حدث ولا تؤخر أحداً. CSS فقط، transform وopacity وحدهما فلا يتحرك التخطيط،
+   ولا شيء منها إلا لمن لم يطلب تقليل الحركة، ولا شيء في الطباعة. البيع والاستبدال والفواتير وطباعة الملصقات ساكنة كلها (data-still
+   على main): المسح وإضافة القطعة وإتمام البيع والطباعة نتيجتها فورية. ولا عدّ متحرك للأرقام: الرقم المالي صحيح لحظة رؤيته. */
+:root { --motion-fast: 150ms; --motion-base: 200ms; --motion-slow: 250ms; --motion-ease: cubic-bezier(0.2, 0, 0, 1); }
+@media (prefers-reduced-motion: reduce) { :root { --motion-fast: 0ms; --motion-base: 0ms; --motion-slow: 0ms; } }
+@keyframes m-enter { from { opacity: 0; transform: translateY(4px); } }
+@keyframes m-fade { from { opacity: 0; } }
+@keyframes m-pop { from { opacity: 0; transform: scale(.98); } }
+@keyframes m-grow-x { from { transform: scaleX(0); } }
+@keyframes m-grow-y { from { transform: scaleY(0); } }
+@keyframes m-rise { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: no-preference) {
+  /* دخول الشاشة: المحتوى الرئيس وحده، والرأس والشريط الجانبي ثابتان. */
+  main.m-enter, .m-screens > main { animation: m-enter var(--motion-base) var(--motion-ease) both; }
+  /* البطاقات: تتابع 30ms بين أول ست. */
+  .m-stagger > * { animation: m-enter var(--motion-base) var(--motion-ease) both; }
+  .m-stagger > :nth-child(2) { animation-delay: 30ms; } .m-stagger > :nth-child(3) { animation-delay: 60ms; }
+  .m-stagger > :nth-child(4) { animation-delay: 90ms; } .m-stagger > :nth-child(5) { animation-delay: 120ms; }
+  .m-stagger > :nth-child(6) { animation-delay: 150ms; } .m-stagger > :nth-child(n+7) { animation: none; }
+  /* الأشرطة تمتد من بدايتها (اليمين في الواجهة العربية والكردية)، وأشرطة الرسوم من محورها، والخلايا تتلاشى. */
+  .m-bar { transform-origin: right; animation: m-grow-x var(--motion-slow) var(--motion-ease) both; }
+  [dir=ltr] .m-bar { transform-origin: left; }
+  .m-hbar { transform-box: fill-box; transform-origin: left; animation: m-grow-x var(--motion-slow) var(--motion-ease) both; }
+  .m-vbar { transform-box: fill-box; transform-origin: bottom; animation: m-grow-y var(--motion-slow) var(--motion-ease) both; }
+  .m-cell { animation: m-fade var(--motion-slow) var(--motion-ease) both; }
+  /* النوافذ: الخلفية تتلاشى والنافذة تكبر من 0.98. */
+  [role=dialog][aria-modal=true] { animation: m-fade var(--motion-base) var(--motion-ease) both; }
+  [role=dialog][aria-modal=true] > * { animation: m-pop var(--motion-base) var(--motion-ease) both; }
+  /* قائمة «المزيد» وقائمة لوحة المنصة على الهاتف، ورسائل «تم الحفظ». */
+  .m-menu { animation: m-pop var(--motion-base) var(--motion-ease) both; }
+  .m-rise { animation: m-rise var(--motion-base) var(--motion-ease) both; }
+  /* ضغط الزر: scale(0.98) أثناء الضغط، 100ms. */
+  button { transition: transform 100ms var(--motion-ease); }
+  button:not(:disabled):active { transform: scale(.98); }
+  /* الشاشات الساكنة، وما فيها من نوافذ وأزرار. */
+  [data-still], [data-still] [role=dialog], [data-still] [role=dialog] > *, [data-still] .m-stagger > * { animation: none; }
+  [data-still] button, [data-still] button:active { transition: none; transform: none; }
+}
+@media print {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

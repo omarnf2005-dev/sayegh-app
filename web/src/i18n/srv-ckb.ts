@@ -376,4 +376,8 @@ export const ckb: Readonly<Record<string, string>> = {
   'coupons.max_down': 'زۆرترین ژمارەی بەکارهێنان کەم ناکرێتەوە',
   'coupons.missing': 'کوپۆنەکە نییە',
   'coupons.code_taken': 'ئەم کۆدە بۆ کوپۆنێکی تر بەکارهاتووە',
+  'prices.mode_review': 'پێداچوونەوە پێش پەسەندکردن',
+  'prices.mode_auto': 'خۆکار لەگەڵ پاراستن',
+  'prices.approved_fetched': 'پەسەندکردنی نرخە هێنراوەکان',
+  'prices.approved_edited': 'پەسەندکردنی نرخە هێنراوەکان دوای دەستکاریکردنیان',
 };

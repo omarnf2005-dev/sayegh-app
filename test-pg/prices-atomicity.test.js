@@ -31,7 +31,7 @@ const status = (db) => JSON.parse(db.prepare('SELECT iqw_status s FROM stores WH
 const auditN = (db, like) => db.prepare('SELECT COUNT(*) c FROM audit WHERE store_id=? AND det LIKE ?').get(STORE, like).c;
 async function mkStore(iqwStatus = '', key = crypto.randomBytes(9).toString('hex')) {
   const db = await open(':memory:');
-  db.prepare('INSERT INTO stores(id,name,created_at,price_source,iqw_key,iqw_license,iqw_status) VALUES(?,?,?,?,?,1,?)')
+  db.prepare('INSERT INTO stores(id,name,created_at,price_source,iqw_key,iqw_license,iqw_status,iqw_review) VALUES(?,?,?,?,?,1,?,0)')
     .run(STORE, 'محل', Date.now(), 'iqwealth', key ? P.enc(key) : '', iqwStatus);
   db.prepare('INSERT INTO branches(id,store_id,name,active) VALUES(?,?,?,1)').run('main', STORE, 'الفرع الرئيسي');
   return db;
