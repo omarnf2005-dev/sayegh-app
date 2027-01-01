@@ -6,7 +6,7 @@
 #   BACKUP_DIR    المجلد المشترك مع التطبيق (/data/backups)، فتعرضه لوحة المنصة («النسخ الاحتياطي») وتنزّله.
 #   BACKUP_KEEP   عدد النسخ اليومية الباقية (14).
 #   BACKUP_EVERY  الثواني بين نسختين (86400).
-#   BACKUP_REMOTE نسخة خارج الخادم: لم يُعدّ بعد (قرار المالك عند قائمة الإطلاق)، فيكتب تنبيهاً إن ضُبط ولا يرفع شيئاً.
+#   BACKUP_REMOTE لا يُستعمل: النسخة المشفّرة خارج الخادم يرفعها التطبيق (L3، متغيرات OFFSITE_* في docs/operations.md) من المجلد نفسه، فيكتب تنبيهاً إن ضُبط.
 # كل نسخة تُكتب باسم مؤقت، وتُفحص بـ pg_restore --list، ثم تأخذ اسمها dhahab-pg-YYYY-MM-DD.dump (يوم UTC). وفشل نسخة لا يوقف الخدمة.
 set -eu
 : "${PGBACKUP_URL:?PGBACKUP_URL is required (direct or session-mode connection, not the transaction pooler)}"
@@ -28,7 +28,7 @@ once() {
   mv -f "$tmp" "$out" || return 1
   # أحدث KEEP نسخة يومية بالاسم (التاريخ في الاسم)، وما سواها يُحذف؛ ولا يمسّ نسخ SQLite ولا ما قبل الاستعادة ولا المرفوعة
   ls -1 "$DIR" | grep -E '^dhahab-pg-[0-9]{4}-[0-9]{2}-[0-9]{2}\.dump$' | sort -r | tail -n +"$((KEEP + 1))" | while read -r f; do rm -f "$DIR/$f"; done
-  if [ -n "${BACKUP_REMOTE:-}" ]; then echo "[pgbackup] BACKUP_REMOTE is set, but no off-server upload is configured yet; nothing uploaded" >&2; fi
+  if [ -n "${BACKUP_REMOTE:-}" ]; then echo "[pgbackup] BACKUP_REMOTE is not used: the app uploads the encrypted off-server copy (OFFSITE_* settings); nothing uploaded here" >&2; fi
   echo "[pgbackup] $(basename "$out") $(wc -c < "$out") bytes"
 }
 

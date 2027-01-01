@@ -9,7 +9,7 @@ import { adminApi } from './useAdmin.ts';
 import { dt } from './subs.ts';
 import { useLoad } from './parts.tsx';
 import { AdminApiError } from './api.ts';
-import { CONFIRM_WORD, KIND, restoreReady, size, type Backup, type BackupsView } from './backups.ts';
+import { CONFIRM_WORD, KIND, codeReady, restoreReady, size, type Backup, type BackupsView } from './backups.ts';
 import { t } from '../i18n/ar-admin.ts';
 
 function RestorePanel({ b, onClose, onDone }: { b: Backup; onClose: () => void; onDone: (safety: string) => void }) {
@@ -59,14 +59,32 @@ function UploadPanel({ onDone }: { onDone: (name: string) => void }) {
   );
 }
 
-export function Backups() {
-  const [n, setN] = useState(0), [pick, setPick] = useState<Backup | null>(null), [done, setDone] = useState(''), [dlErr, setDlErr] = useState(''), [up, setUp] = useState('');
-  const { data: r, error } = useLoad(async () => (await adminApi.call('GET', '/backups')).body as unknown as BackupsView, [n]);
-  const download = async (b: Backup) => {
-    setDlErr('');
-    try { const blob = await adminApi.file('/backups/' + encodeURIComponent(b.name), t('adm_backups.16')); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = b.name; a.click(); }
-    catch (e) { setDlErr(e instanceof Error ? e.message : t('adm_backups.16')); }
+// L3 (المراجعة الهندسية 2027-01-01): التنزيل برمز التحقق الثنائي الحالي كالاستعادة، بنصوص الاستعادة نفسها
+function DownloadPanel({ b, onClose }: { b: Backup; onClose: () => void }) {
+  const [code, setCode] = useState(''), [busy, setBusy] = useState(false), [err, setErr] = useState('');
+  const go = async () => {
+    setBusy(true); setErr('');
+    try {
+      const blob = await adminApi.file('/backups/' + encodeURIComponent(b.name), t('adm_backups.16'), { 'x-totp': code });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = b.name; a.click(); onClose();
+    } catch (e) { setErr(e instanceof Error ? e.message : t('adm_backups.16')); setBusy(false); }
   };
+  return (
+    <section aria-labelledby="bk_dl" className="flex flex-col gap-2.5 rounded-[16px] border border-line bg-card p-4">
+      <h2 id="bk_dl" className="text-title font-extrabold">{t('adm_backups.27')} <span className="num" dir="ltr">{b.name}</span></h2>
+      <Field id="bk_dlcode" label={t('adm_backups.8')} inputMode="numeric" autoComplete="one-time-code" dir="ltr" value={code} onChange={(e) => setCode(e.target.value.trim())} />
+      {err ? <Alert tone="bad">{err}</Alert> : null}
+      <div className="flex flex-wrap gap-2">
+        <Button tone="primary" disabled={busy || !codeReady(code)} onClick={go}>{t('adm_backups.27')}</Button>
+        <Button disabled={busy} onClick={onClose}>{t('common.cancel')}</Button>
+      </div>
+    </section>
+  );
+}
+
+export function Backups() {
+  const [n, setN] = useState(0), [pick, setPick] = useState<Backup | null>(null), [done, setDone] = useState(''), [dl, setDl] = useState<Backup | null>(null), [up, setUp] = useState('');
+  const { data: r, error } = useLoad(async () => (await adminApi.call('GET', '/backups')).body as unknown as BackupsView, [n]);
   return (
     <main className="flex flex-col gap-3">
       <h1 className="text-[24px] font-extrabold">{t('adm_backups.17')}</h1>
@@ -76,8 +94,8 @@ export function Backups() {
       {up ? <Alert tone="ok">{t('adm_backups.21') + ' ' + up + '.'}</Alert> : null}
       {done ? <Alert tone="ok">{t('adm_backups.22') + ' ' + done + '.'}</Alert> : null}
       {error ? <Alert tone="bad">{error}</Alert> : null}
-      {dlErr ? <Alert tone="bad">{dlErr}</Alert> : null}
       {!r && !error ? <p>{t('common.loading')}</p> : null}
+      {dl ? <DownloadPanel key={dl.name} b={dl} onClose={() => setDl(null)} /> : null}
       {pick ? <RestorePanel b={pick} onClose={() => setPick(null)} onDone={(safety) => { setPick(null); setDone(safety); setN(n + 1); }} /> : null}
       {r && r.restore ? <UploadPanel onDone={(name) => { setDone(''); setUp(name); setN(n + 1); }} /> : null}
       {r ? (
@@ -91,8 +109,8 @@ export function Backups() {
                   <td className="p-2.5">{KIND[b.kind] || b.kind}</td>
                   <td className="num whitespace-nowrap p-2.5">{size(b.size)}</td>
                   <td className="p-2.5"><div className="flex flex-wrap gap-2">
-                    <Button onClick={() => download(b)}>{t('adm_backups.27')}</Button>
-                    {r.restore ? <Button tone="danger" onClick={() => { setDone(''); setUp(''); setPick(b); }}>{t('adm_backups.28')}</Button> : null}
+                    <Button onClick={() => { setPick(null); setDl(b); }}>{t('adm_backups.27')}</Button>
+                    {r.restore ? <Button tone="danger" onClick={() => { setDone(''); setUp(''); setDl(null); setPick(b); }}>{t('adm_backups.28')}</Button> : null}
                   </div></td>
                 </tr>
               )) : <tr><td colSpan={4} className="p-2.5 text-muted">{t('adm_backups.29')}</td></tr>}

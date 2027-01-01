@@ -369,9 +369,19 @@ const bdirOf = (c?: any) => c.opts.backupDir || process.env.BACKUP_DIR || './bac
 // M1 (المراجعة الهندسية 2027-01-01): حجم القاعدة مقابل حدّ الباقة (DB_SIZE_LIMIT_MB)، لمالك المنصة
 R('GET', '/db-size', OWN, async (c?: any) => dbSize(c.db));
 R('GET', '/backups', OWN, async (c?: any) => backupsView(bdirOf(c), clientOf(c.db).dialect));
+// L3: رمز التحقق الثنائي الحالي للمدير قبل تنزيل نسخة أو استعادتها؛ وخمسة رموز خاطئة تقفل الاثنين لهذا المدير (60 ثانية تتضاعف حتى ساعة)،
+// فلا يُخمَّن الرمز بطلبات كثيرة برمز جلسة مسروق
+async function backupCode(c?: any, code?: any) {
+  const gk = ['pair:backup|' + c.admin.id];
+  if (await isLocked(c.db, gk, c.now)) throw new AdminError(429, 'LOCKED', srv('auth.locked'));
+  const me = await clientOf(c.db).one('SELECT totp_secret FROM platform_admins WHERE id=?', [c.admin.id]);
+  if (!me || !seedOk(me.totp_secret, code)) { await recordFail(c.db, gk, c.now); throw new AdminError(400, 'BAD_TOTP', srv('auth.totp_wrong')); }
+}
+// L3 (المراجعة الهندسية 2027-01-01): التنزيل برمز التحقق الثنائي الحالي كالاستعادة، في ترويسة x-totp لا في الرابط، فرمز جلسة مسروق وحده لا ينزّل القاعدة
 R('GET', '/backups/:name', OWN, async (c?: any) => {
   const f = backupPath(bdirOf(c), c.params.name);
   if (!f) throw new AdminError(404, 'NOT_FOUND', srv('console.backup_missing'));
+  await backupCode(c, c.req.headers['x-totp']);
   await c.audit('backup.download', { target: c.params.name });
   return { __download: { path: f, name: c.params.name } };
 });
@@ -394,8 +404,7 @@ R('POST', '/backups/:name/restore', OWN, async (c?: any) => {
   const f = backupPath(bdirOf(c), c.params.name);
   if (!f) throw new AdminError(404, 'NOT_FOUND', srv('console.backup_missing'));
   need(c.body.confirm === 'استعادة', srv('console.restore_confirm'), 'CONFIRM');
-  const me = await clientOf(c.db).one('SELECT totp_secret FROM platform_admins WHERE id=?', [c.admin.id]);
-  if (!me || !seedOk(me.totp_secret, c.body.code)) throw new AdminError(400, 'BAD_TOTP', srv('auth.totp_wrong'));
+  await backupCode(c, c.body.code);
   try { await checkBackup(f, c.db); } catch (e) { if (e instanceof BackupError) throw new AdminError(e.status, e.code, e.message); throw e; }
   let release: (() => void) | null = null;
   try { release = await quiesce({ keep: 1, timeout: c.opts.quiesceMs || 30e3 }); } catch (e: any) {

@@ -19,3 +19,5 @@ export function size(b: number): string {
 
 /** هل تُرسل الاستعادة: «استعادة» حرفياً، ورمز من 6 أرقام. */
 export const restoreReady = (confirm: string, code: string): boolean => confirm === CONFIRM_WORD && /^\d{6}$/.test(code);
+/** L3: تنزيل نسخة برمز التحقق الثنائي (ستة أرقام). */
+export const codeReady = (code: string): boolean => /^\d{6}$/.test(code);
