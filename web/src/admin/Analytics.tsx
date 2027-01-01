@@ -12,6 +12,9 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { Field } from '../ui/Field.tsx';
+
+/** U5 (design report m12): the chosen day in the Iraqi order under a date field, since the browser may show the field as mm/dd/yyyy. */
+const dmy = (v: string): string => /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.slice(8, 10) + '/' + v.slice(5, 7) + '/' + v.slice(0, 4) : '';
 import { Link } from '../ui/Link.tsx';
 import { adminApi } from './useAdmin.ts';
 import { StatusTag, useLoad } from './parts.tsx';
@@ -57,7 +60,7 @@ function DayTab({ admin }: { admin: Admin }) {
   return (
     <section aria-label={t('adm_analytics.1')} className="flex flex-col gap-3">
       <form onSubmit={show} className={CARD + ' flex flex-wrap items-end gap-2.5'}>
-        <Field id="an_day" label={t('adm_analytics.8')} type="date" value={draft} onChange={(e) => setDraft(e.target.value)} />
+        <Field id="an_day" label={t('adm_analytics.8')} type="date" lang="en-GB" hint={dmy(draft)} value={draft} onChange={(e) => setDraft(e.target.value)} />
         <Button type="submit" tone="primary">{t('adm_analytics.9')}</Button>
       </form>
       {bad ? <Alert tone="bad">{bad}</Alert> : null}
@@ -68,7 +71,7 @@ function DayTab({ admin }: { admin: Admin }) {
         {!r.taken ? <Alert tone="warn">{t('adm_analytics.11')}</Alert> : (<>
           <nav aria-label={t('adm_analytics.12')} className="grid grid-cols-2 gap-2 md:grid-cols-4">
             {STATES.map((s) => {
-              const body = <><span className="block text-[13px] text-muted">{stateLabel(s)}</span><span className={'num block text-[20px] font-extrabold ' + TONE[stateTone(s)]}>{r.counts[s] || 0}</span></>;
+              const body = <><span className="block text-[13px] text-muted">{stateLabel(s)}</span><span className={'num block text-[20px] font-extrabold ' + (r.counts[s] ? TONE[stateTone(s)] : '')}>{r.counts[s] || 0}</span></>;
               const box = 'rounded-[14px] border border-line bg-card px-3 py-2.5 text-start text-ink no-underline';
               return s === 'none' ? <div key={s} className={box}>{body}</div> : <Link key={s} to={'/admin/subs?status=' + s} className={box}>{body}</Link>;
             })}
@@ -97,8 +100,8 @@ function PeriodTab() {
   return (
     <section aria-label={t('adm_analytics.2')} className="flex flex-col gap-3">
       <form onSubmit={show} className={CARD + ' flex flex-wrap items-end gap-2.5'}>
-        <Field id="an_from" label={t('adm_analytics.18')} type="date" value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} />
-        <Field id="an_to" label={t('adm_analytics.19')} type="date" value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} />
+        <Field id="an_from" label={t('adm_analytics.18')} type="date" lang="en-GB" hint={dmy(draft.from)} value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} />
+        <Field id="an_to" label={t('adm_analytics.19')} type="date" lang="en-GB" hint={dmy(draft.to)} value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} />
         <Button type="submit" tone="primary">{t('adm_analytics.9')}</Button>
         <p className="w-full text-[13px] text-muted">{t('adm_analytics.20')}</p>
       </form>

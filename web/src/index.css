@@ -144,6 +144,12 @@ input:not([type=checkbox]):not([type=radio]):not([type=file]):not([aria-invalid=
 /* U4 (تقرير التصميم، «الحركة»): حركة قصيرة تؤكد ما حدث ولا تؤخر أحداً. CSS فقط، transform وopacity وحدهما فلا يتحرك التخطيط،
    ولا شيء منها إلا لمن لم يطلب تقليل الحركة، ولا شيء في الطباعة. البيع والاستبدال والفواتير وطباعة الملصقات ساكنة كلها (data-still
    على main): المسح وإضافة القطعة وإتمام البيع والطباعة نتيجتها فورية. ولا عدّ متحرك للأرقام: الرقم المالي صحيح لحظة رؤيته. */
+/* U5 (تقرير التصميم ن4): حلقة تركيز واحدة ذهبية غامقة لكل ما يُضغط أو يُكتب فيه، حين يصل إليه المستخدم بلوحة المفاتيح (وقارئ
+   الباركود يكتب كلوحة مفاتيح). لا تظهر بالنقر، ولا في الطباعة. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid var(--color-gold-ink); outline-offset: 2px; }
+@media print { :focus-visible { outline: none; } }
+/* U5 (تقرير التصميم ن1): شريط التنقل السفلي على الهاتف بارتفاعه ومعه حيز مؤشر الشاشة السفلي في iPhone (viewport-fit=cover في index.html). */
+:root { --nav-h: calc(76px + env(safe-area-inset-bottom, 0px)); }
 :root { --motion-fast: 150ms; --motion-base: 200ms; --motion-slow: 250ms; --motion-ease: cubic-bezier(0.2, 0, 0, 1); }
 @media (prefers-reduced-motion: reduce) { :root { --motion-fast: 0ms; --motion-base: 0ms; --motion-slow: 0ms; } }
 @keyframes m-enter { from { opacity: 0; transform: translateY(4px); } }
