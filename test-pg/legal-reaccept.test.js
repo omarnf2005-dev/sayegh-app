@@ -60,7 +60,8 @@ after(async () => { await new Promise((r) => srv.close(r)); fs.rmSync(dir, { rec
 test('with a document waiting: every owner POST route is refused but the allowed ones and /sync/push; GET is never refused', async () => {
   const s = await newStore();
   assert.deepEqual((await call('GET', '/legal/status', s.owner)).j.pending, [], 'nothing waits after sign-up');
-  const posts = TABLE.store.filter((r) => r.method === 'POST' && !r.open && r.roles.includes('owner')).map((r) => r.path);
+  // L2: POST /auth/logout ends the owner's session, so it is sent once, last, below
+  const posts = TABLE.store.filter((r) => r.method === 'POST' && !r.open && r.roles.includes('owner') && r.path !== '/auth/logout').map((r) => r.path);
   for (const p of posts) assert.ok(!refused(await call('POST', p, s.owner, {})), p + ': not refused before a new version');
   const v = publish('terms', true);
   const st = (await call('GET', '/legal/status', s.owner)).j;
@@ -77,6 +78,8 @@ test('with a document waiting: every owner POST route is refused but the allowed
   // /sync/push: never refused for the terms, and an owner's operation still applies (d6)
   const push = await call('POST', '/sync/push', s.owner, { device: 'd1', ops: [op('origin.set', { name: 'تركي', active: true })] });
   assert.equal(push.s, 200, push.text); assert.equal(push.j.results[0].status, 'applied', JSON.stringify(push.j.results[0]));
+  const lo = await call('POST', '/auth/logout', s.owner, {});
+  assert.ok(!refused(lo) && lo.s === 200, '/auth/logout is allowed with a document waiting: ' + lo.text.slice(0, 160));
 });
 
 test('the seller and the accountant go on, and accepting lifts it at once', async () => {
