@@ -45,6 +45,9 @@ function register(R?: any, { db, HttpErr, opts, fails }: any = {}) {
   });
   // @ts-expect-error TS6133: q غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('POST', '/auth/google/link', async (q?: any, body?: any, a?: any) => users.googleLink(db, a, await gverify(body.credential), { password: body.password, code: typeof body.code === 'string' ? body.code.trim() : undefined }, fails)); // H3: كلمة المرور والرمز، بعدّاد فشل الإعداد
+  // L2: الخروج ينهي الجلسة في الخادم
+  // @ts-expect-error TS6133: q وbody غير مستعملين في المعالج
+  R('POST', '/auth/logout', async (q?: any, body?: any, a?: any) => users.logout(db, a));
   // @ts-expect-error TS6133: q غير مستعمل في المعالج
   R('POST', '/auth/google/unlink', async (q?: any, body?: any, a?: any) => users.googleUnlink(db, a, { password: body.password, code: typeof body.code === 'string' ? body.code.trim() : undefined }, fails)); // H3: فكّ الربط بكلمة المرور والرمز
 }
