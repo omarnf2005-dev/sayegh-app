@@ -171,7 +171,8 @@ test('the page: what the paper says and its status now, nothing about the custom
     // unknown and malformed: the same page; a POST and a deeper path are not this page
     const none = await x.page('/r/' + tokenOf()), bad = await x.page('/r/abc'), up = await x.page('/r/' + t1.toUpperCase());
     assert.equal(none.s, 404); assert.equal(bad.s, 404); assert.equal(up.s, 404);
-    assert.equal(none.html, bad.html); assert.equal(none.html, up.html);
+    const unN = (h) => h.replace(/ nonce="[^"]+"/g, ''); // L6: each answer has its own nonce, the rest is the same page
+    assert.equal(unN(none.html), unN(bad.html)); assert.equal(unN(none.html), unN(up.html));
     assert.ok(none.html.includes('لم يُعثر على هذا الإيصال. إن طُبع الآن فقد يظهر بعد أن يتصل المحل بالخادم.'));
     assert.equal(none.h['x-robots-tag'], 'noindex, nofollow');
     void sn;
