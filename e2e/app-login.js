@@ -116,6 +116,16 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  s.click(s.$('button[aria-label="دخول إلى متجر قوقل 2"]'));assert.ok(await until(()=>s.w.location.pathname==='/app/'&&!s.nav.length),'logged in to the chosen store');
  assert.equal(s.stored().auth.store_id,G2);assert.equal(s.stored().lastStore,'متجر قوقل 2');s.w.close();
 
+ // 4ب) H3: Google لحساب مفعّل له التحقق الثنائي: يطلب الرمز، ثم «دخول» يرسل الرمز مع اعتماد Google نفسه
+ {const g=await call('POST','/auth/google/register',{credential:gTok('g-2fa'),store_name:'متجر قوقل الثنائي'}),{secret:gs}=await call('POST','/auth/totp/setup',{},g.token);
+  assert.equal((await call('POST','/auth/totp/enable',{code:totp(gs)},g.token)).ok,true);
+  s=await screen();assert.ok(await until(()=>s.$('#gfake')));s.w.__cred=gTok('g-2fa');s.click(s.$('#gfake'));
+  assert.ok(await until(()=>s.$('#lc')),'asks for the code');assert.ok(/أدخل رمز التحقق الثنائي/.test(s.text()),'the server text');assert.equal(s.$('#lp'),null,'no password field for Google');
+  assert.equal(s.w.location.pathname,'/app/login','not signed in without the code');
+  s.type('#lc',totp(gs)==='123456'?'654321':'123456');s.submit();assert.ok(await until(()=>/رمز التحقق غير صحيح/.test(s.alert()||'')),'a wrong code');
+  s.type('#lc',totp(gs));s.submit();assert.ok(await until(()=>s.w.location.pathname==='/app/'&&!s.nav.length),'signed in with the code');
+  assert.equal(s.stored().auth.store_id,g.store_id);s.w.close();}
+
  // M4.1.3: ترويسة CSP على صفحات التطبيق، والمراقب يسمح بـ Google وحده من خارج الأصل
  const APP_CSP="default-src 'none'; script-src 'self' https://accounts.google.com; style-src 'self' https://accounts.google.com; font-src 'self'; img-src 'self' blob: data:; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
  for(const p of ['/','/app/login','/app/register']){const x=await fetch(base+p);await x.text();assert.equal(x.headers.get('content-security-policy'),APP_CSP,p)}

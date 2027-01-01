@@ -785,6 +785,24 @@
     },
     {
       "method": "POST",
+      "path": "/auth/google/unlink",
+      "open": false,
+      "anon": "401 AUTH غير مصرّح",
+      "roles": [
+        "owner",
+        "seller",
+        "accountant",
+        "manager"
+      ],
+      "bodyLimit": 65536,
+      "sub": {
+        "feature": "pass",
+        "readonly": "pass",
+        "reaccept": "pass"
+      }
+    },
+    {
+      "method": "POST",
       "path": "/auth/login",
       "open": true,
       "anon": "401 AUTH بيانات الدخول غير صحيحة — تأكد من اسم المتجر (أو رمزه) واسم المستخدم وكلمة المرور",

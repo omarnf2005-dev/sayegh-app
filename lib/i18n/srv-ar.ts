@@ -28,6 +28,9 @@ export const SRV = {
   'auth.totp_wrong': 'رمز التحقق غير صحيح',
   'auth.google_no_account': 'لا يوجد حساب مرتبط بهذا الحساب في Google — أنشئ متجراً جديداً بحساب Google، أو اربطه من الإعدادات بعد الدخول',
   'auth.google_linked_other': 'حساب Google هذا مرتبط بمستخدم آخر في المتجر',
+  'auth.google_unlinked_audit': 'فكّ ربط حساب Google',
+  'auth.google_unlinked_by_reset': 'ربط Google أُلغي مع إعادة تعيين كلمة المرور',
+  'users.audit_kind': 'مستخدم', // نوع سطر السجل نفسه الذي تكتبه عمليات المستخدمين الأخرى حرفياً، لا نص جديد
   'users.name_was_other': 'هذا الاسم كان لمستخدم آخر في المتجر، فلا يُعاد استعماله',
   'users.manager_adds_seller': 'مدير الفرع يضيف بائعاً فقط',
   'users.other_branch': 'هذا المستخدم في فرع آخر',
