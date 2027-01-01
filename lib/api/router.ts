@@ -16,7 +16,7 @@ import '../db/store-lock.ts';
 import { withStore } from '../db/store-context.ts';
 import '../db/cross-store.ts';
 import '../domain/latest-price.ts';
-import { sha, jp, HttpErr, need, REJECT_STATUS, clientIp, STREAM } from './http.ts';
+import { sha, jp, HttpErr, need, REJECT_STATUS, clientIp, STREAM, readText } from './http.ts';
 import { hitRate } from '../auth/guard.ts'; // P8a.2: حدّ المعدل في login_guard
 import { nextHeaders } from './page.ts';
 import '../domain/archive.ts';
@@ -271,7 +271,7 @@ function createApp(db?: any, opts: any = {}) {
         }
         let body: any = {};
         if (req.method === 'POST') {
-          let raw = ''; for await (const c of req) { raw += c; if (raw.length > (BODY_MAX[url.pathname] || BODY_DEFAULT)) throw new HttpErr(413, srv('http.too_big'), 'TOO_BIG'); }
+          const max = BODY_MAX[url.pathname] || BODY_DEFAULT, raw = await readText(req, max, () => new HttpErr(413, srv('http.too_big'), 'TOO_BIG'));
           try { body = raw ? JSON.parse(raw) : {}; } catch { throw new HttpErr(400, 'JSON غير صالح', 'INVALID'); } // بلا رمز: الواجهة لا ترسل JSON غير صالح، وجوابه كله يثبته test8.js
         }
         const out = await r.fn(Object.fromEntries(url.searchParams), body, a, { ip: clientIp(req) });

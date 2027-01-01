@@ -19,6 +19,8 @@ import { labelsOf } from '../labels/state.ts';
 import { navigate } from './route.ts';
 import { findByBarcode } from '../labels/scan.ts';
 import { t } from '../i18n/t.ts';
+import { useReadPhase } from './read-state.ts';
+import { Skeleton } from '../ui/Skeleton.tsx';
 import { vlabel } from '../i18n/values.ts'; // L.11.6: القيمة المخزّنة بتسميتها
 
 // ومنذ M3.4c.3، والملصقات مفعّلة ولغير المحاسب: خانة اختيار لكل قطعة، و«طباعة المحددة» و«طباعة غير المطبوعة» (من القائمة المصفّاة، وما
@@ -44,6 +46,7 @@ function Status({ i }: { i: Item }) {
 
 export function Inventory() {
   const s = useStored();
+  const phase = useReadPhase(s); // U1: هيكل حتى أول قراءة، لا أصفار
   const role = s.auth?.user.role, owner = role === 'owner';
   const [q, setQ] = useState(''), [k, setK] = useState(''), [o, setO] = useState(''), [st, setSt] = useState(''), [unstamped, setUnstamped] = useState(() => new URLSearchParams(location.search).get('f') === 'unstamped');
   const [shown, setShown] = useState(PAGE), [more, setMore] = useState(false), [sel, setSel] = useState(() => new URLSearchParams(location.search).get('id') || ''), [adding, setAdding] = useState(() => new URLSearchParams(location.search).get('add') === '1'), [added, setAdded] = useState<{ text: string; id: string } | null>(null);
@@ -79,7 +82,7 @@ export function Inventory() {
       <div className="flex flex-wrap items-center gap-2.5">
         <div className="flex-1">
           <h1 className="text-screen font-extrabold">{t('inv.4')}</h1>
-          <p className="text-[13px] text-muted num">{tot.n.toLocaleString('en-US')} {t('inv.5')} {weight(tot.w)} {t('inv.6')} {weight(tot.w / mqg)} {t('inv.7')}</p>
+          <p className="text-[13px] text-muted num">{phase === 'loading' ? <span aria-hidden="true" className="skel inline-block h-3 w-40" /> : <>{tot.n.toLocaleString('en-US')} {t('inv.5')} {weight(tot.w)} {t('inv.6')} {weight(tot.w / mqg)} {t('inv.7')}</>}</p>
         </div>
         {role !== 'accountant' && hasRead(s) ? <Button tone="primary" aria-expanded={adding} aria-controls="ai_f" onClick={() => { setAdding(!adding); setAdded(null); }}>{t('inv.8')}</Button> : null}
         {owner || role === 'accountant' ? <Link to="/workshop" className="inline-flex min-h-[46px] items-center rounded-ctl border border-line bg-card px-5 font-bold text-ink no-underline">{t('inv.9')}</Link> : null}
@@ -90,6 +93,7 @@ export function Inventory() {
       {adding && role !== 'accountant' && hasRead(s) ? <AddItem onDone={(text, id) => { setAdding(false); setAdded({ text, id }); reset(); }} /> : null}
       {added ? <Alert tone="ok">{added.text}{labels ? <> · <button type="button" id="inv_lbl_new" onClick={() => toPrint([added.id])} className="font-bold underline">{t('inv.13')}</button></> : null}</Alert> : null}
       {byScan ? <Alert tone="ok">{t('inv.14')} {byScan.barcode} {t('inv.15')}</Alert> : null}
+      {phase === 'loading' ? <Skeleton kind="cards" /> : <>
       {!hasRead(s) ? <Alert tone="warn">{t('inv.16')}</Alert> : null}
       <section aria-label={t('inv.17')} className="flex flex-col gap-2">
         <div className="grid gap-2 md:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]">
@@ -171,6 +175,7 @@ export function Inventory() {
       </section>
       {picked ? <ItemPanel key={picked.id} item={picked} onClose={close} /> : null}
       </div>
+      </>}
     </AppShell>
   );
 }
