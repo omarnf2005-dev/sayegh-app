@@ -7,7 +7,7 @@
 import { checkAml, checkPayment, checkSaleItems, MSG } from '../../../lib/domain/engine.ts';
 import { enqueue, type Op, type State, type Storage, update, withQueued } from '../client/index.ts';
 import { f, CAR } from './format.ts';
-import { BLOCKED, expected, type Expected, g, type Item, SCRAP } from './items.ts';
+import { BLOCKED, expected, type Expected, feeOf, g, type Item, SCRAP } from './items.ts';
 import { IQD } from './currency.ts';
 import { t } from '../i18n/t.ts';
 import { newVerifyToken } from '../invoice/verify.ts';
@@ -147,6 +147,8 @@ export function sell(storage: Storage, s: State, c: Cart): { op: Op; inv: Obj } 
   if (bad) throw new Error(bad);
   const ls = lines(s, c), { t: tv } = cartTotal(s, c), p = salePayload(s, c), ptk = obj(s.ptk), un = unstampedIn(s, c);
   p.verify_token = newVerifyToken(); // L.13.3b: رمز التحقق على الورقة المطبوعة، دون اتصال أيضاً
+  // H2: ما حسب به الجهاز، فيحفظ الخادم مبلغ الإيصال إن كان سعر الغرام سعراً مسجّلاً للمحل، ويُظهر أي فرق عن أسعاره اليوم في «المراجعة»
+  p.quote = { total: tv, lines: Object.fromEntries(ls.map((l) => [l.item.id, { gp: l.gp, fee: feeOf(s, l.item, c.wg[l.item.id]), stamp: l.price!.stamp }])) };
   if (un.length) logAttempt(storage, 'unstamped', `${un.map((i) => i.name).join('، ')} · ${f(tv)} ${IQD} · بيعت رغم أنها غير موسومة`);
   const op = enqueue(storage, 'sale', p, undefined, t('sale_m.18', { v0: ls.map((l) => l.item.name).join('، '), v1: f(tv), IQD }));
   const inv: Obj = {

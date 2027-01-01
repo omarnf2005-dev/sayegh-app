@@ -458,7 +458,32 @@ const H: Rec = {
       const fee = o ? ov[r.id] : fees.get(r.origin + '|' + r.k) || 0, cost = jparse(r.cost);
       lines.push({ item: itemOut(r), gp, gp_t: pr.t, wage_override: o, fee, cost: cost ? cost.total : null, ...E.priceItem(r, gp, fee, st.stamp_fee, st.mithqal_g) });
     }
-    const total = lines.reduce((a?: any, l?: any) => a + l.total, 0);
+    let total = lines.reduce((a?: any, l?: any) => a + l.total, 0);
+    // H2 (المراجعة الهندسية 2027-01-01؛ قرار المالك 2027-01-01 «1»): البيع دون اتصال ثم تغيّر السعر قبل المزامنة كان يُعاد حسابه بصمت بأسعار الخادم،
+    // فيختلف المحفوظ عن إيصال الزبون وعن الخزينة. الجهاز يرسل ما حسب به (quote): لكل قطعة سعر الغرام والأجرة وأجرة الوسم، والمجموع.
+    // سعر الغرام يجب أن يكون سعراً مسجّلاً للمحل لعيار القطعة في وقت البيع أو قبله، وإلا تُرفض (PRICE_UNKNOWN). وتُبنى البنود من أرقام الجهاز
+    // بالمحرك نفسه، ومجموعها يجب أن يساوي مجموع الإيصال (QUOTE_MISMATCH). ويُحفظ مبلغ الإيصال، وإن اختلف عمّا تعطيه أسعار الخادم في وقت البيع (جهاز لم يأخذ سعراً أحدث) سُجّل
+    // في تعارضات المراجعة (PRICE_DIFF) بالمبلغين. وبلا quote كما كان
+    let diff: any = null;
+    if (p.quote !== undefined) {
+      const q = p.quote, ql = isObj(q) && isObj(q.lines) ? q.lines : null;
+      const nn = (v?: any) => Number.isSafeInteger(v) && v >= 0;
+      if (!ql || !nn(q.total) || Object.keys(ql).length !== rows.length) throw new Reject('QUOTE_MISMATCH', srv('ops.quote_mismatch'));
+      const dev: typeof lines = [];
+      for (const [i, r] of rows.entries()) {
+        const x = ql[r.id];
+        if (!isObj(x) || !(Number.isSafeInteger(x.gp) && x.gp > 0) || !nn(x.fee) || !nn(x.stamp) || (ov[r.id] !== undefined && x.fee !== ov[r.id])) throw new Reject('QUOTE_MISMATCH', srv('ops.quote_mismatch'));
+        const real = await c.tx.one('SELECT t FROM price_history WHERE store_id=? AND k=? AND price=? AND t<=? ORDER BY t DESC LIMIT 1', [c.store, r.k, x.gp, c.t]);
+        if (!real) throw new Reject('PRICE_UNKNOWN', srv('ops.price_unknown', { k: r.k }));
+        const l = lines[i]!;
+        dev.push({ ...l, gp: x.gp, gp_t: real.t, fee: x.fee, ...E.priceItem(r, x.gp, x.fee, x.stamp, st.mithqal_g) });
+      }
+      const devTotal = dev.reduce((a?: any, l?: any) => a + l.total, 0);
+      if (devTotal !== q.total) throw new Reject('QUOTE_MISMATCH', srv('ops.quote_mismatch'));
+      if (devTotal !== total) diff = { receipt: devTotal, server: total };
+      lines.splice(0, lines.length, ...dev);
+      total = devTotal;
+    }
     if (unsafeNum(total)) throw bad(srv('common.total_over_limit')); // M1.2b-H1b: سقف تقني على BIGINT. البنود غير سالبة فالمجموع ≥ أي بند، وهو يغطي البند الواحد غير الآمن (وزن×سعر) كما يغطي مجموع بنود آمنة منفردة؛ يتراجع كل شيء مع النطاق المتداخل
     const aml = E.checkAml(total, { amlUsd: st.aml_usd, usdRate: st.usd_rate, enforce: !!st.aml_enforce }, p.customer);
     const cid = p.cust_id && (await c.tx.one('SELECT 1 FROM customers WHERE id=? AND store_id=?', [p.cust_id, c.store])) ? p.cust_id : null;
@@ -483,6 +508,8 @@ const H: Rec = {
     for (const r of rows) await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, r.id, c.tx)), c.tx);
     for (const l of lines.filter((l?: any) => l.wage_override)) await audit(c.db, c.store, c.user, 'تعديل مصنعية', `${no} · ${l.item.name}: ← ${l.fee}`, c.t, c.tx);
     await chg(c.db, c.store, 'invoice', { no, type: 'sale', t: c.t, total, pay: p.pay, by: c.user }, c.tx);
+    // H2: فرق عن أسعار الخادم في وقت البيع يظهر للمالك ومدير الفرع في «المراجعة» بالمبلغين، ويُغلق بـ «تمت المعالجة» كأي تعارض
+    if (diff) await c.tx.run('INSERT INTO conflicts(store_id,op_id,reason,op,t,branch_id) VALUES(?,?,?,?,?,?)', [c.store, c.op.op_id, 'PRICE_DIFF', JSON.stringify({ type: 'sale', no, receipt: diff.receipt, server: diff.server }), c.now, branch]);
     await audit(c.db, c.store, c.user, p.pay === 'cash' ? 'بيع نقدي' : 'بيع POS', `${no} · ${total} ${st.currency} · قبض مؤكد${exNo ? ' · استبدال ' + exNo.no : ''}`, c.t, c.tx);
     let posVerified = null; // التحقق من POS لا يمنع البيع (قد يصل إشعار المزوّد متأخراً) لكنه يُسجَّل للمراجعة
     if (p.pay === 'card' && st.pos_verify) {
