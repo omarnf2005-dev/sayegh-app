@@ -34,7 +34,7 @@ export function PriceSource() {
   const [iv, setIv] = useState(String(st.iqw_interval || 30));
   const [oh, setOh] = useState(String(st.iqw_override_h || 6));
   const [ack, setAck] = useState(!!st.iqw_license);
-  const [rv, setRv] = useState(ss.review === false ? 'auto' : 'review'); // 0026: «مراجعة قبل الاعتماد» افتراضياً
+  const [rv, setRv] = useState(ss.review === false ? 'auto' : 'review'); // 0027: «مراجعة قبل الاعتماد» افتراضياً
   // الحقول من إعدادات المتجر المخزَّنة، وتتبع ما تقرؤه المزامنة (الشاشة تُفتح قبل أن تصل) ما لم يبدأ المالك التعديل،
   // فلا يحفظ المالك القيم الافتراضية فوق إعداداته
   const touched = useRef(false), key0 = JSON.stringify([st.price_source, st.iqw_interval, st.iqw_override_h, st.iqw_license, ss.review]);

@@ -82,7 +82,7 @@ export type Need = { text: string; tag: string; tone: 'bad' | 'warn' | 'info'; t
 export function needs(s: State, now = Date.now()): Need[] {
   const role = s.auth?.user.role, owner = role === 'owner', acc = role === 'accountant', out: Need[] = [];
   const st = obj(s.st), si = obj(st.iqw_status);
-  if (owner && si.pending && obj(si.pending).review) out.push({ text: t('home_m.24'), tag: t('home_m.9'), tone: 'warn', to: '/price-source' }); // 0026: «مراجعة قبل الاعتماد»
+  if (owner && si.pending && obj(si.pending).review) out.push({ text: t('home_m.24'), tag: t('home_m.9'), tone: 'warn', to: '/price-source' }); // 0027: «مراجعة قبل الاعتماد»
   else if (owner && si.pending) out.push({ text: t('home_m.8'), tag: t('home_m.9'), tone: 'bad', to: '/price-source' });
   else if (owner && st.price_source === 'iqwealth' && si.ok === false && si.msg) out.push({ text: t('home_m.10') + ' ' + String(si.msg) + ' ' + t('home_m.11'), tag: t('home_m.12'), tone: 'warn', to: '/price-source' });
   for (const a of dueAmanat(s, now)) {
