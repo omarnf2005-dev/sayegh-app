@@ -10,7 +10,7 @@ const {open}=require('../db'),{createApp}=require('../server'),{totp}=require('.
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
 const DIST=path.join(__dirname,'..','web','dist-e2e');
-const CSP="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
+const CSP="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
 
 const {cspWatch}=require('./csp-watch.js');
 
@@ -27,7 +27,7 @@ const {cspWatch}=require('./csp-watch.js');
   add('<img src="https://evil.example/a.png">');add('<iframe></iframe>');const s=d.createElement('script');s.textContent='1';d.body.appendChild(s);
   const s2=d.createElement('script');s2.src='https://evil.example/a.js';d.body.appendChild(s2);
   w.eval('1');new w.Function('return 1');w.setTimeout('1',0);w.fetch('https://evil.example/x');
-  const ok=d.createElement('div');ok.innerHTML='<img src="blob:x"><img src="data:image/png;base64,AA=="><link rel="stylesheet" href="https://fonts.googleapis.com/css2?f=1"><a href="/app/admin">x</a><script src="/app/assets/a.js"></script>';d.body.appendChild(ok);
+  const ok=d.createElement('div');ok.innerHTML='<img src="blob:x"><img src="data:image/png;base64,AA=="><link rel="stylesheet" href="/app/assets/a.css"><a href="/app/admin">x</a><script src="/app/assets/a.js"></script>';d.body.appendChild(ok);
   await wait(50);
   for(const k of ['handler b onclick','javascript: a','style element','stylesheet from https://evil.example/a.css','image from https://evil.example/a.png','iframe','inline script','script from https://evil.example/a.js','eval','new Function','setTimeout string','fetch to https://evil.example/x'])assert.ok(v.includes(k),'the watcher catches '+k+' ('+v.join(' | ')+')');
   assert.equal(v.length,12,'and nothing allowed: '+v.join(' | '));dom.window.close()}

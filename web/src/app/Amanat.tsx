@@ -17,6 +17,8 @@ import { g } from './items.ts';
 import { changed, hasRead, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
 import { t } from '../i18n/t.ts';
+import { useReadPhase } from './read-state.ts';
+import { Skeleton } from '../ui/Skeleton.tsx';
 
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
 const IN = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3 text-ink';
@@ -107,6 +109,7 @@ function Row({ a, write, onNote }: { a: Amanah; write: boolean; onNote: (n: { to
 export function Amanat() {
   // المحاسب يرى ولا يكتب، ولا كتابة قبل أن يقرأ الجهاز حالة المتجر (قاعدة الشاشات، مراجعة المنسّق على #248)
   const s = useStored(), write = s.auth?.user.role !== 'accountant' && hasRead(s);
+  const phase = useReadPhase(s); // U1: هيكل حتى أول قراءة، لا أصفار
   const [f, setF] = useState<Form>(() => emptyForm()), [open, setOpen] = useState(() => new URLSearchParams(location.search).get('add') === '1'); // M3.5.4: «استلام أمانة» في الرئيسية يفتح النموذج على الهاتف
   const [err, setErr] = useState(''), [note, setNote] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null), [done, setDone] = useState<{ p: Payload; t: number } | null>(null);
   const gr = groups(s), set = (x: Partial<Form>) => { setF((y) => ({ ...y, ...x })); setErr(''); };
@@ -137,10 +140,11 @@ export function Amanat() {
           <div className="flex items-center gap-2.5">
             <div className="flex-1">
               <h1 className="text-screen font-extrabold">{t('amanat.21')}</h1>
-              <p className="text-[13px] text-muted num">{sub} {t('amanat.22')}</p>
+              <p className="text-[13px] text-muted num">{phase === 'loading' ? <span aria-hidden="true" className="skel inline-block h-3 w-40" /> : <>{sub} {t('amanat.22')}</>}</p>
             </div>
             {write ? <Button write tone="primary" aria-expanded={open} aria-controls="am_f" onClick={() => setOpen(!open)} className="min-h-[44px] md:hidden">{t('amanat.23')}</Button> : null}
           </div>
+          {phase === 'loading' ? <Skeleton kind="cards" /> : <>
           {!hasRead(s) ? <Alert tone="warn">{t('amanat.24')}</Alert> : null}
           {note ? <Alert tone={note.tone}>{note.text}</Alert> : null}
           <div className={'grid gap-4 md:items-start ' + (write ? 'md:grid-cols-[minmax(0,1fr)_360px]' : '')}>
@@ -176,6 +180,7 @@ export function Amanat() {
               </section>
             ) : null}
           </div>
+          </>}
         </>
       )}
     </AppShell>

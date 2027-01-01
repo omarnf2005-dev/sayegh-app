@@ -130,13 +130,13 @@ export function AppShell({ section, children }: { section: string; children: Rea
         </div>
       </nav>
       <div className="flex min-w-0 flex-1 flex-col pb-[76px] md:pb-0">
-        <header className="flex min-h-16 flex-wrap items-center gap-3.5 border-b border-line px-4 py-2 md:px-6">
+        <header className="flex min-h-16 items-center gap-3.5 border-b border-line px-4 py-2 md:flex-wrap md:px-6">{/* U2 (م2): سطر واحد على الهاتف */}
           <p className="font-brand text-[30px] leading-none text-gold-ink md:hidden">{t('brand')}</p>
-          <div className="min-w-0"><b className="text-title">{st.name || ''}</b>{myBr ? <span className="text-[13px] text-muted"> · {myBr.name}</span> : null}</div>
+          <div className="min-w-0 truncate"><b className="text-title">{st.name || ''}</b>{myBr ? <span className="text-[13px] text-muted"> · {myBr.name}</span> : null}</div>
           <div className="flex-1" />
           {p21 ? (
             <Link to="/prices" className="inline-flex items-center gap-2 rounded-full border border-line bg-card px-3.5 py-1 text-[14px] text-ink no-underline">
-              <span className="text-muted">{t('shell.k21')}</span><b className="num">{fmt(p21)}</b><span className="text-muted">{CUR}{t('shell.per_g')}</span>
+              <span className="text-muted">{t('shell.k21')}</span><b className="num">{fmt(p21)}</b><span className="text-muted max-md:hidden">{CUR}{t('shell.per_g')}</span>
             </Link>
           ) : null}
           <Bell sid={auth.store_id} />

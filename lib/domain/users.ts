@@ -15,6 +15,7 @@ const need = (c?: any, m?: any) => { if (!c) throw new Reject('INVALID', m); };
 // (نقلاً لا حذفاً)، ويستوردها هذا الملف ويعيد تصديرها بالأسماء نفسها
 import { hashPw, passwordMatches } from '../auth/password.ts';
 import { guardKeys, isLocked, recordFail, clearPair, acctKey } from '../auth/guard.ts'; // FX.5b: لكل IP ولكل زوج في القاعدة، وFX.5c: ولكل حساب
+import { needed as turnstileNeeded } from '../auth/turnstile.ts'; // ENG-M9
 import { b32enc, b32dec, totp, verifyTotp, isSealed, sealSeed, seedOk } from '../auth/totp.ts'; // FX.7: seedOk وsealSeed للبذرة المشفَّرة
 import { sessionLive } from '../auth/token.ts'; // FX.6: إصدار الجلسة
 
@@ -82,7 +83,7 @@ async function register(db?: any, body?: any, ip: any = null) {
   need(name.length >= 2 && name.length <= 60, NAME_LEN);
   need(pw.length >= 8, srv('auth.password_len'));
   need(body.password_confirm === undefined || body.password_confirm === pw, srv('auth.password_confirm'));
-  need(!email || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email), srv('auth.email_invalid'));
+  need(!email || (email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)), srv('auth.email_invalid')); // M7: الطول أولاً (254، حد RFC 5321)، فالتعبير تربيعي على نص طويل
   if (await nameTaken(db, store)) throw new Reject('NAME_TAKEN', srv('auth.store_name_taken'));
   const docs = await legalRequired(db, body), sid = await createStore(db, store, name, pw, { email: email || null });
   if (docs.length) await withStoreTx(db, sid, null, (t?: any) => recordLegal(db, sid, docs, t, ip));
@@ -91,11 +92,16 @@ async function register(db?: any, body?: any, ip: any = null) {
 
 // صفوف users تُقرأ بأعمدة مسمّاة لا بـ *: جدول PostgreSQL فيه عمود seq (بديل rowid) لا يوجد في SQLite (M1.2b، PR F)
 // دخول بالاسم وكلمة المرور (وبالتحقق الثنائي إن كان مفعّلاً). تُرجع { choose } أو { user, storeName }
-async function login(db?: any, _fails?: any, body?: any, ip?: any) { // _fails: لم يعد يُقرأ منذ FX.5c (العدّاد في القاعدة)، ويبقى في التوقيع لمستدعيه
+async function login(db?: any, _fails?: any, body?: any, ip?: any, captcha: { on: boolean; verify: (token: unknown) => Promise<boolean> } | undefined = undefined) { // ENG-M9: captcha من المسار حين يكون Turnstile مفعّلاً // _fails: لم يعد يُقرأ منذ FX.5c (العدّاد في القاعدة)، ويبقى في التوقيع لمستدعيه
   // ip: عنوان الطلب (FX.5b)، وبلا عنوان لا عدّاد للعنوان ولا للزوج
   const ref = normName(body.store_id), name = String(body.name || '').trim(), key = ref.toLowerCase() + '|' + name;
   const gk = [acctKey(key), ...guardKeys(ip, key)]; // FX.5c: عدّاد الحساب في القاعدة (كان في الـ Map)، ومعه العنوان والزوج (FX.5b)
   if (await isLocked(db, gk, Date.now())) throw new Reject('LOCKED', srv('auth.locked')); // قبل كلفة scrypt
+  // ENG-M9: بعد محاولات فاشلة لهذا الحساب يُطلب رمز Turnstile قبل مطابقة كلمة المرور، ورمز مرفوض محاولة فاشلة كغيرها
+  if (captcha && captcha.on && await turnstileNeeded(db, gk)) {
+    if (!body.captcha) throw new Reject('CAPTCHA_REQUIRED', srv('auth.captcha_required'));
+    if (!(await captcha.verify(body.captcha))) { await recordFail(db, gk, Date.now()); throw new Reject('CAPTCHA_INVALID', srv('auth.captcha_invalid')); }
+  }
   // اسم المتجر قد يتكرر في بيانات قديمة: نطابق كلمة المرور في كل المتاجر المحتملة بدل رفض الدخول
   // FX.5c: العدّ زيادة ذرّية في القاعدة (recordFail)، فلا تضيع زيادة بين محاولتين متوازيتين، ويُفحص القفل ثانيةً بعد المطابقة
   const rows = [];
