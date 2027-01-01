@@ -49,7 +49,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.deepEqual([want.customer,want.cust_id],[{name:'سارة محمود',id_no:'ID-778'},cu]);
  s.w.__off=true;await s.press(s.done());assert.ok(await until(()=>/فاتورة بيع/.test(s.text())));const op=s.stored().outbox.at(-1);
  assert.equal(s.$('#rc_br'),null,'one branch: no branch line');
- assert.deepEqual([op.type,op.payload],['sale',{...want,verify_token:op.payload.verify_token}]);assert.match(op.payload.verify_token,/^[0-9a-f]{32}$/);assert.ok(/الزبون: سارة محمود/.test(s.text())&&/الهوية: ID-778/.test(s.text()),'the customer on the receipt');
+ assert.deepEqual([op.type,op.payload],['sale',{...want,verify_token:op.payload.verify_token,quote:op.payload.quote}]);{const q=op.payload.quote,inv=s.stored().invL.find(v=>v.op_id===op.op_id);assert.ok(q&&inv&&q.total===inv.total&&inv.lines.every(l=>q.lines[l.item.id].gp===l.gp&&q.lines[l.item.id].stamp===l.stamp),'H2: the receipt\'s figures ride with the sale');}assert.match(op.payload.verify_token,/^[0-9a-f]{32}$/);assert.ok(/الزبون: سارة محمود/.test(s.text())&&/الهوية: ID-778/.test(s.text()),'the customer on the receipt');
  // 2) الشكر للمالك: wa.queue ثم wa.mark ورابط wa.me
  const q0=s.stored().outbox.length;await s.press(s.btn('شكر عبر واتساب'));assert.ok(await until(()=>s.stored().outbox.length===q0+2));
  const [wq,wm]=s.stored().outbox.slice(-2);assert.deepEqual([wq.type,wq.payload.cust_id,wq.payload.phone,wq.payload.kind,wm.type,wm.payload],['wa.queue',cu,'9647701112233','thanks','wa.mark',{id:wq.payload.id,status:'opened'}]);

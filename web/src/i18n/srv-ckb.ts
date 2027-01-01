@@ -82,6 +82,8 @@ export const ckb: Readonly<Record<string, string>> = {
   'ops.card_bank_invalid': 'بانک یان ئامێر: یەک دێڕ تا 40 پیت بێ HTML',
   'ops.card_last4': 'تەنها دوایین 4 ژمارەی کارتەکە بنووسە',
   'ops.verify_token_invalid': 'کۆدی پشتڕاستکردنەوەی پسوولە دروست نییە',
+  'ops.price_unknown': 'نرخی گرامی عەیاری {k} لە پسوولەکەدا لەگەڵ هیچ نرخێکی تۆمارکراوی دوکان پێش کاتی فرۆشتن ناگونجێت',
+  'ops.quote_mismatch': 'بڕی پسوولەکە لەگەڵ کۆی بڕگەکانی ناگونجێت',
   'ops.card_only': 'زانیاریی کارت تەنها بۆ پارەدان بە کارتە',
   'ops.display_invalid': 'شێوەی پیشاندان دروست نییە',
   'ops.due_required': 'بەرواری وادە پێویستە',
