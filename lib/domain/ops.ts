@@ -26,6 +26,9 @@ const ROLE_OPS: Rec = {
 };
 const COMPLIANCE = new Set(['RIBA_DEFERRED', 'NOT_RECEIVED', 'CARD_REF', 'ITEM_UNAVAILABLE', 'SCRAP_IN_SALE', 'NETTING', 'AML_ID_REQUIRED', 'EXCHANGE_REF']);
 const ID_RE = /^[\w-]{6,80}$/;
+// M11 (المراجعة الهندسية 2027-01-01): غير المالك يعمل على قطع فرعه وحده، كما في sale وsale.return، بالرفض والرسالة نفسيهما
+const otherBranch = (c: any, it: any): boolean => c.role !== 'owner' && (it.branch_id || 'main') !== c.branch;
+const needOwnBranch = (c: any, it: any): void => { if (otherBranch(c, it)) throw new Reject('WRONG_BRANCH', srv('ops.item_other_branch')); };
 // M3.4c.0: مقاسات الملصقات وأنواع الرمز، كما في web/src/labels/sizes.ts (يطابقها اختبار test-pg/labels.test.js)
 const LABEL_SIZES = ['72x10', '40x25', '50x30'], LABEL_CODES = ['auto', 'code128', 'qr'];
 // INV.1: «معلومات الفاتورة» (أجوبة المالك 1 إلى 4 و8 و22 و25، 2026-12-29): كل نص اختياري، ويُطبع حين يُكتب ويُظهر.
@@ -181,6 +184,7 @@ const H: Rec = {
   },
   async 'item.stamp'(c?: any, p?: any) {
     const it = await getItem(c.db, c.store, p.item_id, c.tx); if (!it) throw new Reject('NOT_FOUND', srv('common.item_not_found'));
+    needOwnBranch(c, it); // M11
     if (!String(p.stamp_no || '').trim()) throw bad(srv('ops.tag_required'));
     await c.tx.run('UPDATE items SET stamped=1,stamp_no=?,ver=ver+1,updated_at=? WHERE id=? AND store_id=?', [String(p.stamp_no).trim(), c.t, it.id, c.store]);
     await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, it.id, c.tx)), c.tx);
@@ -226,8 +230,11 @@ const H: Rec = {
   },
   async 'item.setstatus'(c?: any, p?: any) {
     const it = await getItem(c.db, c.store, p.item_id, c.tx); if (!it) throw new Reject('NOT_FOUND', srv('common.item_not_found'));
+    needOwnBranch(c, it); // M11
     if (!E.HOLD_STATUSES.includes(p.status)) throw bad(srv('common.status_invalid'));
     if (!E.HOLD_STATUSES.includes(it.status)) throw new Reject('ITEM_UNAVAILABLE', srv('ops.status_locked'));
+    // M14: قطعة في أمر ورشة مفتوح لا تُعاد بتغيير الحالة (كانت تُباع ثم «تُستهلك» عند الاستلام)؛ تخرج بالاستلام وحده
+    if ((await c.tx.all("SELECT item_ids FROM work_orders WHERE store_id=? AND status!='received' ORDER BY id", [c.store])).some((o: any) => jparse(o.item_ids, []).includes(it.id))) throw new Reject('ITEM_UNAVAILABLE', srv('ops.status_locked'));
     const note = p.status === 'جديد' ? '' : String(p.note || '').slice(0, 120);
     // 3b PR 3 (القرار 31-ب، L6): الحارس يكرّر الفحص السابق (الحالة الحالية من حالات الحجز)، والصفر يعطي الرفض نفسه
     const up = await c.tx.run('UPDATE items SET status=?,note=?,ver=ver+1,updated_at=? WHERE id=? AND store_id=? AND status IN (?,?,?)', [p.status, note, c.t, it.id, c.store, ...E.HOLD_STATUSES]);
@@ -257,6 +264,7 @@ const H: Rec = {
   async 'amanah.return'(c?: any, p?: any) {
     const a = await c.tx.one('SELECT * FROM amanat WHERE store_id=? AND item_id=? AND returned_at IS NULL', [c.store, p.item_id]);
     if (!a) throw new Reject('NOT_FOUND', srv('ops.amanah_missing'));
+    const ai = await getItem(c.db, c.store, a.item_id, c.tx); if (ai) needOwnBranch(c, ai); // M11
     const up = await c.tx.run('UPDATE amanat SET returned_at=?,returned_by=? WHERE item_id=? AND store_id=? AND returned_at IS NULL', [c.t, c.user, a.item_id, c.store]);
     if (Number(up.changes) !== 1) throw new Reject('NOT_FOUND', srv('ops.amanah_missing')); // 3b PR 3 (L6): الرفض نفسه للفحص السابق
     await c.tx.run("UPDATE items SET status='مُسلَّمة',note=?,ver=ver+1,updated_at=? WHERE id=? AND store_id=?", ['سُلِّمت للزبون ' + a.customer, c.t, a.item_id, c.store]);
@@ -354,6 +362,7 @@ const H: Rec = {
     const names = [];
     for (const id of ids) {
       const it = await getItem(c.db, c.store, id, c.tx); if (!it) throw new Reject('NOT_FOUND', srv('common.item_not_found'));
+      needOwnBranch(c, it); // M11
       await c.tx.run('INSERT INTO item_labels(store_id,item_id,t,by,n) VALUES(?,?,?,?,1) ON CONFLICT(store_id,item_id) DO UPDATE SET t=excluded.t,by=excluded.by,n=item_labels.n+1', [c.store, id, c.t, c.user]);
       names.push(it.name);
     }
