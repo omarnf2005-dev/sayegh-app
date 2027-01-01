@@ -67,11 +67,28 @@ function Table({ head, rows, label }: { head: string[]; rows: ReactNode[][]; lab
     </div>
   );
 }
+/** U3 (م8): «تقرير الشراء الأسبوعي» على الشاشة منسقاً من نصه نفسه: سطر *عنوان* عنوان قسم، وأسطر «• …» قائمة، والباقي فقرات. والنص الخام
+ *  بنجومه يبقى لزر «إرسال إلى واتساب» و«نسخ النص» كما كان. */
+function WeeklyText({ text }: { text: string }) {
+  const out: ReactNode[] = [];
+  let list: string[] = [];
+  const flush = () => { if (list.length) { out.push(<ul key={out.length} className="ms-4 list-disc">{list.map((x, i) => <li key={i}>{x}</li>)}</ul>); list = []; } };
+  for (const raw of text.split('\n')) {
+    const l = raw.trim();
+    if (!l) continue;
+    if (l.startsWith('• ')) { list.push(l.slice(2)); continue; }
+    flush();
+    const h = /^\*(.+)\*$/.exec(l);
+    out.push(h ? <h3 key={out.length} className="mt-2 font-extrabold">{h[1]}</h3> : <p key={out.length}>{l}</p>);
+  }
+  flush();
+  return <div id="an_wkt" className="flex flex-col gap-1 rounded-ctl border border-line bg-bg p-3 text-[14px]">{out}</div>;
+}
 function Bar({ label, v, max, text }: { label: string; v: number; max: number; text: string }) {
   return (
     <li className="flex items-center gap-2.5 text-[14px]">
       <span className="w-[110px] shrink-0">{label}</span>
-      <span className="min-w-[80px] flex-1"><i aria-hidden="true" className="block h-3.5 rounded-full bg-gold" style={{ width: barPct(v, max) + '%' }} /></span>
+      <span className="min-w-[80px] flex-1"><i aria-hidden="true" className="block h-3.5 rounded-full bg-chart" style={{ width: barPct(v, max) + '%' }} /></span>
       <span className="num min-w-[90px] text-end text-[13px]">{text}</span>
     </li>
   );
@@ -101,7 +118,7 @@ function Dashboard({ a, owner, cur }: { a: An; owner: boolean; cur: string }) {
         {box(t('analytics.12'), String(c.anomalies), '')}
       </section>
       <Card title={t('analytics.13')} id="an_wk">
-        <p id="an_wkt" className="whitespace-pre-wrap rounded-ctl border border-line bg-bg p-3 text-[14px]">{a.weekly.text}</p>
+        <WeeklyText text={a.weekly.text} />
         <div className="no-print mt-2 flex flex-wrap gap-2">
           {owner ? <Button write tone="primary" onClick={send} aria-describedby={msg && !msg.ok ? 'an_wkm' : undefined}>{t('analytics.14')}</Button> : null}
           <Button onClick={() => void copy()}>{t('analytics.15')}</Button>
@@ -296,12 +313,12 @@ function Charts({ a, cur }: { a: An; cur: string }) {
       </div>
       <Card title={t('analytics.128')} id="vz_ht">
         <div className="overflow-x-auto">
-          <svg id="svg_heat" ref={heatRef} xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby="vz_ht" direction="ltr" style={{ width: '100%', minWidth: Math.min(W, 620) + 'px' }}>
-            {h.months.map((m, i) => <text key={m.m} x={110 + i * cw + cw / 2} y={24} textAnchor="middle" fontSize={10} fill="var(--color-ink)">{m.m.slice(2)}</text>)}
+          <svg id="svg_heat" ref={heatRef} xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby="vz_ht" direction="ltr" style={{ width: W + 'px', maxWidth: 'none' }}>
+            {h.months.map((m, i) => <text key={m.m} x={110 + i * cw + cw / 2} y={24} textAnchor="middle" fontSize={12} fill="var(--color-ink)">{m.m.slice(2)}</text>)}
             {h.cats.map((c, r) => (
               <g key={c}>
-                <text x={104} y={40 + r * ch + 17} textAnchor="end" fontSize={11} fill="var(--color-ink)">{catName(c)}</text>
-                {h.months.map((m, i) => { const v = h.value(m, c); return <rect key={m.m} x={110 + i * cw} y={34 + r * ch} width={cw - 3} height={ch - 3} rx={4} fill="var(--color-gold)" opacity={h.opacity(v)}><title>{t('analytics.129', { m: m.m, c, v })}</title></rect>; })}
+                <text x={104} y={40 + r * ch + 17} textAnchor="end" fontSize={12} fill="var(--color-ink)">{catName(c)}</text>
+                {h.months.map((m, i) => { const v = h.value(m, c); return <rect key={m.m} x={110 + i * cw} y={34 + r * ch} width={cw - 3} height={ch - 3} rx={4} fill="var(--color-chart)" opacity={h.opacity(v)}><title>{t('analytics.129', { m: m.m, c, v })}</title></rect>; })}
               </g>
             ))}
           </svg>
@@ -311,18 +328,19 @@ function Charts({ a, cur }: { a: An; cur: string }) {
           rows={h.cats.map((c) => { const vs = h.months.map((m) => h.value(m, c)), top = vs.indexOf(Math.max(...vs)); return [catName(c), g(vs.reduce((x, y) => x + y, 0)), h.months[top] && vs[top] ? h.months[top]!.m + ' · ' + g(vs[top]!) + ' ' + t('analytics.7') : '—']; })} />
       </Card>
       <Card title={t('analytics.133')} id="vz_wt">
-        <svg id="svg_wf" ref={wfRef} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 130" role="img" aria-labelledby="vz_wt" direction="ltr" style={{ width: '100%', maxWidth: '520px' }}>
+        <div className="overflow-x-auto"><svg id="svg_wf" ref={wfRef} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 130" role="img" aria-labelledby="vz_wt" direction="ltr" style={{ width: '500px', maxWidth: 'none' }}>
           {wf.map(([l, v, base], i) => {
             const y = 20 + i * 38, x0 = base ? (base + v) / mw : 0, w = Math.abs(v) / mw, left = Math.min(x0, (base + v) / mw);
             return (
               <g key={l}>
                 <text x={4} y={y + 14} fontSize={12} fill="var(--color-ink)">{l}</text>
-                <rect x={110 + left * 300} y={y} width={Math.max(2, w * 300)} height={22} rx={4} fill={v < 0 ? 'var(--color-bad)' : i === 2 ? 'var(--color-ok)' : 'var(--color-gold)'} />
-                <text x={116 + (left + w) * 300} y={y + 15} fontSize={11} fill="var(--color-ink)">{f(Math.abs(v))}</text>
+                <rect x={110 + left * 300} y={y} width={Math.max(2, w * 300)} height={22} rx={4} fill={v < 0 ? 'var(--color-bad)' : i === 2 ? 'var(--color-ok)' : 'var(--color-chart)'} />
+                {/* U3 (م9): الرقم بعد الشريط دائماً، والإطار أعرض (500) فيتسع لأطول مبلغ، وبحجم ثابت 12 بكسل لا يُصغَّر مع الرسم */}
+                <text x={116 + (left + w) * 300} y={y + 15} fontSize={12} fill="var(--color-ink)">{f(Math.abs(v))}</text>
               </g>
             );
           })}
-        </svg>
+        </svg></div>
         <p className="text-[13px] text-muted">{t('analytics.134')} {money(fl.wage, cur)}.</p>
         {png(wfRef, 'waterfall')}
         <Table label={t('analytics.135')} head={[t('analytics.136'), t('analytics.137')]} rows={[[t('analytics.121'), money(fl.revenue, cur)], [t('analytics.138'), money(fl.cost, cur)], [t('analytics.134'), money(fl.wage, cur)], [t('analytics.139'), money(fl.profit, cur)]]} />
@@ -330,15 +348,15 @@ function Charts({ a, cur }: { a: An; cur: string }) {
       <Card title={t('analytics.140')} id="vz_yt">
         {yy.length ? (
           <>
-            <svg id="svg_yoy" ref={yoyRef} xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${14 + yy.length * 50} 130`} role="img" aria-labelledby="vz_yt" direction="ltr" style={{ width: '100%', maxWidth: '560px' }}>
+            <div className="overflow-x-auto"><svg id="svg_yoy" ref={yoyRef} xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${14 + yy.length * 50} 130`} role="img" aria-labelledby="vz_yt" direction="ltr" style={{ width: (14 + yy.length * 50) + 'px', maxWidth: 'none' }}>
               {yy.map((x, i) => (
                 <g key={x.m}>
                   <rect x={14 + i * 50} y={110 - (x.prev_total / my) * 90} width={18} height={(x.prev_total / my) * 90} fill="var(--color-muted)" />
-                  <rect x={33 + i * 50} y={110 - (x.total / my) * 90} width={18} height={(x.total / my) * 90} fill="var(--color-gold)" />
-                  <text x={33 + i * 50} y={124} textAnchor="middle" fontSize={9} fill="var(--color-ink)">{x.m.slice(2)}</text>
+                  <rect x={33 + i * 50} y={110 - (x.total / my) * 90} width={18} height={(x.total / my) * 90} fill="var(--color-chart)" />
+                  <text x={33 + i * 50} y={124} textAnchor="middle" fontSize={12} fill="var(--color-ink)">{x.m.slice(2)}</text>
                 </g>
               ))}
-            </svg>
+            </svg></div>
             {png(yoyRef, 'yoy')}
             <Table label={t('analytics.141')} head={[t('analytics.54'), t('analytics.55'), t('analytics.56'), t('analytics.57')]} rows={yy.map((x) => [x.m, f(x.total), f(x.prev_total), g(x.change) + '%'])} />
           </>
