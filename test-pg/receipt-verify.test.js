@@ -2,7 +2,7 @@
 // L.13.3a (docs/migration-plan.md «17. L»؛ خطة المنسّق 2026-12-31، /mnt/project-files/plans/receipt-qr-plan.md): رمز التحقق من الإيصال
 // (0024_verify_token.sql وdb.js) وصفحته العامة /r/<رمز> (lib/api/public.ts). منفصل عن npm test (الـ 412 كما هي). يثبت:
 //  1. على PostgreSQL وSQLite (جديدة وقديمة تُرقّى): العمودان يقبلان الفراغ، والفهرس الفريد حين يُكتب الرمز؛
-//  2. البيع وشراء الكسر والمرتجع: رمز الجهاز يُحفظ كما هو، وبلا رمز يصنعه الخادم، والمشوّه مرفوض برسالة لها رمزها، والمكرّر مرفوض؛
+//  2. البيع وشراء الكسر والمرتجع: رمز الجهاز يُحفظ كما هو، وبلا رمز يصنعه الخادم، والمشوّه مرفوض برسالة لها رمزها، والمكرّر يُحفظ برمز جديد (M13)؛
 //     و/invoices?op=1 يعيده لإعادة الطباعة؛
 //  3. الصفحة: المتجر والفرع والرقم والتاريخ بتوقيت بغداد والقطع والإجمالي والحالة (سارٍ، أُرجع منه جزء، أُرجع كاملاً، استُعمل في استبدال)،
 //     بلا اسم الزبون ولا هاتفه ولا هويته ولا البائع ولا الدفع؛ وجواب واحد لرمز مجهول أو مشوّه؛ و429 بعد 30 طلباً في الدقيقة؛ وnoindex
@@ -88,7 +88,7 @@ const results = (s) => C.load(s);
 const q1 = (x, sql, p = []) => x.db.prepare(sql).get(...p), qa = (x, sql, p = []) => x.db.prepare(sql).all(...p);
 const PUB = require('../lib/i18n/pub.ts');
 
-test('the sale, the scrap sheet and the return keep the device\'s code, the server makes one when none comes, and a bad or repeated one is refused', async () => {
+test('the sale, the scrap sheet and the return keep the device\'s code, the server makes one when none comes, a bad one is refused, and a repeated one gets a fresh code (M13)', async () => {
   const x = await shop();
   try {
     const t1 = tokenOf(), sale = C.enqueue(x.s, 'sale', { item_ids: [x.ids.ring, x.ids.neck], pay: 'cash', received: true, cust_id: x.cid, verify_token: t1 });
@@ -116,10 +116,14 @@ test('the sale, the scrap sheet and the return keep the device\'s code, the serv
       assert.equal(rej.key, 'ops.verify_token_invalid');
     }
     assert.equal((q1(x, "SELECT COUNT(*) n FROM invoices WHERE type='scrap'")).n, 1, 'nothing written for a bad code');
-    // a repeated code: the unique index refuses it, and nothing is written
+    // a repeated code (M13): the sheet is kept under a fresh code from the server, not refused for good
     const dup = C.enqueue(x.s, 'scrap.buy', { w: 1, k: 21, price: 111000, received: true, verify_token: kt });
-    assert.equal((await C.pushAll(x.s, x.api)).applied, 0);
-    assert.equal((q1(x, 'SELECT COUNT(*) n FROM invoices WHERE id=?', ['inv-' + dup.op_id])).n, 0);
+    C.update(x.s, (st) => { st.invL.unshift({ op_id: dup.op_id, type: 'scrap', verify_token: kt }); });
+    assert.equal((await C.pushAll(x.s, x.api)).applied, 1);
+    const fresh = (q1(x, 'SELECT verify_token FROM invoices WHERE id=?', ['inv-' + dup.op_id])).verify_token;
+    assert.match(fresh, /^[0-9a-f]{32}$/);
+    assert.notEqual(fresh, kt);
+    assert.equal(C.load(x.s).invS.find((e) => e.op_id === dup.op_id).verify_token, fresh, 'the device takes the new code for reprinting');
     // the invoice list for reprinting carries the code, and the return's
     const list = await x.call('GET', '/invoices?op=1', null, x.r.token);
     const row = list.rows.find((q) => q.op_id === sale.op_id);

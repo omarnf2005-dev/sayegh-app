@@ -60,13 +60,25 @@ const STAMP_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/, MA
 const sha = (s?: any) => crypto.createHash('sha256').update(s).digest('hex');
 const bad = (m?: any) => new Reject('INVALID', m);
 // L.13.3 (0024_verify_token.sql): رمز التحقق من الإيصال، 128 بتاً عشوائياً بـ 32 حرفاً ست عشرياً، يصنعه الجهاز فتحمله الورقة المطبوعة دون
-// اتصال، أو الخادم حين لا يرسله التطبيق (نسخة أقدم). ويُكتب مرة عند الإدراج، والفهرس الفريد يرفض المكرّر
+// اتصال، أو الخادم حين لا يرسله التطبيق (نسخة أقدم). ويُكتب مرة عند الإدراج، والمكرّر يأخذ رمزاً جديداً من الخادم (M13، insertVerified)
 const VERIFY_RE = /^[0-9a-f]{32}$/;
 function verifyToken(p?: any): string {
   if (p.verify_token === undefined || p.verify_token === null) return crypto.randomBytes(16).toString('hex');
   if (typeof p.verify_token !== 'string' || !VERIFY_RE.test(p.verify_token)) throw bad(srv('ops.verify_token_invalid'));
   return p.verify_token;
 }
+// M13 (المراجعة الهندسية 2027-01-01): الرمز فريد على مستوى المنصة، ويختاره الجهاز. فمتجر يسجّل رمز إيصال متجر آخر قبل مزامنته كان يجعل بيع
+// ذلك المتجر مرفوضاً للأبد (والرفض محفوظ بمعرّف العملية). الآن يُجرَّب الإدراج في نطاق متداخل (SAVEPOINT)، وعند التكرار يُعاد مرة واحدة برمز
+// جديد من الخادم فيُحفظ المستند ولا يضيع، ويعود الرمز الجديد في النتيجة (verify_token) فيأخذه الجهاز لإعادة الطباعة. وتكرار سببه غير الرمز
+// (معرّف المستند نفسه) يفشل في الإعادة أيضاً فيُرفض كما كان. يعيد الرمز الذي حُفظ.
+async function insertVerified(tx?: any, sql?: any, params?: any[], message?: any): Promise<string> {
+  const at = params!.length - 1;
+  try { await tx.tx((g?: any) => g.run(sql, params)); return params![at]; } catch (e) { if (dbErrorKind(e) !== 'unique') throw e; }
+  const again = params!.slice(); again[at] = crypto.randomBytes(16).toString('hex');
+  await insertScoped(tx, sql, again, message);
+  return again[at];
+}
+const reissued = (vt: string, used: string) => (vt === used ? {} : { verify_token: used }); // M13: الرمز الجديد حين تغيّر
 const SOLD_RACE = Symbol('3b: حارس البيع'); // علامة داخلية لنطاق حارس البيع المتداخل (sale)، لا تخرج منه
 // M1.2b-H3: the existence checks of the handlers are scoped by store_id, and the SQLite schema still has a global PRIMARY KEY(id).
 // An id that another store already uses therefore passes the check and reaches the INSERT; a UNIQUE violation there is a clean
@@ -464,7 +476,7 @@ const H: Rec = {
     } catch (e) { if (e !== SOLD_RACE) throw e; }
     if (lost) { const m = srv('ops.sold_already', { names: lost.name }); return { status: 'conflict', reason: 'ITEM_ALREADY_SOLD', message: String(m), ...srvFields(m) }; }
     const no = await docNo(c, 'S', branch);
-    await insertScoped(c.tx, 'INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,card_no,received,customer,ex_ref,device,cust_id,branch_id,aml_flag,print_mode,card_bank,card_last4,recorded_at,verify_token) VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?)',
+    const vtUsed = await insertVerified(c.tx, 'INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,card_no,received,customer,ex_ref,device,cust_id,branch_id,aml_flag,print_mode,card_bank,card_last4,recorded_at,verify_token) VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?)',
       ['inv-' + c.op.op_id, c.store, no, 'sale', c.t, c.user, JSON.stringify(lines), total, p.pay, p.card_no || null, p.customer ? JSON.stringify(p.customer) : null, exNo ? exNo.no : null, c.op.device || null, cid, branch, aml.reason, mode, cardBank && cardBank.trim(), last4, c.now, vt], srv('ops.verify_token_invalid')); // L.13.3: رمز مكرّر رفض نظيف لا خطأ داخلي
     await writeLines(c.tx, c.store, 'inv-' + c.op.op_id, lines);
     if (aml.flagged) await audit(c.db, c.store, c.user, 'تنبيه امتثال', `${no} · ${aml.reason} · ${total} ${st.currency} · بلا هوية الزبون (قاعدة الهوية معطّلة)`, c.t, c.tx);
@@ -480,7 +492,7 @@ const H: Rec = {
       if (posVerified) posVerified = Number((await c.tx.run('UPDATE pos_tx SET used_by=? WHERE store_id=? AND tx_id=? AND used_by IS NULL', [no, c.store, String(p.card_no)])).changes) === 1;
       if (!posVerified) await audit(c.db, c.store, c.user, 'قبض غير مؤكد', `POS غير مؤكد من المزوّد · ${no} · عملية ${p.card_no} · ${total}`, c.t, c.tx);
     }
-    return { status: 'applied', invoice_no: no, total, lines, pos_verified: posVerified };
+    return { status: 'applied', invoice_no: no, total, lines, pos_verified: posVerified, ...reissued(vt, vtUsed) };
   },
   async 'scrap.buy'(c?: any, p?: any) {
     E.checkNoNetting(p);
@@ -496,14 +508,14 @@ const H: Rec = {
     await c.tx.run("INSERT INTO items(id,store_id,name,w,k,origin,status,stamped,barcode,updated_at,added_at,branch_id) VALUES(?,?,?,?,?,?,?,1,?,?,?,?)",
       [id, c.store, 'كسر', p.w, p.k, E.SCRAP, E.SCRAP, 'KS' + no.slice(3), c.t, c.t, br]);
     const line = { item: itemOut(await getItem(c.db, c.store, id, c.tx)), gp: p.price, metal: total, wage: 0, stamp: 0, total };
-    await insertScoped(c.tx, 'INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,received,customer,device,cust_id,branch_id,aml_flag,recorded_at,verify_token) VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?)',
+    const vtUsed = await insertVerified(c.tx, 'INSERT INTO invoices(id,store_id,no,type,t,by,lines,total,pay,received,customer,device,cust_id,branch_id,aml_flag,recorded_at,verify_token) VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?)',
       ['inv-' + c.op.op_id, c.store, no, 'scrap', c.t, c.user, JSON.stringify([line]), total, 'cash', p.customer ? JSON.stringify(p.customer) : null, c.op.device || null, cid, br, aml.reason, c.now, vt], srv('ops.verify_token_invalid')); // L.13.3: رمز مكرّر رفض نظيف لا خطأ داخلي
     await writeLines(c.tx, c.store, 'inv-' + c.op.op_id, [line]);
     if (aml.flagged) await audit(c.db, c.store, c.user, 'تنبيه امتثال', `${no} · ${aml.reason} · ${total} د.ع · بلا هوية الزبون (قاعدة الهوية معطّلة)`, c.t, c.tx);
     await chg(c.db, c.store, 'item', line.item, c.tx);
     await chg(c.db, c.store, 'invoice', { no, type: 'scrap', t: c.t, total, pay: 'cash', by: c.user }, c.tx);
     await audit(c.db, c.store, c.user, 'شراء كسر', `${no} · ${p.w}غ عيار ${p.k} · ${total} د.ع`, c.t, c.tx);
-    return { status: 'applied', invoice_no: no, total, item_id: id };
+    return { status: 'applied', invoice_no: no, total, item_id: id, ...reissued(vt, vtUsed) };
   },
   // INV.4 (جواب المالك ق2، 2026-12-30): مرتجع البيع مستند جديد برقم R من عدّاد فرع الفاتورة وسنة بغداد، ولا يمسّ الفاتورة ولا بنودها.
   // يردّ المحل مبالغ القطع المرتجعة كما بيعت نقداً الآن، ويجوز بعض قطع الفاتورة دون بعض، كل قطعة كاملة ولمرتجع واحد. والقطع تعود «جديد».
@@ -525,7 +537,7 @@ const H: Rec = {
     if (!Number.isSafeInteger(total) || total < 0) throw bad(srv('ops.return_amount_invalid'));
     const vt = verifyToken(p);
     const id = 'ret-' + c.op.op_id, no = await docNo(c, 'R', br), cur = (await c.tx.one('SELECT currency FROM stores WHERE id=?', [c.store])).currency;
-    await insertScoped(c.tx, 'INSERT INTO sale_returns(id,store_id,no,invoice_id,t,by,total,branch_id,device,recorded_at,verify_token) VALUES(?,?,?,?,?,?,?,?,?,?,?)', [id, c.store, no, inv.id, c.t, c.user, total, br, c.op.device || null, c.now, vt], srv('ops.verify_token_invalid')); // L.13.3: رمز مكرّر رفض نظيف لا خطأ داخلي
+    const vtUsed = await insertVerified(c.tx, 'INSERT INTO sale_returns(id,store_id,no,invoice_id,t,by,total,branch_id,device,recorded_at,verify_token) VALUES(?,?,?,?,?,?,?,?,?,?,?)', [id, c.store, no, inv.id, c.t, c.user, total, br, c.op.device || null, c.now, vt], srv('ops.verify_token_invalid')); // L.13.3: رمز مكرّر رفض نظيف لا خطأ داخلي
     for (const [i, it] of ids.entries()) {
       await c.tx.run('INSERT INTO sale_return_lines(return_id,line_no,store_id,invoice_id,item_id,total) VALUES(?,?,?,?,?,?)', [id, i + 1, c.store, inv.id, it, Number(sold.get(it).total)]);
       const up = await c.tx.run("UPDATE items SET ver=ver+1,status='جديد',updated_at=? WHERE id=? AND store_id=? AND status='مباع'", [c.t, it, c.store]);
@@ -533,7 +545,7 @@ const H: Rec = {
       await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, it, c.tx)), c.tx);
     }
     await audit(c.db, c.store, c.user, 'مرتجع بيع', `${no} · عن ${inv.no} · ${total} ${cur} · ${ids.length} قطعة نقداً`, c.t, c.tx);
-    return { status: 'applied', return_no: no, total };
+    return { status: 'applied', return_no: no, total, ...reissued(vt, vtUsed) };
   },
 };
 
