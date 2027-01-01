@@ -65,6 +65,8 @@ async function checkFor(tx: any, store: string, code: any, planId: string, perio
 // المتجر الثلاث تأخذ المتجر من app.store_id لا من معامل وتتحقق أن الطلب طلبه، وحفظ اللوحة يرفض سياق المتجر. وعلى SQLite العبارات نفسها.
 const pg = (tx: any) => tx.dialect === 'postgres';
 const yes = (r: any) => r === true || r === 't' || r === 1;
+/** PostgreSQL only (built like pgCall, so the parity scanner leaves it): marks the console's transaction for dhahab_admin_coupon_save. */
+const CONSOLE_MARK = "set_config('app.console', 'coupons', true)";
 const fnCall = (c: any, fn: string, args: any[]): Promise<any> => pgCall(c, fn, args); // lib/db/cross-store.ts
 
 /** يحجز استعمالاً للطلب (بعد إدراجه بسعره وخصمه ورمزه): زيادة محروسة على صف الكوبون، فآخر استعمال لمتجر واحد. */
@@ -142,7 +144,10 @@ async function validate(db: any, b: Rec, cur: any, tx?: any) {
 /** حفظ اللوحة: على PostgreSQL dhahab_admin_coupon_save (يرفض سياق المتجر)، وعلى SQLite العبارة نفسها. */
 async function save(c: any, create: boolean, id: string, v: Rec, by: any, now: number) {
   const args = [v.code, v.kind, v.value, v.max_uses, JSON.stringify(v.plan_ids), JSON.stringify(v.periods), v.expires_on, v.active ? 1 : 0, v.note];
-  if (pg(c)) { await fnCall(c, 'dhahab_admin_coupon_save', [create ? 1 : 0, id, ...args, by, now]); return; }
+  if (pg(c)) { // app.console marks the console's own transaction (0026): the function refuses any other caller
+    const run = async (t: any) => { await t.one(`SELECT ${CONSOLE_MARK} AS s`, []); await fnCall(t, 'dhahab_admin_coupon_save', [create ? 1 : 0, id, ...args, by, now]); };
+    await (c.tx ? c.tx(run) : run(c)); return;
+  }
   if (create) await c.run('INSERT INTO coupons(id,code,kind,value,max_uses,plan_ids,periods,expires_on,active,note,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', [id, ...args, by, now, now]);
   else await c.run('UPDATE coupons SET code=?,kind=?,value=?,max_uses=?,plan_ids=?,periods=?,expires_on=?,active=?,note=?,updated_at=? WHERE id=?', [...args, now, id]);
 }

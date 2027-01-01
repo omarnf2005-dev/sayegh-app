@@ -125,13 +125,17 @@ BEGIN
   RETURN true;
 END
 $$;
--- the console's create and edit (lib/api/admin.ts, outside any store context): refused inside one. The terms lock (cpn_terms) and the
+-- the console's create and edit (lib/api/admin.ts, outside any store context): refused inside one, and refused unless the caller's
+-- transaction set app.console to 'coupons' (lib/domain/coupons.ts save, the console's only path), so a store request that forgot its
+-- context cannot save a coupon by accident (the coordinator's review of #475). The terms lock (cpn_terms) and the
 -- CHECKs still hold; the rules on the values are the server's (lib/domain/coupons.ts validate)
 CREATE FUNCTION dhahab_admin_coupon_save(p_create integer, p_id text, p_code text, p_kind text, p_value bigint, p_max_uses integer, p_plan_ids text,
     p_periods text, p_expires_on text, p_active integer, p_note text, p_by text, p_now bigint) RETURNS boolean
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
 BEGIN
-  IF nullif(current_setting('app.store_id', true), '') IS NOT NULL THEN RAISE EXCEPTION 'coupons are saved from the console only'; END IF;
+  IF nullif(current_setting('app.store_id', true), '') IS NOT NULL OR current_setting('app.console', true) IS DISTINCT FROM 'coupons' THEN
+    RAISE EXCEPTION 'coupons are saved from the console only';
+  END IF;
   IF p_create = 1 THEN
     INSERT INTO coupons(id, code, kind, value, max_uses, plan_ids, periods, expires_on, active, note, created_by, created_at, updated_at)
       VALUES (p_id, p_code, p_kind, p_value, p_max_uses, p_plan_ids, p_periods, p_expires_on, p_active, p_note, p_by, p_now, p_now);
