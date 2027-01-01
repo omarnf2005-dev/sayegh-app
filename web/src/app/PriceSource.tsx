@@ -15,7 +15,7 @@ import { api, msg } from './session.ts';
 import { changed, hasRead, NOT_READ, useStored } from './store-hook.ts';
 import { t } from '../i18n/t.ts';
 
-type Status = { ok?: boolean; msg?: string; t?: number; last_ok_t?: number; req?: { n: number }; attr?: string; pending?: { prices: Record<string, number> } };
+type Status = { ok?: boolean; msg?: string; t?: number; last_ok_t?: number; req?: { n: number }; attr?: string; pending?: { prices: Record<string, number>; review?: boolean; ts?: string | null; fetched_t?: number }; review?: boolean };
 type Store = { price_source?: string; iqw_has_key?: boolean; iqw_interval?: number; iqw_override_h?: number; iqw_license?: number | boolean; iqw_pause_until?: number; iqw_status?: Status };
 type Test = {
   ok: boolean; message: string; parsed?: { prices: Record<string, number>; mithqal: Record<string, number>; timestamp?: string }; top_level_keys?: string[]; data_keys?: string[];
@@ -34,12 +34,13 @@ export function PriceSource() {
   const [iv, setIv] = useState(String(st.iqw_interval || 30));
   const [oh, setOh] = useState(String(st.iqw_override_h || 6));
   const [ack, setAck] = useState(!!st.iqw_license);
+  const [rv, setRv] = useState(ss.review === false ? 'auto' : 'review'); // 0028: «مراجعة قبل الاعتماد» افتراضياً
   // الحقول من إعدادات المتجر المخزَّنة، وتتبع ما تقرؤه المزامنة (الشاشة تُفتح قبل أن تصل) ما لم يبدأ المالك التعديل،
   // فلا يحفظ المالك القيم الافتراضية فوق إعداداته
-  const touched = useRef(false), key0 = JSON.stringify([st.price_source, st.iqw_interval, st.iqw_override_h, st.iqw_license]);
+  const touched = useRef(false), key0 = JSON.stringify([st.price_source, st.iqw_interval, st.iqw_override_h, st.iqw_license, ss.review]);
   useEffect(() => {
     if (touched.current) return;
-    setSrc(st.price_source === 'iqwealth' ? 'iqwealth' : 'manual'); setIv(String(st.iqw_interval || 30)); setOh(String(st.iqw_override_h || 6)); setAck(!!st.iqw_license);
+    setSrc(st.price_source === 'iqwealth' ? 'iqwealth' : 'manual'); setIv(String(st.iqw_interval || 30)); setOh(String(st.iqw_override_h || 6)); setAck(!!st.iqw_license); setRv(ss.review === false ? 'auto' : 'review');
   }, [key0]);
   const edit = <T,>(f: (v: T) => void) => (v: T) => { touched.current = true; f(v); };
   const [busy, setBusy] = useState(false);
@@ -52,12 +53,12 @@ export function PriceSource() {
     try { await fn(); } catch (x) { setNote({ bad: true, text: msg(x) }); } finally { setBusy(false); }
   }
   const syncNow = async () => {
-    const { body } = await api('POST', '/prices/sync-now', {}) as { body: { ok?: boolean; applied?: boolean; msg?: string } };
+    const { body } = await api('POST', '/prices/sync-now', {}) as { body: { ok?: boolean; applied?: boolean; pending?: boolean; msg?: string } };
     await refresh();
-    setNote(body.ok ? { bad: false, text: body.applied ? t('psrc.3') : t('psrc.4') } : { bad: true, text: body.msg || t('psrc.5') });
+    setNote(body.ok ? { bad: false, text: body.applied ? t('psrc.3') : body.pending ? t('home_m.24') : t('psrc.4') } : { bad: true, text: body.msg || t('psrc.5') });
   };
   const save = (e: FormEvent) => { e.preventDefault(); void run(async () => {
-    const b: Record<string, unknown> = { source: src, interval: +iv, override_h: +oh, license: ack };
+    const b: Record<string, unknown> = { source: src, interval: +iv, override_h: +oh, license: ack, review: rv === 'review' };
     if (key.trim()) b.api_key = key.trim();
     await api('POST', '/prices/source', b);
     setKey(''); touched.current = false; await refresh(); setNote({ bad: false, text: t('psrc.6') });
@@ -67,7 +68,16 @@ export function PriceSource() {
     const { body } = await api('POST', '/prices/test', key.trim() ? { api_key: key.trim() } : {});
     setTest(body as unknown as Test);
   });
-  const approve = () => void run(async () => { await api('POST', '/prices/apply-pending', {}); await refresh(); setNote({ bad: false, text: t('psrc.7') }); });
+  // التعديل قبل الاعتماد: حقل لكل عيار مجلوب، يبدأ بالسعر المجلوب؛ والخادم يفحصه كما يفحص المجلوب (ترتيب العيارات وعدد صحيح موجب)
+  const [editOn, setEditOn] = useState(false);
+  const [ed, setEd] = useState<Record<string, string>>({});
+  const pend = ss.pending, pkey = JSON.stringify(pend?.prices || null);
+  useEffect(() => { setEditOn(false); setEd(Object.fromEntries(Object.entries(pend?.prices || {}).map(([k, v]) => [k, String(v)]))); }, [pkey]);
+  const approve = () => void run(async () => {
+    const body = editOn && pend?.review ? { prices: Object.fromEntries(Object.keys(pend.prices).map((k) => [k, Number(ed[k])])) } : {};
+    await api('POST', '/prices/apply-pending', body); await refresh(); setNote({ bad: false, text: t('psrc.7') });
+  });
+  const cur = (s.prices || {}) as Record<string, number>;
 
   const head = <><p><Link to="/settings">{t('psrc.8')}</Link> · <Link to="/prices">{t('psrc.9')}</Link></p><h1 className="text-screen font-extrabold">{t('psrc.10')}</h1></>;
   if (!owner) return <AppShell section="admin">{head}<p className="text-muted">{t('psrc.11')}</p></AppShell>;
@@ -82,6 +92,12 @@ export function PriceSource() {
             <label htmlFor="iq_src" className="text-[13px] text-muted">{t('psrc.12')}</label>
             <select id="iq_src" value={src} onChange={(e) => edit(setSrc)(e.target.value)} className="min-h-[46px] rounded-ctl border border-line bg-bg px-3">
               <option value="manual">{t('psrc.13')}</option><option value="iqwealth">{t('psrc.14')}</option>
+            </select>
+          </div>
+          <div className="flex flex-col gap-1">
+            <label htmlFor="iq_rv" className="text-[13px] text-muted">{t('psrc.50')}</label>
+            <select id="iq_rv" value={rv} onChange={(e) => edit(setRv)(e.target.value)} className="min-h-[46px] rounded-ctl border border-line bg-bg px-3">
+              <option value="review">{t('psrc.51')}</option><option value="auto">{t('psrc.52')}</option>
             </select>
           </div>
           <Field id="iq_key" type="password" autoComplete="off" placeholder="iqw_…" dir="ltr" label={t('psrc.15') + (st.iqw_has_key ? ' ' + t('psrc.16') : '')} value={key} onChange={(e) => setKey(e.target.value)} />
@@ -104,6 +120,17 @@ export function PriceSource() {
             {ss.t ? ' ' + t('psrc.25') + ' ' + tm(ss.t) : ''}{ss.req ? ' ' + t('psrc.26') + ' ' + ss.req.n + '/100' : ''}
             {pause ? <b>{' ' + t('psrc.27') + ' ' + tm(st.iqw_pause_until!) + ' ' + t('psrc.28')}</b> : null}
           </p>
+          {pend?.review ? (
+            <section aria-labelledby="iq_pend" className="flex flex-col gap-2 rounded-[14px] border border-line bg-card p-4">
+              <h2 id="iq_pend" className="text-title font-bold">{t('home_m.24')}</h2>
+              <p className="text-[13px] text-muted">{t('psrc.53')}</p>
+              <ul className="num flex flex-col gap-1">{desc(pend.prices).map(([k, v]) => <li key={k}>{t('psrc.39')} {k}: {cur[k] ? f(cur[k]!) : '—'} ← <b>{f(v)}</b></li>)}</ul>
+              <p className="text-[13px] text-muted">{pend.ts ? t('psrc.40') + ' ' + pend.ts : ''}{pend.fetched_t ? (pend.ts ? ' · ' : '') + t('psrc.23') + ' ' + dt(pend.fetched_t) + ' ' + tm(pend.fetched_t) : ''}</p>
+              <label className="flex items-center gap-2 text-[13px]"><input id="iq_edit" type="checkbox" checked={editOn} onChange={(e) => setEditOn(e.target.checked)} /> {t('psrc.54')}</label>
+              {editOn ? <div className="grid gap-3 md:grid-cols-3">{desc(pend.prices).map(([k]) => <Field key={k} id={'iq_ed_' + k} type="number" inputMode="numeric" className="num" label={t('psrc.39') + ' ' + k} value={ed[k] ?? ''} onChange={(e) => setEd({ ...ed, [k]: e.target.value })} />)}</div> : null}
+              <Button type="button" tone="primary" className="self-start" onClick={approve} disabled={busy}>{t('psrc.31')}</Button>
+            </section>
+          ) : null}
           {ss.ok === false && ss.msg ? (
             <Alert tone={ss.pending ? 'bad' : 'warn'}>
               {ss.msg}

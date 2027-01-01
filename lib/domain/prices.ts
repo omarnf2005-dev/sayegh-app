@@ -8,6 +8,7 @@ import { clientOf, withTx } from '../db/client-of.ts';
 import { withStoreTx } from '../db/store-lock.ts';
 import { cross } from '../db/cross-store.ts';
 import { latestPrices } from './latest-price.ts';
+import { srv } from '../i18n/srv.ts';
 
 type Rec = Record<string, any>;
 
@@ -134,12 +135,19 @@ async function syncStore(db?: any, id?: any, opts: any = {}) {
         const p = parseGold(json), bad = validate(p.prices);
         if (bad) throw new Error(bad);
         const last: Rec = {}, latest = await latestPrices(b, id); for (const k of new Set([18, 21, 24, 22, ...Object.keys(p.prices).map(Number)])) { const x = latest[k]; if (x) last[k] = x; } // PERF-3 (M1.4.10)؛ وFX.2: كل عيار في الجواب (9 و14 أيضاً)، وإلا بدا جديداً فكُتبت الأسعار كلها في كل مزامنة
+        const changed = Object.entries(p.prices).some(([k, v]: any) => !last[k] || last[k].price !== v), stale = !last[24] || now - Math.max(...Object.values(last).map((x?: any) => x.t)) > 6 * 3600e3;
+        // «مراجعة قبل الاعتماد» (قرار المالك 2027-01-01، الافتراضي): كل سعر تغيّر ينتظر اعتماده بجانب الحالي، والبيع بالأسعار الحالية حتى يعتمد.
+        // والجلب الذي لا يغيّر شيئاً يمرّ كما كان (تحديث وقت الأسعار نفسها، لا تغيير في البيع) ويمحو أي معلّق سابق صار مطابقاً
+        if (Number(cur.iqw_review) && changed) {
+          await note(db, id, cur, true, '', now, b);
+          const liveAppliedT = jp((await b.one('SELECT iqw_status FROM stores WHERE id=?', [id])).iqw_status, {}).applied_t;
+          return { ok: true, applied: false, prices: p.prices, ...(await fin(db, id, now, { ok: true, msg: '', pending: { prices: p.prices, ts: p.ts, review: true, fetched_t: now }, last_ok_t: now, applied_t: liveAppliedT, attr: p.attribution || undefined }, b)), pending: true };
+        }
         const jump = [18, 21, 24].find((k?: any) => last[k] && Math.abs(p.prices[k] - last[k].price) / last[k].price > 0.15);
         if (jump) { // قفزة مفاجئة >15%: لا تُطبَّق تلقائياً، ينتظر اعتماد المالك
           await note(db, id, cur, false, 'تغيّر مفاجئ في السعر', now, b);
           return { ok: false, ...(await fin(db, id, now, { ok: false, msg: `تغيّر مفاجئ >15% في عيار ${jump} (${last[jump].price} ← ${p.prices[jump]}) — لم يُطبَّق، راجعه واعتمده يدوياً`, pending: { prices: p.prices, ts: p.ts } }, b)), pending: true };
         }
-        const changed = Object.entries(p.prices).some(([k, v]: any) => !last[k] || last[k].price !== v), stale = !last[24] || now - Math.max(...Object.values(last).map((x?: any) => x.t)) > 6 * 3600e3;
         let applied = false;
         if (changed || stale) {
           const res = await applyOp(db, { store: id, user: { name: 'IQWealth (تلقائي)', role: 'owner', branch_id: 'main' } }, { op_id: 'iqw-' + crypto.randomUUID(), type: 'price.set', payload: { prices: p.prices, source: 'api' }, t: opts.now || Date.now() }, b); // وقت التطبيق لا وقت بدء الجلب: تعديل يدوي حصل أثناء الجلب يجب ألا يتأخر عن السعر المفروض
@@ -160,15 +168,24 @@ async function syncAll(db?: any, opts: any = {}) { const out = []; for (const { 
 
 // اعتماد أسعار معلّقة بعد قفزة مفاجئة (يدوياً من المالك). 3b PR 8 (ح2-7): معاملة مقفلة واحدة؛ applyOp نقطة حفظ فيها، والحفظ يدمج في
 // الحالة الحيّة بعد applyOp لا في النسخة المقروءة أولاً (إصلاح PR #101)، فلا يضيع حجز حصة أو حالة كتبها غيرها
-async function applyPending(db?: any, id?: any, user?: any, now: any = Date.now()) {
+// edit (مراجعة قبل الاعتماد): أسعار عدّلها المالك قبل الاعتماد، للعيارات المجلوبة نفسها وحدها؛ تُفحص بـ validate كالمجلوبة، وتُسجَّل
+// تعديلاً يدوياً (source manual في سجل الأسعار، وإيقاف الجلب المؤقت كأي تعديل يدوي) لأنها سعر المالك لا سعر المصدر
+async function applyPending(db?: any, id?: any, user?: any, now: any = Date.now(), edit: any = null) {
   return withStoreTx(db, id, null, async (t?: any) => {
     const st = await t.one('SELECT iqw_status FROM stores WHERE id=?', [id]), s = jp(st.iqw_status, {});
     if (!s.pending) return { ok: false, message: 'لا أسعار معلّقة' };
-    const res = await applyOp(db, { store: id, user: { name: user, role: 'owner', branch_id: 'main' } }, { op_id: 'iqw-' + crypto.randomUUID(), type: 'price.set', payload: { prices: s.pending.prices, source: 'api' }, t: now }, t);
+    let prices = s.pending.prices, edited = false;
+    if (edit !== null && edit !== undefined) {
+      const ks = Object.keys(prices), ok = edit && typeof edit === 'object' && !Array.isArray(edit) && Object.keys(edit).every((k) => ks.includes(k)) && ks.every((k) => Object.hasOwn(edit, k));
+      const next = ok ? Object.fromEntries(ks.map((k) => [k, edit[k]])) : null, bad = next ? validate(next) : 'x';
+      if (bad) return { ok: false, message: next ? bad : String(srv('admin.prices_invalid')) };
+      edited = ks.some((k) => next![k] !== prices[k]); prices = next;
+    }
+    const res = await applyOp(db, { store: id, user: { name: user, role: 'owner', branch_id: 'main' } }, { op_id: 'iqw-' + crypto.randomUUID(), type: 'price.set', payload: { prices, source: edited ? 'manual' : 'api' }, t: now }, t);
     if (res.status !== 'applied') return { ok: false, message: res.message || res.code };
     const live = jp((await t.one('SELECT iqw_status FROM stores WHERE id=?', [id])).iqw_status, {});
     await save(db, id, { ...live, ok: true, msg: '', pending: null, last_ok_t: now, applied_t: now, t: now }, t);
-    await audit(db, id, user, 'مصدر الأسعار', 'اعتماد أسعار معلّقة بعد تغيّر مفاجئ', now, t);
+    await audit(db, id, user, 'مصدر الأسعار', s.pending.review ? String(edited ? srv('prices.approved_edited') : srv('prices.approved_fetched')) + ' · IQWealth' : 'اعتماد أسعار معلّقة بعد تغيّر مفاجئ', now, t);
     return { ok: true };
   });
 }

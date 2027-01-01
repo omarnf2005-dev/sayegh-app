@@ -43,7 +43,7 @@ function counting() {
 }
 // S1 on IQWealth with a key and the licence accepted, and the given status.
 async function prep(sql, iqwStatus) {
-  await sql`UPDATE stores SET price_source='iqwealth', iqw_key=${P.enc('key-' + crypto.randomBytes(6).toString('hex'))}, iqw_license=1, iqw_status=${iqwStatus} WHERE id='S1'`;
+  await sql`UPDATE stores SET price_source='iqwealth', iqw_key=${P.enc('key-' + crypto.randomBytes(6).toString('hex'))}, iqw_license=1, iqw_status=${iqwStatus}, iqw_review=0 WHERE id='S1'`;
 }
 const status = async (sql) => JSON.parse((await sql`SELECT iqw_status s FROM stores WHERE id='S1'`)[0].s || '{}');
 // A handle on `client` whose transactions hold right after the `nth` scoped read that matches `re` (counted over every
