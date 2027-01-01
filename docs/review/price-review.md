@@ -41,3 +41,23 @@
 - **الـ 412:** لا يتغير أي متوقَّع. تغيّر الإعداد وحده، لأن اختبارات الجلب التلقائي تختبر «تلقائي مع الحماية»: `test3.js` يرسل
   `review: false` مع تشغيل المصدر، و`test16.js` ينشئ متجره بـ `iqw_review=0`، و`golden/cases-prices.js` ينشئ متجريه بـ `iqw_review=0`
   (الحالات الذهبية وملفها كما هي).
+
+## الأسطر التي تغيّرت في ملفات الـ 412 وفي الحالات الذهبية (الإعداد وحده، لا متوقَّع)
+
+كل سطر يختار «تلقائي مع الحماية» لمتجر الاختبار، لأن هذه الاختبارات تختبره. وملف الحالات الذهبية (golden/fixtures) كما هو.
+
+```diff
+# golden/cases-prices.js
+-  db.prepare('INSERT INTO stores(id,name,created_at,price_source,iqw_key,iqw_license,iqw_interval,iqw_status,iqw_pause_until) VALUES(?,?,?,?,?,?,?,?,?)')
++  db.prepare('INSERT INTO stores(id,name,created_at,price_source,iqw_key,iqw_license,iqw_interval,iqw_status,iqw_pause_until,iqw_review) VALUES(?,?,?,?,?,?,?,?,?,0)')
+-  db.prepare('INSERT INTO stores(id,name,created_at,price_source,iqw_key,iqw_license) VALUES(?,?,?,?,?,1)').run('G2', 'آلي', NOW, 'iqwealth', FIXED_BLOB);
++  db.prepare('INSERT INTO stores(id,name,created_at,price_source,iqw_key,iqw_license,iqw_review) VALUES(?,?,?,?,?,1,0)').run('G2', 'آلي', NOW, 'iqwealth', FIXED_BLOB);
+# test16.js
+-  db.prepare('INSERT INTO stores(id,name,created_at,price_source,iqw_key,iqw_license,iqw_status) VALUES(?,?,?,?,?,1,?)')
++  db.prepare('INSERT INTO stores(id,name,created_at,price_source,iqw_key,iqw_license,iqw_status,iqw_review) VALUES(?,?,?,?,?,1,?,0)')
+# test3.js
+-  assert.equal((await call('POST', '/prices/source', owner, { source: 'iqwealth', license: true })).ok, true);
++  assert.equal((await call('POST', '/prices/source', owner, { source: 'iqwealth', license: true, review: false })).ok, true);
+```
+
+وخارج الـ 412، التغيير نفسه في `test-pg/prices-atomicity.test.js` (iqw_review=0 في إنشاء المتجر) و`test-pg/prices-lock.test.js` (iqw_review=0 في تحديث المتجر).
