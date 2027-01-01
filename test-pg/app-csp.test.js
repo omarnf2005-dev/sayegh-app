@@ -93,7 +93,7 @@ function blocked(root) {
     hit(/\bon[a-z]+="/, 'inline handler');
     hit(/setAttribute\(\s*['"](style|on[a-z]+)['"]/, 'style or handler attribute');
     if (rel !== 'app/PrintLabels.tsx') hit(/<style\b|createElement\(\s*['"]style['"]/, 'style element');
-    hit(/createElement\(\s*['"]script['"]/, rel === 'app/google.ts' ? '' : 'script element');
+    hit(/createElement\(\s*['"]script['"]/, rel === 'app/google.ts' || rel === 'app/turnstile.ts' ? '' : 'script element'); // ENG-M9: وأداة Turnstile
   }
   return out.filter((x) => !x.endsWith(': '));
 }

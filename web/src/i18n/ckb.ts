@@ -41,6 +41,7 @@ export const ckb: Readonly<Partial<Record<Key, string>>> = {
   'shell.per_g': '/گ',
   'login.fill': 'ناوی فرۆشگا و ناوی بەکارهێنەر و وشەی نهێنی تەواو بکە',
   'auth.google_fail': 'نەتوانرا خزمەتگوزاریی Google بار بکرێت: پەیوەندی ئینتەرنێت بپشکنە',
+  'auth.turnstile_fail': 'نەتوانرا پشتڕاستکردنەوەکە بار بکرێت: پەیوەندی ئینتەرنێت بپشکنە',
   'login.title': 'چوونەژوورەوە',
   'login.expired': 'دانیشتنەکەت کۆتایی هات، دووبارە بچۆ ژوورەوە.',
   'login.choose': 'فرۆشگاکە هەڵبژێرە',

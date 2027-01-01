@@ -39,6 +39,7 @@
 | `DHAHAB_BUILD_ID` | بصمة الواجهة المبنية | اسم ذاكرة التطبيق في المتصفح لكل إصدار (`--build-arg` في `docker build`) |
 | `DATABASE_URL` | لا شيء | لأوامر الترحيل (`npm run db:migrate:status` و`db:migrate:apply`) و`npm run db:bootstrap` والاختبارات على PostgreSQL؛ **لا يقرؤه الخادم** |
 | `APP_DATABASE_URL` | لا شيء | يجعل الخادم يعمل على PostgreSQL بدور `dhahab_app`. مستخدم دخول عضو في `dhahab_app` وحده، وسلسلة مباشرة أو Supavisor بوضع الجلسة على 5432 (`sslmode=require`). القسم 11 |
+| `TURNSTILE_SITE_KEY`، `TURNSTILE_SECRET` | لا شيء (معطّل) | ENG-M9 (قرار المالك 2027-01-01 «2أ»): Cloudflare Turnstile في دخول المتجر. بلا المفتاحين معاً يبقى الدخول كما كان. ومعهما: بعد 3 محاولات فاشلة لحساب يطلب الدخول التحقق، ويُتحقق من الرمز عند Cloudflare (فشل الوصول رفض)، وتسمح CSP التطبيق بـ challenges.cloudflare.com. المفتاحان من لوحة Cloudflare (Turnstile) وقت الإطلاق، بالنطاق نفسه |
 | `PGBACKUP_URL`، `PG_MAJOR`، `BACKUP_REMOTE` | — | لخدمة `pgbackup` وحدها حين تكون القاعدة PostgreSQL (`docs/user-guide.md` ٦-ز) |
 
 ## 3) سر الخادم وتدوير الأسرار

@@ -34,7 +34,7 @@ function proxyProblem(env: any = process.env) {
 class HttpErr extends Error { declare s: any; declare code: any; constructor(s?: any, m?: any, code?: any) { super(m); this.s = s; this.code = code; carry(this, m); } }
 const need = (c?: any, m?: any) => { if (!c) throw new HttpErr(400, m, 'INVALID'); };
 // الحالة HTTP لكل رمز Reject من users.js (هذا الجدول هو الوحيد الذي يعرف الحالات لتلك الرموز)
-const REJECT_STATUS: any = { INVALID: 400, LEGAL_REQUIRED: 400, AUTH: 401, TOTP_REQUIRED: 401, FORBIDDEN: 403, NO_ACCOUNT: 404, NAME_TAKEN: 409, EXISTS: 409, LOCKED: 429 };
+const REJECT_STATUS: any = { INVALID: 400, LEGAL_REQUIRED: 400, AUTH: 401, TOTP_REQUIRED: 401, FORBIDDEN: 403, NO_ACCOUNT: 404, NAME_TAKEN: 409, EXISTS: 409, LOCKED: 429, CAPTCHA_REQUIRED: 401, CAPTCHA_INVALID: 401 }; // ENG-M9: Turnstile
 // FX.3 (docs/migration-plan.md «14. FX ثم P8a»، البند ج): اليوم يوم بغداد (Asia/Baghdad، UTC+3 بلا توقيت صيفي) لا يوم منطقة الخادم، كاللقطة
 // والترقيم والسجل، فالتقرير اليومي واحد أينما كان الخادم. «2026-11-10» يوم بغداد ذاك، وبلا تاريخ يوم بغداد الآن. ويعيد الحدّين ونص اليوم
 // (بداية يوم بغداد بتوقيت UTC تقع في اليوم السابق). وتاريخ غير صالح → [NaN, NaN, '']، والمستدعي يرفضه.
