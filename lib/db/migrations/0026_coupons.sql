@@ -4,9 +4,12 @@
 -- the manual migration job (decision 35), never from these sessions to Supabase, and before the server that uses it starts (§11).
 --
 -- coupons: platform data without a store_id, like plans: no RLS, no DELETE for anyone (D6: a coupon is deactivated, never removed).
--- reserved and used count the stores holding the coupon on an open order and on an approved order; a store's order moves one up in
--- its own locked transaction with a guarded UPDATE (reserved + used < max_uses), so the last use goes to one store only, the
--- receipt_counters pattern. plan_ids and periods are JSON arrays of plan ids and of periods; [] means every plan or every period.
+-- The application reads it and never writes it (the coordinator's review of #468): a store connection that went wrong must not create
+-- coupons or change a limit for every store. Every write goes through one narrow SECURITY DEFINER function below: the store's moves
+-- (reserve, release, use) take the store from app.store_id, never from a parameter, and check the order is that store's; the console's
+-- save refuses any store context. reserved and used count the stores holding the coupon on an open order and on an approved order;
+-- a reservation is a guarded UPDATE (reserved + used < max_uses) inside the store's locked transaction, so the last use goes to one
+-- store only. plan_ids and periods are JSON arrays of plan ids and of periods; [] means every plan or every period.
 -- The code (A-Z and 0-9, 4 to 20) and the date (YYYY-MM-DD) are the server's rules (lib/domain/coupons.ts), for both databases alike,
 -- so the CHECKs stay the same as db.js's. The terms (code, kind, value, plans, periods) are locked once any store holds the coupon (D7), here and in lib/domain/coupons.ts.
 CREATE TABLE coupons(
@@ -56,6 +59,9 @@ CREATE TRIGGER cred_no_delete BEFORE DELETE ON coupon_redemptions FOR EACH ROW E
 ALTER TABLE coupon_redemptions ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
 CREATE POLICY app_store ON coupon_redemptions TO dhahab_app USING (store_id = current_setting('app.store_id', true)) WITH CHECK (store_id = current_setting('app.store_id', true));
 CREATE POLICY definer_read ON coupon_redemptions FOR SELECT TO dhahab_definer USING (true);
+-- the store's moves write only the context's rows, even through the definer
+CREATE POLICY definer_coupon_add ON coupon_redemptions FOR INSERT TO dhahab_definer WITH CHECK (store_id = current_setting('app.store_id', true));
+CREATE POLICY definer_coupon_move ON coupon_redemptions FOR UPDATE TO dhahab_definer USING (store_id = current_setting('app.store_id', true)) WITH CHECK (store_id = current_setting('app.store_id', true));
 CREATE POLICY migrator_all ON coupon_redemptions TO dhahab_migrator USING (true) WITH CHECK (true);
 
 -- the order keeps what was charged: amount_iqd is the amount after the discount, list_price_iqd the plan's price (NULL without a
@@ -65,11 +71,77 @@ ALTER TABLE payment_orders ADD COLUMN list_price_iqd BIGINT;
 ALTER TABLE payment_orders ADD COLUMN discount_iqd BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE payment_orders ADD COLUMN coupon_code TEXT COLLATE "C";
 
--- least privilege, as 0004 and 0007: no DELETE on either table
-GRANT SELECT, INSERT, UPDATE ON coupons TO dhahab_app;
-GRANT SELECT, INSERT, UPDATE ON coupon_redemptions TO dhahab_app;
-GRANT USAGE ON SEQUENCE coupon_redemptions_id_seq TO dhahab_app;
-GRANT SELECT ON coupons, coupon_redemptions TO dhahab_definer;
+-- least privilege: the application reads both tables (the redemptions of its own store under RLS) and writes neither; dhahab_definer
+-- writes them for the functions below, and deletes nothing
+GRANT SELECT ON coupons, coupon_redemptions TO dhahab_app;
+GRANT SELECT, INSERT, UPDATE ON coupons, coupon_redemptions TO dhahab_definer;
+GRANT USAGE ON SEQUENCE coupon_redemptions_id_seq TO dhahab_definer, dhahab_app; -- every sequence, as 0002 (no INSERT, so no row)
+
+-- the store's three moves, in the store's own locked transaction (lib/domain/coupons.ts; SQLite runs the same statements). Each takes
+-- the store from app.store_id and refuses without one.
+-- reserve: the order must be a pending order of this store carrying this coupon's code and amounts; false when no use is left.
+CREATE FUNCTION dhahab_coupon_reserve(p_coupon text, p_order text, p_now bigint) RETURNS boolean
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+DECLARE st text := nullif(current_setting('app.store_id', true), ''); o record;
+BEGIN
+  IF st IS NULL THEN RAISE EXCEPTION 'coupon moves need a store context'; END IF;
+  SELECT po.list_price_iqd, po.discount_iqd, po.coupon_code INTO o FROM payment_orders po WHERE po.id = p_order AND po.store_id = st AND po.status = 'pending';
+  IF NOT FOUND OR o.discount_iqd <= 0 OR o.coupon_code IS DISTINCT FROM (SELECT c.code FROM coupons c WHERE c.id = p_coupon) THEN
+    RAISE EXCEPTION 'coupon reserve: not a pending order of this store with this coupon';
+  END IF;
+  UPDATE coupons SET reserved = reserved + 1, updated_at = p_now WHERE id = p_coupon AND active = 1 AND reserved + used < max_uses;
+  IF NOT FOUND THEN RETURN false; END IF;
+  INSERT INTO coupon_redemptions(coupon_id, store_id, order_id, status, list_price_iqd, discount_iqd, created_at)
+    VALUES (p_coupon, st, p_order, 'reserved', o.list_price_iqd, o.discount_iqd, p_now);
+  RETURN true;
+END
+$$;
+-- release: the reservations of this store whose order expired, was cancelled or rejected; returns how many
+CREATE FUNCTION dhahab_coupon_release(p_now bigint) RETURNS integer
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+DECLARE st text := nullif(current_setting('app.store_id', true), ''); r record; n integer := 0;
+BEGIN
+  IF st IS NULL THEN RAISE EXCEPTION 'coupon moves need a store context'; END IF;
+  FOR r IN SELECT cr.id, cr.coupon_id FROM coupon_redemptions cr JOIN payment_orders po ON po.id = cr.order_id
+      WHERE cr.store_id = st AND cr.status = 'reserved' AND po.status IN ('expired','cancelled','rejected') ORDER BY cr.coupon_id, cr.id LOOP
+    UPDATE coupon_redemptions SET status = 'released', decided_at = p_now WHERE id = r.id AND status = 'reserved';
+    UPDATE coupons SET reserved = reserved - 1, updated_at = p_now WHERE id = r.coupon_id;
+    n := n + 1;
+  END LOOP;
+  RETURN n;
+END
+$$;
+-- use: the reservation of an approved order of this store becomes used
+CREATE FUNCTION dhahab_coupon_use(p_order text, p_now bigint) RETURNS boolean
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+DECLARE st text := nullif(current_setting('app.store_id', true), ''); r record;
+BEGIN
+  IF st IS NULL THEN RAISE EXCEPTION 'coupon moves need a store context'; END IF;
+  SELECT cr.id, cr.coupon_id INTO r FROM coupon_redemptions cr JOIN payment_orders po ON po.id = cr.order_id
+    WHERE cr.order_id = p_order AND cr.store_id = st AND cr.status = 'reserved' AND po.status = 'approved';
+  IF NOT FOUND THEN RETURN false; END IF;
+  UPDATE coupon_redemptions SET status = 'used', decided_at = p_now WHERE id = r.id AND status = 'reserved';
+  UPDATE coupons SET reserved = reserved - 1, used = used + 1, updated_at = p_now WHERE id = r.coupon_id;
+  RETURN true;
+END
+$$;
+-- the console's create and edit (lib/api/admin.ts, outside any store context): refused inside one. The terms lock (cpn_terms) and the
+-- CHECKs still hold; the rules on the values are the server's (lib/domain/coupons.ts validate)
+CREATE FUNCTION dhahab_admin_coupon_save(p_create integer, p_id text, p_code text, p_kind text, p_value bigint, p_max_uses integer, p_plan_ids text,
+    p_periods text, p_expires_on text, p_active integer, p_note text, p_by text, p_now bigint) RETURNS boolean
+  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, public AS $$
+BEGIN
+  IF nullif(current_setting('app.store_id', true), '') IS NOT NULL THEN RAISE EXCEPTION 'coupons are saved from the console only'; END IF;
+  IF p_create = 1 THEN
+    INSERT INTO coupons(id, code, kind, value, max_uses, plan_ids, periods, expires_on, active, note, created_by, created_at, updated_at)
+      VALUES (p_id, p_code, p_kind, p_value, p_max_uses, p_plan_ids, p_periods, p_expires_on, p_active, p_note, p_by, p_now, p_now);
+    RETURN true;
+  END IF;
+  UPDATE coupons SET code = p_code, kind = p_kind, value = p_value, max_uses = p_max_uses, plan_ids = p_plan_ids, periods = p_periods,
+    expires_on = p_expires_on, active = p_active, note = p_note, updated_at = p_now WHERE id = p_id;
+  RETURN FOUND;
+END
+$$;
 
 -- the console's history of one coupon across the stores (GET /admin/api/coupons/:id): store, order, status and amounts
 CREATE FUNCTION dhahab_admin_coupon_uses(p_coupon text) RETURNS TABLE(store_id text, store_name text, order_id text, status text, list_price_iqd bigint, discount_iqd bigint, created_at bigint, decided_at bigint)
@@ -103,7 +175,8 @@ REVOKE ALL ON FUNCTION coupon_redemption_move() FROM PUBLIC;
 DO $$
 DECLARE f text; r text;
 BEGIN
-  FOREACH f IN ARRAY ARRAY['dhahab_admin_coupon_uses(text)', 'dhahab_admin_payments(text)', 'dhahab_admin_payment(text)'] LOOP
+  FOREACH f IN ARRAY ARRAY['dhahab_admin_coupon_uses(text)', 'dhahab_admin_payments(text)', 'dhahab_admin_payment(text)', 'dhahab_coupon_reserve(text,text,bigint)',
+      'dhahab_coupon_release(bigint)', 'dhahab_coupon_use(text,bigint)', 'dhahab_admin_coupon_save(integer,text,text,text,bigint,integer,text,text,text,integer,text,text,bigint)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO dhahab_app', f);
     FOREACH r IN ARRAY ARRAY['anon', 'authenticated'] LOOP
@@ -115,6 +188,10 @@ $$;
 ALTER FUNCTION dhahab_admin_coupon_uses(text) OWNER TO dhahab_definer;
 ALTER FUNCTION dhahab_admin_payments(text) OWNER TO dhahab_definer;
 ALTER FUNCTION dhahab_admin_payment(text) OWNER TO dhahab_definer;
+ALTER FUNCTION dhahab_coupon_reserve(text, text, bigint) OWNER TO dhahab_definer;
+ALTER FUNCTION dhahab_coupon_release(bigint) OWNER TO dhahab_definer;
+ALTER FUNCTION dhahab_coupon_use(text, bigint) OWNER TO dhahab_definer;
+ALTER FUNCTION dhahab_admin_coupon_save(integer, text, text, text, bigint, integer, text, text, text, integer, text, text, bigint) OWNER TO dhahab_definer;
 
 -- anon and authenticated exist on Supabase only (0002 takes their default privileges away; this keeps the new tables the same).
 DO $$

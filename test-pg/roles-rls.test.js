@@ -42,7 +42,9 @@ const PLAIN = TABLES.filter((t) => t !== 'stores' && t !== 'payment_submissions'
 // P5-S1.1 (0006): platform data with a store_id under RLS, with no policy and no privilege for the application; its functions alone
 const PLATFORM_RLS = ['store_daily_snapshots'];
 const NO_UPDATE = new Set(['platform_audit', 'audit', 'invoices', 'invoice_lines', 'receipts', 'subscription_events', 'message_deliveries', 'message_reads', 'user_names', 'sale_returns', 'sale_return_lines']); // INV.4: the sale returns // P4-S.1: the message tables; BM.2: user_names
-const NO_DELETE = new Set(['plans', 'plan_prices', 'platform_settings', 'platform_admins', 'legal_documents', 'payment_methods', 'receipt_counters', 'platform_messages', 'doc_counters', 'coupons', 'coupon_redemptions']); // C.1: no coupon or reservation is deleted // INV.2: a counter row is never deleted
+const NO_DELETE = new Set(['plans', 'plan_prices', 'platform_settings', 'platform_admins', 'legal_documents', 'payment_methods', 'receipt_counters', 'platform_messages', 'doc_counters']); // INV.2: a counter row is never deleted
+// C.1 review (0026): the application reads the coupons and the reservations and writes neither (the functions of dhahab_definer do)
+const READ_ONLY = new Set(['coupons', 'coupon_redemptions']);
 const asApp = (name) => postgres(URL_, { database: name, max: 1, connection: { role: APP }, onnotice: () => {} });
 // One transaction as dhahab_app in the context of `store` (or none), always rolled back.
 const ROLLBACK = new Error('rollback');
@@ -72,6 +74,7 @@ test('catalogue: RLS (ENABLE and FORCE) with the app and migrator policies on ex
     for (const t of TABLES) {
       const want = [['app_store', [APP], 'ALL', 'PERMISSIVE']];
       if (DEFINER_INSERTS.has(t)) want.push(['definer_bootstrap', ['dhahab_definer'], 'INSERT', 'PERMISSIVE']);
+      if (t === 'coupon_redemptions') want.push(['definer_coupon_add', ['dhahab_definer'], 'INSERT', 'PERMISSIVE'], ['definer_coupon_move', ['dhahab_definer'], 'UPDATE', 'PERMISSIVE']); // C.1 review (0026)
       if (DEFINER_READS.has(t)) want.push(['definer_read', ['dhahab_definer'], 'SELECT', 'PERMISSIVE']);
       want.push(['migrator_all', ['dhahab_migrator'], 'ALL', 'PERMISSIVE']);
       assert.deepEqual(pol.filter((p) => p.tablename === t).map((p) => [p.policyname, p.roles, p.cmd, p.permissive]), want, t);
@@ -79,7 +82,7 @@ test('catalogue: RLS (ENABLE and FORCE) with the app and migrator policies on ex
     assert.deepEqual(pol.filter((p) => p.tablename === 'store_daily_snapshots').map((p) => [p.policyname, p.roles, p.cmd, p.permissive]),
       [['definer_read', ['dhahab_definer'], 'SELECT', 'PERMISSIVE'], ['definer_snapshot', ['dhahab_definer'], 'INSERT', 'PERMISSIVE'], ['migrator_all', ['dhahab_migrator'], 'ALL', 'PERMISSIVE']],
       'store_daily_snapshots: no policy for the application');
-    assert.equal(pol.length, TABLES.length * 2 + DEFINER_READS.size + DEFINER_INSERTS.size + 3, 'no other policy');
+    assert.equal(pol.length, TABLES.length * 2 + DEFINER_READS.size + DEFINER_INSERTS.size + 2 + 3, 'no other policy'); // + 2: the coupon moves (C.1)
     const withStoreId = await sql`SELECT DISTINCT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name='store_id' ORDER BY table_name`;
     assert.deepEqual(withStoreId.map((r) => r.table_name).filter((t) => t !== 'platform_audit' && !PLATFORM_RLS.includes(t)).sort(), PLAIN, 'every store_id table but the platform\'s is under a store policy');
   });
@@ -99,8 +102,8 @@ test('roles: three NOLOGIN roles without BYPASSRLS; the application owns nothing
         has_table_privilege(${APP}, ${'public.' + t}, 'TRUNCATE') tr, has_table_privilege(${APP}, ${'public.' + t}, 'REFERENCES') rf`)[0];
       // PR 4.8b (0004, least privilege): no DELETE on the platform tables, and no UPDATE or DELETE on platform_audit or on the
       // append-only store tables; nothing at all on schema_migrations
-      const want = t !== 'schema_migrations' && !PLATFORM_RLS.includes(t), u = want && !NO_UPDATE.has(t), d = u && !NO_DELETE.has(t); // P5-S1.1: nothing on the snapshots either
-      assert.deepEqual([p.s, p.i, p.u, p.d, p.tr, p.rf], [want, want, u, d, false, false], t);
+      const want = t !== 'schema_migrations' && !PLATFORM_RLS.includes(t), u = want && !NO_UPDATE.has(t) && !READ_ONLY.has(t), d = u && !NO_DELETE.has(t); // P5-S1.1: nothing on the snapshots either
+      assert.deepEqual([p.s, p.i, p.u, p.d, p.tr, p.rf], [want, want && !READ_ONLY.has(t), u, d, false, false], t);
     }
     for (const { relname } of await sql`SELECT relname FROM pg_class WHERE relnamespace='public'::regnamespace AND relkind='S'`) {
       assert.equal((await sql`SELECT has_sequence_privilege(${APP}, ${'public.' + relname}, 'USAGE') u`)[0].u, true, relname);

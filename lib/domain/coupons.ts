@@ -12,7 +12,7 @@
 import crypto from 'node:crypto';
 import * as billing from './billing.ts';
 import { clientOf } from '../db/client-of.ts';
-import { cross } from '../db/cross-store.ts';
+import { cross, pgCall } from '../db/cross-store.ts';
 import { dbErrorKind } from '../db/errors.ts';
 import { hitRate } from '../auth/guard.ts';
 import { srv } from '../i18n/srv.ts';
@@ -61,8 +61,15 @@ async function checkFor(tx: any, store: string, code: any, planId: string, perio
   return { coupon: c, discount_iqd: discount, list_price_iqd: listPrice };
 }
 
-/** يحجز استعمالاً للطلب (بعد إدراجه): زيادة محروسة على صف الكوبون، فآخر استعمال لمتجر واحد. */
+// مراجعة المنسّق على #468: دور التطبيق يقرأ الكوبونات ولا يكتبها. على PostgreSQL كل كتابة دالة SECURITY DEFINER ضيقة في 0026: حركات
+// المتجر الثلاث تأخذ المتجر من app.store_id لا من معامل وتتحقق أن الطلب طلبه، وحفظ اللوحة يرفض سياق المتجر. وعلى SQLite العبارات نفسها.
+const pg = (tx: any) => tx.dialect === 'postgres';
+const yes = (r: any) => r === true || r === 't' || r === 1;
+const fnCall = (c: any, fn: string, args: any[]): Promise<any> => pgCall(c, fn, args); // lib/db/cross-store.ts
+
+/** يحجز استعمالاً للطلب (بعد إدراجه بسعره وخصمه ورمزه): زيادة محروسة على صف الكوبون، فآخر استعمال لمتجر واحد. */
 async function reserve(tx: any, store: string, couponId: string, orderId: string, listPrice: number, discount: number, now: number) {
+  if (pg(tx)) { need(yes(await fnCall(tx, 'dhahab_coupon_reserve', [couponId, orderId, now])), 'COUPON_USED_UP', srv('coupons.used_up')); return; }
   const up = await tx.run('UPDATE coupons SET reserved=reserved+1,updated_at=? WHERE id=? AND active=1 AND reserved+used<max_uses', [now, couponId]);
   need(Number(up.changes) === 1, 'COUPON_USED_UP', srv('coupons.used_up'));
   await tx.run("INSERT INTO coupon_redemptions(coupon_id,store_id,order_id,status,list_price_iqd,discount_iqd,created_at) VALUES(?,?,?,'reserved',?,?,?)", [couponId, store, orderId, listPrice, discount, now]);
@@ -70,6 +77,7 @@ async function reserve(tx: any, store: string, couponId: string, orderId: string
 
 /** يحرّر حجوزات المتجر التي انتهى طلبها أو أُلغي أو رُفض، بترتيب الكوبون ثابتاً. يعيد عددها. */
 async function release(tx: any, store: string, now: number): Promise<number> {
+  if (pg(tx)) return Number(await fnCall(tx, 'dhahab_coupon_release', [now])) || 0;
   const rows: any[] = await tx.all("SELECT r.id, r.coupon_id FROM coupon_redemptions r JOIN payment_orders o ON o.id=r.order_id WHERE r.store_id=? AND r.status='reserved' AND o.status IN ('expired','cancelled','rejected') ORDER BY r.coupon_id, r.id", [store]);
   for (const r of rows) {
     await tx.run("UPDATE coupon_redemptions SET status='released',decided_at=? WHERE id=? AND status='reserved'", [now, r.id]);
@@ -80,6 +88,7 @@ async function release(tx: any, store: string, now: number): Promise<number> {
 
 /** قبول الطلب: الحجز يصير استعمالاً (لا شيء إن لم يكن للطلب كوبون). */
 async function markUsed(tx: any, orderId: string, now: number) {
+  if (pg(tx)) { await fnCall(tx, 'dhahab_coupon_use', [orderId, now]); return; }
   const r: any = await tx.one("SELECT id, coupon_id FROM coupon_redemptions WHERE order_id=? AND status='reserved'", [orderId]);
   if (!r) return;
   await tx.run("UPDATE coupon_redemptions SET status='used',decided_at=? WHERE id=? AND status='reserved'", [now, r.id]);
@@ -130,14 +139,19 @@ async function validate(db: any, b: Rec, cur: any, tx?: any) {
   return v;
 }
 
+/** حفظ اللوحة: على PostgreSQL dhahab_admin_coupon_save (يرفض سياق المتجر)، وعلى SQLite العبارة نفسها. */
+async function save(c: any, create: boolean, id: string, v: Rec, by: any, now: number) {
+  const args = [v.code, v.kind, v.value, v.max_uses, JSON.stringify(v.plan_ids), JSON.stringify(v.periods), v.expires_on, v.active ? 1 : 0, v.note];
+  if (pg(c)) { await fnCall(c, 'dhahab_admin_coupon_save', [create ? 1 : 0, id, ...args, by, now]); return; }
+  if (create) await c.run('INSERT INTO coupons(id,code,kind,value,max_uses,plan_ids,periods,expires_on,active,note,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)', [id, ...args, by, now, now]);
+  else await c.run('UPDATE coupons SET code=?,kind=?,value=?,max_uses=?,plan_ids=?,periods=?,expires_on=?,active=?,note=?,updated_at=? WHERE id=?', [...args, now, id]);
+}
+
 async function getCoupon(db: any, id: string, tx?: any) { return row(await (tx || clientOf(db)).one('SELECT * FROM coupons WHERE id=?', [id])); }
 
 async function createCoupon(db: any, b: Rec, { actor = null, now = Date.now() }: Rec = {}) {
   const v = await validate(db, b || {}, null), id = crypto.randomUUID();
-  try {
-    await clientOf(db).run('INSERT INTO coupons(id,code,kind,value,max_uses,plan_ids,periods,expires_on,active,note,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      [id, v.code, v.kind, v.value, v.max_uses, JSON.stringify(v.plan_ids), JSON.stringify(v.periods), v.expires_on, v.active ? 1 : 0, v.note, actor, now, now]);
-  } catch (e) { if (dbErrorKind(e) === 'unique') throw new CouponError('COUPON_CODE_TAKEN', srv('coupons.code_taken'), 409); throw e; }
+  try { await save(clientOf(db), true, id, v, actor, now); } catch (e) { if (dbErrorKind(e) === 'unique') throw new CouponError('COUPON_CODE_TAKEN', srv('coupons.code_taken'), 409); throw e; }
   return getCoupon(db, id);
 }
 
@@ -148,8 +162,7 @@ async function updateCoupon(db: any, id: string, b: Rec, { now = Date.now() }: R
     const v = await validate(db, b || {}, cur, tx);
     try {
       // الحارس: الحجز بين القراءة والكتابة يُرى هنا (reserved+used) ويرفضه المشغّل cpn_terms إن تغيّرت الشروط
-      await tx.run('UPDATE coupons SET code=?,kind=?,value=?,max_uses=?,plan_ids=?,periods=?,expires_on=?,active=?,note=?,updated_at=? WHERE id=?',
-        [v.code, v.kind, v.value, v.max_uses, JSON.stringify(v.plan_ids), JSON.stringify(v.periods), v.expires_on, v.active ? 1 : 0, v.note, now, id]);
+      await save(tx, false, id, v, null, now);
     } catch (e) {
       if (dbErrorKind(e) === 'unique') throw new CouponError('COUPON_CODE_TAKEN', srv('coupons.code_taken'), 409);
       if (/locked after first use/.test(String((e as any)?.message))) throw new CouponError('COUPON_LOCKED', srv('coupons.locked'), 409);

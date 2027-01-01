@@ -64,6 +64,10 @@ export const CROSS_FUNCTIONS: Readonly<Record<string, string>> = Object.freeze({
   dhahab_metric_refunds: 'metrics.ts: الاستردادات المدفوعة في فترة (P5-S2.2)',
   dhahab_life_orders: 'messages.ts lifecycleTick: طلبات الدفع المقبولة والمرفوضة منذ وقت (P4-S.3)',
   dhahab_admin_coupon_uses: 'admin.ts /coupons/:id: coupon history across the stores (C.1, 0026_coupons.sql)',
+  dhahab_admin_coupon_save: 'coupons.ts save: the console creates or edits a coupon, refused in a store context (writes; C.1 review)',
+  dhahab_coupon_reserve: 'coupons.ts reserve: a pending order of the context store takes one use (writes; C.1 review)',
+  dhahab_coupon_release: 'coupons.ts release: the context store frees the uses of its ended orders (writes; C.1 review)',
+  dhahab_coupon_use: 'coupons.ts markUsed: an approved order of the context store makes its use final (writes; C.1 review)',
   dhahab_life_refunds: 'messages.ts lifecycleTick: طلبات الاسترداد المقرَّرة منذ وقت (P4-S.3)',
 });
 
@@ -107,6 +111,18 @@ export function crossDo<T>(c: Scope, fn: string, fnArgs: Param[], onSqlite: () =
   if (store !== undefined) return Promise.reject(new Error(`مسار عابر للمتاجر داخل سياق المتجر ${store}: ${fn}`));
   if (c.dialect === 'postgres') return c.all(`SELECT * FROM ${fn}(${fnArgs.map(() => '?').join(', ')})`, fnArgs);
   return crossAls.run(fn, onSqlite);
+}
+
+/**
+ * C.1 review (0026): one call of a registered write function on PostgreSQL, its single value back. The coupon moves run inside the
+ * store's context on purpose (the function takes the store from app.store_id) and the console's save outside it (the function refuses
+ * a context), so unlike cross() this never checks the context: the function itself does. SQLite has no such function; the caller runs
+ * its own statements there.
+ */
+export async function pgCall(c: Scope, fn: string, args: Param[]): Promise<unknown> {
+  if (!Object.hasOwn(CROSS_FUNCTIONS, fn)) throw new Error(`unregistered function: ${fn}`);
+  if (c.dialect !== 'postgres') throw new Error(`${fn}: PostgreSQL only`);
+  return ((await c.one(`SELECT ${fn}(${args.map(() => '?').join(', ')}) AS r`, args)) as Row).r;
 }
 
 /**
