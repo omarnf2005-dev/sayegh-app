@@ -86,14 +86,14 @@ function webFile(webDir: string, pathname: string): [string, string, string] | n
 }
 // M3.8.0 (docs/migration-plan.md «M3.8: PR plan»، القرار 5): لوحة مالك المنصة الجديدة (/app/admin وما تحته) تُخدم بترويسات /admin نفسها
 // (بلا تخزين، ولا تُؤطَّر، وبلا مُحيل)، وبـ CSP صارمة عليها وحدها (اختيار المنسّق): السكربتات من الأصل نفسه بلا unsafe-inline، والخطوط
-// من Google Fonts كما يحمّلها web/index.html، والصور من الأصل وblob: (الإيصال المرفق) وdata:، والطلبات إلى الأصل وحده. والصفحات الأخرى
+// من الأصل نفسه (web/src/fonts/، منذ U-fonts بدل Google Fonts)، والصور من الأصل وblob: (الإيصال المرفق) وdata:، والطلبات إلى الأصل وحده. والصفحات الأخرى
 // تحت /app/ كما كانت. ويثبتها test-pg/admin-web.test.js.
-const ADMIN_CSP = "default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
+const ADMIN_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
 // M4.1.3 (docs/migration-plan.md «M4.1: PR plan»، القرار 6، SEC-5): CSP مفروضة على صفحات التطبيق (/ و/index.html وكل صفحة HTML تحت
 // /app/ غير لوحة المنصة، وصفحة «لم تُبنَ الواجهة»)، بعد حذف الواجهة القديمة ونصوصها المضمّنة. كـ ADMIN_CSP ومعها ما يحتاجه زر Google
 // (Google Identity Services: السكربت والإطار والطلبات، وورقة أنماطه)، وعامل الخدمة من الأصل. ولا نص مضمّن: لا unsafe-inline ولا unsafe-eval.
 // والأصول تحت /app/assets/ و/sw.js بلا CSP كما كانت (الأولى ملفات لا صفحات، والثانية تُطبَّق على عامل الخدمة فتمنع تخزينه الخطوط).
-const APP_CSP = "default-src 'none'; script-src 'self' https://accounts.google.com; style-src 'self' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
+const APP_CSP = "default-src 'none'; script-src 'self' https://accounts.google.com; style-src 'self' https://accounts.google.com; font-src 'self'; img-src 'self' blob: data:; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
 const isAdminPage = (pathname: string): boolean => pathname === '/app/admin' || pathname.startsWith('/app/admin/');
 const ADMIN_HEADERS = { 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'content-security-policy': ADMIN_CSP };
 

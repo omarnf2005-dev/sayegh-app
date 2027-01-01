@@ -1,6 +1,7 @@
 /* M3.1.0: رموز التصميم المعتمد (قاعدة M3 في docs/migration-plan.md) في Tailwind. كل لون يُستعمل باسمه (bg-bg وtext-ink وغيرهما)، والوضع
-   الليلي يبدّل القيم نفسها، فلا تحتاج المكوّنات صنفاً لكل وضع. والخطوط من Google Fonts في index.html كما في الواجهة القديمة. */
+   الليلي يبدّل القيم نفسها، فلا تحتاج المكوّنات صنفاً لكل وضع. والخطوط من خادم التطبيق (web/src/fonts/fonts.css) منذ U-fonts. */
 @import "tailwindcss";
+@import "./fonts/fonts.css";
 
 @theme {
   --font-sans: "Tajawal", Tahoma, sans-serif;
