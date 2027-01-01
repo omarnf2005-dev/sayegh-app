@@ -89,6 +89,15 @@ const {cspWatch}=require('./csp-watch.js');
  assert.equal(s.d.querySelector('nav[aria-label="أقسام المنصة"] a[aria-current=page]').textContent,'المديرون');
  assert.ok(await until(()=>s.$('form[aria-label="إضافة مدير"]')),'the section itself');assert.ok(!s.text().includes('فتح اللوحة الحالية'),'no pointer to the old panel');
  s.csp('section');
+ // M1: حجم القاعدة على الرئيسية لمالك المنصة: تحت 80% لا تنبيه، ومن 95% تنبيه الامتلاء بنصّه المعتمد (والخادم في العملية نفسها، فيقرأ DB_SIZE_LIMIT_MB الآن)
+ const home=()=>s.click([...s.d.querySelectorAll('nav[aria-label="أقسام المنصة"] a')].find(a=>a.textContent==='الرئيسية'));
+ home();assert.ok(await until(()=>s.w.location.pathname==='/app/admin'&&s.$('h1').textContent==='الرئيسية'&&!/تحميل/.test(s.$('main').textContent)),'home again');await wait(200);
+ assert.ok(!/قاعدة البيانات/.test(s.$('main').textContent),'no size alert under 80%');
+ const lim0=process.env.DB_SIZE_LIMIT_MB;process.env.DB_SIZE_LIMIT_MB=String(1/1024);// 1 KB: an in-memory database is well over it
+ s.click([...s.d.querySelectorAll('nav[aria-label="أقسام المنصة"] a')].find(a=>a.textContent==='المديرون'));assert.ok(await until(()=>s.$('h1').textContent==='المديرون'));home();
+ assert.ok(await until(()=>[...s.d.querySelectorAll('main [role=alert]')].some(x=>/^قاعدة البيانات شبه ممتلئة: [\d.]+% من حدّ الاستضافة \(\d+ MB من 0 MB\)\. عند امتلائها قد تتوقف المحلات عن حفظ المبيعات، فالترقية الآن\.$/.test(x.textContent))),'the 95% alert, as approved');
+ if(lim0===undefined)delete process.env.DB_SIZE_LIMIT_MB;else process.env.DB_SIZE_LIMIT_MB=lim0;
+ s.click([...s.d.querySelectorAll('nav[aria-label="أقسام المنصة"] a')].find(a=>a.textContent==='المديرون'));assert.ok(await until(()=>s.$('h1').textContent==='المديرون'));
  // الهاتف: زر «القائمة» يفتح الأقسام ويغلقها
  const menu=s.$('button[aria-label="القائمة"]');assert.equal(menu.getAttribute('aria-expanded'),'false');assert.equal(s.$('#adm_menu'),null);
  s.click(menu);assert.ok(await until(()=>s.$('#adm_menu')&&menu.getAttribute('aria-expanded')==='true'),'the phone menu opens');
