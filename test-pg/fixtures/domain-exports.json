@@ -1424,6 +1424,11 @@
       "name": "login",
       "length": 4
     },
+    "logout": {
+      "type": "function",
+      "name": "",
+      "length": 0
+    },
     "mkUser": {
       "type": "function",
       "name": "mkUser",
