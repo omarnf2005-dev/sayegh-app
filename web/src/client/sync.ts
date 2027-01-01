@@ -7,7 +7,7 @@ import { mine } from './outbox.ts';
 import { t } from '../i18n/t.ts';
 
 // L.11: key وvars رمز رسالة الرفض وخاناتها إن كانت لها (lib/i18n/srv.ts)، وmessage النص العربي كما كان
-export type OpResult = { status: string; message?: string; code?: string; key?: string; vars?: Readonly<Record<string, string | number>>; invoice_no?: string | number };
+export type OpResult = { status: string; message?: string; code?: string; key?: string; vars?: Readonly<Record<string, string | number>>; invoice_no?: string | number; verify_token?: string };
 // L.12.17: رمز رسالة الرفض وخاناتها يُحفظان مع السطر، فيعرض «المراجعة» نصها بلغة الشاشة يوم تُفتح (srvText)، وmsg العربي كما كان.
 const srvOf = (x: OpResult): { key?: string; vars?: OpResult['vars'] } => (x.message && typeof x.key === 'string' ? { key: x.key, ...(x.vars ? { vars: x.vars } : {}) } : {});
 /** ما تعرضه «المراجعة» من فاتورة محلية رُفضت عمليتها: اسم كل قطعة ووزنها وعيارها ومبلغها، والإجمالي. لا زبون ولا بطاقة ولا رمز تحقق. */
@@ -36,7 +36,7 @@ export async function pushAll(storage: Storage, api: Api, label: (type: string) 
         const op = batch[i]!, ix = st.invL.findIndex((v) => v.op_id === op.op_id);
         st.sl.unshift({ t: Date.now(), type: label(op.type), status: x.status, msg: x.message || x.code || '', ...srvOf(x) });
         if (x.status === 'applied') {
-          if (ix >= 0) { const e = st.invL.splice(ix, 1)[0]!; e.no = x.invoice_no; st.invS.unshift(e); }
+          if (ix >= 0) { const e = st.invL.splice(ix, 1)[0]!; e.no = x.invoice_no; if (typeof x.verify_token === 'string') e.verify_token = x.verify_token; st.invS.unshift(e); } // M13: رمز جديد من الخادم حين تكرّر رمز الجهاز
         } else {
           const e = ix >= 0 ? st.invL.splice(ix, 1)[0]! : null;
           st.rej.unshift({ t: Date.now(), type: label(op.type), status: x.status, msg: x.message || x.code, ...srvOf(x), ...(e ? { inv: brief(e) } : {}) });
