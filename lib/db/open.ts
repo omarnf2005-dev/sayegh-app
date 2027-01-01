@@ -64,6 +64,24 @@ export function migrationProblem(applied: { version: number; name: string; check
   return pending ? DB_MSG.pending(pending) : null;
 }
 
+// ENG-M2 (المراجعة الهندسية 2027-01-01): مهلات الجلسة وحجم المجمّع صراحةً. كان المجمّع 10 اتصالات افتراضياً بلا مهلة: عبارة بطيئة أو قفل
+// متجر ينتظر بلا نهاية، ومعاملة علقت خاملة تحجز اتصالاً. تُرسل المهلات معاملات بدء الاتصال مع الدور، وتسري على الاتصال المباشر؛
+// وSupavisor يُسقطها كما يُسقط role، فيضبطها ALTER ROLE في docs/operations.md القسم 11 الخطوة 5 أيضاً. الأرقام تُغيَّر بمتغيرات البيئة.
+const posInt = (v: unknown, d: number): number => { const n = Number(v); return Number.isSafeInteger(n) && n > 0 ? n : d; };
+export function poolOptions(env: NodeJS.ProcessEnv): Record<string, unknown> {
+  return {
+    connection: {
+      role: APP_ROLE,
+      statement_timeout: String(posInt(env['PG_STATEMENT_TIMEOUT_MS'], 30000)),
+      lock_timeout: String(posInt(env['PG_LOCK_TIMEOUT_MS'], 10000)),
+      idle_in_transaction_session_timeout: String(posInt(env['PG_IDLE_TX_TIMEOUT_MS'], 60000)),
+    },
+    max: posInt(env['PG_POOL_MAX'], 10), // أقل من مجمّع Supabase (15 على Nano وMicro)، ويبقى منه لخدمة pgbackup ولوحة Supabase
+    idle_timeout: 300, max_lifetime: 30 * 60, // ثوانٍ: يُغلق الخامل بعد 5 دقائق، ويُجدَّد كل اتصال كل نصف ساعة
+    onnotice: () => {}, connect_timeout: 15,
+  };
+}
+
 /** يفتح القاعدة: { db, dialect, close }. على PostgreSQL يرمي BootDbError برسالة السجل عند أي فحص فاشل، بعد أن يغلق الاتصال. */
 export async function openDb(env: NodeJS.ProcessEnv = process.env): Promise<{ db: any; dialect: 'sqlite' | 'postgres'; close: () => Promise<void> }> {
   if (!usesPostgres(env)) {
@@ -72,7 +90,7 @@ export async function openDb(env: NodeJS.ProcessEnv = process.env): Promise<{ db
   }
   const problem = dbProblem(env);
   if (problem) throw new BootDbError(problem);
-  const client = createPostgresClient(String(env['APP_DATABASE_URL']), { connection: { role: APP_ROLE }, onnotice: () => {}, connect_timeout: 15 });
+  const client = createPostgresClient(String(env['APP_DATABASE_URL']), poolOptions(env));
   const fail = async (msg: string): Promise<never> => { await client.end({ timeout: 5 }).catch(() => {}); throw new BootDbError(msg); };
   let who: any;
   try { who = await client.one('SELECT current_user AS u'); } catch (e: any) { return fail(isServerError(e) && ROLE_ERRORS.has(e.code) ? DB_MSG.role : DB_MSG.connect); }

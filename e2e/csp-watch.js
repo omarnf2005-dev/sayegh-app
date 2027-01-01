@@ -17,7 +17,7 @@ function cspWatch(w,origin,v,o={}){
   // نسخة الاختبار (iife) تضع CSS البناء في عنصر style واحد في head أول ما تعمل، والبناء الحقيقي يربطه ملفاً (/app/assets/*.css، يفحصه
   // آخر هذا الملف). فهذا العنصر وحده مستثنى: الأول، في head، ونصه CSS ‏Tailwind.
   if(t==='style'){if(!bundleCss&&el.parentNode===w.document.head&&/^\/\*! tailwindcss v/.test(el.textContent||'')){bundleCss=el;return}if(el!==bundleCss)push('style element')}
-  if(t==='link'&&/stylesheet/i.test(el.getAttribute('rel')||'')&&!okSrc(el.getAttribute('href'),['https://fonts.googleapis.com',...G]))push('stylesheet from '+el.getAttribute('href'));
+  if(t==='link'&&/stylesheet/i.test(el.getAttribute('rel')||'')&&!okSrc(el.getAttribute('href'),G))push('stylesheet from '+el.getAttribute('href'));
   if(t==='img'&&el.getAttribute('src')&&!okSrc(el.getAttribute('src'),['blob:','data:']))push('image from '+el.getAttribute('src'));
   if(t==='iframe'&&G.length&&el.getAttribute('src')&&okSrc(el.getAttribute('src'),G)&&new URL(el.getAttribute('src'),origin).origin!==origin){/* إطار Google وحده */}
   else if(['iframe','object','embed','base'].includes(t))push(t);

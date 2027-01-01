@@ -25,7 +25,7 @@ const AP = require('../web/src/admin/api.ts');
 const BO = require('../web/src/admin/bodies.ts');
 
 const ROOT = path.resolve(__dirname, '..');
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
 const INDEX = '<!doctype html><html lang="ar" dir="rtl"><body><div id="root"></div><script type="module" src="/app/assets/index-AbC123.js"></script></body></html>';
 
 let db, dir, base;
@@ -116,7 +116,7 @@ test('the CSP fits web/index.html: no inline script, style or handler, and every
     if (rel === 'stylesheet' && /^https?:/.test(href)) assert.ok(allowed['style-src'].includes(new URL(href).origin), href);
   }
   for (const m of html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/gi)) assert.ok(!/^https?:/.test(m[1]), 'scripts from the page itself only');
-  assert.ok(allowed['font-src'].includes('https://fonts.gstatic.com'));
+  assert.deepEqual(allowed['font-src'], ["'self'"], 'U-fonts: the fonts from the app itself');
   assert.deepEqual(allowed['script-src'], ["'self'"]);
   assert.ok(!CSP.includes('unsafe-inline') && !CSP.includes('unsafe-eval'));
 });

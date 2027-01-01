@@ -1,6 +1,7 @@
 /* M3.1.0: رموز التصميم المعتمد (قاعدة M3 في docs/migration-plan.md) في Tailwind. كل لون يُستعمل باسمه (bg-bg وtext-ink وغيرهما)، والوضع
-   الليلي يبدّل القيم نفسها، فلا تحتاج المكوّنات صنفاً لكل وضع. والخطوط من Google Fonts في index.html كما في الواجهة القديمة. */
+   الليلي يبدّل القيم نفسها، فلا تحتاج المكوّنات صنفاً لكل وضع. والخطوط من خادم التطبيق (web/src/fonts/fonts.css) منذ U-fonts. */
 @import "tailwindcss";
+@import "./fonts/fonts.css";
 
 @theme {
   --font-sans: "Tajawal", Tahoma, sans-serif;
@@ -101,3 +102,25 @@ body { margin: 0; background: var(--color-bg); color: var(--color-ink); font-fam
   .text-\[11px\], .text-\[12px\] { font-size: 13px; }
   .rounded-full.text-\[11px\], .rounded-full.text-\[12px\] { font-size: 14px; }
 }
+
+/* U1: الهيكل أثناء أول قراءة (Skeleton.tsx)، ووميضه الهادئ لمن لم يطلب تقليل الحركة. */
+.skel { background: var(--color-line); border-radius: 8px; opacity: .55; }
+@media (prefers-reduced-motion: no-preference) {
+  .skel { animation: skel 1.4s ease-in-out infinite; }
+}
+@keyframes skel { 50% { opacity: .25; } }
+/* U1: شريط التحميل الرفيع أعلى الشاشة عند تحميل شاشة كسولة (lazy.ts). */
+.loadbar { position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 60; background: var(--color-gold); transform-origin: right; transform: scaleX(.35); }
+@media (prefers-reduced-motion: no-preference) {
+  .loadbar { animation: loadbar 1.6s ease-in-out infinite; }
+}
+@keyframes loadbar { 0% { transform: scaleX(.1); } 60% { transform: scaleX(.75); } 100% { transform: scaleX(.95); opacity: .4; } }
+
+/* U1 (ع4): ما يظهر في index.html قبل تحميل JavaScript على شبكة بطيئة، ويستبدله React عند أول رسم. القواعد هنا لا في الصفحة لأن CSP
+   يمنع style داخلها، وهذا الملف يُربط في رأس الصفحة قبل السكربت. */
+#boot{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#f6f1e4;color:#7a5c0a;font-family:"Amiri",serif}
+#boot b{font-size:44px;line-height:1}
+#boot i{width:28px;height:28px;border-radius:50%;border:3px solid #c9a24b;border-top-color:transparent;display:block}
+@media (prefers-reduced-motion:no-preference){#boot i{animation:boot-spin .9s linear infinite}}
+@keyframes boot-spin{to{transform:rotate(360deg)}}
+@media (prefers-color-scheme:dark){#boot{background:#0d0c09;color:#ecc96a}#boot i{border-color:#d8b440;border-top-color:transparent}}

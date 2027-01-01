@@ -21,6 +21,8 @@ import { late } from './workshop.ts';
 import { offered, poText, sendPartner } from './partner-wa.ts';
 import { cur as curOf } from './currency.ts';
 import { t } from '../i18n/ar-suppliers.ts';
+import { useReadPhase } from './read-state.ts';
+import { Skeleton } from '../ui/Skeleton.tsx';
 
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
 const IN = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3 text-ink';
@@ -176,6 +178,7 @@ function Statement({ id, write, onDone, onClose }: { id: string; write: boolean;
 
 export function Suppliers() {
   const s = useStored(), role = s.auth?.user.role;
+  const phase = useReadPhase(s); // U1: هيكل حتى أول قراءة، لا أصفار
   const { loading, read, after } = useOps();
   const [spOpen, setSpOpen] = useState(false), [poOpen, setPoOpen] = useState(false), [rv, setRv] = useState(''), [stm, setStm] = useState('');
   const [sn, setSn] = useState(''), [sp, setSp] = useState(''), [so, setSo] = useState(''), [sErr, setSErr] = useState(''), [note, setNote] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
@@ -212,6 +215,7 @@ export function Suppliers() {
       </div>
       {e ? <Alert tone="bad">{t('suppliers.74')} {e}</Alert> : null}
       {v.eval_error ? <Alert tone="warn">{t('suppliers.75')}</Alert> : null}
+      {phase === 'loading' ? <Skeleton kind="list" /> : <>
       {!hasRead(s) ? <Alert tone="warn">{t('suppliers.76')}</Alert> : null}
       {note ? <Alert tone={note.tone}>{note.text}</Alert> : null}
       {write && spOpen ? (
@@ -302,6 +306,7 @@ export function Suppliers() {
         </div>
         <p className="mt-2 text-[13px] text-muted">{t('suppliers.110')}</p>
       </section>
+      </>}
     </AppShell>
   );
 }

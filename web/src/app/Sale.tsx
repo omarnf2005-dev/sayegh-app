@@ -18,12 +18,14 @@ import { expected, g, items, mq, type Item } from './items.ts';
 import { Receipt, type Invoice } from './Receipt.tsx';
 import { aboveLimit, amlWarn, cancelSale, cartTotal, emptyCart, lines, logAttempt, over, parseWage, pickProblem, saleProblem, sell, threshold, unstampedIn, type Cart } from './sale.ts';
 import { activeCustomers, customerOf, quickCustomer } from './customers.ts';
-import { changed, hasRead, useStored } from './store-hook.ts';
+import { changed, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
 import { SaleTabs } from './SaleTabs.tsx';
 import { findByBarcode } from '../labels/scan.ts';
 import { useCur } from './currency.ts';
 import { t } from '../i18n/t.ts';
+import { useReadPhase } from './read-state.ts';
+import { Skeleton } from '../ui/Skeleton.tsx';
 import { vlabel } from '../i18n/values.ts'; // L.11.6: القيمة المخزّنة بتسميتها
 
 const TAG = 'inline-flex whitespace-nowrap rounded-full border px-3 py-1 text-[12px] font-bold';
@@ -36,6 +38,7 @@ export function Sale() {
   const CUR = useCur();
   const s = useStored(), role = s.auth?.user.role, owner = role === 'owner', sid = s.auth?.store_id || '';
   const [c, setC] = useCart(sid);
+  const phase = useReadPhase(s); // U1 (ع2): لا تنبيه أسعار قبل قراءتها، وقائمة القطع هيكل، والبحث جاهز فوراً
   const [q, setQ] = useState(''), [note, setNote] = useState<{ tone: 'bad' | 'ok'; text: string } | null>(null);
   const [wt, setWt] = useState<Record<string, string>>({}), [wo, setWo] = useState<Record<string, boolean>>({});
   const [done, setDone] = useState<Invoice | null>(null), [more, setMore] = useState(false);
@@ -95,15 +98,16 @@ export function Sale() {
           <Alert>{t('sale.6')}</Alert>
         </>
       ) : null}
-      {missing ? <Alert tone="bad">{t('sale.7')}{owner ? <> — <Link to="/prices">{t('sale.8')}</Link></> : t('sale.9')}</Alert>
+      {phase === 'loading' ? null : missing ? <Alert tone="bad">{t('sale.7')}{owner ? <> — <Link to="/prices">{t('sale.8')}</Link></> : t('sale.9')}</Alert>
         : stale ? <Alert tone="warn">{t('sale.10')} {s.pt ? dt(s.pt as number) + ' ' + tm(s.pt as number) : '—'}){owner ? <> — <Link to="/prices">{t('sale.11')}</Link></> : null}</Alert> : null}
-      {!hasRead(s) ? <Alert tone="warn">{t('sale.12')}</Alert> : null}
+      {phase === 'failed' ? <Alert tone="warn">{t('sale.12')}</Alert> : null}
       {note ? <Alert tone={note.tone}>{note.text}</Alert> : null}
       {done ? <Receipt inv={done} onClose={() => setDone(null)} closeLabel={t('sale.2')} /> : (
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_470px] md:items-start">
         <section aria-label={t('sale.13')} className={(more || !c.ids.length ? 'flex' : 'hidden') + (more && c.ids.length ? ' pb-16 md:pb-0' : '') + ' min-w-0 flex-col gap-2.5 md:flex'}>
           <input type="search" aria-label={t('sale.14')} placeholder={t('sale.15')} value={q} autoFocus
             onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); scan(); } }} className={IN + ' min-h-[52px] text-[17px]'} />
+          {phase === 'loading' ? <Skeleton kind="list" /> : (
           <ul className="flex flex-col rounded-[14px] border border-line bg-card px-4">
             {found.length ? found.map((i) => {
               const p = pickProblem(i), price = expected(s, i), inCart = c.ids.includes(i.id);
@@ -124,6 +128,7 @@ export function Sale() {
               );
             }) : <li className="py-3 text-muted">{t('sale.25')}</li>}
           </ul>
+          )}
         </section>
         <section id="sl_cart" aria-labelledby="sl_t" className={(more && c.ids.length ? 'hidden md:flex' : 'flex') + ' flex-col gap-2.5 rounded-[14px] border border-line bg-card p-4'}>
           <div className="flex items-center justify-between">

@@ -58,4 +58,14 @@ const streamed = (headers?: any, fn?: (write: (s: string) => Promise<void>) => P
 // BM.4: فرع القراءة لمستخدم المتجر: المالك كل الفروع (null)، وغيره فرعه (جواب المالك ب1: «1 فرعه» للمحاسب، وBM.3 للمدير)
 const branchScope = (a?: any): string | null => (a.role === 'owner' ? null : a.branch_id || 'main');
 
-export { HttpErr, need, REJECT_STATUS, dayRange, clientIp, branchScope, proxyHops, proxyProblem, sha, jp, esc, STREAM, streamed };
+// M8 (المراجعة الهندسية 2027-01-01): الجسم بايتات تُجمع ثم يُفكّ ترميزها مرة واحدة. كان كل جزء يُفكّ وحده (raw += c)، فحرف عربي يقع على حد
+// جزأين يُحفظ «��». والحد بعدد الحروف كما كان: لا يتجاوز الحرف 3 بايتات في UTF-8، فالبايتات فوق 3×الحد تعني حروفاً فوق الحد حتماً
+async function readText(req: any, max: number, tooBig: () => Error): Promise<string> {
+  const parts: Buffer[] = []; let n = 0;
+  for await (const c of req) { const b = Buffer.isBuffer(c) ? c : Buffer.from(c); n += b.length; if (n > 3 * max) throw tooBig(); parts.push(b); }
+  const raw = Buffer.concat(parts, n).toString('utf8');
+  if (raw.length > max) throw tooBig();
+  return raw;
+}
+
+export { HttpErr, need, REJECT_STATUS, dayRange, clientIp, branchScope, proxyHops, proxyProblem, sha, jp, esc, STREAM, streamed, readText };
