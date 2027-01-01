@@ -57,6 +57,7 @@ export function Receipt({ inv, onClose, closeLabel = t('common.close') }: { inv:
   const row = 'flex justify-between gap-3 text-[14px]';
   return (
     <section aria-labelledby="rc_t" className={'print-area flex flex-col gap-1.5 rounded-[14px] border border-line bg-card p-4' + (L === 'ckb_ar' ? ' inv-ckb' : '')} data-inv-lang={L}>
+      {info.logo ? <img id="rc_logo" src={info.logo} alt={t('invinfo.25')} className={'logo-doc mx-auto h-14 max-w-[220px] object-contain' + (info.grey ? ' logo-grey' : '')} /> : null}
       {info.stamp ? <img id="rc_stamp" src={info.stamp} alt={t('receipt.1')} className="mx-auto h-16 w-16 object-contain" /> : null}
       <p className="text-center font-brand text-[30px] leading-none text-gold-ink">{st.name || T('receipt.2')}</p>
       {branch ? <p id="rc_br" className="text-center text-[13px] text-muted">{T('receipt.3')} {branch}</p> : null}
