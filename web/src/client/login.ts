@@ -4,6 +4,7 @@
 import { type Auth, type Storage, update } from './store.ts';
 import { t } from '../i18n/t.ts';
 import { clearLight } from './pull.ts';
+import { tokenUid } from './outbox.ts';
 
 export type LoginResult = { token: string; user: Auth['user']; store_id: string; store_name?: string };
 export type StoreChoice = { store_id: string; store_name: string; role?: string; created_at?: number | string };
@@ -14,17 +15,28 @@ export const storeData = (): Record<string, unknown> => ({
   ph: [], sl: [], invS: [], invL: [], au: [], auL: [], rej: [], cf: [], brSel: '',
 });
 
+// H4 (المراجعة الهندسية 2027-01-01): مستخدم آخر بيانات الجهاز في مفتاح مستقل (USER_KEY)، لا في الحالة المشتركة. دخول مستخدم آخر يمسح بيانات
+// المتجر كما يمسحها الدخول إلى متجر آخر، والخروج يمسحها أيضاً، والطابور يبقى في الحالتين ويُرسل حين يدخل صاحب كل عملية
+export const USER_KEY = 'dhahab_user_v1';
+const lastUid = (storage: Storage): string => { try { return String(storage.getItem(USER_KEY) || ''); } catch { return ''; } };
+/** الخروج: الجلسة تنتهي وبيانات المتجر تُمسح، والطابور يبقى. */
+export function applyLogout(storage: Storage): void {
+  clearLight(storage);
+  update(storage, (s) => { s.auth = null; Object.assign(s, storeData()); });
+}
+
 export function applyLogin(storage: Storage, r: LoginResult): void {
   clearLight(storage); // H6: كل دخول يبدأ بلقطة كاملة
+  const prev = lastUid(storage), me = tokenUid(r.token);
   update(storage, (s) => {
     s.outbox.forEach((o) => { if (!o.sid) o.sid = s.sid || r.store_id; });
-    if (s.sid && s.sid !== r.store_id) Object.assign(s, storeData());
+    if ((s.sid && s.sid !== r.store_id) || (prev && me && prev !== me)) Object.assign(s, storeData());
     s.sid = r.store_id;
     s.lastStore = r.store_name || s.lastStore;
     s.lastUser = r.user.name;
     s.expired = 0;
     s.auth = { token: r.token, user: r.user, store_id: r.store_id };
-  });
+  });  if (me) { try { storage.setItem(USER_KEY, me); } catch { /* التخزين ممنوع */ } }
 }
 
 /** أسماء الأدوار كما RL في core.js، ومعها مدير الفرع (BM.6). */
