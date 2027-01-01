@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import * as users from '../../domain/users.ts';
 import { makeToken } from '../../auth/token.ts';
 import { srv } from '../../i18n/srv.ts';
+import { clientOf } from '../../db/client-of.ts'; // L13
 import * as turnstile from '../../auth/turnstile.ts'; // ENG-M9
 
 const require = createRequire(import.meta.url); // google.ts يُحمَّل داخل register كما كان يُحمَّل داخل createApp
@@ -20,6 +21,12 @@ function register(R?: any, { db, HttpErr, opts, fails }: any = {}) {
   };
 
   R('GET', '/health', async () => ({ ok: true, t: Date.now() }));
+  // L13 (eng review 2027-01-01): /health stays the device's cheap check; /ready also asks the database, for the compose
+  // healthcheck and for monitoring, and answers 503 DB_DOWN when it cannot (a stopped database left /health at ok:true)
+  R('GET', '/ready', async () => {
+    try { await clientOf(db).one('SELECT 1 AS ok', []); } catch { throw new HttpErr(503, 'database unavailable', 'DB_DOWN'); }
+    return { ok: true, t: Date.now() };
+  });
   // ENG-M9: مفتاح موقع Turnstile في الإعداد حين يكون مفعّلاً وحده، فجواب الإعداد بلا Turnstile كما كان
   R('GET', '/auth/config', async () => { const tk = turnstile.siteKey(); return tk ? { google_client_id: gclient() || null, turnstile_site_key: tk } : { google_client_id: gclient() || null }; });
   // @ts-expect-error TS6133: q وa غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
