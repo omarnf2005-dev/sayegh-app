@@ -28,16 +28,16 @@ export type Result = { body: Record<string, unknown>; next: string | null };
 export type AdminApi = {
   call(method: string, path: string, body?: unknown): Promise<Result>;
   all(path: string, fields: string[]): Promise<Record<string, unknown>>;
-  file(path: string, failure: string): Promise<Blob>;
+  file(path: string, failure: string, headers?: Record<string, string>): Promise<Blob>;
   upload(path: string, data: Blob): Promise<Result>;
 };
 
 export function createAdminApi(fetchFn: AdminFetch, storage: SessionStorage, onExpired: () => void = () => {}): AdminApi {
   const token = (): string => readSession(storage)?.token || '';
-  const send = async (method: string, path: string, tok: string, body?: unknown, raw?: Blob): Promise<Res> => {
+  const send = async (method: string, path: string, tok: string, body?: unknown, raw?: Blob, extra: Record<string, string> = {}): Promise<Res> => {
     try {
       if (raw) return await fetchFn(BASE + path, { method, headers: { 'content-type': 'application/octet-stream', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: raw }); // BK.5: ملف خام
-      return await fetchFn(BASE + path, { method, headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      return await fetchFn(BASE + path, { method, headers: { 'content-type': 'application/json', ...extra, ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     } catch {
       throw new AdminApiError(OFFLINE, 0, '', true);
     }
@@ -64,14 +64,18 @@ export function createAdminApi(fetchFn: AdminFetch, storage: SessionStorage, onE
     }
     return out;
   };
-  /** ملف بالرمز (الإيصال المرفق وCSV)، وفشله برسالة الشاشة. */
-  const file = async (path: string, failure: string): Promise<Blob> => {
-    const tok = token(), r = await send('GET', path, tok);
+  /** ملف بالرمز (الإيصال المرفق وCSV)، وفشله برسالة الشاشة. L3: وبترويسات إضافية (رمز التحقق لتنزيل نسخة)، وحينها رسالة الخادم إن كانت. */
+  const file = async (path: string, failure: string, headers?: Record<string, string>): Promise<Blob> => {
+    const tok = token(), r = await send('GET', path, tok, undefined, undefined, headers || {});
     if (r.status === 401) expire(tok);
-    if (!r.ok) throw new AdminApiError(failure, r.status);
+    if (!r.ok) {
+      let o: Record<string, unknown> = {};
+      if (headers) { try { const j = await r.json(); if (j && typeof j === 'object') o = j as Record<string, unknown>; } catch { o = {}; } }
+      throw new AdminApiError(typeof o.message === 'string' ? srvText(o.message, o.key, o.vars) : failure, r.status, typeof o.error === 'string' ? o.error : '');
+    }
     return r.blob();
   };
   /** BK.5: ملف خام (نسخة احتياطية) بجواب JSON كـ call. */
   const upload = (path: string, data: Blob): Promise<Result> => call('POST', path, undefined, data);
-  return { call: (m: string, p: string, b?: unknown) => call(m, p, b), all, file, upload };
+  return { call: (m: string, p: string, b?: unknown) => call(m, p, b), all, file: (p: string, f: string, h?: Record<string, string>) => file(p, f, h), upload };
 }
