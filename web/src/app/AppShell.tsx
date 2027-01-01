@@ -6,7 +6,7 @@
 // ومنذ P3-U.2 شريط حالة الاشتراك تحت الترويسة لكل الأدوار، ورسالة رفض الكتابة في القراءة فقط (SubBar.tsx). ومنذ P3-U.5 أزرار الكتابة
 // معطّلة في القراءة فقط (WriteCtx)، والقسم والشاشة اللذان ليست ميزتهما في الباقة بشارة وملاحظة. ومنذ P3-U.6 حوار إعادة قبول الشروط (Reaccept.tsx)، ومنذ P4-U.2 جرس رسائل المنصة وشريطها (NoticeBar.tsx).
 import { useEffect, useState, type ReactNode } from 'react';
-import { hasFeature, mine, OP_FEATURE_MSG, ROLE, setSim, storeStatus, update, writeVerdict } from '../client/index.ts';
+import { applyLogout, hasFeature, mine, OP_FEATURE_MSG, ROLE, setSim, storeStatus, writeVerdict } from '../client/index.ts';
 import { Button } from '../ui/Button.tsx';
 import { Link } from '../ui/Link.tsx';
 import { NetStatus } from '../ui/NetStatus.tsx';
@@ -113,7 +113,7 @@ export function AppShell({ section, children }: { section: string; children: Rea
   const logout = () => {
     const n = mine(s).length;
     if (n && !confirm(t('shell.logout_confirm', { n }))) return;
-    update(localStorage, (x) => { x.auth = null; }); changed();
+    applyLogout(localStorage); changed(); // H4: الخروج يمسح بيانات المتجر، والطابور يبقى
   };
   // M3.9.6: والضغط في المحاكاة يوقفها ثم يفحص ويزامن، كـ netClick في core.js
   const lg = infoOf(localStorage).logo, logo = lg.header ? lg.data : ''; // L.2: شعار المحل في رأس لوحة التحكم، إن أظهره المالك
@@ -134,7 +134,7 @@ export function AppShell({ section, children }: { section: string; children: Rea
           <button type="button" onClick={logout} className="text-[13px] text-gold-ink underline">{t('shell.logout')}</button>
         </div>
       </nav>
-      <div className="flex min-w-0 flex-1 flex-col pb-[76px] md:pb-0">
+      <div className="flex min-w-0 flex-1 flex-col pb-[var(--nav-h)] md:pb-0">
         <header className="flex min-h-16 items-center gap-3.5 border-b border-line px-4 py-2 md:flex-wrap md:px-6">{/* U2 (م2): سطر واحد على الهاتف */}
           <p className="font-brand text-[30px] leading-none text-gold-ink md:hidden">{t('brand')}</p>
           {logo ? <img id="sh_logo" src={logo} alt={t('invinfo.25')} className="h-8 max-w-[120px] object-contain" /> : null}
@@ -154,7 +154,7 @@ export function AppShell({ section, children }: { section: string; children: Rea
         <NoticeBanner sid={auth.store_id} />
         <main data-still={STILL.has(path) ? '' : undefined} className="m-enter flex flex-col gap-4 p-4 md:px-6 md:py-[22px]">{featOff ? <FeatureNote owner={auth.user.role === 'owner'} /> : null}<WriteCtx.Provider value={why}>{children}</WriteCtx.Provider></main>
       </div>
-      <nav aria-label={t('nav.sections')} className="fixed inset-x-0 bottom-0 grid h-[76px] grid-cols-5 items-center border-t border-line bg-card text-center text-[12px] font-bold md:hidden">
+      <nav aria-label={t('nav.sections')} className="fixed inset-x-0 bottom-0 grid h-[var(--nav-h)] grid-cols-5 pb-[env(safe-area-inset-bottom)] items-center border-t border-line bg-card text-center text-[12px] font-bold md:hidden">
         <Link to="/" current={section === 'home'} className={'no-underline ' + (section === 'home' ? 'text-gold-ink' : 'text-muted')}>{t('nav.home')}</Link>
         <Link to="/inventory" current={section === 'inv'} className={'no-underline ' + (section === 'inv' ? 'text-gold-ink' : 'text-muted')}>{t('nav.inv')}</Link>
         <Link to="/sale" aria-label={t('nav.new_sale')} current={section === 'sale'} className="flex justify-center no-underline"><span className="-mt-6 flex size-[58px] items-center justify-center rounded-full bg-gold text-[30px] font-extrabold text-[#1c1912]">+</span></Link>
@@ -162,7 +162,7 @@ export function AppShell({ section, children }: { section: string; children: Rea
         <button type="button" aria-expanded={more} aria-controls="more" onClick={() => setMore(!more)} className="font-bold text-muted">{t('nav.more')}</button>
       </nav>
       {more ? (
-        <div id="more" className="m-menu fixed inset-x-0 bottom-[76px] flex flex-col gap-1 border-t border-line bg-card p-3 md:hidden">
+        <div id="more" className="m-menu fixed inset-x-0 bottom-[var(--nav-h)] flex flex-col gap-1 border-t border-line bg-card p-3 md:hidden">
           {shown.map((x) => <Item key={x.key} s={x} active={x.key === section} badge={badge(x)} locked={locked(x)} />)}
           <button type="button" onClick={logout} className={NAV + ' text-bad'}>{t('shell.logout_as', { name: auth.user.name })}</button>
         </div>

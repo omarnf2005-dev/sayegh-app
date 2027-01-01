@@ -107,13 +107,13 @@ test('Google: غير مُفعَّل بلا GOOGLE_CLIENT_ID، وربط الحس�
   assert.equal((await (await fetch(`http://localhost:${s2.address().port}/auth/config`)).json()).google_client_id, null); s2.close();
   const reg = await call('POST', '/auth/register', null, { store_name: 'متجر الربط', name: 'مالك', password: 'password-1', password_confirm: 'password-1' });
   const tok = (await call('POST', '/auth/login', null, { store_id: reg.store_id, name: 'مالك', password: 'password-1' })).token;
-  const link = await call('POST', '/auth/google/link', tok, { credential: mkTok({ sub: 'g-link', email: 'link@example.com' }) }); assert.equal(link.ok, true);
+  const link = await call('POST', '/auth/google/link', tok, { credential: mkTok({ sub: 'g-link', email: 'link@example.com' }), password: 'password-1' }); assert.equal(link.ok, true);
   assert.equal((await call('POST', '/auth/google/login', null, { credential: mkTok({ sub: 'g-link', email: 'link@example.com' }) })).store_id, reg.store_id);
   assert.equal((await call('GET', '/state', tok)).me.google, true);
   assert.equal((await call('POST', '/auth/google/link', null, { credential: mkTok() })).s, 401, 'link requires a session');
   await call('POST', '/users', tok, { name: 'بائع', role: 'seller', password: 'seller-pass-1' });
   const stok = (await call('POST', '/auth/login', null, { store_id: reg.store_id, name: 'بائع', password: 'seller-pass-1' })).token;
-  assert.equal((await call('POST', '/auth/google/link', stok, { credential: mkTok({ sub: 'g-link', email: 'link@example.com' }) })).error, 'EXISTS', 'same Google account cannot link two users of one store');
+  assert.equal((await call('POST', '/auth/google/link', stok, { credential: mkTok({ sub: 'g-link', email: 'link@example.com' }), password: 'seller-pass-1' })).error, 'EXISTS', 'same Google account cannot link two users of one store');
   const g = (n) => call('POST', '/auth/google/register', null, { credential: mkTok({ sub: 'g-multi', email: 'multi@example.com', name: 'متعدد' }), store_name: n });
   const a = await g('متجر متعدد ١'), b = await g('متجر متعدد ٢'); assert.ok(a.token && b.token);
   const ch = await call('POST', '/auth/google/login', null, { credential: mkTok({ sub: 'g-multi', email: 'multi@example.com' }) }); assert.equal(ch.choose.length, 2);

@@ -32,12 +32,14 @@ function register(R?: any, { db, HttpErr, opts, fails }: any = {}) {
     return issue(r.user, r.storeName);
   });
   // @ts-expect-error TS6133: q غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
-  R('POST', '/auth/google/login', async (q?: any, body?: any) => {
-    const g = await gverify(body.credential), r = await users.googleLogin(db, g.sub, String(body.store_id || ''));
+  R('POST', '/auth/google/login', async (q?: any, body?: any, a?: any, rq?: any) => {
+    const g = await gverify(body.credential), r = await users.googleLogin(db, g.sub, String(body.store_id || ''), typeof body.code === 'string' ? body.code.trim() : undefined, rq && rq.ip); // H3: الرمز بعد Google
     return 'choose' in r ? r : issue(r.user, r.storeName);
   });
   // @ts-expect-error TS6133: q غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
-  R('POST', '/auth/google/link', async (q?: any, body?: any, a?: any) => users.googleLink(db, a, await gverify(body.credential)));
+  R('POST', '/auth/google/link', async (q?: any, body?: any, a?: any) => users.googleLink(db, a, await gverify(body.credential), { password: body.password, code: typeof body.code === 'string' ? body.code.trim() : undefined }, fails)); // H3: كلمة المرور والرمز، بعدّاد فشل الإعداد
+  // @ts-expect-error TS6133: q غير مستعمل في المعالج
+  R('POST', '/auth/google/unlink', async (q?: any, body?: any, a?: any) => users.googleUnlink(db, a, { password: body.password, code: typeof body.code === 'string' ? body.code.trim() : undefined }, fails)); // H3: فكّ الربط بكلمة المرور والرمز
 }
 
 export { register };

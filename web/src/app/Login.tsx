@@ -21,6 +21,8 @@ export function Login() {
   const [user, setUser] = useState(String(first.lastUser || ''));
   const [pw, setPw] = useState('');
   const [code, setCode] = useState('');
+  // H3: اعتماد Google الذي طلب له الخادم رمز التحقق الثنائي، فيُرسل مرة ثانية مع الرمز من النموذج نفسه (والمتجر المختار إن وُجد)
+  const [gPend, setGPend] = useState<{ credential: string; pick?: string } | null>(null);
   const [needCode, setNeedCode] = useState(false);
   const [changing, setChanging] = useState(!(first.lastStore && first.lastUser));
   const [choose, setChoose] = useState<{ list: StoreChoice[]; pick: (id: string) => void } | null>(null);
@@ -44,11 +46,12 @@ export function Login() {
     try { await fn(); } catch (x) {
       if (x instanceof ApiError && x.code === 'TOTP_REQUIRED') { setNeedCode(true); setInfo(x.message); }
       else if (x instanceof ApiError && (x.code === 'CAPTCHA_REQUIRED' || x.code === 'CAPTCHA_INVALID')) { setInfo(x.message); if (!captchaKey) setCaptchaKey(await turnstileSiteKey()); } // ENG-M9
-      else { setErr(msg(x)); setNoAcct(x instanceof ApiError && x.code === 'NO_ACCOUNT'); }
+      else { setErr(msg(x)); setNoAcct(x instanceof ApiError && x.code === 'NO_ACCOUNT'); if (!(x instanceof ApiError && (x.code === 'AUTH' || x.code === 'LOCKED'))) setGPend(null); } // H3: يبقى اعتماد Google لرمز خاطئ
     } finally { setBusy(false); if (tsReset.current) tsReset.current(); } // ENG-M9: الرمز لمرة واحدة
   }
 
   function login(pick?: string) {
+    if (gPend) { void google(gPend.credential, gPend.pick); return; }
     const s = store.trim(), n = user.trim();
     if (!s || !n || !pw) { setChanging(true); setErr(t('login.fill')); return; }
     return run(async () => {
@@ -59,8 +62,9 @@ export function Login() {
   }
 
   function google(credential: string, pick?: string) {
+    setGPend(pick === undefined ? { credential } : { credential, pick }); // يبقى حتى ينجح الدخول أو يُطلب غيره، فيرسل «دخول» الرمز معه
     return run(async () => {
-      const { body } = await api('POST', '/auth/google/login', { credential, store_id: pick });
+      const { body } = await api('POST', '/auth/google/login', { credential, store_id: pick, code: code.trim() || undefined });
       if (Array.isArray(body.choose)) { setChoose({ list: body.choose as StoreChoice[], pick: (id) => { setChoose(null); void google(credential, id); } }); return; }
       await finish(body as unknown as LoginResult);
     });
@@ -110,7 +114,7 @@ export function Login() {
                 <Field id="ls" label={t('login.store')} autoComplete="organization" value={store} onChange={(e) => setStore(e.target.value)} />
                 <Field id="ln" label={t('login.user')} autoComplete="username" value={user} onChange={(e) => setUser(e.target.value)} />
               </div>
-              <PasswordField id="lp" label={t('login.password')} autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
+              {gPend && needCode ? null : <PasswordField id="lp" label={t('login.password')} autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />}
               {needCode ? (
                 <Field ref={codeEl} id="lc" label={t('login.code')} inputMode="numeric" autoComplete="one-time-code" maxLength={6}
                   value={code} onChange={(e) => setCode(e.target.value)} className="num" />
