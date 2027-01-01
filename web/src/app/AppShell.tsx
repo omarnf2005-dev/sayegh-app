@@ -6,7 +6,7 @@
 // ومنذ P3-U.2 شريط حالة الاشتراك تحت الترويسة لكل الأدوار، ورسالة رفض الكتابة في القراءة فقط (SubBar.tsx). ومنذ P3-U.5 أزرار الكتابة
 // معطّلة في القراءة فقط (WriteCtx)، والقسم والشاشة اللذان ليست ميزتهما في الباقة بشارة وملاحظة. ومنذ P3-U.6 حوار إعادة قبول الشروط (Reaccept.tsx)، ومنذ P4-U.2 جرس رسائل المنصة وشريطها (NoticeBar.tsx).
 import { useEffect, useState, type ReactNode } from 'react';
-import { hasFeature, mine, OP_FEATURE_MSG, ROLE, setSim, storeStatus, update, writeVerdict } from '../client/index.ts';
+import { applyLogout, hasFeature, mine, OP_FEATURE_MSG, ROLE, setSim, storeStatus, writeVerdict } from '../client/index.ts';
 import { Button } from '../ui/Button.tsx';
 import { Link } from '../ui/Link.tsx';
 import { NetStatus } from '../ui/NetStatus.tsx';
@@ -113,7 +113,7 @@ export function AppShell({ section, children }: { section: string; children: Rea
   const logout = () => {
     const n = mine(s).length;
     if (n && !confirm(t('shell.logout_confirm', { n }))) return;
-    update(localStorage, (x) => { x.auth = null; }); changed();
+    applyLogout(localStorage); changed(); // H4: الخروج يمسح بيانات المتجر، والطابور يبقى
   };
   // M3.9.6: والضغط في المحاكاة يوقفها ثم يفحص ويزامن، كـ netClick في core.js
   const lg = infoOf(localStorage).logo, logo = lg.header ? lg.data : ''; // L.2: شعار المحل في رأس لوحة التحكم، إن أظهره المالك

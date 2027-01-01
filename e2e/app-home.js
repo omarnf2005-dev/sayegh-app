@@ -96,6 +96,11 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
  assert.equal(s.trCard(),null,'no treasury for a seller');const sc=[...s.sec('أرقام اليوم').children].map(c=>c.textContent).join(' | ');
  assert.equal([...s.sec('أرقام اليوم').children].find(c=>/مبيعات اليوم/.test(c.textContent)).getAttribute('href'),'/app/invoices','the seller\'s own invoices');assert.ok(sc.includes('مبيعات اليوم (فواتيرك)'+fm(H.salesToday(s.stored()).total)+' د.ع1 فاتورة')&&H.salesToday(s.stored()).n===1,sc);assert.ok(s.link('+ بيع جديد'));assert.equal(s.link('تحديث السعر'),undefined,'only the owner updates prices');
  assert.ok(!s.needs().some(n=>n[2]==='/app/messages'),'WhatsApp is the owner’s');s.w.close();
+ // 6ب) H4: عمليات مستخدم آخر على الجهاز: سطر بعددها بلا رابط، ولا تُرسل بجلسة البائع
+ {const oid=JSON.parse(Buffer.from(r.token.split('.')[1],'base64url').toString()).sub;
+  s=await screen(seedFor(se,x=>{x.readSid=A;x.outbox=[{op_id:'other-u-1',type:'price.set',payload:{prices:{18:1,21:2,24:3}},t:Date.now(),sid:A,uid:oid}]}));
+  assert.ok(await until(()=>s.needs().some(n=>n[0]==='عمليات لمستخدم آخر على هذا الجهاز تنتظر دخوله لتُرسل: 1'&&n[2]===null)),'the other user’s waiting operations, with no link');
+  await wait(300);assert.deepEqual(s.stored().outbox.map(o=>o.op_id),['other-u-1'],'still on the device');assert.equal(s.stored().rej.length,0,'and not refused');s.w.close();}
  // 7) المحاسب: بلا أزرار، ولا رابط لما لا يفتحه
  s=await screen(seedFor(ac));assert.ok(await until(()=>s.stored().readSid===A&&s.stored().am.length===3));
  for(const t of ['استبدال','إضافة قطعة','استلام أمانة','+ بيع جديد'])assert.equal(s.link(t),undefined,'no '+t);
