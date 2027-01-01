@@ -119,7 +119,8 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
   if(x===ac)assert.ok(s.row(sale2.op_id),'the accountant sees the invoice');assert.equal(s.btn('مرتجع'),undefined,x.user.role+': no return');s.w.close()}
 
  // 7) مرتجع لفاتورة أقدم من 7 أيام (قرار المالك 2026-12-31: «2أ»): تُوجد برقمها من الخادم حتى سنة، وتفتح شاشة المرتجع نفسها
- const ago=async(days,fn)=>{const real=Date.now;Date.now=()=>real()-days*864e5;try{return fn()}finally{Date.now=real}};
+ // H1 (المراجعة الهندسية 2027-01-01): enqueue يختم بالساعة الفعّالة (لا تعود إلى الوراء)، فالفاتورة القديمة يُرجع وقت عمليتها في الطابور قبل إرسالها
+ const ago=async(days,fn)=>{const op=fn();C.update(O.s,x=>{const q=x.outbox.find(y=>y.op_id===op.op_id);q.t-=days*864e5});op.t-=days*864e5;return op};
  const oldId=C.uid(),oldestId=C.uid();
  C.enqueue(O.s,'item.add',{item:{id:oldId,name:'سوار قديم',w:6,k:21,origin:T,stamped:true,status:'جديد',note:''}});
  C.enqueue(O.s,'item.add',{item:{id:oldestId,name:'سوار أقدم',w:5,k:21,origin:T,stamped:true,status:'جديد',note:''}});

@@ -313,7 +313,8 @@ R('GET', '/audit', ['owner', 'finance'], async (c?: any) => {
 // ---------- المدفوعات والاسترداد وطرق الاستلام ----------
 const PAY = ['owner', 'finance'];
 const payRow = (r?: any) => ({ id: r.id, store_id: r.store_id, store_name: r.store_name, kind: r.kind, plan_code: r.plan_code, plan_name: jp(r.price_snapshot, {}).plan_name, period: r.period, amount_iqd: r.amount_iqd, status: r.status, created_at: r.created_at, expires_at: r.expires_at, submitted_at: r.submitted_at,
-  decided_at: r.decided_at, decided_by: r.decided_by, decision_reason: r.decision_reason, receipt_no: r.receipt_no, method: r.method || null, reference_no: r.reference_no || null, paid_at: r.paid_at || null, amount_claimed: r.amount_claimed ?? null, flags: jp(r.flags, []) });
+  decided_at: r.decided_at, decided_by: r.decided_by, decision_reason: r.decision_reason, receipt_no: r.receipt_no, method: r.method || null, reference_no: r.reference_no || null, paid_at: r.paid_at || null, amount_claimed: r.amount_claimed ?? null, flags: jp(r.flags, []), ...(Number(r.discount_iqd) > 0 ? { list_price_iqd: Number(r.list_price_iqd), discount_iqd: Number(r.discount_iqd), coupon_code: r.coupon_code } : {}), // C.2: the coupon
+});
 const PAY_SQL = `SELECT o.*, s.name store_name, p.code plan_code, sb.method, sb.reference_no, sb.paid_at, sb.amount_claimed, sb.flags FROM payment_orders o JOIN stores s ON s.id=o.store_id LEFT JOIN plans p ON p.id=o.plan_id LEFT JOIN payment_submissions sb ON sb.order_id=o.id`;
 R('GET', '/payments', PAY, async (c?: any) => {
   await payments.expireOrders(c.db, c.now); const q = c.query, text = String(q.q || '').trim().toLowerCase();

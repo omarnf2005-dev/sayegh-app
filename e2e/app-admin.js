@@ -10,7 +10,7 @@ const {open}=require('../db'),{createApp}=require('../server'),{totp}=require('.
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
 const DIST=path.join(__dirname,'..','web','dist-e2e');
-const CSP="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
+const CSP="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
 
 const {cspWatch}=require('./csp-watch.js');
 
@@ -27,7 +27,7 @@ const {cspWatch}=require('./csp-watch.js');
   add('<img src="https://evil.example/a.png">');add('<iframe></iframe>');const s=d.createElement('script');s.textContent='1';d.body.appendChild(s);
   const s2=d.createElement('script');s2.src='https://evil.example/a.js';d.body.appendChild(s2);
   w.eval('1');new w.Function('return 1');w.setTimeout('1',0);w.fetch('https://evil.example/x');
-  const ok=d.createElement('div');ok.innerHTML='<img src="blob:x"><img src="data:image/png;base64,AA=="><link rel="stylesheet" href="https://fonts.googleapis.com/css2?f=1"><a href="/app/admin">x</a><script src="/app/assets/a.js"></script>';d.body.appendChild(ok);
+  const ok=d.createElement('div');ok.innerHTML='<img src="blob:x"><img src="data:image/png;base64,AA=="><link rel="stylesheet" href="/app/assets/a.css"><a href="/app/admin">x</a><script src="/app/assets/a.js"></script>';d.body.appendChild(ok);
   await wait(50);
   for(const k of ['handler b onclick','javascript: a','style element','stylesheet from https://evil.example/a.css','image from https://evil.example/a.png','iframe','inline script','script from https://evil.example/a.js','eval','new Function','setTimeout string','fetch to https://evil.example/x'])assert.ok(v.includes(k),'the watcher catches '+k+' ('+v.join(' | ')+')');
   assert.equal(v.length,12,'and nothing allowed: '+v.join(' | '));dom.window.close()}
@@ -75,7 +75,7 @@ const {cspWatch}=require('./csp-watch.js');
  assert.ok(await until(()=>s.w.location.pathname==='/app/admin'&&s.$('nav[aria-label="أقسام المنصة"]')),'signed in: the home of the panel');
  assert.ok(s.w.sessionStorage.getItem('adm_token'));assert.deepEqual(JSON.parse(s.w.sessionStorage.getItem('adm_admin')),{id:owner.id,name:'owner1',role:'owner'});
  assert.equal(s.w.localStorage.length,0,'nothing in localStorage (no dhahab_client_v1, no admin key)');
- assert.deepEqual(s.nav(),[['الرئيسية','/app/admin'],['المشتركون','/app/admin/subs'],['التحليلات','/app/admin/analytics'],['رسائل المنصة','/app/admin/messages'],['الباقات','/app/admin/plans'],['الإعدادات','/app/admin/settings'],['المدفوعات','/app/admin/payments'],['المستندات القانونية','/app/admin/legal'],['المديرون','/app/admin/admins'],['النسخ الاحتياطي','/app/admin/backups'],['سجل التدقيق','/app/admin/audit']]);
+ assert.deepEqual(s.nav(),[['الرئيسية','/app/admin'],['المشتركون','/app/admin/subs'],['التحليلات','/app/admin/analytics'],['رسائل المنصة','/app/admin/messages'],['الباقات','/app/admin/plans'],['الكوبونات','/app/admin/coupons'],['الإعدادات','/app/admin/settings'],['المدفوعات','/app/admin/payments'],['المستندات القانونية','/app/admin/legal'],['المديرون','/app/admin/admins'],['النسخ الاحتياطي','/app/admin/backups'],['سجل التدقيق','/app/admin/audit']]);
  assert.equal(s.d.querySelector('nav[aria-label="أقسام المنصة"] a[aria-current=page]').textContent,'الرئيسية');
  assert.ok(s.text().includes('owner1 · مالك'),'the admin and the role');assert.equal(s.$('h1').textContent,'الرئيسية');
  assert.equal((await db.prepare("SELECT COUNT(*) c FROM platform_audit WHERE action='admin.login'").get()).c,1,'one admin.login');
@@ -89,7 +89,7 @@ const {cspWatch}=require('./csp-watch.js');
  // الهاتف: زر «القائمة» يفتح الأقسام ويغلقها
  const menu=s.$('button[aria-label="القائمة"]');assert.equal(menu.getAttribute('aria-expanded'),'false');assert.equal(s.$('#adm_menu'),null);
  s.click(menu);assert.ok(await until(()=>s.$('#adm_menu')&&menu.getAttribute('aria-expanded')==='true'),'the phone menu opens');
- assert.equal(s.$('#adm_menu').querySelectorAll('a').length,11);s.click(menu);assert.ok(await until(()=>!s.$('#adm_menu')),'and closes');
+ assert.equal(s.$('#adm_menu').querySelectorAll('a').length,12);s.click(menu);assert.ok(await until(()=>!s.$('#adm_menu')),'and closes');
  s.csp('menu');
  // «خروج»: يمحو المفتاحين وحدهما ويفتح الدخول
  s.w.sessionStorage.setItem('other','x');
@@ -102,11 +102,11 @@ const {cspWatch}=require('./csp-watch.js');
  const fs1=await sessionOf('fin1',fin),ss=await sessionOf('sup1',sup);
  s=await screen('/app/admin/admins',fs1);
  assert.ok(await until(()=>s.$('h1')&&s.$('h1').textContent==='المديرون'),'finance opens the admins path');
- assert.deepEqual(s.nav().map(x=>x[0]),['الرئيسية','المشتركون','التحليلات','رسائل المنصة','الباقات','الإعدادات','المدفوعات','المستندات القانونية','سجل التدقيق']);
+ assert.deepEqual(s.nav().map(x=>x[0]),['الرئيسية','المشتركون','التحليلات','رسائل المنصة','الباقات','الكوبونات','الإعدادات','المدفوعات','المستندات القانونية','سجل التدقيق']);
  assert.equal(s.$('main [role=status]').textContent,'هذا القسم ليس لدورك.');assert.ok(s.text().includes('fin1 · مالية'));s.csp('finance');
  s=await screen('/app/admin/audit',ss);
  assert.ok(await until(()=>s.$('h1')&&s.$('h1').textContent==='سجل التدقيق'));
- assert.deepEqual(s.nav().map(x=>x[0]),['الرئيسية','المشتركون','التحليلات','رسائل المنصة','الباقات','الإعدادات','المستندات القانونية']);
+ assert.deepEqual(s.nav().map(x=>x[0]),['الرئيسية','المشتركون','التحليلات','رسائل المنصة','الباقات','الكوبونات','الإعدادات','المستندات القانونية']);
  assert.equal(s.$('main [role=status]').textContent,'هذا القسم ليس لدورك.');s.csp('support');
  s=await screen('/app/admin/payments',ss);assert.ok(await until(()=>s.$('main [role=status]')&&s.$('main [role=status]').textContent==='هذا القسم ليس لدورك.'),'support: no payments');
  // مسار غير معروف، والدخول وهناك جلسة

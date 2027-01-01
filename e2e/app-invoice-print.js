@@ -100,7 +100,7 @@ const PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAA
  s=await screen(seedFor(r),'/app/invoices');assert.ok(await until(()=>JSON.parse(s.w.localStorage.getItem('dhahab_invinfo_v1')||'null')?.info.kurdistan===true),'the setting read');
  assert.ok(await until(()=>s.d.querySelector(`[data-op="${op.op_id}"]`)));await s.press(s.btn('عرض / طباعة',s.d.querySelector(`[data-op="${op.op_id}"]`)));
  assert.ok(await until(()=>s.rc()&&s.rc().dataset.invLang==='ckb_ar'),'two languages');assert.ok(s.rc().classList.contains('inv-ckb'));
- assert.ok(s.d.querySelector('link[data-ckb-font][href*="Noto+Sans+Arabic"]'),'the Kurdish font');assert.equal(s.d.documentElement.lang,'ar','the screen stays Arabic');
+ assert.ok(!s.d.querySelector('link[href*="fonts.googleapis"]'),'U-fonts: the Kurdish font is the app\'s own (fonts.css), no Google link');assert.equal(s.d.documentElement.lang,'ar','the screen stays Arabic');
  assert.equal(s.$('#rc_t').textContent,'پسوولەی فرۆشتن / فاتورة بيع');assert.equal(s.$('#rc_no').textContent,'ژمارە / رقم '+sv.no);
  assert.deepEqual([...s.rc().querySelectorAll('[data-head]')].map(x=>x.textContent),['بغداد، شارع النهر','تەلەفۆن / هاتف 0770 123 4567'],'the address as typed, the label in both');
  assert.equal(s.$('#rc_pay').textContent,'کارت / بطاقة: مصرف الرافدين · ژمارەکانی کۆتایی / تنتهي بـ 4242 · کرداری ئامێر / عملية الجهاز POS-71 · وەرگرتن پشتڕاستکراوە / القبض مؤكد ✓');

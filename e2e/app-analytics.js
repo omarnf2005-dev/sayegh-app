@@ -69,7 +69,8 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.equal(s.anCalls().length,0,'read under 60 seconds ago: not read again');
  const c=AN.cards(an),boxes=[...s.d.querySelectorAll('section[aria-label=المجاميع] > div')].map(x=>[...x.children].map(y=>y.textContent));
  assert.deepEqual(boxes,[['آخر شهر مسجَّل',money(c.last.total),c.last.m+' · '+I.g(c.last.grams)+' غ'],['مخزون ميت (+180 يوم)',money(c.dead),c.deadN+' قطعة'],['أصناف تحتاج شراءً الآن',String(c.trig),c.red+' على وشك النفاد'],['تنبيهات شذوذ',String(c.anomalies),'']]);
- assert.equal(s.$('#an_wkt').textContent,an.weekly.text,'the weekly text as the server wrote it');
+ assert.equal(s.$('#an_wkt').textContent,an.weekly.text.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>l.replace(/^\*(.+)\*$/,'$1').replace(/^• /,'')).join(''),'the weekly text as the server wrote it, formatted (U3)');
+ assert.ok(!s.$('#an_wkt').textContent.includes('*')&&s.$('#an_wkt').querySelector('h3')&&s.$('#an_wkt').querySelector('ul li'),'headings and lists, no asterisks (U3)');
  assert.deepEqual(s.rows('دوران المخزون'),an.turnover.map(t=>[t.origin+' ع'+t.k,String(t.sold_g),String(t.stock_g),t.turnover===null?'—':t.turnover+'×',t.cover_days===null?'—':String(t.cover_days),AN.levelOf(t.level)[0],money(t.stock_value)]),'turnover row for row');
  const red=[...s.d.querySelectorAll('table[aria-label="دوران المخزون"] tbody tr')].find(tr=>tr.children[5].textContent==='نفاد قريب');assert.ok(red.children[5].firstChild.className.includes('text-bad'),'red: bad');
  const bars=id=>[...s.d.querySelectorAll(`#${id} ~ ul li`)].filter(li=>li.querySelector('i')).map(li=>[li.children[0].textContent,li.querySelector('i').style.width,li.lastChild.textContent]);
@@ -114,9 +115,9 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const hh=AN.heat(an);
  assert.deepEqual([...s.d.querySelectorAll('#svg_heat rect')].map(r=>[r.getAttribute('opacity'),r.querySelector('title').textContent]),hh.cats.flatMap(c=>hh.months.map(m=>[String(hh.opacity(hh.value(m,c))),`${m.m} · ${c} · ${hh.value(m,c)} غ`])),'the heat cells as V.vz');
  assert.equal(s.$('#svg_heat').getAttribute('aria-labelledby'),'vz_ht');assert.equal(s.$('#svg_heat').getAttribute('role'),'img');
- const fills=[...s.d.querySelectorAll('svg rect, svg text')].map(e=>e.getAttribute('fill'));assert.ok(fills.every(c=>/^var\(--color-(gold|ink|bad|ok|muted)\)$/.test(c)),'the design\'s colours only: '+[...new Set(fills)]);
+ const fills=[...s.d.querySelectorAll('svg rect, svg text')].map(e=>e.getAttribute('fill'));assert.ok(fills.every(c=>/^var\(--color-(gold|chart|ink|bad|ok|muted)\)$/.test(c)),'the design\'s colours only: '+[...new Set(fills)]);
  assert.deepEqual(s.rows('بديل الخريطة الحرارية').map(r=>r[0]),hh.cats.map(AN.catName),'a text alternative');
- const fl=AN.flow(an);assert.deepEqual([...s.d.querySelectorAll('#svg_wf rect')].map(r=>r.getAttribute('fill')),['var(--color-gold)','var(--color-bad)','var(--color-ok)']);
+ const fl=AN.flow(an);assert.deepEqual([...s.d.querySelectorAll('#svg_wf rect')].map(r=>r.getAttribute('fill')),['var(--color-chart)','var(--color-bad)','var(--color-ok)']);
  assert.deepEqual([...s.d.querySelectorAll('#svg_wf text')].filter((_,i)=>i%2).map(t=>t.textContent),[fl.revenue,fl.cost,fl.profit].map(v=>FM.f(Math.abs(v))));
  assert.deepEqual(s.rows('بديل مخطط الشلال'),[['الإيراد',money(fl.revenue)],['التكلفة',money(fl.cost)],['منها مصنعية',money(fl.wage)],['الربح',money(fl.profit)]]);
  const yy=AN.yoyRows(an),my=AN.maxOf(yy.flatMap(y=>[y.total,y.prev_total]));

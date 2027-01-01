@@ -26,6 +26,9 @@ export class ScreenBoundary extends Component<Props, { failed: boolean }> {
         createElement('p', null, FAILED),
         createElement('button', { type: 'button', onClick: retry, className: 'self-start rounded-ctl border border-line px-4 py-2 font-bold text-ink' }, RETRY));
     }
-    return createElement(Suspense, { fallback: createElement('p', { role: 'status', className: 'p-4 text-muted' }, LOADING) }, this.props.children);
+    // U1 (قسم «التحميل»): شريط رفيع ذهبي أعلى الشاشة بدل النص وحده، والنص يبقى لقارئ الشاشة.
+    return createElement(Suspense, { fallback: createElement('div', null,
+      createElement('span', { 'aria-hidden': 'true', className: 'loadbar' }),
+      createElement('p', { role: 'status', className: 'sr-only' }, LOADING)) }, this.props.children);
   }
 }

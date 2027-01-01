@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import * as users from '../../domain/users.ts';
 import { makeToken } from '../../auth/token.ts';
 import { srv } from '../../i18n/srv.ts';
+import * as turnstile from '../../auth/turnstile.ts'; // ENG-M9
 
 const require = createRequire(import.meta.url); // google.ts يُحمَّل داخل register كما كان يُحمَّل داخل createApp
 
@@ -19,11 +20,12 @@ function register(R?: any, { db, HttpErr, opts, fails }: any = {}) {
   };
 
   R('GET', '/health', async () => ({ ok: true, t: Date.now() }));
-  R('GET', '/auth/config', async () => ({ google_client_id: gclient() || null }));
+  // ENG-M9: مفتاح موقع Turnstile في الإعداد حين يكون مفعّلاً وحده، فجواب الإعداد بلا Turnstile كما كان
+  R('GET', '/auth/config', async () => { const tk = turnstile.siteKey(); return tk ? { google_client_id: gclient() || null, turnstile_site_key: tk } : { google_client_id: gclient() || null }; });
   // @ts-expect-error TS6133: q وa غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('POST', '/auth/register', async (q?: any, body?: any, a?: any, rq?: any) => users.register(db, body, rq.ip));
   // @ts-expect-error TS6133: q وa غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
-  R('POST', '/auth/login', async (q?: any, body?: any, a?: any, rq?: any) => { const r = await users.login(db, fails, body, rq.ip); return 'choose' in r ? r : issue(r.user, r.storeName); }); // FX.5b: العنوان للعدّادات
+  R('POST', '/auth/login', async (q?: any, body?: any, a?: any, rq?: any) => { const r = await users.login(db, fails, body, rq.ip, { on: !!turnstile.siteKey(), verify: (tok) => turnstile.verify(tok, rq.ip, { fetchImpl: opts.turnstileFetch }) }); return 'choose' in r ? r : issue(r.user, r.storeName); }); // FX.5b: العنوان للعدّادات؛ ENG-M9: وTurnstile
   // @ts-expect-error TS6133: q وa غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('POST', '/auth/google/register', async (q?: any, body?: any, a?: any, rq?: any) => {
     const g = await gverify(body.credential), r = await users.googleRegister(db, g, body.store_name, body, rq.ip);
