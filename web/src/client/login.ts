@@ -3,6 +3,7 @@
 // ثم sid وlastStore وlastUser وexpired وauth. فبعد الدخول بالواجهة الجديدة تفتح القديمة داخلةً.
 import { type Auth, type Storage, update } from './store.ts';
 import { t } from '../i18n/t.ts';
+import { clearLight } from './pull.ts';
 
 export type LoginResult = { token: string; user: Auth['user']; store_id: string; store_name?: string };
 export type StoreChoice = { store_id: string; store_name: string; role?: string; created_at?: number | string };
@@ -14,6 +15,7 @@ export const storeData = (): Record<string, unknown> => ({
 });
 
 export function applyLogin(storage: Storage, r: LoginResult): void {
+  clearLight(storage); // H6: كل دخول يبدأ بلقطة كاملة
   update(storage, (s) => {
     s.outbox.forEach((o) => { if (!o.sid) o.sid = s.sid || r.store_id; });
     if (s.sid && s.sid !== r.store_id) Object.assign(s, storeData());
