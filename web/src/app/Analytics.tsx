@@ -88,7 +88,7 @@ function Bar({ label, v, max, text }: { label: string; v: number; max: number; t
   return (
     <li className="flex items-center gap-2.5 text-[14px]">
       <span className="w-[110px] shrink-0">{label}</span>
-      <span className="min-w-[80px] flex-1"><i aria-hidden="true" className="block h-3.5 rounded-full bg-chart" style={{ width: barPct(v, max) + '%' }} /></span>
+      <span className="min-w-[80px] flex-1"><i aria-hidden="true" className="m-bar block h-3.5 rounded-full bg-chart" style={{ width: barPct(v, max) + '%' }} /></span>
       <span className="num min-w-[90px] text-end text-[13px]">{text}</span>
     </li>
   );
@@ -111,7 +111,7 @@ function Dashboard({ a, owner, cur }: { a: An; owner: boolean; cur: string }) {
   const maxA = maxOf(a.aging.map((x) => x.value)), ms = months(a), maxM = maxOf(ms.map((x) => x.total)), ex = a.exchange;
   return (
     <>
-      <section aria-label={t('analytics.5')} className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <section aria-label={t('analytics.5')} className="m-stagger grid grid-cols-2 gap-3 md:grid-cols-4">
         {box(t('analytics.6'), c.last ? money(c.last.total, cur) : '—', c.last ? c.last.m + ' · ' + g(c.last.grams) + ' ' + t('analytics.7') : '', '', true)}
         {box(t('analytics.8'), money(c.dead, cur), c.deadN + ' ' + t('analytics.9'), c.dead ? 'text-warn' : 'text-ok')}
         {box(t('analytics.10'), String(c.trig), c.red + ' ' + t('analytics.11'), c.trig ? 'text-bad' : 'text-ok')}
@@ -318,7 +318,7 @@ function Charts({ a, cur }: { a: An; cur: string }) {
             {h.cats.map((c, r) => (
               <g key={c}>
                 <text x={104} y={40 + r * ch + 17} textAnchor="end" fontSize={12} fill="var(--color-ink)">{catName(c)}</text>
-                {h.months.map((m, i) => { const v = h.value(m, c); return <rect key={m.m} x={110 + i * cw} y={34 + r * ch} width={cw - 3} height={ch - 3} rx={4} fill="var(--color-chart)" opacity={h.opacity(v)}><title>{t('analytics.129', { m: m.m, c, v })}</title></rect>; })}
+                {h.months.map((m, i) => { const v = h.value(m, c); return <rect key={m.m} className="m-cell" x={110 + i * cw} y={34 + r * ch} width={cw - 3} height={ch - 3} rx={4} fill="var(--color-chart)" opacity={h.opacity(v)}><title>{t('analytics.129', { m: m.m, c, v })}</title></rect>; })}
               </g>
             ))}
           </svg>
@@ -334,7 +334,7 @@ function Charts({ a, cur }: { a: An; cur: string }) {
             return (
               <g key={l}>
                 <text x={4} y={y + 14} fontSize={12} fill="var(--color-ink)">{l}</text>
-                <rect x={110 + left * 300} y={y} width={Math.max(2, w * 300)} height={22} rx={4} fill={v < 0 ? 'var(--color-bad)' : i === 2 ? 'var(--color-ok)' : 'var(--color-chart)'} />
+                <rect className="m-hbar" x={110 + left * 300} y={y} width={Math.max(2, w * 300)} height={22} rx={4} fill={v < 0 ? 'var(--color-bad)' : i === 2 ? 'var(--color-ok)' : 'var(--color-chart)'} />
                 {/* U3 (م9): الرقم بعد الشريط دائماً، والإطار أعرض (500) فيتسع لأطول مبلغ، وبحجم ثابت 12 بكسل لا يُصغَّر مع الرسم */}
                 <text x={116 + (left + w) * 300} y={y + 15} fontSize={12} fill="var(--color-ink)">{f(Math.abs(v))}</text>
               </g>
@@ -351,8 +351,8 @@ function Charts({ a, cur }: { a: An; cur: string }) {
             <div className="overflow-x-auto"><svg id="svg_yoy" ref={yoyRef} xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${14 + yy.length * 50} 130`} role="img" aria-labelledby="vz_yt" direction="ltr" style={{ width: (14 + yy.length * 50) + 'px', maxWidth: 'none' }}>
               {yy.map((x, i) => (
                 <g key={x.m}>
-                  <rect x={14 + i * 50} y={110 - (x.prev_total / my) * 90} width={18} height={(x.prev_total / my) * 90} fill="var(--color-muted)" />
-                  <rect x={33 + i * 50} y={110 - (x.total / my) * 90} width={18} height={(x.total / my) * 90} fill="var(--color-chart)" />
+                  <rect className="m-vbar" x={14 + i * 50} y={110 - (x.prev_total / my) * 90} width={18} height={(x.prev_total / my) * 90} fill="var(--color-muted)" />
+                  <rect className="m-vbar" x={33 + i * 50} y={110 - (x.total / my) * 90} width={18} height={(x.total / my) * 90} fill="var(--color-chart)" />
                   <text x={33 + i * 50} y={124} textAnchor="middle" fontSize={12} fill="var(--color-ink)">{x.m.slice(2)}</text>
                 </g>
               ))}
@@ -397,7 +397,7 @@ function Anomalies({ a, owner, after, toFc }: { a: An; owner: boolean; after: ()
             ))}
           </ul>
         )}
-        {msg ? <p id="ao_msg" role="status" className="mt-1 text-[13px] text-ok">{msg}</p> : null}
+        {msg ? <p id="ao_msg" role="status" className="m-rise mt-1 text-[13px] text-ok">{msg}</p> : null}
         <p className="mt-1 text-[13px] text-muted">{t('analytics.152')}</p>
       </Card>
     </>
