@@ -77,3 +77,10 @@ body { margin: 0; background: var(--color-bg); color: var(--color-ink); font-fam
 }
 /* M3.7.1: ما يظهر في الطباعة وحدها، كوقت الطباعة ومن طبع في التقارير. */
 .print-only { display: none; }
+
+/* L.2: شعار المحل في المستندات: ارتفاع ثابت بالمليمتر عند الطباعة فيبقى حاداً (512 بكسل في 20 مم نحو 650 نقطة في البوصة)،
+   ورمادي للطابعات الحرارية حين يختاره المالك، في الطباعة وحدها، والصورة المحفوظة لا تتغير. */
+@media print {
+  .logo-doc { max-height: 20mm; width: auto; }
+  .logo-grey { filter: grayscale(1) contrast(1.2); }
+}

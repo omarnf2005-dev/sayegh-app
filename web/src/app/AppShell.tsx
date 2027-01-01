@@ -21,6 +21,7 @@ import { Refusal, SubBar } from './SubBar.tsx';
 import { Reaccept } from './Reaccept.tsx';
 import { Bell, NoticeBanner } from './NoticeBar.tsx';
 import { t } from '../i18n/t.ts';
+import { infoOf } from '../invoice/info.ts';
 
 /** M3.2.5: قفل التطبيق كما lockScreen وunlockApp وbump في mods1.js: بعد خمس دقائق بلا نقر ولا كتابة ولا لمس، إن كان للجهاز رمز (pinh)
  * والجلسة قائمة، تغطّي الشاشةَ نافذةٌ تطلب الرمز. والقفل لا يُحفظ (كما القديمة: إعادة التحميل تفتحه)، فهو لراحة صاحب الجهاز لا للحماية. */
@@ -112,6 +113,7 @@ export function AppShell({ section, children }: { section: string; children: Rea
     update(localStorage, (x) => { x.auth = null; }); changed();
   };
   // M3.9.6: والضغط في المحاكاة يوقفها ثم يفحص ويزامن، كـ netClick في core.js
+  const lg = infoOf(localStorage).logo, logo = lg.header ? lg.data : ''; // L.2: شعار المحل في رأس لوحة التحكم، إن أظهره المالك
   const net = <button type="button" onClick={() => { if (sim) setSim(false); else now(); }} title={sim ? t('shell.net_sim') : t('shell.net_check')} className="rounded-full">
     <NetStatus state={sim ? 'sim' : online ? (syncing || pending ? 'pending' : 'online') : 'offline'} pending={pending} />
   </button>;
@@ -132,6 +134,7 @@ export function AppShell({ section, children }: { section: string; children: Rea
       <div className="flex min-w-0 flex-1 flex-col pb-[76px] md:pb-0">
         <header className="flex min-h-16 flex-wrap items-center gap-3.5 border-b border-line px-4 py-2 md:px-6">
           <p className="font-brand text-[30px] leading-none text-gold-ink md:hidden">{t('brand')}</p>
+          {logo ? <img id="sh_logo" src={logo} alt={t('invinfo.25')} className="h-8 max-w-[120px] object-contain" /> : null}
           <div className="min-w-0"><b className="text-title">{st.name || ''}</b>{myBr ? <span className="text-[13px] text-muted"> · {myBr.name}</span> : null}</div>
           <div className="flex-1" />
           {p21 ? (
