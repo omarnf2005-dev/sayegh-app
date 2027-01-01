@@ -411,6 +411,7 @@ R('POST', '/backups/:name/restore', OWN, async (c?: any) => {
 // ---------- المعالج ----------
 // FX.5c: عدّاد دخول كل مدير في القاعدة (login_guard)، لا في ذاكرة العملية
 const RAW_BODY = new Set(['/backups/upload']); // BK.5: جسمه ملف خام يقرؤه المسار مجرىً بعد التحقق من الجلسة والدور
+const ADMIN_NAME_MAX = 40; // L7: حدّ الاسم في createAdmin (lib/domain/admin.ts)
 function handler(db?: any, opts: any = {}) {
   return async (req?: any, res?: any, url?: any) => {
     const p = url.pathname;
@@ -431,6 +432,12 @@ function handler(db?: any, opts: any = {}) {
         const wait = ipr ? await hitRate(db, '/admin/api/login|ip:' + ipr, { max: 300, win: 10 * 60e3 }, now) : 0;
         if (wait) { send(429, { error: 'RATE_LIMITED', message: SRV['http.rate'], key: 'http.rate' }, { 'retry-after': String(Math.ceil(wait / 1000)) }); return true; }
         const name = String(body.name || '').trim(), key = name.toLowerCase();
+        // L7 (المراجعة الهندسية 2027-01-01): لا اسم مدير أطول من 40 (createAdmin)، فاسم أطول يُرفض فوراً قبل أي مفتاح في login_guard،
+        // كدخول المتجر (#497)، فلا يكتب أحد مفاتيح بطول الطلب كله. والوقت لا يكشف شيئاً: لا حساب كهذا أصلاً
+        if (name.length > ADMIN_NAME_MAX) { // والمحاولة في سجل المنصة كغيرها، بأول 80 حرفاً
+          await clientOf(db).run("INSERT INTO platform_audit(t,admin_id,admin_name,role,action,reason) VALUES(?,NULL,?,'','admin.login_failed','')", [now, name.slice(0, 80)]);
+          throw new AdminError(401, 'AUTH', srv('console.auth'));
+        }
         const ak = [acctKey('admin:' + key)]; // FX.5c: عدّاد الحساب في القاعدة (كان في الـ Map)، بعنوان أو بلا عنوان
         if (await isLocked(db, ak, now)) throw new AdminError(429, 'LOCKED', srv('console.locked')); // قبل كلفة scrypt
         const gk = guardKeys(clientIp(req), 'admin:' + key); // FX.5b: العنوان من clientIp (خلف الوسيط)، لا عنوان المقبس وحده

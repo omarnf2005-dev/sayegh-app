@@ -56,3 +56,24 @@ test('L7: a name longer than any real one fails at once with the same answer, an
     assert.equal(edge.s, 401);
   });
 });
+
+test('L7 console: an admin name longer than 40 fails at once with the same answer, audited, and writes no login_guard row', async () => {
+  const A = require('../admin');
+  const { totp } = require('../lib/auth/totp.ts');
+  await server(async ({ db, call }) => {
+    const a = await A.createAdmin(db, { name: 'owner-len', password: 'admin-pass-12345', role: 'owner' });
+    const before = db.prepare('SELECT k FROM login_guard').all().map((x) => x.k);
+    const long = await call('/admin/api/login', { name: 'م'.repeat(60000), password: 'x', code: '000000' });
+    const wrong = await call('/admin/api/login', { name: 'nobody-here', password: 'x', code: '000000' });
+    assert.deepEqual([long.s, long.error, long.message], [wrong.s, wrong.error, wrong.message], 'the same answer as any failure');
+    assert.equal(long.s, 401);
+    const keys = db.prepare('SELECT k FROM login_guard').all().map((x) => x.k).filter((k) => !before.includes(k));
+    assert.ok(keys.length > 0 && keys.every((k) => k.length < 300 && !k.includes('م'.repeat(41))), 'only the ordinary failure wrote keys: ' + keys.join(', '));
+    const aud = db.prepare("SELECT admin_name FROM platform_audit WHERE action='admin.login_failed' ORDER BY t, rowid").all().map((x) => x.admin_name);
+    assert.deepEqual(aud, ['م'.repeat(80), 'nobody-here'], 'both audited, the long one cut to 80');
+    // 40 characters is still an ordinary name, and a real admin still signs in
+    assert.equal((await call('/admin/api/login', { name: 'x'.repeat(40), password: 'x', code: '000000' })).s, 401);
+    const ok = await call('/admin/api/login', { name: 'owner-len', password: 'admin-pass-12345', code: totp(a.totp_secret) });
+    assert.equal(ok.s, 200, JSON.stringify(ok));
+  });
+});
