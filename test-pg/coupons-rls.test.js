@@ -90,7 +90,10 @@ test('the store moves take the store from the context, and the console save refu
     assert.equal((await call('S3', 'SELECT dhahab_coupon_release($1) AS n', [NOW]))[0].n, 0);
     const save = "SELECT dhahab_admin_coupon_save(1, 'zz', 'ROGUE2', 'percent', 90, 999, '[]', '[]', NULL, 1, '', NULL, 1)";
     assert.match(msg(await call('S3', save, [])), /console only/);
-    assert.equal((await call(null, save, []))[0].dhahab_admin_coupon_save, true, 'outside a store context the console may save');
+    assert.match(msg(await call(null, save, [])), /console only/, 'no store context is not enough: the console marks its transaction');
+    const marked = await inStore(app, null, async (tx) => { await tx`SELECT set_config('app.console', 'coupons', true)`; return tx.unsafe(save); });
+    assert.equal(marked[0].dhahab_admin_coupon_save, true, 'the console\'s own transaction saves');
+    assert.match(msg(await inStore(app, 'S3', async (tx) => { await tx`SELECT set_config('app.console', 'coupons', true)`; return tx.unsafe(save); })), /console only/, 'never in a store context');
     const [r] = await call('S4', 'SELECT reserved, used FROM coupons WHERE id = $1', [c.id]);
     assert.deepEqual([r.reserved, r.used], [1, 0]);
   });
