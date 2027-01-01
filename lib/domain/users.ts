@@ -90,11 +90,22 @@ async function register(db?: any, body?: any, ip: any = null) {
   return { store_id: sid };
 }
 
+// L1 (eng review 2027-01-01): a fixed dummy account (not a secret). When no account of that name exists, scrypt still runs once
+// against it, so the time of a failed sign-in no longer tells whether the name exists (it was 1.7 ms against 34 ms). Its hash
+// is computed once, on first use.
+const DUMMY_SALT = '8f1c2a0e5b7d4936a1e0c4f2d9b6a873';
+let dummyUser: Promise<{ salt: string; hash: string }> | null = null;
+const dummy = () => (dummyUser ??= hashPw('dummy-store-password', DUMMY_SALT).then((hash) => ({ salt: DUMMY_SALT, hash })));
+// L7: no real store or user name is longer than this (80 and 60 at sign-up), so a longer one fails at once, before any
+// login_guard row is written with its key (keys were up to 64 KB long).
+const LOGIN_MAX = 100;
+
 // صفوف users تُقرأ بأعمدة مسمّاة لا بـ *: جدول PostgreSQL فيه عمود seq (بديل rowid) لا يوجد في SQLite (M1.2b، PR F)
 // دخول بالاسم وكلمة المرور (وبالتحقق الثنائي إن كان مفعّلاً). تُرجع { choose } أو { user, storeName }
 async function login(db?: any, _fails?: any, body?: any, ip?: any, captcha: { on: boolean; verify: (token: unknown) => Promise<boolean> } | undefined = undefined) { // ENG-M9: captcha من المسار حين يكون Turnstile مفعّلاً // _fails: لم يعد يُقرأ منذ FX.5c (العدّاد في القاعدة)، ويبقى في التوقيع لمستدعيه
   // ip: عنوان الطلب (FX.5b)، وبلا عنوان لا عدّاد للعنوان ولا للزوج
   const ref = normName(body.store_id), name = String(body.name || '').trim(), key = ref.toLowerCase() + '|' + name;
+  if (ref.length > LOGIN_MAX || name.length > LOGIN_MAX) throw new Reject('AUTH', srv('auth.login_failed')); // L7: no such account can exist, so the time tells nothing
   const gk = [acctKey(key), ...guardKeys(ip, key)]; // FX.5c: عدّاد الحساب في القاعدة (كان في الـ Map)، ومعه العنوان والزوج (FX.5b)
   if (await isLocked(db, gk, Date.now())) throw new Reject('LOCKED', srv('auth.locked')); // قبل كلفة scrypt
   // ENG-M9: بعد محاولات فاشلة لهذا الحساب يُطلب رمز Turnstile قبل مطابقة كلمة المرور، ورمز مرفوض محاولة فاشلة كغيرها
@@ -110,6 +121,7 @@ async function login(db?: any, _fails?: any, body?: any, ip?: any, captcha: { on
   }
   const cands = []; // FX.5a: المطابقة (scrypt غير المتزامن) مع القراءات قبل المقطع المتزامن، فيبقى المقطع بلا await
   for (const { st, u } of rows) if (u && await passwordMatches(u, body.password)) cands.push({ u, st });
+  if (!rows.some((x) => x.u)) await passwordMatches(await dummy(), body.password); // L1: the same work when the name is unknown
   if (await isLocked(db, gk, Date.now())) throw new Reject('LOCKED', srv('auth.locked')); // قفل وضعته محاولة متوازية أثناء المطابقة
   if (!cands.length) { await recordFail(db, gk, Date.now()); throw new Reject('AUTH', srv('auth.login_failed')); }
   let pick: any = cands[0];
