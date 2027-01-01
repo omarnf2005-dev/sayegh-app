@@ -30,11 +30,11 @@
     "@vitejs/plugin-react": "6.4.0",
     "jsdom": "^31.3.0",
     "tailwindcss": "4.3.5",
-    "typescript": "7.0.2",
-    "vite": "8.4.5"
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
   },
   "dependencies": {
-    "postgres": "4.3.0",
+    "postgres": "4.4.0",
     "qrcode-generator": "2.0.4",
     "react": "19.3.1",
     "react-dom": "19.3.1"
