@@ -346,4 +346,8 @@ export const ckb: Readonly<Record<string, string>> = {
   'messages.ckb_pair': 'ناونیشان و دەق بە کوردی: هەردووکیان پێکەوە بنووسە یان هەردووکیان بەتاڵ بهێڵەوە',
   'messages.label_title_ckb': 'ناونیشان بە کوردی',
   'messages.label_body_ckb': 'دەق بە کوردی',
+  'prices.mode_review': 'پێداچوونەوە پێش پەسەندکردن',
+  'prices.mode_auto': 'خۆکار لەگەڵ پاراستن',
+  'prices.approved_fetched': 'پەسەندکردنی نرخە هێنراوەکان',
+  'prices.approved_edited': 'پەسەندکردنی نرخە هێنراوەکان دوای دەستکاریکردنیان',
 };

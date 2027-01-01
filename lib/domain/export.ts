@@ -16,7 +16,7 @@ const VERIFY = 'receipt verification code (L.13.3): it opens the public receipt 
 // الترتيب: المتجر وإعداده، ثم المخزون والبيع، ثم الزبائن والموردون والورشة، ثم السجلات والاشتراك والمدفوعات
 const SPEC: Record<string, Spec> = {
   stores: { from: 'id', key: ['id'], cols: ['id', 'name', 'seq', 'stamp_fee', 'aml_usd', 'usd_rate', 'created_at', 'scrap_pct', 'mithqal_g', 'currency', 'dial_code', 'manager_wa', 'waste_max_pct', 'po_tol_pct', 'lead_days', 'conc_pct', 'pos_verify', 'tpl', 'price_source', 'iqw_license', 'iqw_interval', 'iqw_status', 'iqw_pause_until', 'iqw_override_h', 'aml_enforce', 'labels_on', 'label_size', 'label_code', 'label_dpi', 'label_dx',
-    'inv_address', 'inv_phone', 'inv_license', 'inv_tax_no', 'inv_policy', 'inv_stamp', 'inv_show', 'inv_kurdistan', 'inv_qr'],
+    'inv_address', 'inv_phone', 'inv_license', 'inv_tax_no', 'inv_policy', 'inv_stamp', 'inv_show', 'inv_kurdistan', 'inv_qr', 'iqw_review'],
     hide: { iqw_key: 'مفتاح IQWealth المشفَّر (SEC-1)' } },
   branches: { key: ['id'], cols: ['id', 'name', 'active', 'no'] }, // INV.2: no
   users: { key: ['id'], cols: ['id', 'name', 'role', 'active', 'branch_id', 'totp_on', 'email', 'has_pw', 'last_login_at'],

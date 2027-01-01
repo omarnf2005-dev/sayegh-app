@@ -362,5 +362,9 @@ export const SRV = {
   'messages.ckb_pair': 'العنوان والنص بالكردية: اكتبهما معاً أو اتركهما فارغين',
   'messages.label_title_ckb': 'العنوان بالكردية',
   'messages.label_body_ckb': 'النص بالكردية',
+  'prices.mode_review': 'مراجعة قبل الاعتماد',
+  'prices.mode_auto': 'تلقائي مع الحماية',
+  'prices.approved_fetched': 'اعتماد الأسعار المجلوبة',
+  'prices.approved_edited': 'اعتماد الأسعار المجلوبة بعد تعديلها',
 } as const;
 export type SrvKey = keyof typeof SRV;
