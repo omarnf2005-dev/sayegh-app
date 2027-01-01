@@ -7,6 +7,8 @@ import path from 'node:path';
 import * as billing from '../domain/billing.ts';
 import * as legal from '../domain/legal.ts';
 import * as payments from '../domain/payments.ts';
+import * as coupons from '../domain/coupons.ts'; // C.1
+import { encode as encodeCursor } from '../domain/cursor.ts';
 import * as msgs from '../domain/messages.ts';
 import * as metrics from '../domain/metrics.ts';
 import * as snapshots from '../domain/snapshots.ts';
@@ -177,6 +179,22 @@ R('POST', '/plans/:id', OWN, async (c?: any) => {
     await writePrices(c.db, tx, cur.id, v.prices, c.now);
   });
   const after = await planView(c.db, await billing.getPlan(c.db, cur.id)); await c.audit('plan.update', { target: cur.code, before, after }); return { plan: after };
+});
+// ---------- C.1: الكوبونات (يقرؤها الكل، ويُنشئها ويعدّلها المالك وحده؛ كل تغيير في التدقيق؛ لا مسار حذف، D6) ----------
+R('GET', '/coupons', ALL, async (c?: any) => {
+  const k = decodeCursor(c.query.after, tuple('number', 'string'), (m?: any) => bad(m, 'INVALID'));
+  const r = await coupons.listCoupons(c.db, { after: k });
+  return withNext({ coupons: r.coupons, max_discount_pct: coupons.MAX_DISCOUNT_PCT, periods: Object.keys(PERIODS) }, r.next ? encodeCursor(r.next) : null);
+});
+R('GET', '/coupons/:id', ALL, async (c?: any) => { const v = await coupons.couponView(c.db, c.params.id); if (!v) throw new AdminError(404, 'NOT_FOUND', srv('coupons.missing')); return { coupon: v }; });
+R('POST', '/coupons', OWN, async (c?: any) => {
+  const cp = coupons.view((await coupons.createCoupon(c.db, c.body, { actor: c.admin.name, now: c.now }))!);
+  await c.audit('coupon.create', { target: cp.code, after: cp }); return { coupon: cp };
+});
+R('POST', '/coupons/:id', OWN, async (c?: any) => {
+  const [b0, a0] = await coupons.updateCoupon(c.db, c.params.id, c.body, { now: c.now }), before = coupons.view(b0), after = coupons.view(a0);
+  const act = before.active !== after.active ? (after.active ? 'coupon.activate' : 'coupon.deactivate') : 'coupon.update';
+  await c.audit(act, { target: after.code, before, after, reason: String((c.body && c.body.reason) || '').slice(0, 300) }); return { coupon: after };
 });
 R('GET', '/settings', ALL, async (c?: any) => ({ settings: await billing.getSettings(c.db), plans: (await billing.listPlans(c.db)).map((p?: any) => ({ code: p.code, name: p.name, internal: p.internal })) }));
 R('POST', '/settings', OWN, async (c?: any) => { const before = await billing.getSettings(c.db), after = await billing.setSettings(c.db, c.body.settings, c.now); await c.audit('settings.update', { before, after }); return { settings: after }; });

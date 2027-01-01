@@ -55,12 +55,13 @@ const SPEC: Record<string, Spec> = {
   subscriptions: { key: [], order: 'started_at', cols: ['plan_id', 'kind', 'period', 'price_snapshot', 'started_at', 'trial_ends_at', 'period_start', 'period_end', 'grace_ends_at', 'suspended', 'suspended_at', 'cancel_at_period_end', 'cancel_reason', 'cancel_note', 'cancel_requested_at', 'pending_plan_id', 'pending_period', 'last_status', 'updated_at'],
     hide: { suspended_reason: 'ملاحظة مدير المنصة عن الإيقاف', notes: 'ملاحظات مدير المنصة' } },
   subscription_events: { key: ['id'], cols: ['id', 't', 'type', 'actor', 'reason', 'before', 'after'], map: (r: Rec) => ({ id: r.id, ...eventOut(r) }) }, // actor يُقرأ ليُعرف الفاعل، ولا يُكتب
-  payment_orders: { key: ['id'], cols: ['id', 'kind', 'plan_id', 'period', 'amount_iqd', 'price_snapshot', 'status', 'created_by', 'created_at', 'expires_at', 'submitted_at', 'decided_at', 'decision_reason', 'receipt_no'],
+  payment_orders: { key: ['id'], cols: ['id', 'kind', 'plan_id', 'period', 'amount_iqd', 'price_snapshot', 'status', 'created_by', 'created_at', 'expires_at', 'submitted_at', 'decided_at', 'decision_reason', 'receipt_no', 'list_price_iqd', 'discount_iqd', 'coupon_code'], // C.1: خصم الكوبون
     hide: { provider: 'المزوّد', provider_ref: 'مرجع الدفع لدى المزوّد (SEC-7)', idempotency_key: 'مفتاح منع التكرار الداخلي', decided_by: 'اسم مدير المنصة' } },
   payment_submissions: { from: 'order', key: ['id'], cols: ['id', 'order_id', 'method', 'reference_no', 'paid_at', 'amount_claimed', 'proof_mime', 'policy_version', 'submitted_by', 'submitted_at'],
     hide: { proof_path: 'مسار ملف الإيصال على الخادم', proof_hash: 'بصمة الإيصال لكشف التكرار', flags: 'إشارات مراجعة المنصة' } },
   // لقطة الإيصال تحمل approved_by (اسم مدير المنصة الذي اعتمد الدفع، payments.ts)، فتُحذف منها (ملاحظة المنسّق على #312)
   receipts: { key: ['no'], cols: ['no', 'order_id', 'issued_at', 'amount_iqd', 'snapshot'], map: (r: Rec) => ({ ...r, snapshot: withoutAdmin(r.snapshot) }) },
+  coupon_redemptions: { key: ['id'], cols: ['id', 'coupon_id', 'order_id', 'status', 'list_price_iqd', 'discount_iqd', 'created_at', 'decided_at'] }, // C.1 (0026)
   refund_requests: { key: ['id'], cols: ['id', 'order_id', 'reason', 'details', 'status', 'decision_reason', 'refund_amount', 'refund_method', 'refunded_at', 'subscription_action', 'created_by', 'created_at', 'updated_at'],
     hide: { decided_by: 'اسم مدير المنصة', refund_ref: 'مرجع تحويل الاسترداد (SEC-7)', flags: 'إشارات مراجعة المنصة' } },
 };

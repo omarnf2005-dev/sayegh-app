@@ -72,6 +72,9 @@ async function seed(ha, sql) {
   await sql`INSERT INTO sale_returns (id, store_id, no, invoice_id, t, by, total, verify_token) VALUES ('ret-1', 'S1', 'R1', 'inv-1', ${Date.now() - 3600e3}, 'م', 0, ${TOKEN_RET})`; // L.13.3
   await sql`INSERT INTO audit (store_id, t, type, actor, det, prev, hash) VALUES ('S1', 5, 'x', 'م', 'd', 'GENESIS', 'h')`;
   await sql`INSERT INTO store_meta (store_id, tags, governorate) VALUES ('S1', '["vip"]', 'بغداد')`;
+  // C.1 (0026): a coupon held by po-1 of S1
+  await sql`INSERT INTO coupons (id, code, kind, value, max_uses, reserved, created_at, updated_at) VALUES ('c1', 'SEED10', 'percent', 10, 5, 1, 1, 1)`;
+  await sql`INSERT INTO coupon_redemptions (coupon_id, store_id, order_id, status, list_price_iqd, discount_iqd, created_at) VALUES ('c1', 'S1', 'po-1', 'reserved', 1000, 100, 7)`;
   // P4-S.1: two messages, delivered to both stores, read in both and dismissed in one
   for (const id of ['m1', 'm2']) await sql`INSERT INTO platform_messages (id, title, body, kind, starts_at, status, created_at, updated_at) VALUES (${id}, 'عنوان', 'نص', 'info', 1, 'active', 1, 1)`;
   for (const st of ['S1', 'S2']) {
@@ -89,6 +92,8 @@ async function seed(ha, sql) {
 // [how, fn, fnArgs, the SQLite statement, its params, found (default true), unordered (GROUP BY: compared sorted)]
 const PAY_SQL = 'SELECT o.*, s.name store_name, p.code plan_code, sb.method, sb.reference_no, sb.paid_at, sb.amount_claimed, sb.flags FROM payment_orders o JOIN stores s ON s.id=o.store_id LEFT JOIN plans p ON p.id=o.plan_id LEFT JOIN payment_submissions sb ON sb.order_id=o.id';
 const REF_SQL = "SELECT r.id,r.store_id,r.order_id,r.reason,r.status,r.created_at,r.refund_amount,s.name store_name,o.amount_iqd order_amount,o.receipt_no FROM refund_requests r JOIN stores s ON s.id=r.store_id JOIN payment_orders o ON o.id=r.order_id";
+// C.1 review (0026): the four coupon writes, held in coupons-rls.test.js (the app role cannot write the tables, the store comes from the context)
+const COUPON_WRITES = ['dhahab_admin_coupon_save', 'dhahab_coupon_release', 'dhahab_coupon_reserve', 'dhahab_coupon_use'];
 const CASES = () => [
   ['one', 'dhahab_store_name_taken', ['محل S1'], 'SELECT 1 FROM stores WHERE lower(name)=lower(?)', ['محل S1']],
   ['one', 'dhahab_store_name_taken', ['لا يوجد'], 'SELECT 1 FROM stores WHERE lower(name)=lower(?)', ['لا يوجد'], false],
@@ -138,6 +143,9 @@ const CASES = () => [
   ['all', 'dhahab_snap_revs', ['S1', '2026-12-24'], 'SELECT * FROM store_daily_snapshots WHERE store_id=? AND day=? ORDER BY rev', ['S1', '2026-12-24']],
   // P4-S.1 (0007): the counts per platform message (seeded below)
   ['all', 'dhahab_msg_stats', [], "SELECT m.id message_id, (SELECT COUNT(*) FROM message_deliveries d WHERE d.message_id=m.id) delivered, (SELECT COUNT(*) FROM message_reads r WHERE r.message_id=m.id AND r.action='read') readers, (SELECT COUNT(*) FROM message_reads r WHERE r.message_id=m.id AND r.action='dismissed') dismissed FROM platform_messages m ORDER BY m.id", []],
+  // C.1 (0026): the console's history of one coupon
+  ['all', 'dhahab_admin_coupon_uses', ['c1'], 'SELECT r.store_id, s.name store_name, r.order_id, r.status, r.list_price_iqd, r.discount_iqd, r.created_at, r.decided_at FROM coupon_redemptions r JOIN stores s ON s.id=r.store_id WHERE r.coupon_id=? ORDER BY r.created_at DESC, r.id DESC LIMIT 200', ['c1']],
+  ['all', 'dhahab_admin_coupon_uses', ['none'], 'SELECT r.store_id, s.name store_name, r.order_id, r.status, r.list_price_iqd, r.discount_iqd, r.created_at, r.decided_at FROM coupon_redemptions r JOIN stores s ON s.id=r.store_id WHERE r.coupon_id=? ORDER BY r.created_at DESC, r.id DESC LIMIT 200', ['none'], false],
   // P4-S.3 (0008): the decisions the lifecycle messages read since a time
   ['all', 'dhahab_life_orders', [0], "SELECT id, store_id, status, decision_reason, decided_at FROM payment_orders WHERE status IN ('approved','rejected') AND decided_at>=? ORDER BY decided_at NULLS FIRST, id", [0]],
   ['all', 'dhahab_life_orders', [32], "SELECT id, store_id, status, decision_reason, decided_at FROM payment_orders WHERE status IN ('approved','rejected') AND decided_at>=? ORDER BY decided_at NULLS FIRST, id", [32], false],
@@ -168,14 +176,19 @@ test('registry: the dhahab_ functions are exactly CROSS_FUNCTIONS, SECURITY DEFI
     for (const f of fns) {
       const boot = f.proname === 'dhahab_bootstrap_partners'; // the start-up partner assignment: the one that writes, migrations connection only
       const snap = f.proname === 'dhahab_snap_insert'; // P5-S1.1: the daily snapshot row, written by the application's job
+      const cpn = COUPON_WRITES.includes(f.proname); // C.1 review: the coupon writes (0026), the application's only way to write coupons
       assert.deepEqual([f.prosecdef, f.provolatile, f.owner, f.proconfig, f.app, f.pub, f.mig],
-        [true, boot || snap ? 'v' : 's', 'dhahab_definer', ['search_path=pg_catalog, public'], !boot, false, boot], f.proname);
+        [true, boot || snap || cpn ? 'v' : 's', 'dhahab_definer', ['search_path=pg_catalog, public'], !boot, false, boot], f.proname);
     }
     const writes = await sql`SELECT c.relname, has_table_privilege('dhahab_definer', c.oid, 'INSERT') i FROM pg_class c WHERE c.relnamespace='public'::regnamespace AND c.relkind='r'
       AND has_table_privilege('dhahab_definer', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE') ORDER BY c.relname`;
-    assert.deepEqual(writes.map((w) => [w.relname, w.i]), [['store_daily_snapshots', true], ['subscription_events', true], ['subscriptions', true]], 'dhahab_definer only inserts, for the bootstrap step and the snapshots');
+    assert.deepEqual(writes.map((w) => [w.relname, w.i]), [['coupon_redemptions', true], ['coupons', true], ['store_daily_snapshots', true], ['subscription_events', true], ['subscriptions', true]], 'dhahab_definer only inserts, for the bootstrap step and the snapshots, and writes the coupons (C.1 review)');
     for (const t of ['store_daily_snapshots', 'subscription_events', 'subscriptions']) {
       assert.equal((await sql`SELECT has_table_privilege('dhahab_definer', ${'public.' + t}, 'UPDATE,DELETE,TRUNCATE') w`)[0].w, false, t);
+    }
+    for (const t of ['coupons', 'coupon_redemptions']) { // C.1 review: updates the counters and the status, never deletes
+      assert.equal((await sql`SELECT has_table_privilege('dhahab_definer', ${'public.' + t}, 'UPDATE') w`)[0].w, true, t);
+      assert.equal((await sql`SELECT has_table_privilege('dhahab_definer', ${'public.' + t}, 'DELETE,TRUNCATE') w`)[0].w, false, t);
     }
     assert.equal((await sql`SELECT to_regprocedure('dhahab_session_user(text)') f`)[0].f, null, '4.8b: the st-less session read is gone');
     assert.equal((await sql`SELECT rolbypassrls b FROM pg_roles WHERE rolname='dhahab_definer'`)[0].b, false, 'it reads through its own SELECT policies');
@@ -203,7 +216,7 @@ test('parity: through cross(), each function returns exactly the rows of the SQL
       }
       assert.equal(Boolean(how === 'one' ? viaFn : viaFn.length), found, `${fn}(${fnArgs}): finds rows or not, as the case says`);
     }
-    const reads = Object.keys(CROSS_FUNCTIONS).filter((f) => f !== 'dhahab_bootstrap_partners' && f !== 'dhahab_snap_insert' && f !== 'dhahab_schema_state').sort();
+    const reads = Object.keys(CROSS_FUNCTIONS).filter((f) => f !== 'dhahab_bootstrap_partners' && f !== 'dhahab_snap_insert' && f !== 'dhahab_schema_state' && !COUPON_WRITES.includes(f)).sort(); // the coupon writes: coupons-rls.test.js
     assert.deepEqual([...tested].sort(), reads, 'every read function has a parity case (the bootstrap step is compared in context-billing-admin, the snapshot insert in snapshots-schema, the schema state, which has no SQLite statement, in pg-boot)');
   });
 });
