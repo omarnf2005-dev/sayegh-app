@@ -12,6 +12,7 @@ const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){tr
 const DIST=path.join(__dirname,'..','web','dist-e2e'),DAY=864e5,MIN=6e4;
 const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v)),_m:m}};
 const bg=t=>new Date(t).toLocaleString('en-GB',{timeZone:'Asia/Baghdad',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).replace(',','');
+const bgd=t=>new Date(t).toLocaleDateString('en-GB',{timeZone:'Asia/Baghdad',day:'2-digit',month:'2-digit',year:'numeric'});
 (async()=>{
  if(!fs.existsSync(path.join(DIST,'index.html')))throw new Error('لا نسخة اختبار في web/dist-e2e/: شغّل npm run build:web:e2e أولاً');
  const db=await open(':memory:'),srv=http.createServer(createApp(db,{webDir:DIST}));await new Promise(r=>srv.listen(0,r));
@@ -48,7 +49,7 @@ const bg=t=>new Date(t).toLocaleString('en-GB',{timeZone:'Asia/Baghdad',day:'2-d
  const T=await mkStore('مجوهرات الشريط');
  const tEnd=(await B.getSubscription(db,T.id)).trial_ends_at;
  let s=await screen('/app/',seedFor(T.o));await read(s);
- assert.ok(await until(()=>s.bar()==='التجربة المجانية: المتبقي 14 يوماً، وتنتهي '+bg(tEnd)+'.'),'trial bar: '+s.bar());
+ assert.ok(await until(()=>s.bar()==='التجربة المجانية: المتبقي 14 يوماً، وتنتهي '+bgd(tEnd)+'.'),'trial bar: '+s.bar());
  assert.equal(s.$('#subbar').getAttribute('role'),'status');assert.ok(s.$('#subbar svg'),'an icon with the text');
  assert.ok(s.$('#subbar').compareDocumentPosition(s.$('header'))&s.w.Node.DOCUMENT_POSITION_PRECEDING,'under the header');
  s.w.close();

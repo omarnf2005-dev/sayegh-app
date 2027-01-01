@@ -76,7 +76,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.ok(/محجوزة · أم علي/.test(s.panel().textContent));
  s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));assert.ok(await until(()=>s.stored().outbox.length===0),'sent when back online');
  assert.deepEqual([(await srvItem('itm-002')).status,(await srvItem('itm-002')).note],['محجوزة','أم علي'],'the server has it');
- s.w.__off=true;await s.press(s.pbtn('إلغاء الحجز'));assert.ok(await until(()=>s.status('itm-002')==='جديد'&&/أُلغي الحجز/.test(s.panel().textContent)));
+ s.w.__off=true;await s.press(s.pbtn('إلغاء الحجز'));assert.ok(await until(()=>s.status('itm-002')===''&&s.stored().items.find(i=>i.id==='itm-002').status==='جديد'&&/أُلغي الحجز/.test(s.panel().textContent)));
  assert.deepEqual(s.stored().outbox.at(-1).payload,{item_id:'itm-002',status:'جديد',note:''},'as setSt: no note back to new');assert.equal(s.stored().auL[0].det,'سوار مخرّم: محجوزة ← جديد');
  s.w.__off=false;s.w.dispatchEvent(new s.w.Event('online'));
  assert.ok(await until(async()=>(await srvItem('itm-002')).status==='جديد'&&(await srvItem('itm-002')).note===''),'cancelled on the server, note cleared');
@@ -84,7 +84,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  await s.press(s.name('itm-003'));assert.ok(await until(()=>s.panel()&&/طقم عرس/.test(s.panel().textContent)));
  await s.press(s.pbtn('إرسال للورشة'));assert.ok(await until(()=>s.status('itm-003')==='عند الورشة'&&/أُرسلت القطعة للورشة/.test(s.panel().textContent)));
  assert.deepEqual(s.pbtns(),['عودة من الورشة']);assert.ok(await until(async()=>(await srvItem('itm-003')).status==='عند الورشة'));
- await s.press(s.pbtn('عودة من الورشة'));assert.ok(await until(()=>s.status('itm-003')==='جديد'&&/عادت القطعة من الورشة/.test(s.panel().textContent)));
+ await s.press(s.pbtn('عودة من الورشة'));assert.ok(await until(()=>s.status('itm-003')===''&&s.stored().items.find(i=>i.id==='itm-003').status==='جديد'&&/عادت القطعة من الورشة/.test(s.panel().textContent)));
  assert.ok(await until(async()=>(await srvItem('itm-003')).status==='جديد'));
  const mine=JSON.parse(s.w.localStorage.getItem(C.KEY));s.w.close();
  // 4) مطابقة setSt الحقيقي في القديمة: العملية والوصف والتحديث المحلي
