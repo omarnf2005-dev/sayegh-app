@@ -52,9 +52,17 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  assert.ok((await call('POST','/auth/login',{store_id:A,name:'أحمد',password:'new-pass-123'})).token,'the new password works');
  // 2) ربط حساب Google
  assert.ok(await until(()=>s.$('#gfake')),'the Google button');assert.equal(s.w.__gtext,'continue_with');
- s.w.__cred=gTok('g-owner');s.click(s.$('#gfake'));await say(s,'تم ربط حساب Google: g-owner@example.com','linked');
- assert.ok(await until(()=>/مرتبط ✓/.test(s.text())&&!s.$('#gfake')),'shown as linked');assert.equal(s.stored().me.google,true);
+ // H3: الربط بكلمة المرور الحالية
+ assert.ok(s.$('#g_pw'),'the password field before linking');assert.equal(s.$('#g_code'),null,'no code field without two-factor');
+ s.w.__cred=gTok('g-owner');s.click(s.$('#gfake'));await say(s,'كلمة المرور غير صحيحة','no password, refused by the server');assert.equal(s.stored().me.google,false);
+ s.set('#g_pw','new-pass-123');s.w.__cred=gTok('g-owner');s.click(s.$('#gfake'));await say(s,'تم ربط حساب Google: g-owner@example.com','linked');
+ assert.ok(await until(()=>/مرتبط ✓/.test(s.text())&&!s.$('#gfake')),'shown as linked');assert.equal(s.stored().me.google,true);assert.equal(s.$('#g_pw').value,'','the password field is cleared');
  assert.ok((await call('POST','/auth/google/login',{credential:gTok('g-owner')})).token,'Google sign-in works');
+ // H3: فكّ الربط بكلمة المرور (نصّا الزر والنجاح بموافقة المالك 2027-01-01)
+ s.set('#g_pw','wrong-pass-9');await s.press('فكّ الربط');await say(s,'كلمة المرور غير صحيحة','a wrong password does not unlink');assert.equal(s.stored().me.google,true);
+ s.set('#g_pw','new-pass-123');await s.press('فكّ الربط');await say(s,'تم فكّ ربط حساب Google','unlinked');
+ assert.ok(await until(()=>s.$('#gfake')&&s.stored().me.google===false),'the Google button again');
+ assert.equal((await call('POST','/auth/google/login',{credential:gTok('g-owner')})).error,'NO_ACCOUNT','that Google account no longer signs in');
  // 3) رمز القفل
  s.set('#pin1','12a');await s.press('تعيين الرمز');await say(s,'الرمز 4–8 أرقام','not digits');
  s.set('#pin1','123');await s.press('تعيين الرمز');await say(s,'الرمز 4–8 أرقام','too short');

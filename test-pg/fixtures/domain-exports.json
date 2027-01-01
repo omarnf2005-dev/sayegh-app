@@ -1394,6 +1394,11 @@
       "name": "googleRegister",
       "length": 4
     },
+    "googleUnlink": {
+      "type": "function",
+      "name": "",
+      "length": 0
+    },
     "hashPw": {
       "type": "function",
       "name": "hashPw",
