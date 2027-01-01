@@ -1,6 +1,7 @@
 // M1.6.3 (docs/migration-plan.md «M1.6: PR plan»): مسارات المدفوعات والاسترداد من createApp في server.js بلا تغيير منطق ولا حذف سطر؛
 // الأنواع وحدها مضافة وتُمحى عند التجريد. createApp يستدعي هذا الملف في الموضع نفسه، فترتيب التسجيل كما كان.
 import * as payments from '../../domain/payments.ts';
+import * as coupons from '../../domain/coupons.ts'; // C.1
 import { clientOf } from '../../db/client-of.ts';
 import { decodeCursor, tuple, pageOf, withNext } from '../page.ts'; // M1.6.12 (PERF-6): حدود القوائم بمؤشّر
 import { srv } from '../../i18n/srv.ts';
@@ -12,10 +13,12 @@ function register(R?: any, { db, HttpErr, uploadDir }: any = {}) {
     const r = await payments.listMethodsPage(db, { reveal: true, onlyActive: true, after: decodeCursor(q.after, tuple('number', 'number', 'string')) });
     return withNext({ methods: r.methods }, r.next);
   }, ['owner']);
+  // C.1: coupon اختياري؛ وبعد عشر محاولات فاشلة في الساعة يُرفض (D10)
+  const hasCode = (v?: any) => v != null && String(v).trim() !== '';
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
-  R('GET', '/payments/quote', async (q?: any, b?: any, a?: any) => payments.quote(db, a.store_id, { kind: q.kind, plan_id: q.plan_id, period: q.period }), ['owner']);
+  R('GET', '/payments/quote', async (q?: any, b?: any, a?: any) => coupons.guarded(db, a.store_id, Date.now(), hasCode(q.coupon), () => payments.quote(db, a.store_id, { kind: q.kind, plan_id: q.plan_id, period: q.period, ...(hasCode(q.coupon) ? { coupon: q.coupon } : {}) })), ['owner']);
   // @ts-expect-error TS6133: q غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
-  R('POST', '/payments/orders', async (q?: any, body?: any, a?: any) => ({ order: await payments.orderView(db, await payments.createOrder(db, a.store_id, a.id, body)) }), ['owner']);
+  R('POST', '/payments/orders', async (q?: any, body?: any, a?: any) => ({ order: await payments.orderView(db, await coupons.guarded(db, a.store_id, Date.now(), hasCode(body && body.coupon), () => payments.createOrder(db, a.store_id, a.id, body))) }), ['owner']);
   // @ts-expect-error TS6133: q وb غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('GET', '/payments/orders', async (q?: any, b?: any, a?: any) => ({ orders: await payments.ordersFor(db, a.store_id) }), ['owner']);
   // @ts-expect-error TS6133: b غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)

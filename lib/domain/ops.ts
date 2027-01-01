@@ -26,6 +26,20 @@ const ROLE_OPS: Rec = {
 };
 const COMPLIANCE = new Set(['RIBA_DEFERRED', 'NOT_RECEIVED', 'CARD_REF', 'ITEM_UNAVAILABLE', 'SCRAP_IN_SALE', 'NETTING', 'AML_ID_REQUIRED', 'EXCHANGE_REF']);
 const ID_RE = /^[\w-]{6,80}$/;
+// M6 (المراجعة الهندسية 2027-01-01): مدى Date في JavaScript؛ بعده يرمي Intl في docNo بـ RangeError (500)
+const MAX_T = 8.64e15;
+// M6: خانات نصية أو عددية في الحمولة وفي item، لا يُقبل فيها كائن ولا مصفوفة (كانت تصل إلى ربط المعاملات فيرمي TypeError). وitem_id ليس منها: getItem يرفضه NOT_FOUND منذ R3
+const SCALAR_KEYS = ['id', 'cust_id', 'card_no', 'card_bank', 'card_last4', 'ex_ref', 'ex_op', 'name', 'origin', 'stamp_no', 'barcode', 'note', 'phone', 'reason', 'due', 'kind', 'status', 'detail', 'po_id', 'workshop_id', 'supplier_id', 'verify_token', 'print_mode', 'pay'];
+const isObj = (v: any) => v !== null && typeof v === 'object';
+function scalarFieldsOk(p: any): boolean {
+  if (p === undefined || p === null) return true;
+  if (!isObj(p) || Array.isArray(p)) return false;
+  for (const o of [p, isObj(p.item) && !Array.isArray(p.item) ? p.item : null]) if (o) for (const k of SCALAR_KEYS) if (isObj(o[k])) return false;
+  return true;
+}
+// M11 (المراجعة الهندسية 2027-01-01): غير المالك يعمل على قطع فرعه وحده، كما في sale وsale.return، بالرفض والرسالة نفسيهما
+const otherBranch = (c: any, it: any): boolean => c.role !== 'owner' && (it.branch_id || 'main') !== c.branch;
+const needOwnBranch = (c: any, it: any): void => { if (otherBranch(c, it)) throw new Reject('WRONG_BRANCH', srv('ops.item_other_branch')); };
 // H1 (المراجعة الهندسية 2027-01-01؛ المدة قرار المالك 2027-01-01 «1أ»): أقدم عملية يقبلها الخادم 72 ساعة قبل وصولها. كان op.t بلا حد أدنى، فبيعٌ
 // بتاريخ قديم يُسعَّر بسعر ذلك اليوم ويُرقَّم في سنته المغلقة، ويتجاوز وضع القراءة فقط. الحد في الإنتاج (NODE_ENV=production) كحارس السر،
 // ويضبطه OFFLINE_MAX_HOURS في أي بيئة (0 يعطّله)؛ وخارج الإنتاج بلا متغير لا حد، لأن الاختبارات الـ 412 واللقطات الذهبية تبني تاريخاً بأوقات قديمة
@@ -189,6 +203,7 @@ const H: Rec = {
   },
   async 'item.stamp'(c?: any, p?: any) {
     const it = await getItem(c.db, c.store, p.item_id, c.tx); if (!it) throw new Reject('NOT_FOUND', srv('common.item_not_found'));
+    needOwnBranch(c, it); // M11
     if (!String(p.stamp_no || '').trim()) throw bad(srv('ops.tag_required'));
     await c.tx.run('UPDATE items SET stamped=1,stamp_no=?,ver=ver+1,updated_at=? WHERE id=? AND store_id=?', [String(p.stamp_no).trim(), c.t, it.id, c.store]);
     await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, it.id, c.tx)), c.tx);
@@ -228,14 +243,17 @@ const H: Rec = {
     // unstamped (موافقة المالك الصريحة 2026-12-24): بيع قطعة غير موسومة أكّده البائع بعد التنبيه. ليس محاولة منع، فنوعه في التدقيق «تنبيه وسم»،
     // ولا يغيّر شيئاً في البيع نفسه (الخادم لا يرفض بيع غير الموسومة).
     const L: Rec = { later: 'بيع آجل/تقسيط', blocked_item: 'قطعة غير متاحة', mixed: 'كسر مع جديد', abandoned: 'قبض غير مؤكد', unstamped: 'بيع قطعة غير موسومة' };
-    if (!L[p.kind]) throw bad(srv('ops.attempt_kind_unknown'));
+    if (typeof p.kind !== 'string' || !Object.hasOwn(L, p.kind)) throw bad(srv('ops.attempt_kind_unknown')); // M6: مفاتيح L وحدها (لا toString)
     await audit(c.db, c.store, c.user, p.kind === 'abandoned' ? 'قبض غير مؤكد' : p.kind === 'unstamped' ? 'تنبيه وسم' : 'محاولة منع', `${L[p.kind]} · ${String(p.detail || '').slice(0, 200)}`, c.t, c.tx);
     return { status: 'applied' };
   },
   async 'item.setstatus'(c?: any, p?: any) {
     const it = await getItem(c.db, c.store, p.item_id, c.tx); if (!it) throw new Reject('NOT_FOUND', srv('common.item_not_found'));
+    needOwnBranch(c, it); // M11
     if (!E.HOLD_STATUSES.includes(p.status)) throw bad(srv('common.status_invalid'));
     if (!E.HOLD_STATUSES.includes(it.status)) throw new Reject('ITEM_UNAVAILABLE', srv('ops.status_locked'));
+    // M14: قطعة في أمر ورشة مفتوح لا تُعاد بتغيير الحالة (كانت تُباع ثم «تُستهلك» عند الاستلام)؛ تخرج بالاستلام وحده
+    if ((await c.tx.all("SELECT item_ids FROM work_orders WHERE store_id=? AND status!='received' ORDER BY id", [c.store])).some((o: any) => jparse(o.item_ids, []).includes(it.id))) throw new Reject('ITEM_UNAVAILABLE', srv('ops.status_locked'));
     const note = p.status === 'جديد' ? '' : String(p.note || '').slice(0, 120);
     // 3b PR 3 (القرار 31-ب، L6): الحارس يكرّر الفحص السابق (الحالة الحالية من حالات الحجز)، والصفر يعطي الرفض نفسه
     const up = await c.tx.run('UPDATE items SET status=?,note=?,ver=ver+1,updated_at=? WHERE id=? AND store_id=? AND status IN (?,?,?)', [p.status, note, c.t, it.id, c.store, ...E.HOLD_STATUSES]);
@@ -265,6 +283,7 @@ const H: Rec = {
   async 'amanah.return'(c?: any, p?: any) {
     const a = await c.tx.one('SELECT * FROM amanat WHERE store_id=? AND item_id=? AND returned_at IS NULL', [c.store, p.item_id]);
     if (!a) throw new Reject('NOT_FOUND', srv('ops.amanah_missing'));
+    const ai = await getItem(c.db, c.store, a.item_id, c.tx); if (ai) needOwnBranch(c, ai); // M11
     const up = await c.tx.run('UPDATE amanat SET returned_at=?,returned_by=? WHERE item_id=? AND store_id=? AND returned_at IS NULL', [c.t, c.user, a.item_id, c.store]);
     if (Number(up.changes) !== 1) throw new Reject('NOT_FOUND', srv('ops.amanah_missing')); // 3b PR 3 (L6): الرفض نفسه للفحص السابق
     await c.tx.run("UPDATE items SET status='مُسلَّمة',note=?,ver=ver+1,updated_at=? WHERE id=? AND store_id=?", ['سُلِّمت للزبون ' + a.customer, c.t, a.item_id, c.store]);
@@ -362,6 +381,7 @@ const H: Rec = {
     const names = [];
     for (const id of ids) {
       const it = await getItem(c.db, c.store, id, c.tx); if (!it) throw new Reject('NOT_FOUND', srv('common.item_not_found'));
+      needOwnBranch(c, it); // M11
       await c.tx.run('INSERT INTO item_labels(store_id,item_id,t,by,n) VALUES(?,?,?,?,1) ON CONFLICT(store_id,item_id) DO UPDATE SET t=excluded.t,by=excluded.by,n=item_labels.n+1', [c.store, id, c.t, c.user]);
       names.push(it.name);
     }
@@ -520,19 +540,21 @@ const H: Rec = {
 // كما هو ولا يُخزَّن في ops (القرار 18، L7).
 async function applyOp(db?: any, ctx?: any, op?: any, parent?: any) {
   return withStoreTx(db, ctx.store, parent || null, async (tx?: any) => {
-    const done = await tx.one('SELECT result FROM ops WHERE store_id=? AND op_id=?', [ctx.store, op.op_id]);
+    const okId = typeof op.op_id === 'string' && ID_RE.test(op.op_id); // M6: معرّف ليس نصاً (غائب أو مصفوفة) لا يصل إلى الربط
+    const done = okId ? await tx.one('SELECT result FROM ops WHERE store_id=? AND op_id=?', [ctx.store, op.op_id]) : null;
     if (done) return { ...JSON.parse(done.result), duplicate: true };
     // H1 (القاعدة R): op.t الغائب يبقى `|| now`؛ الحاضر وغير الصحيح (كسر/NaN/نص/ضخم) يُرفض كنتيجة عملية عادية بدل أن يصل إلى BIGINT
     // فيفشل الطلب بـ 500 وتعيد الـ outbox العملية نفسها إلى الأبد. سجل الرفض يستعمل وقت الخادم لا op.t غير الصالح.
-    const now = Date.now(), tIn = optInt(op.t), badT = Number.isNaN(tIn), t = badT ? now : Math.min(tIn || now, now);
+    const now = Date.now(), tIn = optInt(op.t), badT = Number.isNaN(tIn) || (tIn !== undefined && Math.abs(tIn) > MAX_T), t = badT ? now : Math.min(tIn || now, now); // M6: وقت خارج مدى Date يُرفض برسالة الوقت القائمة
     const c = { db, store: ctx.store, user: ctx.user.name, role: ctx.user.role, branch: ctx.user.branch_id || 'main', t, now, op }; // INV.8: now وقت الخادم لـ recorded_at
     let res;
     try {
-      if (!ID_RE.test(op.op_id || '')) throw bad(srv('ops.op_id_invalid'));
+      if (!okId) throw bad(srv('ops.op_id_invalid'));
       if (!ROLE_OPS[ctx.user.role] || !ROLE_OPS[ctx.user.role].has(op.type)) throw new Reject('FORBIDDEN', srv('ops.forbidden'));
       if (!H[op.type]) throw bad(srv('ops.op_type_unknown'));
       if (badT) throw bad(srv('ops.op_time_invalid'));
-      const maxH = offlineMaxH(); if (maxH && tIn && now - tIn > maxH * 3600e3) throw new Reject('OP_TOO_OLD', srv('ops.op_too_old', { h: maxH })); // H1 // M1.2b-H1b: بعد فحص الصلاحية ونوع العملية (غير المخوَّل يتلقى FORBIDDEN لا رسالة الوقت) وقبل guardOp
+      if (!scalarFieldsOk(op.payload)) throw bad(srv('common.value_invalid')); // M6: كائن أو مصفوفة في خانة نص كان يصل إلى الربط فيرد 500 ويعلق الطابور // M1.2b-H1b: بعد فحص الصلاحية ونوع العملية (غير المخوَّل يتلقى FORBIDDEN لا رسالة الوقت) وقبل guardOp
+      const maxH = offlineMaxH(); if (maxH && tIn && now - tIn > maxH * 3600e3) throw new Reject('OP_TOO_OLD', srv('ops.op_too_old', { h: maxH })); // H1
       const gd = await require('./billing.ts').guardOp(db, ctx.store, op, t, now, tx); // الاشتراك: قراءة فقط/ميزة/حد الفروع
       if (gd) throw Object.assign(new Reject(gd.code, gd.message), srvFields(gd)); // L.11: رمز رسالة الحارس
       res = await tx.tx(async (h?: any) => H[op.type]({ ...c, tx: h }, op.payload || {}));
@@ -550,7 +572,7 @@ async function applyOp(db?: any, ctx?: any, op?: any, parent?: any) {
     }
     res = { op_id: op.op_id, ...res };
     if (res.lines) res.lines = res.lines.map(({ cost, ...l }: any) => l); // لا تُعاد التكلفة في نتيجة العملية
-    if (ID_RE.test(op.op_id || '')) await tx.run('INSERT INTO ops(store_id,op_id,result) VALUES(?,?,?)', [ctx.store, op.op_id, JSON.stringify(res)]);
+    if (okId) await tx.run('INSERT INTO ops(store_id,op_id,result) VALUES(?,?,?)', [ctx.store, op.op_id, JSON.stringify(res)]);
     return res;
   });
 }

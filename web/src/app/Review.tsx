@@ -5,7 +5,9 @@ import { useState } from 'react';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
 import { AppShell } from './AppShell.tsx';
-import { dt, tm } from './format.ts';
+import { dt, f, tm } from './format.ts';
+import { g } from './items.ts';
+import { cur } from './currency.ts';
 import { branchOnly } from './branches.ts';
 import { canSee, cfOf, seesCf, cfType, moreCf, rejOf, rejTag, resolve, reviewed, slOf, slTag, type Rej } from './review.ts';
 import { api } from './session.ts';
@@ -21,7 +23,7 @@ const ROW = 'flex flex-col gap-2 border-b border-line py-3 last:border-0 md:flex
 export function Review() {
   const s = useStored(), mgr = s.auth?.user.role === 'manager', cfs = seesCf(s), [busy, setBusy] = useState(false), [err, setErr] = useState('');
   if (!canSee(s)) return <AppShell section="admin"><h1 className="text-screen font-extrabold">{t('review.1')}</h1><Alert>{t('review.2')}</Alert></AppShell>;
-  const rej = rejOf(s), cf = cfOf(s), sl = slOf(s), allSl = Array.isArray(s.sl) ? s.sl.length : 0;
+  const cu = cur(s), rej = rejOf(s), cf = cfOf(s), sl = slOf(s), allSl = Array.isArray(s.sl) ? s.sl.length : 0;
   const done = (r: Rej, i: number) => { reviewed(localStorage, r, i); changed(); };
   const run = async (fn: () => Promise<string | null>) => { setBusy(true); setErr(''); const e = await fn(); setErr(e || ''); setBusy(false); changed(); };
 
@@ -36,6 +38,12 @@ export function Review() {
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2"><b>{r.type}</b> <span className={TAG + tone(r.status)}>{rejTag(r)}</span></div>
               <p className="text-[13px] text-muted">{srvText(r.msg || '', r.key, r.vars)}</p>
+              {r.inv && r.inv.lines.length ? ( // تفاصيل البيع المرفوض من فاتورته المحلية، بنصوص موجودة: الوزن بـ «غ» والعيار والإجمالي
+                <div data-rej-inv className="mt-1 text-[13px]">
+                  <div className="num">{r.inv.lines.map((l, j) => <p key={j}>{l.name} · {g(l.w)} {t('inv.40')} · {t('psrc.39')} {l.k} · {f(l.total)} {cu}</p>)}</div>
+                  <p className="num"><b>{t('sale.48')}: {f(r.inv.total)} {cu}</b></p>
+                </div>
+              ) : null}
             </div>
             <Button className="min-h-[44px]" onClick={() => done(r, i)}>{t('review.4')}</Button>
           </li>
