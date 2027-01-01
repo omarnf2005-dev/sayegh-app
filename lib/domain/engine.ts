@@ -100,7 +100,7 @@ export function checkAml(total: unknown, { amlUsd, usdRate, enforce }: AmlSettin
 // L9 (eng review 2027-01-01, owner's decision «3أ» 2027-01-01): weight × price rounded to the nearest dinar, halves up, computed
 // exactly. Math.round(w * p) works on the binary float of the product, which lands just under .5 in some ties and rounds down one
 // dinar (892 of 120,000 weight and price pairs). Each input is taken at its shortest decimal form (the number as written: 12.345 g,
-// 97500.5 IQD) and multiplied as integers in BigInt, so the half is exact. Not the separate, still open, rounding to 250.
+// 97500.5 IQD) and multiplied as integers in BigInt, so the half is exact. Not the separate rounding to 250 of upgrade proration, which the owner kept as is (2027-01-01, 1a).
 const decimal = (x: number): { n: bigint; s: number } => {
   const [m, e = '0'] = String(x).toLowerCase().split('e');
   const [i = '0', f = ''] = (m as string).split('.');

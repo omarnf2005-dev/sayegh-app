@@ -4,7 +4,7 @@
 // IQD is 877.5 and came out 877. mulRound (lib/domain/engine.ts) takes each number at its decimal form and multiplies in BigInt.
 // Used by priceItem (every sale line, on the server and on the device alike) and the scrap purchase total (server and device).
 // Nothing else changes: the 412 and the golden fixtures are unchanged, because none of their cases is such a tie. Separate from
-// the 412; part of test:pg. The separate, still open, rounding to 250 is not touched.
+// the 412; part of test:pg. The separate rounding to 250 of upgrade proration is not touched (kept by the owner 2027-01-01, 1a).
 if (!process.env.DATABASE_URL) { console.error('test:pg needs DATABASE_URL'); process.exit(1); }
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
