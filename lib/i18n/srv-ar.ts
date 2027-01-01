@@ -89,6 +89,8 @@ export const SRV = {
   'ops.card_bank_invalid': 'المصرف أو الجهاز: سطر واحد حتى 40 حرفاً بلا HTML',
   'ops.card_last4': 'اكتب آخر 4 أرقام من البطاقة فقط',
   'ops.verify_token_invalid': 'رمز التحقق من الإيصال غير صالح',
+  'ops.price_unknown': 'سعر غرام عيار {k} في الفاتورة لا يطابق أي سعر مسجّل للمحل قبل وقت البيع',
+  'ops.quote_mismatch': 'مبلغ الفاتورة لا يطابق مجموع بنودها',
   'ops.card_only': 'بيانات البطاقة للدفع بالبطاقة وحده',
   'ops.display_invalid': 'الإظهار غير صالح',
   'ops.due_required': 'تاريخ الاستحقاق مطلوب',

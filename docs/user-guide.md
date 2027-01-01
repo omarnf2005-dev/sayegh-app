@@ -126,17 +126,11 @@
 - **`TRUST_PROXY=1`:** الخادم خلف وكيل موثوق، فيُؤخذ العنوان من `X-Forwarded-For`. و`TRUST_PROXY_HOPS` (1 أو 2 أو 3، والافتراضي 1) عدد الوكلاء الموثوقين، ويُؤخذ العنوان على بُعد هذا العدد من يمين الترويسة. وإن كانت الترويسة أقصر من ذلك يُحفظ عنوان الاتصال.
 - **في الإنتاج لا يُقلع الخادم بلا `TRUST_PROXY` صريح** (0 أو 1)، ولا مع `TRUST_PROXY_HOPS` غير 1 أو 2 أو 3. والخطأ صامت في الاتجاهين: خلف وكيل بلا `TRUST_PROXY=1` يُحفظ عنوان الوكيل لكل موافقة، ومع `TRUST_PROXY=1` بلا وكيل يُحفظ ما يكتبه الزائر.
 - **خلف Caddy وحده** (كما في `deploy/docker-compose.yml`، الذي يضبط `TRUST_PROXY=1`): يكتب Caddy عنوان الزائر بنفسه ويتجاهل ما يرسله الزائر، فتكفي قفزة واحدة.
-- **خلف Cloudflare ثم Caddy (الموصى به للإطلاق):** يرى Caddy عنوان Cloudflare لا الزائر، فاجعله يكتب العنوان من `CF-Connecting-IP`، ولا يقبل إلا اتصالات من نطاقات Cloudflare المنشورة في https://www.cloudflare.com/ips/ ، وإلا استطاع أي أحد أن يتصل بـ Caddy مباشرة ويكتب `CF-Connecting-IP` بنفسه. وتبقى `TRUST_PROXY_HOPS=1`. مثال (ضع النطاقات من الصفحة كاملة):
-  ```
-  gold.example.com {
-    @notcf not remote_ip 173.245.48.0/20 103.21.244.0/22 ...
-    abort @notcf
-    encode gzip
-    reverse_proxy dhahab:8787 {
-      header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
-    }
-  }
-  ```
+- **خلف Cloudflare ثم Caddy (الموصى به للإطلاق):** يرى Caddy عنوان Cloudflare لا الزائر. الملف الجاهز `deploy/Caddyfile.cloudflare` يقطع كل اتصال لا يأتي من نطاقات Cloudflare المنشورة في https://www.cloudflare.com/ips-v4 وhttps://www.cloudflare.com/ips-v6، ويضع في `X-Forwarded-For` عنوان الزائر من `CF-Connecting-IP` بدل ما أرسله العميل، فتكفي قفزة واحدة (`TRUST_PROXY=1` كما في `docker-compose.yml`، و`TRUST_PROXY_HOPS` على افتراضيه 1).
+  - **التشغيل به:** ضع اسم نطاقك في أول سطر منه، ثم شغّل Docker Compose و`CADDYFILE=Caddyfile.cloudflare` في ملف `.env` الذي تمرّره بـ `--env-file` (أو مصدَّراً في الطرفية). وبلا هذا المتغير يبقى `deploy/Caddyfile` (Caddy وحده أمام الخادم).
+  - **النطاقات:** نُسخت من الصفحتين يوم 2026-12-31. قارنها بهما قبل الإطلاق ثم كل بضعة أشهر: نطاق جديد غير موجود في الملف يقطع زواره (يرون اتصالاً مغلقاً).
+  - **في Cloudflare:** اجعل وضع SSL للنطاق Full (strict)، فيبقى الاتصال بين Cloudflare وCaddy بشهادة Caddy.
+  - **الدليل:** `test-pg/cloudflare-caddy.test.js` يقرأ الملف، وحين يوجد Caddy على الجهاز يشغّله نفسه أمام الخادم: من Cloudflare يُحفظ عنوان الزائر مع الشروط لا عنوان Caddy ولا ما كتبه العميل، ومن غيرها يُقطع الاتصال ولا يصل شيء.
   والأفضل أيضاً أن يمنع جدار حماية الخادم المنفذين 80 و443 من غير نطاقات Cloudflare، أو أن يُستعمل Cloudflare Tunnel.
 
 ## ٦-هـ) ملصقات الباركود (اختياري)

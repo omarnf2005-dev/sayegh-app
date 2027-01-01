@@ -32,7 +32,8 @@
 | **مكان النسخة خارج الخادم** (`BACKUP_REMOTE`) | مفتوح | المالك. المقترح Cloudflare R2 (مجاني حتى 10 GB)، والبديلان Google Drive أو خادم ثانٍ |
 | مشروع Supabase تجريبي: الانتقال بخطوات `docs/operations.md` القسم 11، وSupavisor و`set_config` المحلي، وكلفة RLS وPERF-5 على الشبكة | مفتوح | البناء، بعد أن ينشئ المالك المشروع |
 | الاستضافة: Cloudflare أمام الخادم، والنطاق، وHTTPS | مفتوح | المالك (الحسابات والنطاق)، ثم البناء |
-| عنوان الزائر الحقيقي: Cloudflare ← Caddy ← node (`TRUST_PROXY=1`، `TRUST_PROXY_HOPS=1`، `CF-Connecting-IP`) | مفتوح | البناء على البنية الفعلية؛ `docs/user-guide.md` ٦-د |
+| الترحيلات وbootstrap قبل إقلاع الخادم على PostgreSQL، في Docker Compose (خدمة `migrate` بالملف الشخصي `pg`، لا تأخذ من `.env` إلا `DATABASE_URL`) | منجز | `deploy/docker-compose.yml`، و`test-pg/deploy-migrate.test.js`، و`docs/operations.md` القسم 11 الخطوة 7؛ وفحص الصورة في `deploy/smoke.sh` |
+| عنوان الزائر الحقيقي: Cloudflare ← Caddy ← node (`TRUST_PROXY=1`، `TRUST_PROXY_HOPS=1`، `CF-Connecting-IP`) | الملف منجز، والقياس على البنية الفعلية مفتوح | `deploy/Caddyfile.cloudflare` و`CADDYFILE` في `deploy/docker-compose.yml`، و`test-pg/cloudflare-caddy.test.js`؛ ثم البناء على البنية الفعلية بعد أن ينشئ المالك الحسابات؛ `docs/user-guide.md` ٦-د |
 | `JWT_SECRET` الإنتاج محفوظ خارج الخادم مع النسخ | مفتوح | المالك؛ `docs/operations.md` القسم 3 |
 | `GOOGLE_CLIENT_ID` للنطاق الفعلي | مفتوح | المالك (حساب Google Cloud)؛ `docs/operations.md` القسم 6 |
 | مالك المنصة الأول بالتحقق الثنائي | مفتوح | المالك، عند التشغيل؛ `docs/operations.md` القسم 4 |
