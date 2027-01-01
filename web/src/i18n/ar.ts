@@ -43,6 +43,7 @@ export const ar = {
   // web/src/app/Login.tsx: تسجيل الدخول
   'login.fill': 'أكمل اسم المتجر واسم المستخدم وكلمة المرور',
   'auth.google_fail': 'تعذّر تحميل خدمة Google: تحقق من اتصال الإنترنت',
+  'auth.turnstile_fail': 'تعذّر تحميل التحقق: تحقق من اتصال الإنترنت',
   'login.title': 'تسجيل الدخول',
   'login.expired': 'انتهت جلستك، سجّل الدخول من جديد.',
   'login.choose': 'اختر المتجر',
