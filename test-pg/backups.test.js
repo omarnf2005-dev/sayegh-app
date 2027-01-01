@@ -19,8 +19,9 @@ const { createApp } = require('../server.js');
 const A = require('../admin');
 const Bk = require('../lib/domain/backups.ts');
 
-let db, srv, base, dir, bdir, owner, n = 0;
-const call = async (p, tok) => { const r = await fetch(base + '/admin/api' + p, { headers: tok ? { authorization: 'Bearer ' + tok } : {} }); const buf = Buffer.from(await r.arrayBuffer()); let j = null; try { j = JSON.parse(buf.toString('utf8')); } catch { /* */ } return { s: r.status, j, buf, h: r.headers }; };
+let db, srv, base, dir, bdir, owner, ownerSecret, n = 0;
+const { totp } = require('../lib/auth/totp.ts');
+const call = async (p, tok, code) => { const r = await fetch(base + '/admin/api' + p, { headers: { ...(tok ? { authorization: 'Bearer ' + tok } : {}), ...(code !== undefined ? { 'x-totp': code } : {}) } }); const buf = Buffer.from(await r.arrayBuffer()); let j = null; try { j = JSON.parse(buf.toString('utf8')); } catch { /* */ } return { s: r.status, j, buf, h: r.headers }; };
 const tokOf = async (role) => A.makeToken(await A.createAdmin(db, { name: role + '-bk-' + (++n), password: 'admin-pass-12345', role }), Date.now());
 const put = (name, body, t) => { const f = path.join(bdir, name); fs.writeFileSync(f, body); if (t) fs.utimesSync(f, t / 1000, t / 1000); return f; };
 
@@ -29,7 +30,7 @@ before(async () => {
   db = await dbjs.open(':memory:');
   srv = http.createServer(createApp(db, { backupDir: bdir, uploadDir: path.join(dir, 'uploads'), archiveDir: path.join(dir, 'archives'), googleClientId: '' }));
   await new Promise((r) => srv.listen(0, '127.0.0.1', r)); base = `http://127.0.0.1:${srv.address().port}`;
-  owner = await tokOf('owner');
+  { const a = await A.createAdmin(db, { name: 'owner-bk-' + (++n), password: 'admin-pass-12345', role: 'owner' }); ownerSecret = a.totp_secret; owner = A.makeToken(a, Date.now()); }
 });
 after(async () => { await new Promise((r) => srv.close(r)); fs.rmSync(dir, { recursive: true, force: true }); });
 
@@ -67,7 +68,7 @@ test('BK.2 GET /admin/api/backups/:name downloads byte for byte and writes backu
   const body = Buffer.from([0, 1, 2, 250, 255, 10, 13]); put('dhahab-2026-12-30.db', body);
   const count = () => db.prepare("SELECT COUNT(*) c FROM platform_audit WHERE action='backup.download'").get().c;
   const before0 = count();
-  const r = await call('/backups/dhahab-2026-12-30.db', owner);
+  const r = await call('/backups/dhahab-2026-12-30.db', owner, totp(ownerSecret)); // L3: with the admin's current 2FA code
   assert.equal(r.s, 200); assert.deepEqual(r.buf, body);
   assert.equal(r.h.get('content-disposition'), 'attachment; filename="dhahab-2026-12-30.db"');
   assert.equal(r.h.get('content-type'), 'application/octet-stream'); assert.equal(r.h.get('cache-control'), 'no-store'); assert.equal(r.h.get('x-content-type-options'), 'nosniff');
@@ -80,4 +81,22 @@ test('BK.2 GET /admin/api/backups/:name downloads byte for byte and writes backu
   }
   assert.equal(count(), before0 + 1, 'nothing written for a refused name');
   assert.equal((await call('/backups/dhahab-2026-12-30.db', await tokOf('finance'))).s, 403);
+});
+
+test('L3 GET /admin/api/backups/:name needs the current 2FA code: none or a wrong one 400 BAD_TOTP and no audit; five wrong ones lock download and restore', async () => {
+  put('dhahab-2026-12-31.db', 'x');
+  const a = await A.createAdmin(db, { name: 'owner-bk-lock', password: 'admin-pass-12345', role: 'owner' }), tok = A.makeToken(a, Date.now());
+  const count = () => db.prepare("SELECT COUNT(*) c FROM platform_audit WHERE action='backup.download'").get().c, c0 = count();
+  const wrong = String((Number(totp(a.totp_secret)) + 1) % 1e6).padStart(6, '0');
+  for (const code of [undefined, '', 'abcdef']) { const r = await call('/backups/dhahab-2026-12-31.db', tok, code); assert.deepEqual([r.s, r.j.error, r.j.message], [400, 'BAD_TOTP', 'رمز التحقق غير صحيح'], String(code)); }
+  assert.equal(count(), c0, 'nothing downloaded, nothing audited');
+  const r4 = await call('/backups/dhahab-2026-12-31.db', tok, wrong); assert.equal(r4.s, 400);
+  assert.equal((await call('/backups/dhahab-2026-12-31.db', tok, wrong)).s, 400, 'the fifth wrong one locks');
+  const locked = await call('/backups/dhahab-2026-12-31.db', tok, totp(a.totp_secret));
+  assert.deepEqual([locked.s, locked.j.error, locked.j.message], [429, 'LOCKED', 'محاولات كثيرة، انتظر قليلاً'], 'even the right code, while locked');
+  const rs = await fetch(base + '/admin/api/backups/dhahab-2026-12-31.db/restore', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tok }, body: JSON.stringify({ confirm: 'استعادة', code: totp(a.totp_secret) }) });
+  assert.equal(rs.status, 429, 'the restore too');
+  assert.equal((await call('/backups/dhahab-2026-12-31.db', owner, totp(ownerSecret))).s, 200, 'another admin is not locked');
+  db.prepare("DELETE FROM login_guard WHERE k=?").run('pair:backup|' + a.id);
+  assert.equal((await call('/backups/dhahab-2026-12-31.db', tok, totp(a.totp_secret))).s, 200, 'the lock ends');
 });

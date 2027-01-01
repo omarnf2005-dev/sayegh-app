@@ -62,9 +62,16 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  const size=fs.statSync(path.join(bdir,daily)).size,r0=s.rows()[0];assert.equal(r0[1],'يومية');assert.ok(/كيلوبايت|ميغابايت/.test(r0[2]),r0[2]);
  assert.equal(r0[2],(size<1048576?(size/1024).toFixed(1)+' كيلوبايت':(size/1048576).toFixed(1)+' ميغابايت'));
  s.csp('list');
- // التنزيل: ملف باسم النسخة وبمحتواها
+ // التنزيل: ملف باسم النسخة وبمحتواها، بعد رمز التحقق الثنائي (L3): الزر معطّل حتى ستة أرقام، والرمز الخاطئ برسالة الخادم ولا تنزيل
  s.click(s.btn('تنزيل',s.d.querySelector(s.T)));
- assert.ok(await until(()=>s.clicks.length===1),'downloaded');assert.equal(s.clicks[0],daily);
+ assert.ok(await until(()=>s.$('#bk_dl')),'the download panel');assert.equal(s.$('#bk_dl').textContent,'تنزيل '+daily);
+ const dlp=s.$('section[aria-labelledby="bk_dl"]'),dgo=()=>s.btn('تنزيل',dlp);
+ assert.equal(dlp.querySelector('label[for="bk_dlcode"]').textContent,'رمز التحقق الثنائي');assert.equal(dgo().disabled,true,'no code yet');
+ const wrong=String((Number(totp(owner.totp_secret))+1)%1e6).padStart(6,'0');s.type('#bk_dlcode',wrong);await wait(50);assert.equal(dgo().disabled,false);
+ s.click(dgo());assert.ok(await until(()=>dlp.querySelector('[role=alert]')&&dlp.querySelector('[role=alert]').textContent==='رمز التحقق غير صحيح'),'a wrong code, refused by the server');
+ assert.equal(s.clicks.length,0,'nothing downloaded');
+ s.type('#bk_dlcode',totp(owner.totp_secret));await wait(50);s.click(dgo());
+ assert.ok(await until(()=>s.clicks.length===1),'downloaded');assert.equal(s.clicks[0],daily);assert.ok(await until(()=>!s.$('#bk_dl')),'the panel closes');
  assert.deepEqual(Buffer.from(await s.blobs[0].arrayBuffer()),fs.readFileSync(path.join(bdir,daily)),'the file itself');
  assert.ok(s.reqs.includes('GET /admin/api/backups/'+daily));
  // لوحة الاستعادة
@@ -129,7 +136,7 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  s=await screen('/app/admin/audit',so);
  assert.ok(await until(()=>s.text().includes('استعادة نسخة احتياطية')),'the restore in the audit');
  // التنزيل سُجّل قبل الاستعادة في قاعدة صارت نسخة ما قبل الاستعادة، فلا يظهر هنا؛ وتسميته تظهر بعد تنزيل جديد
- s.w.close();s=await screen('/app/admin/backups',so);assert.ok(await until(()=>s.rows().length===3));s.click(s.btn('تنزيل',s.d.querySelector(s.T)));assert.ok(await until(()=>s.clicks.length===1));s.w.close();
+ s.w.close();s=await screen('/app/admin/backups',so);assert.ok(await until(()=>s.rows().length===3));s.click(s.btn('تنزيل',s.d.querySelector(s.T)));assert.ok(await until(()=>s.$('#bk_dl')));s.type('#bk_dlcode',totp(owner.totp_secret));await wait(50);s.click(s.btn('تنزيل',s.$('section[aria-labelledby="bk_dl"]')));assert.ok(await until(()=>s.clicks.length===1));s.w.close();
  s=await screen('/app/admin/audit',so);assert.ok(await until(()=>s.text().includes('تنزيل نسخة احتياطية')),'and the download');assert.ok(s.text().includes('رفع نسخة احتياطية'),'and the upload');
  s.csp('audit');s.w.close();
  srv.close();fs.rmSync(dir,{recursive:true,force:true});

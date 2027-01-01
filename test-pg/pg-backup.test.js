@@ -125,9 +125,9 @@ test('deploy/pg-backup.sh --once: one dump named by the UTC day, checked, the ne
       assert.match(execFileSync('pg_restore', ['--list', path.join(dir, `dhahab-pg-${day}.dump`)], { encoding: 'utf8' }), /TABLE DATA public stores/);
       const shown = listBackups(dir).find((b) => b.name === `dhahab-pg-${day}.dump`);
       assert.equal(shown && shown.kind, 'daily', 'the panel lists it as a daily backup');
-      // BACKUP_REMOTE مضبوطاً: تنبيه ولا رفع
+      // BACKUP_REMOTE مضبوطاً: تنبيه ولا رفع (L3: الرفع من التطبيق)
       const r = require('node:child_process').spawnSync('sh', [script, '--once'], { env: { ...process.env, PGBACKUP_URL: urlOf(name), BACKUP_DIR: dir, BACKUP_REMOTE: 'r2:bucket' }, encoding: 'utf8' });
-      assert.equal(r.status, 0); assert.match(r.stderr, /no off-server upload is configured yet; nothing uploaded/);
+      assert.equal(r.status, 0); assert.match(r.stderr, /BACKUP_REMOTE is not used: the app uploads the encrypted off-server copy \(OFFSITE_\* settings\); nothing uploaded here/); // L3
     }, { items: [] });
     // بلا PGBACKUP_URL، أو بـ BACKUP_KEEP غير صالح: يتوقف قبل أي نسخة
     for (const [env, msg] of [[{ PGBACKUP_URL: '' }, /PGBACKUP_URL is required/], [{ PGBACKUP_URL: 'postgres://x/y', BACKUP_KEEP: '0' }, /BACKUP_KEEP must be a positive integer/], [{ PGBACKUP_URL: 'postgres://x/y', BACKUP_EVERY: 'x' }, /BACKUP_EVERY must be/]]) {
