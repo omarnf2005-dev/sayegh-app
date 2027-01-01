@@ -21,7 +21,8 @@ const SPEC: Record<string, Spec> = {
   branches: { key: ['id'], cols: ['id', 'name', 'active', 'no'] }, // INV.2: no
   users: { key: ['id'], cols: ['id', 'name', 'role', 'active', 'branch_id', 'totp_on', 'email', 'has_pw', 'last_login_at'],
     hide: { salt: 'ملح كلمة المرور', hash: 'تجزئة كلمة المرور', totp_secret: 'بذرة التحقق الثنائي (SEC-6)', google_sub: 'معرّف حساب Google للدخول',
-      sess_ver: 'إصدار جلسات الحساب (FX.6، SEC-4)', sess_keep: 'جلسة الجهاز الذي غيّر الحساب بنفسه (FX.6، SEC-4)' } },
+      sess_ver: 'إصدار جلسات الحساب (FX.6، SEC-4)', sess_keep: 'جلسة الجهاز الذي غيّر الحساب بنفسه (FX.6، SEC-4)',
+      totp_step: 'L4: the last two-factor time step accepted at sign-in, internal state' } },
   user_names: { key: ['name'], cols: ['name', 'user_id', 't'] }, // BM.2
   doc_counters: { key: ['branch_id', 'kind', 'year'], cols: ['branch_id', 'kind', 'year', 'n'] }, // INV.2
   // L.1 (0027): الشعار نفسه، والصورة base64 في الملف كما تُرفع

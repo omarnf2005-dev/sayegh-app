@@ -14,7 +14,10 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  const db=await open(':memory:'),srv=http.createServer(createApp(db,{webDir:DIST}));await new Promise(r=>srv.listen(0,r));const base='http://localhost:'+srv.address().port;
  const call=async(m,p,b,t)=>{const r=await fetch(base+p,{method:m,headers:{'content-type':'application/json',...(t?{authorization:'Bearer '+t}:{})},body:b?JSON.stringify(b):undefined});return r.json()};
  const owner=await A.createAdmin(db,{name:'owner1',password:'admin-pass-123',role:'owner'}),fin=await A.createAdmin(db,{name:'fin1',password:'admin-pass-123',role:'finance'}),sup=await A.createAdmin(db,{name:'sup1',password:'admin-pass-123',role:'support'});
- const sessionOf=async(name,a)=>{const r=await call('POST','/admin/api/login',{name,password:'admin-pass-123',code:totp(a.totp_secret)});return {token:r.token,admin:r.admin}};
+ // L4: a code signs in once (platform_admins.totp_step); this script signs the same admins in several times within one 30-second
+ // step, so each sign-in first clears the stored step, as if the next step had come
+ const fresh=()=>db.prepare('UPDATE platform_admins SET totp_step=0').run();
+ const sessionOf=async(name,a)=>{fresh();const r=await call('POST','/admin/api/login',{name,password:'admin-pass-123',code:totp(a.totp_secret)});return {token:r.token,admin:r.admin}};
  const so=await sessionOf('owner1',owner),sf=await sessionOf('fin1',fin),ss=await sessionOf('sup1',sup);
 
  class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
@@ -87,7 +90,7 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  assert.equal(s.confirms.at(-1),'سيدخل new1 من الآن باسم new2، وتبقى العمليات القديمة باسمه الأول.');assert.equal(s.reqs.length,n,'declined: nothing sent');
  s.w.__confirm=true;saveName('new1');assert.ok(await until(()=>s.msg()==='تغيّر الاسم. يدخل من الآن باسم new2.'),'renamed');
  assert.ok(await until(()=>s.rowOf('new2')&&!s.rowOf('new1')&&!field('new2')),'the new name in the table, the field closed');
- assert.ok((await call('POST','/admin/api/login',{name:'new2',password:'new-pass-1234',code:totp(codes[0])})).token,'signs in with the new name');
+ fresh(); assert.ok((await call('POST','/admin/api/login',{name:'new2',password:'new-pass-1234',code:totp(codes[0])})).token,'signs in with the new name');
  s.click(s.btn('تغيير الاسم',s.rowOf('owner1')));assert.ok(await until(()=>field('owner1')));s.type('#'+field('owner1').id,'owner-main');saveName('owner1');
  assert.ok(await until(()=>s.msg()==='تغيّر الاسم. يدخل من الآن باسم owner-main.'),'the owner renamed');
  assert.equal(JSON.parse(s.w.sessionStorage.getItem('adm_admin')).name,'owner-main','the session');assert.ok(await until(()=>s.text().includes('owner-main · مالك')),'the header');

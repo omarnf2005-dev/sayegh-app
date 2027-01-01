@@ -14,7 +14,7 @@ import * as metrics from '../domain/metrics.ts';
 import * as snapshots from '../domain/snapshots.ts';
 import { healthScores, SIGNALS } from '../domain/health.ts';
 import { actionLists, LISTS } from '../domain/actions.ts';
-import { seedOk, sealSeed, isSealed } from '../auth/totp.ts'; // FX.7 (SEC-6): البذرة مشفّرة في الراحة
+import { seedOk, sealSeed, isSealed, seedStep } from '../auth/totp.ts'; // FX.7 (SEC-6): البذرة مشفّرة في الراحة
 import { makeToken, readToken, SESSION_MS } from '../auth/admin-token.ts';
 import { sessionLive } from '../auth/token.ts'; // FX.6 (SEC-4)
 import { clientOf } from '../db/client-of.ts';
@@ -289,7 +289,7 @@ R('POST', '/admins/:id', OWN, async (c?: any) => {
       await tx.run('UPDATE platform_admins SET name=? WHERE id=?', [n, a.id]); nm = n;
     }
     let out: Rec = {};
-    if (c.body.reset_totp === true) { const s = newTotpSecret(); await tx.run('UPDATE platform_admins SET totp_secret=? WHERE id=?', [sealSeed(s), a.id]); out = { totp_secret: s, otpauth: otpauth(nm, s) }; }
+    if (c.body.reset_totp === true) { const s = newTotpSecret(); await tx.run('UPDATE platform_admins SET totp_secret=?,totp_step=0 WHERE id=?', [sealSeed(s), a.id]); out = { totp_secret: s, otpauth: otpauth(nm, s) }; }
     // FX.6 (SEC-4): تغيير الاسم أو التحقق الثنائي أو كلمة المرور أو الدور، أو التعطيل، يرفع إصدار جلسة المدير فتنتهي جلساته الأخرى،
     // ومن عدّل نفسه يبقى جهازه داخلاً. الاسم والتحقق الثنائي قبل فحص كلمة المرور الضعيفة لأنهما يبقيان مكتوبين بعده
     let bumped = false;
@@ -437,7 +437,9 @@ function handler(db?: any, opts: any = {}) {
         // FX.5c: العدّ زيادة ذرّية في القاعدة، ويُفحص قفل الحساب ثانيةً بعد المطابقة، كما في users.login
         if (await isLocked(db, ak, now)) throw new AdminError(429, 'LOCKED', srv('console.locked'));
         const codeGood = seedOk(a ? a.totp_secret : 'JBSWY3DPEHPK3PXP', String(body.code || '')); // بلا short-circuit: نفس العمل لكل محاولة
-        const good = !!a && pwGood && codeGood;
+        // L4: the code is good once: its time step must be later than the last one accepted for this admin, stored in the same statement
+        const step = a && pwGood && codeGood ? seedStep(a.totp_secret, String(body.code || '')) : 0;
+        const good = !!a && pwGood && codeGood && !!step && Number((await clientOf(db).run('UPDATE platform_admins SET totp_step=? WHERE id=? AND totp_step<?', [step, a.id, step])).changes) === 1;
         if (!good) {
           await recordFail(db, [...ak, ...gk], now);
           await clientOf(db).run("INSERT INTO platform_audit(t,admin_id,admin_name,role,action,reason) VALUES(?,NULL,?,'','admin.login_failed','')", [now, name.slice(0, 80)]); // الاسم المُدخَل فقط، بلا كلمة مرور أو رمز
