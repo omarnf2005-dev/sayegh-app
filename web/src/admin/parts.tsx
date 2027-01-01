@@ -30,7 +30,7 @@ export function StatusStrip({ by, total, current, onPick }: { by: Record<string,
     <span className={'num block text-[20px] font-extrabold ' + (COUNT[x.status] || '')}>{x.count}</span>
   </>);
   return (
-    <nav aria-label={t('adm_parts.1')} className="grid grid-cols-3 gap-2 md:grid-cols-7">
+    <nav aria-label={t('adm_parts.1')} className="m-stagger grid grid-cols-3 gap-2 md:grid-cols-7">
       {strip(by, total).map((x) => onPick ? (
         <button key={x.status || 'all'} type="button" aria-pressed={current === x.status} onClick={() => onPick(x.status)} className={box(current === x.status)}>{body(x)}</button>
       ) : (
@@ -43,7 +43,7 @@ export function StatusStrip({ by, total, current, onPick }: { by: Record<string,
 /** طوابير القرار أعلى الصفحة. */
 export function Queues({ items }: { items: Queue[] }) {
   return (
-    <div className="grid gap-2.5 md:grid-cols-3">
+    <div className="m-stagger grid gap-2.5 md:grid-cols-3">
       {items.map((q) => (
         <section key={q.key} aria-label={q.title} className="flex items-center gap-2.5 rounded-[16px] border border-line bg-card px-3.5 py-3">
           <div className="flex-1"><b>{q.title}</b><p className="text-[13px] text-muted">{q.note}</p></div>

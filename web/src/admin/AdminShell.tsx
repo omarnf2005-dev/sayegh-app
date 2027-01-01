@@ -42,8 +42,8 @@ export function AdminShell({ admin, section, children }: { admin: Admin; section
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
         </button>
       </header>
-      {menu ? <nav id="adm_menu" aria-label={t('adm_adminshell.5')} className="flex flex-col gap-[3px] bg-[#17140d] px-3 pb-3 md:hidden">{links()}</nav> : null}
-      <div className="flex min-w-0 flex-1 flex-col gap-3 px-[22px] py-[18px]">
+      {menu ? <nav id="adm_menu" aria-label={t('adm_adminshell.5')} className="m-menu flex flex-col gap-[3px] bg-[#17140d] px-3 pb-3 md:hidden">{links()}</nav> : null}
+      <div className="m-screens flex min-w-0 flex-1 flex-col gap-3 px-[22px] py-[18px]">
         <div className="flex flex-wrap items-center justify-end gap-2">
           <span className="text-[13px] text-muted">{admin.name} · {RL[admin.role]}</span>
           <Button onClick={out}>{t('adm_adminshell.6')}</Button>

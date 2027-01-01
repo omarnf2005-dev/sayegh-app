@@ -89,6 +89,9 @@ function FeatureNote({ owner }: { owner: boolean }) {
   );
 }
 
+// U4: شاشات بلا حركة: البيع والاستبدال والفواتير (الإرجاع والطباعة منها) وطباعة الملصقات ومسحها. نتيجة المسح والإضافة والإتمام فورية.
+const STILL = new Set(['/sale', '/exchange', '/invoices', '/labels/print']);
+
 export function AppShell({ section, children }: { section: string; children: ReactNode }) {
   const CUR = useCur();
   const s = useStored();
@@ -149,7 +152,7 @@ export function AppShell({ section, children }: { section: string; children: Rea
         <Refusal />
         <Reaccept sid={auth.store_id} role={auth.user.role} />
         <NoticeBanner sid={auth.store_id} />
-        <main className="flex flex-col gap-4 p-4 md:px-6 md:py-[22px]">{featOff ? <FeatureNote owner={auth.user.role === 'owner'} /> : null}<WriteCtx.Provider value={why}>{children}</WriteCtx.Provider></main>
+        <main data-still={STILL.has(path) ? '' : undefined} className="m-enter flex flex-col gap-4 p-4 md:px-6 md:py-[22px]">{featOff ? <FeatureNote owner={auth.user.role === 'owner'} /> : null}<WriteCtx.Provider value={why}>{children}</WriteCtx.Provider></main>
       </div>
       <nav aria-label={t('nav.sections')} className="fixed inset-x-0 bottom-0 grid h-[76px] grid-cols-5 items-center border-t border-line bg-card text-center text-[12px] font-bold md:hidden">
         <Link to="/" current={section === 'home'} className={'no-underline ' + (section === 'home' ? 'text-gold-ink' : 'text-muted')}>{t('nav.home')}</Link>
@@ -159,7 +162,7 @@ export function AppShell({ section, children }: { section: string; children: Rea
         <button type="button" aria-expanded={more} aria-controls="more" onClick={() => setMore(!more)} className="font-bold text-muted">{t('nav.more')}</button>
       </nav>
       {more ? (
-        <div id="more" className="fixed inset-x-0 bottom-[76px] flex flex-col gap-1 border-t border-line bg-card p-3 md:hidden">
+        <div id="more" className="m-menu fixed inset-x-0 bottom-[76px] flex flex-col gap-1 border-t border-line bg-card p-3 md:hidden">
           {shown.map((x) => <Item key={x.key} s={x} active={x.key === section} badge={badge(x)} locked={locked(x)} />)}
           <button type="button" onClick={logout} className={NAV + ' text-bad'}>{t('shell.logout_as', { name: auth.user.name })}</button>
         </div>
