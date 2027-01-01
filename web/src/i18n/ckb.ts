@@ -205,6 +205,7 @@ export const ckb: Readonly<Partial<Record<Key, string>>> = {
   'sale.46': 'گۆڕینی کرێی ئەم پارچەیە',
   'sale.47': '+ زیادکردنی پارچەیەکی تر',
   'sale.48': 'کۆی گشتی',
+  'sale.show_inv': 'پیشاندانی پسوولە',
   'sale.49': 'شێوازی پارەدان',
   'sale.50': 'نەختینە',
   'sale.51': 'کارت / POS',

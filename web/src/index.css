@@ -79,6 +79,30 @@ body { margin: 0; background: var(--color-bg); color: var(--color-ink); font-fam
 /* M3.7.1: ما يظهر في الطباعة وحدها، كوقت الطباعة ومن طبع في التقارير. */
 .print-only { display: none; }
 
+/* U2 (ع6): على الهاتف الجدول الموسوم tcards بطاقات: سطر لكل صف، وكل خلية «العنوان … القيمة» من data-label، والأولى عنوان البطاقة
+   بلا تسمية. العناوين تبقى لقارئ الشاشة. وعلى الحاسوب جدول كما هو. */
+@media (max-width: 767px) {
+  table.tcards, .tcards tbody, .tcards tr { display: block; }
+  .tcards thead tr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tcards tbody tr { padding: 10px 0; border-bottom: 1px solid var(--color-line); }
+  .tcards tbody td { display: flex; justify-content: space-between; gap: 12px; border: 0 !important; padding: 2px 0 !important; }
+  .tcards tbody td[data-label]::before { content: attr(data-label); color: var(--color-muted); font-weight: 400; }
+  .tcards tbody td:first-child { font-weight: 700; }
+  .tcards tbody td:first-child::before { content: none; }
+}
+
+/* U2 (ع7 وم1): على الهاتف مساحة ضغط 44 بكسل على الأقل لكل ما يُضغط، والحجم المرئي كما هو حيث أمكن: الأزرار والقوائم والحقول
+   بارتفاعها، ومربعات الاختيار أكبر وسطرها 44، والروابط داخل النص بحشوة عمودية لا تغيّر السطر (العنصر السطري لا يزيد ارتفاع السطر
+   بحشوته). والخطوط 11 و12 بكسل تصير 13 للتسميات و14 للرقائق (أصحاب المحلات يقرؤون في ضوء المحل). والحاسوب كما هو. */
+@media (max-width: 767px) {
+  button, select, input:not([type=checkbox]):not([type=radio]):not([type=file]), [role=tab] { min-height: 44px; }
+  input[type=checkbox], input[type=radio] { width: 22px; height: 22px; }
+  label:has(> input[type=checkbox]), label:has(> input[type=radio]) { min-height: 44px; }
+  main a:not([class*="min-h"]) { padding-block: 12px; }
+  .text-\[11px\], .text-\[12px\] { font-size: 13px; }
+  .rounded-full.text-\[11px\], .rounded-full.text-\[12px\] { font-size: 14px; }
+}
+
 /* U1: الهيكل أثناء أول قراءة (Skeleton.tsx)، ووميضه الهادئ لمن لم يطلب تقليل الحركة. */
 .skel { background: var(--color-line); border-radius: 8px; opacity: .55; }
 @media (prefers-reduced-motion: no-preference) {
