@@ -56,7 +56,7 @@ if (require.main === module) {
       if (stopping) return; stopping = true;
       console.log(`[shutdown] ${sig}: closing`);
       setTimeout(() => { console.error('[shutdown] requests still open after 8 s, exiting'); process.exit(0); }, 8000).unref();
-      srv.close(async () => { try { await close(); } catch (e) { console.error('[shutdown] database close:', e.message); } process.exit(0); });
+      srv.close(async () => { try { if (close) await close(); } catch (e) { console.error('[shutdown] database close:', e.message); } process.exit(0); });
       srv.closeIdleConnections();
     };
     process.on('SIGTERM', () => stop('SIGTERM')); process.on('SIGINT', () => stop('SIGINT'));
