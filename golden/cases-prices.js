@@ -109,7 +109,7 @@ const PRICES_A = { 24: 120000, 22: 110000, 21: 105000, 18: 90000, 14: 72000, 9: 
 
 async function scenario(s) {
   const db = await open(':memory:');
-  db.prepare('INSERT INTO stores(id,name,created_at,price_source,iqw_key,iqw_license,iqw_interval,iqw_status,iqw_pause_until) VALUES(?,?,?,?,?,?,?,?,?)')
+  db.prepare('INSERT INTO stores(id,name,created_at,price_source,iqw_key,iqw_license,iqw_interval,iqw_status,iqw_pause_until,iqw_review) VALUES(?,?,?,?,?,?,?,?,?,0)')
     .run(STORE, 'محل الاختبار', NOW - 100 * 864e5, s.source ?? 'iqwealth', s.key === undefined ? FIXED_BLOB : s.key, s.license ?? 1, s.interval ?? 30, s.status ?? '', s.pauseUntil ?? 0);
   db.prepare('INSERT INTO branches(id,store_id,name,active) VALUES(?,?,?,1)').run('main', STORE, 'الفرع الرئيسي');
   for (const [k, price, t] of s.history ?? []) db.prepare('INSERT INTO price_history(store_id,t,k,price,by,source) VALUES(?,?,?,?,?,?)').run(STORE, t, k, price, 'المالك', 'manual');
@@ -165,7 +165,7 @@ for (const [name, s] of syncCases) {
 add('syncAll/manual-and-iqwealth-stores', { stores: ['manual', 'iqwealth'] }, async () => {
   const db = await open(':memory:');
   db.prepare('INSERT INTO stores(id,name,created_at,price_source) VALUES(?,?,?,?)').run('M1', 'يدوي', NOW, 'manual');
-  db.prepare('INSERT INTO stores(id,name,created_at,price_source,iqw_key,iqw_license) VALUES(?,?,?,?,?,1)').run('G2', 'آلي', NOW, 'iqwealth', FIXED_BLOB);
+  db.prepare('INSERT INTO stores(id,name,created_at,price_source,iqw_key,iqw_license,iqw_review) VALUES(?,?,?,?,?,1,0)').run('G2', 'آلي', NOW, 'iqwealth', FIXED_BLOB);
   db.prepare('INSERT INTO branches(id,store_id,name,active) VALUES(?,?,?,1)').run('main', 'G2', 'الفرع الرئيسي');
   const { fetchImpl, calls } = stubFetch({ status: 200, body: goldFor(PRICES_A) });
   const out = await P.syncAll(db, { now: NOW, fetchImpl });

@@ -24,7 +24,7 @@ function controlled() {
 }
 async function mkStore(status = '') {
   const db = await open(':memory:');
-  db.prepare('INSERT INTO stores(id,name,created_at,price_source,iqw_key,iqw_license,iqw_status) VALUES(?,?,?,?,?,1,?)')
+  db.prepare('INSERT INTO stores(id,name,created_at,price_source,iqw_key,iqw_license,iqw_status,iqw_review) VALUES(?,?,?,?,?,1,?,0)')
     .run(STORE, 'محل', Date.now(), 'iqwealth', P.enc(crypto.randomBytes(9).toString('hex')), status);
   db.prepare('INSERT INTO branches(id,store_id,name,active) VALUES(?,?,?,1)').run('main', STORE, 'الفرع الرئيسي');
   return db;

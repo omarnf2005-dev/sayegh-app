@@ -392,5 +392,9 @@ export const SRV = {
   'coupons.max_down': 'لا يُخفَّض أقصى عدد الاستعمالات',
   'coupons.missing': 'الكوبون غير موجود',
   'coupons.code_taken': 'الرمز مستعمل لكوبون آخر',
+  'prices.mode_review': 'مراجعة قبل الاعتماد',
+  'prices.mode_auto': 'تلقائي مع الحماية',
+  'prices.approved_fetched': 'اعتماد الأسعار المجلوبة',
+  'prices.approved_edited': 'اعتماد الأسعار المجلوبة بعد تعديلها',
 } as const;
 export type SrvKey = keyof typeof SRV;
