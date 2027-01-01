@@ -16,6 +16,8 @@
   --color-bad: #b3261e;
   --color-info: #3a5a8c;
   --color-line: #e2d6b8;
+  --color-field: #9a8758; /* U3 (م10): حدود الحقول 3.45:1 على البطاقة (معيار العناصر غير النصية 3:1) */
+  --color-chart: #a8842f; /* U3 (م10): أشرطة الرسوم 3.44:1 على البطاقة */
   --text-screen: 28px;
   --text-title: 18px; /* كان --text-card، فتعارض مع --color-card: صار text-card لون البطاقة لا حجم الخط */
   --text-body: 15px;
@@ -41,6 +43,8 @@
     --color-bad: #ff6f62;
     --color-info: #8fb0e6;
     --color-line: #2d2719;
+    --color-field: #7a6a45;
+    --color-chart: #d8b440;
   }
 }
 :root[data-theme=dark] {
@@ -55,6 +59,8 @@
   --color-bad: #ff6f62;
   --color-info: #8fb0e6;
   --color-line: #2d2719;
+  --color-field: #7a6a45;
+  --color-chart: #d8b440;
 }
 :root[data-theme=light] { color-scheme: light; }
 :root[data-theme=dark] { color-scheme: dark; }
@@ -77,3 +83,6 @@ body { margin: 0; background: var(--color-bg); color: var(--color-ink); font-fam
 }
 /* M3.7.1: ما يظهر في الطباعة وحدها، كوقت الطباعة ومن طبع في التقارير. */
 .print-only { display: none; }
+
+/* U3 (م10): حدود الحقول بلون أغمق يُرى في ضوء المحل، إلا حقلاً بحالة خطأ (لونه منه). */
+input:not([type=checkbox]):not([type=radio]):not([type=file]):not([aria-invalid=true]), select, textarea:not([aria-invalid=true]) { border-color: var(--color-field); }
