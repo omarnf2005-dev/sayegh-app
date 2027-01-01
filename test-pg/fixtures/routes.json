@@ -1385,6 +1385,13 @@
     },
     {
       "method": "GET",
+      "pattern": "/db-size",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "GET",
       "pattern": "/legal",
       "roles": [
         "owner",
