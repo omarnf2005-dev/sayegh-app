@@ -107,6 +107,7 @@ export const SRV = {
   'ops.mixed_branches': 'لا يمكن جمع قطع من فروع مختلفة في فاتورة واحدة',
   'ops.op_id_invalid': 'معرّف العملية غير صالح',
   'ops.op_time_invalid': 'وقت العملية غير صالح',
+  'ops.op_too_old': 'مضت أكثر من {h} ساعة على هذه العملية دون اتصال، فلم تُسجَّل. أعد إدخالها الآن إن كانت ما زالت صحيحة',
   'ops.op_type_unknown': 'نوع عملية غير معروف',
   'ops.origin_invalid': 'منشأ غير صالح',
   'ops.origin_missing': 'المنشأ غير موجود',

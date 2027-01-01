@@ -41,6 +41,7 @@
 | `APP_DATABASE_URL` | لا شيء | يجعل الخادم يعمل على PostgreSQL بدور `dhahab_app`. مستخدم دخول عضو في `dhahab_app` وحده، وسلسلة مباشرة أو Supavisor بوضع الجلسة على 5432 (`sslmode=verify-full&sslrootcert=<مسار شهادة Supabase>`). القسم 11 |
 | `PG_POOL_MAX`، `PG_STATEMENT_TIMEOUT_MS`، `PG_LOCK_TIMEOUT_MS`، `PG_IDLE_TX_TIMEOUT_MS` | 10، 30000، 10000، 60000 | ENG-M2 (المراجعة الهندسية 2027-01-01): حجم مجمّع الخادم (أقل من مجمّع Supabase، 15 على Nano وMicro)، ومهلة العبارة وانتظار القفل والمعاملة الخاملة على جلسات الخادم. تُرسل مع الاتصال، وعلى Supavisor تضبطها الخطوة 5 في القسم 11 |
 | `TURNSTILE_SITE_KEY`، `TURNSTILE_SECRET` | لا شيء (معطّل) | ENG-M9 (قرار المالك 2027-01-01 «2أ»): Cloudflare Turnstile في دخول المتجر. بلا المفتاحين معاً يبقى الدخول كما كان. ومعهما: بعد 3 محاولات فاشلة لحساب يطلب الدخول التحقق، ويُتحقق من الرمز عند Cloudflare (فشل الوصول رفض)، وتسمح CSP التطبيق بـ challenges.cloudflare.com. المفتاحان من لوحة Cloudflare (Turnstile) وقت الإطلاق، بالنطاق نفسه |
+| `OFFLINE_MAX_HOURS` | 72 في الإنتاج، ولا حد خارجه | H1 (المراجعة الهندسية 2027-01-01، وقرار المالك 2027-01-01 «1أ»): أقدم عملية يقبلها الخادم بالساعات عند وصولها، وما قبلها يُرفض `OP_TOO_OLD` برسالة تذكر المدة. 0 يعطّله |
 | `PGBACKUP_URL`، `PG_MAJOR`، `BACKUP_REMOTE` | — | لخدمة `pgbackup` وحدها حين تكون القاعدة PostgreSQL (`docs/user-guide.md` ٦-ز) |
 
 ## 3) سر الخادم وتدوير الأسرار
