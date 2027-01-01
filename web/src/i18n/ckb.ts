@@ -425,7 +425,7 @@ export const ckb: Readonly<Partial<Record<Key, string>>> = {
   'val.audit.status_change': 'گۆڕینی دۆخ',
   'val.audit.compliance_alert': 'ئاگاداریی پابەندبوون',
   'val.audit.tag_alert': 'ئاگاداریی مۆر',
-  'val.audit.scrap_price_alert': 'ئاگاداریی نرخی زێڕی شکاو', // L8: awaits the owner's yes (not in the approved list)
+  'val.audit.scrap_price_alert': 'ئاگاداریی نرخی زێڕی شکاو', // L8: Sorani wording reviewed by the coordinator under the owner's delegation (2026-12-31); Arabic approved 2027-01-01
   'val.audit.conflict_resolve': 'چارەسەری ناکۆکی',
   'val.audit.supplier_payment': 'پارەدانی دابینکەر',
   'val.audit.whatsapp': 'نامەی واتساپ',
