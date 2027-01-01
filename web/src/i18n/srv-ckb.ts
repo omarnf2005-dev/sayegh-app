@@ -100,6 +100,7 @@ export const ckb: Readonly<Record<string, string>> = {
   'ops.mixed_branches': 'ناتوانرێت پارچەی لقی جیاواز لە یەک پسوولەدا کۆ بکرێنەوە',
   'ops.op_id_invalid': 'ناسێنەری کردار دروست نییە',
   'ops.op_time_invalid': 'کاتی کردار دروست نییە',
+  'ops.op_too_old': 'زیاتر لە {h} کاتژمێر بەسەر ئەم کردارەدا تێپەڕیوە بێ پەیوەندی، بۆیە تۆمار نەکرا. ئەگەر هێشتا دروستە، ئێستا دووبارە تۆماری بکەرەوە',
   'ops.op_type_unknown': 'جۆری کرداری نەناسراو',
   'ops.origin_invalid': 'سەرچاوەی نادروست',
   'ops.origin_missing': 'سەرچاوەکە نییە',
