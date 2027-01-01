@@ -60,9 +60,9 @@ function Card({ title, id, children }: { title: string; id: string; children: Re
 function Table({ head, rows, label }: { head: string[]; rows: ReactNode[][]; label: string }) {
   return (
     <div className="overflow-x-auto">
-      <table aria-label={label} className="w-full border-separate border-spacing-0 text-[14px]">
+      <table aria-label={label} className="tcards w-full border-separate border-spacing-0 text-[14px]">
         <thead><tr className="text-muted">{head.map((h, i) => <th key={i} scope="col" className={TH}>{h}</th>)}</tr></thead>
-        <tbody>{!rows.length ? <tr><td colSpan={head.length} className={TD + ' text-muted'}>{t('analytics.1')}</td></tr> : rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={TD + (j ? ' num' : ' font-bold')}>{c}</td>)}</tr>)}</tbody>
+        <tbody>{!rows.length ? <tr><td colSpan={head.length} className={TD + ' text-muted'}>{t('analytics.1')}</td></tr> : rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} data-label={head[j]} className={TD + (j ? ' num' : ' font-bold')}>{c}</td>)}</tr>)}</tbody>
       </table>
     </div>
   );

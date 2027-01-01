@@ -782,6 +782,7 @@ export const ar = {
   'sale.46': 'تعديل أجرة هذه القطعة',
   'sale.47': '+ إضافة قطعة أخرى',
   'sale.48': 'الإجمالي',
+  'sale.show_inv': 'عرض الفاتورة',
   'sale.49': 'طريقة الدفع',
   'sale.50': 'نقدي',
   'sale.51': 'بطاقة / POS',
@@ -1722,6 +1723,7 @@ export const ar = {
   'val.audit.high_waste': 'هدر مرتفع',
   'val.audit.workshop': 'ورشة',
   'val.audit.item_tag': 'وسم قطعة',
+  'load.slow': 'يستغرق التحميل وقتاً أطول من المعتاد',
 } as const;
 
 export type Key = keyof typeof ar;

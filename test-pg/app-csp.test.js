@@ -16,8 +16,8 @@ const dbjs = require('../db.js');
 const { createApp } = require('../server.js');
 
 const ROOT = path.resolve(__dirname, '..');
-const APP_CSP = "default-src 'none'; script-src 'self' https://accounts.google.com; style-src 'self' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
-const ADMIN_CSP = "default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
+const APP_CSP = "default-src 'none'; script-src 'self' https://accounts.google.com; style-src 'self' https://accounts.google.com; font-src 'self'; img-src 'self' blob: data:; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
+const ADMIN_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
 const INDEX = '<!doctype html><html lang="ar" dir="rtl"><body><div id="root"></div><script type="module" src="/app/assets/index-AbC123.js"></script></body></html>';
 
 let db, dir, web, empty;
@@ -65,14 +65,15 @@ test('the owner panel keeps its own CSP, built or not; files and the API carry n
 });
 
 const directives = (csp) => Object.fromEntries(csp.split(';').map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
-test('the app CSP: nothing inline and no eval; default none; the only other origins are Google sign-in and Google Fonts', () => {
+test('the app CSP: nothing inline and no eval; default none; the only other origin is Google sign-in (the fonts are the app\'s own since U-fonts)', () => {
   assert.ok(!/unsafe-|nonce-|sha256-|strict-dynamic|\*/.test(APP_CSP), 'no inline, no eval, no wildcard');
   const d = directives(APP_CSP);
   assert.deepEqual(d['default-src'], ["'none'"]);
   for (const k of ['base-uri', 'frame-ancestors', 'object-src']) assert.deepEqual(d[k], ["'none'"], k);
   assert.deepEqual(d['form-action'], ["'self'"]); assert.deepEqual(d['worker-src'], ["'self'"]); assert.deepEqual(d['manifest-src'], ["'self'"]);
   const others = new Set(Object.values(d).flat().filter((v) => /^https:/.test(v)));
-  assert.deepEqual([...others].sort(), ['https://accounts.google.com', 'https://fonts.googleapis.com', 'https://fonts.gstatic.com']);
+  assert.deepEqual([...others].sort(), ['https://accounts.google.com']);
+  assert.deepEqual(d['font-src'], ["'self'"], 'U-fonts: fonts from the app itself');
   assert.deepEqual(d['frame-src'], ['https://accounts.google.com'], 'the Google sign-in frame alone');
   // the source the server sends is this one
   assert.ok(fs.readFileSync(path.join(ROOT, 'lib/api/router.ts'), 'utf8').includes(`const APP_CSP = "${APP_CSP}";`));

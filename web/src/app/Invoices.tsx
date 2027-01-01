@@ -18,12 +18,15 @@ import { api } from './session.ts';
 import { SaleTabs } from './SaleTabs.tsx';
 import { hasRead, useStored } from './store-hook.ts';
 import { t } from '../i18n/t.ts';
+import { useReadPhase } from './read-state.ts';
+import { Skeleton } from '../ui/Skeleton.tsx';
 
 const SEL = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3 text-ink';
 const TAG = 'inline-flex whitespace-nowrap rounded-full border border-line bg-card px-2.5 text-[12px] font-bold text-muted';
 
 export function Invoices() {
   const s = useStored();
+  const phase = useReadPhase(s); // U1: هيكل حتى أول قراءة، لا أصفار
   const role = s.auth?.user.role;
   const [q, setQ] = useState(''), [ty, setT] = useState<InvFilter['t']>(''), [d, setD] = useState('');
   const [open, setOpen] = useState<Invoice | null>(null), [ret, setRet] = useState<Invoice | null>(null), [note, setNote] = useState<{ inv: Invoice; ret: InvRet } | null>(null);
@@ -39,6 +42,7 @@ export function Invoices() {
     <AppShell section={role === 'accountant' ? 'rp' : 'sale'}>
       {role === 'accountant' ? null : <SaleTabs at="invoices" />}
       <h1 className="text-screen font-extrabold">{t('invoices.1')} <span className={TAG}>{t('invoices.2')}</span></h1>
+      {phase === 'loading' ? <Skeleton kind="list" /> : <>
       {!hasRead(s) ? <Alert tone="warn">{t('invoices.3')}</Alert> : null}
       {note ? <ReturnNote inv={note.inv} ret={note.ret} onClose={() => setNote(null)} /> : ret ? <ReturnPanel inv={ret} onClose={() => setRet(null)} /> : open ? <Receipt inv={open} onClose={() => setOpen(null)} closeLabel={t('invoices.4')} /> : (
         <>
@@ -84,6 +88,7 @@ export function Invoices() {
           </section>
         </>
       )}
+      </>}
     </AppShell>
   );
 }
