@@ -15,6 +15,7 @@ export const AL: Record<string, string> = {
   'subscriber.meta': t('adm_labels_m.28'), 'legal.draft': t('adm_labels_m.29'), 'legal.edit': t('adm_labels_m.30'), 'legal.publish': t('adm_labels_m.31'), 'admin.create': t('adm_labels_m.32'),
   'admin.update': t('adm_labels_m.33'), 'admin.login': t('adm_labels_m.34'), 'payment.approve': t('adm_labels_m.35'), 'payment.reject': t('adm_labels_m.36'), 'refund.decide': t('adm_labels_m.37'),
   'method.create': t('adm_labels_m.38'), 'method.update': t('adm_labels_m.39'),
+  'coupon.create': t('adm_labels_m.67'), 'coupon.update': t('adm_labels_m.68'), 'coupon.deactivate': t('adm_labels_m.69'), 'coupon.activate': t('adm_labels_m.70'), // C.2
 };
 export const DS: Record<string, string> = { draft: t('adm_labels_m.40'), published: t('adm_labels_m.41'), archived: t('adm_labels_m.42') };
 export const PS: Record<string, string> = { pending: t('adm_labels_m.43'), submitted: t('adm_labels_m.44'), approved: t('adm_labels_m.45'), rejected: t('adm_labels_m.46'), expired: t('adm_labels_m.5'), cancelled: t('adm_labels_m.47') };
@@ -29,6 +30,7 @@ export const NAV: ReadonlyArray<readonly [string, string, readonly Role[]]> = [
   ['analytics', t('adm_labels_m.16'), ['owner', 'support', 'finance']],
   ['messages', t('adm_labels_m.58'), ['owner', 'support', 'finance']], // P4-U.3
   ['plans', t('adm_labels_m.59'), ['owner', 'support', 'finance']],
+  ['coupons', t('adm_labels_m.66'), ['owner', 'support', 'finance']], // C.2: لا يقابله شيء في القديمة
   ['settings', t('adm_labels_m.60'), ['owner', 'support', 'finance']],
   ['payments', t('adm_labels_m.61'), ['owner', 'finance']],
   ['legal', t('adm_labels_m.62'), ['owner', 'support', 'finance']],

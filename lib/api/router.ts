@@ -16,7 +16,7 @@ import '../db/store-lock.ts';
 import { withStore } from '../db/store-context.ts';
 import '../db/cross-store.ts';
 import '../domain/latest-price.ts';
-import { sha, jp, HttpErr, need, REJECT_STATUS, clientIp, STREAM, FILE } from './http.ts';
+import { sha, jp, HttpErr, need, REJECT_STATUS, clientIp, STREAM, FILE, readText } from './http.ts';
 import { hitRate } from '../auth/guard.ts'; // P8a.2: حدّ المعدل في login_guard
 import { nextHeaders } from './page.ts';
 import '../domain/archive.ts';
@@ -46,6 +46,7 @@ import * as apiUsers from './routes/users.ts';
 import * as apiSync from './routes/sync.ts';
 import { srv, srvFields } from '../i18n/srv.ts';
 import { SRV } from '../i18n/srv-ar.ts';
+import { siteKey as turnstileKey } from '../auth/turnstile.ts'; // ENG-M9
 
 const require = createRequire(import.meta.url);
 const __dirname = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..'); // جذر المستودع، كما كان __dirname لـ server.js
@@ -88,14 +89,17 @@ function webFile(webDir: string, pathname: string): [string, string, string] | n
 }
 // M3.8.0 (docs/migration-plan.md «M3.8: PR plan»، القرار 5): لوحة مالك المنصة الجديدة (/app/admin وما تحته) تُخدم بترويسات /admin نفسها
 // (بلا تخزين، ولا تُؤطَّر، وبلا مُحيل)، وبـ CSP صارمة عليها وحدها (اختيار المنسّق): السكربتات من الأصل نفسه بلا unsafe-inline، والخطوط
-// من Google Fonts كما يحمّلها web/index.html، والصور من الأصل وblob: (الإيصال المرفق) وdata:، والطلبات إلى الأصل وحده. والصفحات الأخرى
+// من الأصل نفسه (web/src/fonts/، منذ U-fonts بدل Google Fonts)، والصور من الأصل وblob: (الإيصال المرفق) وdata:، والطلبات إلى الأصل وحده. والصفحات الأخرى
 // تحت /app/ كما كانت. ويثبتها test-pg/admin-web.test.js.
-const ADMIN_CSP = "default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
+const ADMIN_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; object-src 'none'";
 // M4.1.3 (docs/migration-plan.md «M4.1: PR plan»، القرار 6، SEC-5): CSP مفروضة على صفحات التطبيق (/ و/index.html وكل صفحة HTML تحت
 // /app/ غير لوحة المنصة، وصفحة «لم تُبنَ الواجهة»)، بعد حذف الواجهة القديمة ونصوصها المضمّنة. كـ ADMIN_CSP ومعها ما يحتاجه زر Google
 // (Google Identity Services: السكربت والإطار والطلبات، وورقة أنماطه)، وعامل الخدمة من الأصل. ولا نص مضمّن: لا unsafe-inline ولا unsafe-eval.
 // والأصول تحت /app/assets/ و/sw.js بلا CSP كما كانت (الأولى ملفات لا صفحات، والثانية تُطبَّق على عامل الخدمة فتمنع تخزينه الخطوط).
-const APP_CSP = "default-src 'none'; script-src 'self' https://accounts.google.com; style-src 'self' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
+const APP_CSP = "default-src 'none'; script-src 'self' https://accounts.google.com; style-src 'self' https://accounts.google.com; font-src 'self'; img-src 'self' blob: data:; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
+// ENG-M9: حين يكون Turnstile مفعّلاً وحده تسمح CSP التطبيق بسكربته وإطاره من challenges.cloudflare.com، وإلا تبقى APP_CSP كما هي
+const APP_CSP_TURNSTILE = APP_CSP.replace("script-src 'self'", "script-src 'self' https://challenges.cloudflare.com").replace('frame-src ', 'frame-src https://challenges.cloudflare.com ');
+const appCsp = (): string => (turnstileKey() ? APP_CSP_TURNSTILE : APP_CSP);
 const isAdminPage = (pathname: string): boolean => pathname === '/app/admin' || pathname.startsWith('/app/admin/');
 const ADMIN_HEADERS = { 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer', 'content-security-policy': ADMIN_CSP };
 
@@ -228,7 +232,7 @@ function createApp(db?: any, opts: any = {}) {
       // لم تُبنَ وكيف تُبنى (test:pg وtest:on-pg لا يبنيان الواجهة، والصورة تبنيها دائماً). والقديمة حُذفت، فـ /old/ لا شيء (404).
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
         const newIndex = readWebFile(path.join(webDir, 'index.html'));
-        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'content-security-policy': APP_CSP }); // M4.1.3
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'content-security-policy': appCsp() }); // M4.1.3
         return res.end(newIndex ?? NO_BUILD);
       }
       const asset = req.method === 'GET' && STATIC[url.pathname];
@@ -240,7 +244,7 @@ function createApp(db?: any, opts: any = {}) {
       const web = (req.method === 'GET' || req.method === 'HEAD') && webFile(webDir, url.pathname); // M2.1: الواجهة الجديدة تحت /app/
       const webBody = web ? readWebFile(web[0]) : null; // يُقرأ الملف قبل الترويسات، فلا جواب نصفي إن غاب بين الفحص والقراءة
       if (web && webBody) {
-        res.writeHead(200, { 'content-type': web[1], 'cache-control': web[2], 'x-content-type-options': 'nosniff', ...(isAdminPage(url.pathname) ? ADMIN_HEADERS : web[1].startsWith('text/html') ? { 'content-security-policy': APP_CSP } : {}) }); // M3.8.0، وM4.1.3
+        res.writeHead(200, { 'content-type': web[1], 'cache-control': web[2], 'x-content-type-options': 'nosniff', ...(isAdminPage(url.pathname) ? ADMIN_HEADERS : web[1].startsWith('text/html') ? { 'content-security-policy': appCsp() } : {}) }); // M3.8.0، وM4.1.3
         return res.end(webBody); // خادم node:http لا يرسل الجسم لـ HEAD
       }
       // M4.1.1: بلا بناء تعطي لوحة المنصة (/app/admin وما تحته) صفحة قصيرة بترويساتها تقول إن الواجهة لم تُبنَ، لا 404، لأن /admin يحوّل إليها.
@@ -273,7 +277,7 @@ function createApp(db?: any, opts: any = {}) {
         }
         let body: any = {};
         if (req.method === 'POST') {
-          let raw = ''; for await (const c of req) { raw += c; if (raw.length > (BODY_MAX[url.pathname] || BODY_DEFAULT)) throw new HttpErr(413, srv('http.too_big'), 'TOO_BIG'); }
+          const max = BODY_MAX[url.pathname] || BODY_DEFAULT, raw = await readText(req, max, () => new HttpErr(413, srv('http.too_big'), 'TOO_BIG'));
           try { body = raw ? JSON.parse(raw) : {}; } catch { throw new HttpErr(400, 'JSON غير صالح', 'INVALID'); } // بلا رمز: الواجهة لا ترسل JSON غير صالح، وجوابه كله يثبته test8.js
         }
         const out = await r.fn(Object.fromEntries(url.searchParams), body, a, { ip: clientIp(req), inm: req.headers['if-none-match'] });

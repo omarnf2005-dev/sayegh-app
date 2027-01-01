@@ -43,6 +43,7 @@ export const ar = {
   // web/src/app/Login.tsx: تسجيل الدخول
   'login.fill': 'أكمل اسم المتجر واسم المستخدم وكلمة المرور',
   'auth.google_fail': 'تعذّر تحميل خدمة Google: تحقق من اتصال الإنترنت',
+  'auth.turnstile_fail': 'تعذّر تحميل التحقق: تحقق من اتصال الإنترنت',
   'login.title': 'تسجيل الدخول',
   'login.expired': 'انتهت جلستك، سجّل الدخول من جديد.',
   'login.choose': 'اختر المتجر',
@@ -798,6 +799,7 @@ export const ar = {
   'sale.46': 'تعديل أجرة هذه القطعة',
   'sale.47': '+ إضافة قطعة أخرى',
   'sale.48': 'الإجمالي',
+  'sale.show_inv': 'عرض الفاتورة',
   'sale.49': 'طريقة الدفع',
   'sale.50': 'نقدي',
   'sale.51': 'بطاقة / POS',
@@ -1292,6 +1294,13 @@ export const ar = {
   'subpay.47': 'سبب الاسترداد',
   'subpay.48': 'اشرح الحالة',
   'subpay.49': 'إرسال طلب الاسترداد',
+  'subpay.50': 'رمز الكوبون (اختياري)',
+  'subpay.51': 'تطبيق',
+  'subpay.52': 'إزالة',
+  'subpay.53': 'السعر:',
+  'subpay.54': 'الخصم (كوبون {code}):',
+  'subpay.55': 'المبلغ المطلوب:',
+  'subpay.56': 'المدفوع:',
   // web/src/app/subscription.ts
   'sub_m.1': 'تجربة',
   'sub_m.2': 'فعّال',
@@ -1740,6 +1749,7 @@ export const ar = {
   'val.audit.item_tag': 'وسم قطعة',
   'val.audit.logo_up': 'رفع شعار المحل',
   'val.audit.logo_del': 'حذف شعار المحل',
+  'load.slow': 'يستغرق التحميل وقتاً أطول من المعتاد',
 } as const;
 
 export type Key = keyof typeof ar;

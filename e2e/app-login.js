@@ -117,7 +117,7 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  assert.equal(s.stored().auth.store_id,G2);assert.equal(s.stored().lastStore,'متجر قوقل 2');s.w.close();
 
  // M4.1.3: ترويسة CSP على صفحات التطبيق، والمراقب يسمح بـ Google وحده من خارج الأصل
- const APP_CSP="default-src 'none'; script-src 'self' https://accounts.google.com; style-src 'self' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
+ const APP_CSP="default-src 'none'; script-src 'self' https://accounts.google.com; style-src 'self' https://accounts.google.com; font-src 'self'; img-src 'self' blob: data:; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'";
  for(const p of ['/','/app/login','/app/register']){const x=await fetch(base+p);await x.text();assert.equal(x.headers.get('content-security-policy'),APP_CSP,p)}
  {const v=[],dom=new JSDOM('<!doctype html><body></body>',{url:base+'/app/login',runScripts:'dangerously',beforeParse(w){w.fetch=()=>Promise.resolve({});cspWatch(w,base,v,{google:true})}}),w=dom.window,d=w.document;
   const add=h=>{const x=d.createElement('div');x.innerHTML=h;d.body.appendChild(x)};

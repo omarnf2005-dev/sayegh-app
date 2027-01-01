@@ -1,6 +1,7 @@
 /* M3.1.0: رموز التصميم المعتمد (قاعدة M3 في docs/migration-plan.md) في Tailwind. كل لون يُستعمل باسمه (bg-bg وtext-ink وغيرهما)، والوضع
-   الليلي يبدّل القيم نفسها، فلا تحتاج المكوّنات صنفاً لكل وضع. والخطوط من Google Fonts في index.html كما في الواجهة القديمة. */
+   الليلي يبدّل القيم نفسها، فلا تحتاج المكوّنات صنفاً لكل وضع. والخطوط من خادم التطبيق (web/src/fonts/fonts.css) منذ U-fonts. */
 @import "tailwindcss";
+@import "./fonts/fonts.css";
 
 @theme {
   --font-sans: "Tajawal", Tahoma, sans-serif;
@@ -16,6 +17,8 @@
   --color-bad: #b3261e;
   --color-info: #3a5a8c;
   --color-line: #e2d6b8;
+  --color-field: #9a8758; /* U3 (م10): حدود الحقول 3.45:1 على البطاقة (معيار العناصر غير النصية 3:1) */
+  --color-chart: #a8842f; /* U3 (م10): أشرطة الرسوم 3.44:1 على البطاقة */
   --text-screen: 28px;
   --text-title: 18px; /* كان --text-card، فتعارض مع --color-card: صار text-card لون البطاقة لا حجم الخط */
   --text-body: 15px;
@@ -41,6 +44,8 @@
     --color-bad: #ff6f62;
     --color-info: #8fb0e6;
     --color-line: #2d2719;
+    --color-field: #7a6a45;
+    --color-chart: #d8b440;
   }
 }
 :root[data-theme=dark] {
@@ -55,6 +60,8 @@
   --color-bad: #ff6f62;
   --color-info: #8fb0e6;
   --color-line: #2d2719;
+  --color-field: #7a6a45;
+  --color-chart: #d8b440;
 }
 :root[data-theme=light] { color-scheme: light; }
 :root[data-theme=dark] { color-scheme: dark; }
@@ -84,3 +91,52 @@ body { margin: 0; background: var(--color-bg); color: var(--color-ink); font-fam
   .logo-doc { max-height: 20mm; width: auto; }
   .logo-grey { filter: grayscale(1) contrast(1.2); }
 }
+
+/* U3 (م10): حدود الحقول بلون أغمق يُرى في ضوء المحل، إلا حقلاً بحالة خطأ (لونه منه). */
+input:not([type=checkbox]):not([type=radio]):not([type=file]):not([aria-invalid=true]), select, textarea:not([aria-invalid=true]) { border-color: var(--color-field); }
+
+/* U2 (ع6): على الهاتف الجدول الموسوم tcards بطاقات: سطر لكل صف، وكل خلية «العنوان … القيمة» من data-label، والأولى عنوان البطاقة
+   بلا تسمية. العناوين تبقى لقارئ الشاشة. وعلى الحاسوب جدول كما هو. */
+@media (max-width: 767px) {
+  table.tcards, .tcards tbody, .tcards tr { display: block; }
+  .tcards thead tr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tcards tbody tr { padding: 10px 0; border-bottom: 1px solid var(--color-line); }
+  .tcards tbody td { display: flex; justify-content: space-between; gap: 12px; border: 0 !important; padding: 2px 0 !important; }
+  .tcards tbody td[data-label]::before { content: attr(data-label); color: var(--color-muted); font-weight: 400; }
+  .tcards tbody td:first-child { font-weight: 700; }
+  .tcards tbody td:first-child::before { content: none; }
+}
+
+/* U2 (ع7 وم1): على الهاتف مساحة ضغط 44 بكسل على الأقل لكل ما يُضغط، والحجم المرئي كما هو حيث أمكن: الأزرار والقوائم والحقول
+   بارتفاعها، ومربعات الاختيار أكبر وسطرها 44، والروابط داخل النص بحشوة عمودية لا تغيّر السطر (العنصر السطري لا يزيد ارتفاع السطر
+   بحشوته). والخطوط 11 و12 بكسل تصير 13 للتسميات و14 للرقائق (أصحاب المحلات يقرؤون في ضوء المحل). والحاسوب كما هو. */
+@media (max-width: 767px) {
+  button, select, input:not([type=checkbox]):not([type=radio]):not([type=file]), [role=tab] { min-height: 44px; }
+  input[type=checkbox], input[type=radio] { width: 22px; height: 22px; }
+  label:has(> input[type=checkbox]), label:has(> input[type=radio]) { min-height: 44px; }
+  main a:not([class*="min-h"]) { padding-block: 12px; }
+  .text-\[11px\], .text-\[12px\] { font-size: 13px; }
+  .rounded-full.text-\[11px\], .rounded-full.text-\[12px\] { font-size: 14px; }
+}
+
+/* U1: الهيكل أثناء أول قراءة (Skeleton.tsx)، ووميضه الهادئ لمن لم يطلب تقليل الحركة. */
+.skel { background: var(--color-line); border-radius: 8px; opacity: .55; }
+@media (prefers-reduced-motion: no-preference) {
+  .skel { animation: skel 1.4s ease-in-out infinite; }
+}
+@keyframes skel { 50% { opacity: .25; } }
+/* U1: شريط التحميل الرفيع أعلى الشاشة عند تحميل شاشة كسولة (lazy.ts). */
+.loadbar { position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 60; background: var(--color-gold); transform-origin: right; transform: scaleX(.35); }
+@media (prefers-reduced-motion: no-preference) {
+  .loadbar { animation: loadbar 1.6s ease-in-out infinite; }
+}
+@keyframes loadbar { 0% { transform: scaleX(.1); } 60% { transform: scaleX(.75); } 100% { transform: scaleX(.95); opacity: .4; } }
+
+/* U1 (ع4): ما يظهر في index.html قبل تحميل JavaScript على شبكة بطيئة، ويستبدله React عند أول رسم. القواعد هنا لا في الصفحة لأن CSP
+   يمنع style داخلها، وهذا الملف يُربط في رأس الصفحة قبل السكربت. */
+#boot{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#f6f1e4;color:#7a5c0a;font-family:"Amiri",serif}
+#boot b{font-size:44px;line-height:1}
+#boot i{width:28px;height:28px;border-radius:50%;border:3px solid #c9a24b;border-top-color:transparent;display:block}
+@media (prefers-reduced-motion:no-preference){#boot i{animation:boot-spin .9s linear infinite}}
+@keyframes boot-spin{to{transform:rotate(360deg)}}
+@media (prefers-color-scheme:dark){#boot{background:#0d0c09;color:#ecc96a}#boot i{border-color:#d8b440;border-top-color:transparent}}

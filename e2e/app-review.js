@@ -27,7 +27,9 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const later=[pay(i1),pay(i2)];C.enqueue(ns,'sale',later[0]);C.enqueue(ns,'sale',later[1]);assert.equal((await C.pushAll(ns,napi)).applied,2);
  const op=(type,payload)=>({op_id:C.uid(),type,payload,t:Date.now(),sid:A});
  const seedFor=(x,fn)=>{const s=mem();C.applyLogin(s,x);if(fn)C.update(s,fn);return s.getItem(C.KEY)};
- const queued=x=>{x.outbox.push(op('sale',later[0]),op('sale',later[1]),op('customer.set',{id:C.uid(),name:'زبون',phone:'123'}),op('price.set',{prices:{18:98000,21:122000,24:141000}}))};
+ // البيعان بفاتورتيهما المحليتين كما يضعهما sell()، فتعرض «المراجعة» قطعة كل بيع مرفوض ووزنها وعيارها والإجمالي
+ const localInv=(o,name,total)=>({op_id:o.op_id,no:null,type:'sale',t:o.t,by:'أحمد',lines:[{item:{id:C.uid(),name,w:5,k:21},total}],total,pay:'cash'});
+ const queued=x=>{const a=op('sale',later[0]),b=op('sale',later[1]);x.outbox.push(a,b,op('customer.set',{id:C.uid(),name:'زبون',phone:'123'}),op('price.set',{prices:{18:98000,21:122000,24:141000}}));x.invL.push(localInv(a,'قلادة',612000),localInv(b,'سوار',612500))};
  class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
  const screen=async(seed,url='/app/review',off=false)=>{
   const html=(await (await fetch(base+url)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
@@ -48,6 +50,9 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.ok(await until(()=>rejRows().length===3),'three to review');
  assert.ok(rejRows().filter(t=>/^بيع\s*تعارض\s*بيعت مسبقاً: /.test(t)).length===2,'the conflicts with the server\'s message: '+rejRows());
  assert.ok(rejRows().some(t=>/^customer\.set\s*مرفوضة\s*رقم واتساب غير صالح/.test(t)),'the refused one: '+JSON.stringify(rejRows()));
+ const invRows=()=>[...s.sec('rv_r').querySelectorAll('[data-rej-inv]')].map(x=>x.textContent);
+ assert.deepEqual(invRows().sort(),['سوار · 5 غ · عيار 21 · 612,500 د.عالإجمالي: 612,500 د.ع','قلادة · 5 غ · عيار 21 · 612,000 د.عالإجمالي: 612,000 د.ع'],'each refused sale with its piece, weight, carat and total: '+JSON.stringify(invRows()));
+ assert.ok(s.stored().invL.length===0,'the local invoices left as before');
  assert.ok(/سجل المزامنة \(آخر 4\)/.test(s.sec('rv_s').textContent));const slText=s.sec('rv_s').textContent;assert.ok(/نجحت\s*تحديث سعر/.test(slText)&&/تعارض\s*بيع/.test(slText)&&/فشلت\s*customer\.set/.test(slText),slText);
  // تعارضات الخادم المفتوحة
  assert.ok(await until(()=>s.sec('rv_c').querySelectorAll('li').length===2),'two open conflicts');
