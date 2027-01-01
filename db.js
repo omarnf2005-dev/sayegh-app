@@ -21,8 +21,8 @@ const EXTRA = {
   invoices: ['cust_id TEXT', "branch_id TEXT NOT NULL DEFAULT 'main'", 'aml_flag TEXT',
     "print_mode TEXT NOT NULL DEFAULT 'detailed'", 'card_bank TEXT', 'card_last4 TEXT', 'recorded_at INTEGER', 'verify_token TEXT'], // INV.3 (0013_invoice_fields.sql): طريقة العرض والبطاقة؛ INV.8 (0018_recorded_at.sql): وقت تسجيل الخادم
   users: ["branch_id TEXT NOT NULL DEFAULT 'main'", 'totp_secret TEXT', 'totp_on INTEGER NOT NULL DEFAULT 0', 'email TEXT', 'google_sub TEXT', 'has_pw INTEGER NOT NULL DEFAULT 1', 'last_login_at INTEGER',
-    'sess_ver INTEGER NOT NULL DEFAULT 0', 'sess_keep TEXT'], // last_login_at: P5-S2.3 (0010_health.sql)؛ sess_ver وsess_keep: FX.6 (0020_session_ver.sql)
-  platform_admins: ['sess_ver INTEGER NOT NULL DEFAULT 0', 'sess_keep TEXT'], // FX.6 (0020_session_ver.sql): إصدار جلسة المدير
+    'sess_ver INTEGER NOT NULL DEFAULT 0', 'sess_keep TEXT', 'totp_step INTEGER NOT NULL DEFAULT 0'], // last_login_at: P5-S2.3 (0010_health.sql)؛ sess_ver وsess_keep: FX.6 (0020_session_ver.sql); totp_step: L4 (0030_totp_step.sql)
+  platform_admins: ['sess_ver INTEGER NOT NULL DEFAULT 0', 'sess_keep TEXT', 'totp_step INTEGER NOT NULL DEFAULT 0'], // totp_step: L4 (0030_totp_step.sql) // FX.6 (0020_session_ver.sql): إصدار جلسة المدير
   amanat: ['cust_id TEXT'],
   sale_returns: ['recorded_at INTEGER', 'verify_token TEXT'], // INV.8 (0018_recorded_at.sql)؛ L.13.3 (0024_verify_token.sql): رمز التحقق
   wa_queue: ['supplier_id TEXT', 'workshop_id TEXT'], // P4-S.4 (0011_wa_partners.sql): رسائل واتساب للموردين والورش
