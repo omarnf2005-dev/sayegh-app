@@ -16,7 +16,7 @@ const need = (c?: any, m?: any) => { if (!c) throw new Reject('INVALID', m); };
 import { hashPw, passwordMatches, newSalt, needsRehash, strongHashing, STRONG } from '../auth/password.ts';
 import { guardKeys, isLocked, recordFail, clearPair, acctKey } from '../auth/guard.ts'; // FX.5b: لكل IP ولكل زوج في القاعدة، وFX.5c: ولكل حساب
 import { needed as turnstileNeeded } from '../auth/turnstile.ts'; // ENG-M9
-import { b32enc, b32dec, totp, verifyTotp, isSealed, sealSeed, seedOk } from '../auth/totp.ts'; // FX.7: seedOk وsealSeed للبذرة المشفَّرة
+import { b32enc, b32dec, totp, verifyTotp, isSealed, sealSeed, seedOk, seedStep } from '../auth/totp.ts'; // FX.7: seedOk وsealSeed للبذرة المشفَّرة
 import { sessionLive } from '../auth/token.ts'; // FX.6: إصدار الجلسة
 
 // ===== قفل الدخول =====
@@ -133,7 +133,7 @@ async function login(db?: any, _fails?: any, body?: any, ip?: any, captcha: { on
   const { u, st } = pick;
   if (u.totp_on) {
     if (!body.code) throw new Reject('TOTP_REQUIRED', srv('auth.totp_required'));
-    if (!seedOk(u.totp_secret, body.code)) { await recordFail(db, gk, Date.now()); throw new Reject('AUTH', srv('auth.totp_wrong')); }
+    if (!(await claimStep(db, u, body.code))) { await recordFail(db, gk, Date.now()); throw new Reject('AUTH', srv('auth.totp_wrong')); } // L4: once
   }
   await clearPair(db, gk); // يمحو عدّاد الحساب والزوج
   await stampLogin(db, u, Date.now(), needsRehash(u.salt) ? String(body.password) : undefined);
@@ -141,6 +141,14 @@ async function login(db?: any, _fails?: any, body?: any, ip?: any, captcha: { on
 }
 // P5-S2.3: وقت آخر دخول ناجح، تحت قفل المتجر، لدرجة الصحة («آخر دخول» بجانب «آخر نشاط»، قرار المنسّق التقني بتفويض المالك العام)
 // FX.7 (SEC-6): وفي المعاملة نفسها تُعاد كتابة البذرة الصريحة القديمة مشفّرة، بشرط أنها لم تتغيّر منذ قُرئت
+// L4: a sign-in's code is good once: its time step must be later than the last one accepted for this user, and is stored in the
+// same statement, so two sign-ins with one code (in parallel or within its 90 seconds) let only the first in.
+async function claimStep(db?: any, u?: any, code?: any): Promise<boolean> {
+  const step = seedStep(u.totp_secret, code);
+  if (!step) return false;
+  return withStoreTx(db, u.store_id, null, async (t?: any) => Number((await t.run('UPDATE users SET totp_step=? WHERE store_id=? AND id=? AND totp_step<?', [step, u.store_id, u.id, step])).changes) === 1);
+}
+
 // L5: وكلمة مرور دخل بها صاحبها بتجزئة قديمة تُحسب بالكلفة الجديدة (scrypt قبل فتح المعاملة)، وتُكتب بشرط أن التجزئة لم تتغيّر منذ قُرئت،
 // ولا تُنهى جلسة: كلمة المرور نفسها
 async function stampLogin(db?: any, u?: any, now: number = Date.now(), pw: string | undefined = undefined) {
@@ -176,7 +184,7 @@ async function googleLogin(db?: any, sub?: any, storeRef?: any, code: any = unde
     const gk = [acctKey('g:' + u.store_id + '|' + u.id), ...guardKeys(ip, 'g:' + u.store_id + '|' + u.id)];
     if (await isLocked(db, gk, Date.now())) throw new Reject('LOCKED', srv('auth.locked'));
     if (!code) throw new Reject('TOTP_REQUIRED', srv('auth.totp_required'));
-    if (!seedOk(u.totp_secret, code)) { await recordFail(db, gk, Date.now()); throw new Reject('AUTH', srv('auth.totp_wrong')); }
+    if (!(await claimStep(db, u, code))) { await recordFail(db, gk, Date.now()); throw new Reject('AUTH', srv('auth.totp_wrong')); } // L4: once
     await clearPair(db, gk);
   }
   await stampLogin(db, u);
@@ -294,7 +302,7 @@ async function updateUser(db?: any, a?: any, body?: any) {
       await t.run('UPDATE users SET active=? WHERE id=?', [body.active ? 1 : 0, u.id]); if (!body.active) await bump(t); await audit(db, a.store_id, a.name, 'مستخدم', `${body.active ? 'تفعيل' : 'تعطيل'} ${u.name}`, undefined, t);
     });
   }
-  if (body.totp_reset === true) await locked(async (t?: any) => { await t.run('UPDATE users SET totp_on=0,totp_secret=NULL WHERE id=?', [u.id]); await bump(t); await audit(db, a.store_id, a.name, 'مستخدم', `إعادة ضبط التحقق الثنائي لـ ${u.name}`, undefined, t); });
+  if (body.totp_reset === true) await locked(async (t?: any) => { await t.run('UPDATE users SET totp_on=0,totp_secret=NULL,totp_step=0 WHERE id=?', [u.id]); await bump(t); await audit(db, a.store_id, a.name, 'مستخدم', `إعادة ضبط التحقق الثنائي لـ ${u.name}`, undefined, t); });
   if (body.password !== undefined) {
     need(String(body.password).length >= 8, srv('auth.password_len'));
     const salt = newSalt(), hash = await hashPw(String(body.password), salt); // scrypt قبل فتح المعاملة؛ L5: الكلفة مع الملح
@@ -319,7 +327,7 @@ async function totpSetup(db?: any, fails?: any, a?: any, body?: any) {
       if (!seedOk(cur.totp_secret, body.code)) { failLock(fails, key, f); throw new Reject('AUTH', srv('auth.totp_wrong')); }
       fails.delete(key);
     }
-    await t.run('UPDATE users SET totp_secret=?,totp_on=0 WHERE id=?', [sealSeed(secret), a.id]); // FX.7: مشفّرة في الراحة، والصريحة للمستخدم مرة واحدة
+    await t.run('UPDATE users SET totp_secret=?,totp_on=0,totp_step=0 WHERE id=?', [sealSeed(secret), a.id]); // FX.7: مشفّرة في الراحة، والصريحة للمستخدم مرة واحدة
   });
   return { secret, uri: `otpauth://totp/Dhahab:${encodeURIComponent(a.name)}?secret=${secret}&issuer=Dhahab` };
 }
@@ -344,7 +352,7 @@ async function totpDisable(db?: any, fails?: any, a?: any, body?: any) {
       if (!seedOk(u.totp_secret, body.code)) { failLock(fails, key, f); throw new Reject('AUTH', srv('auth.totp_wrong')); }
     }
     fails.delete(key);
-    await t.run('UPDATE users SET totp_on=0,totp_secret=NULL WHERE id=?', [a.id]); await bumpSess(t, a.store_id, a.id, a.sid); await audit(db, a.store_id, a.name, 'مستخدم', 'إيقاف التحقق الثنائي', undefined, t); return { ok: true };
+    await t.run('UPDATE users SET totp_on=0,totp_secret=NULL,totp_step=0 WHERE id=?', [a.id]); await bumpSess(t, a.store_id, a.id, a.sid); await audit(db, a.store_id, a.name, 'مستخدم', 'إيقاف التحقق الثنائي', undefined, t); return { ok: true };
   });
 }
 
