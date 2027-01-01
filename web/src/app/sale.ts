@@ -4,7 +4,7 @@
 // كما sell وexBuy في core.js، ويثبت تطابقها مع الدالتين الحقيقيتين test-pg/client-compat.test.js. والفرق المقصود عن القديمة:
 // لا تقريب لما يكتبه المستخدم (القرار 4: أجرة المثقال المعدّلة وسعر غرام الكسر عددان صحيحان، والكسر يُرفض بدل Math.round)، والهوية
 // فوق الحد تُرسل وإن كان aml_enforce معطّلاً حين يكتبها البائع (القرار 5)، وما لا يقبله الخادم يُرفض قبل الطابور.
-import { checkAml, checkPayment, checkSaleItems, MSG } from '../../../lib/domain/engine.ts';
+import { checkAml, checkPayment, checkSaleItems, MSG, mulRound } from '../../../lib/domain/engine.ts';
 import { enqueue, type Op, type State, type Storage, update, withQueued } from '../client/index.ts';
 import { f, CAR } from './format.ts';
 import { BLOCKED, expected, type Expected, feeOf, g, type Item, SCRAP } from './items.ts';
@@ -173,7 +173,7 @@ export function scrapDefault(s: State, k: number): number {
   return Math.round((num(obj(s.prices)[String(k)]) || 0) * (num(st.scrap_pct) || 93) / 100);
 }
 /** ثمن الكسر كما يحسبه scrap.buy في الخادم وexBuy في القديمة. */
-export const scrapTotal = (w: number, price: number): number => Math.round(w * price);
+export const scrapTotal = (w: number, price: number): number => mulRound(w, price); // L9: the server's exact rounding
 
 export type Scrap = { w: number; k: number; price: number; cn: string; ci: string; /** INV.6: تأكيد الإتمام فوق حد الإبلاغ بلا هوية */ aw?: boolean; /** L8: تأكيد الشراء فوق سعر المحل */ pw?: boolean };
 /** L8 (قرار المالك «2أ» 2027-01-01): سعر المحل للكسر (ما يقترحه scrapDefault) حين يكتب البائع سعر غرام أعلى منه، وإلا 0. تنبيه وتأكيد لا منع. */

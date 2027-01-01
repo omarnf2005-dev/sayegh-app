@@ -528,7 +528,7 @@ const H: Rec = {
     E.checkPayment({ pay: 'cash', received: p.received });
     // M1.2b-H1b: total محدود دائماً بـ needPos (الوزن ≤ 1e5 والسعر ≤ 1e9 ⇒ ≤ 1e14 < 2^53) فلا حاجة لفحص سلامة إضافي؛ سعر الغرام الكسري (N22) قرار مالك معلّق
     const vt = verifyToken(p);
-    const id = 'ks-' + c.op.op_id, total = Math.round(p.w * p.price), br = await pickBranch(c, p), no = await docNo(c, 'KS', br);
+    const id = 'ks-' + c.op.op_id, total = E.mulRound(p.w, p.price), br = await pickBranch(c, p), no = await docNo(c, 'KS', br);
     const sst = await c.tx.one('SELECT aml_usd,usd_rate,aml_enforce,scrap_pct FROM stores WHERE id=?', [c.store]);
     const aml = E.checkAml(total, { amlUsd: sst.aml_usd, usdRate: sst.usd_rate, enforce: !!sst.aml_enforce }, p.customer);
     const cid = p.cust_id && (await c.tx.one('SELECT 1 FROM customers WHERE id=? AND store_id=?', [p.cust_id, c.store])) ? p.cust_id : null;
