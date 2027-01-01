@@ -43,6 +43,7 @@ const INVENTORY = {
     '/goaml': { kind: 'fixed', today: 'LIMIT 500' },
     '/goaml/export': { kind: 'single', note: 'one invoice' },
     '/health': { kind: 'single' },
+    '/ready': { kind: 'single' }, // L13: SELECT 1, one row
     '/invoices': { kind: 'fixed', today: 'LIMIT 1000 in the from/to range' },
     '/legal/current': { kind: 'single' },
     '/reports/register': { kind: 'fixed', today: 'one month or one year, LIMIT 10001 a kind, and capped when reached (INV.8)' },
