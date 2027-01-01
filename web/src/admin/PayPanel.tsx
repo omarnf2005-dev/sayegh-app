@@ -18,6 +18,7 @@ import { t } from '../i18n/ar-admin.ts';
 
 export type OrderRow = {
   id: string; store_name: string; kind: string; plan_name?: string; period: string; amount_iqd: number; status: string; created_at: number;
+  list_price_iqd?: number; discount_iqd?: number; coupon_code?: string; // C.2: the coupon, when the order has one
   decision_reason?: string | null; receipt_no?: string | null; method: string | null; reference_no: string | null; paid_at: number | null; amount_claimed: number | null; flags: string[];
 };
 type Detail = {
@@ -90,6 +91,7 @@ export function PayPanel({ id, order, rows, onOpen, onClose, onChanged }: { id: 
               <Stat k={t('adm_paypanel.7')}><b className={'num block text-[18px]' + (claimedDiffers(o) ? ' text-bad' : '')}>{o.amount_claimed == null ? '—' : money(o.amount_claimed)}</b></Stat>
               <Stat k={t('adm_paypanel.8')}><StatusTag status={d.store.status} /></Stat>
             </div>
+            {o.discount_iqd ? <p id="pp_coupon" className="text-[14px]">{t('adm_coupons.45')} <b className="num">{money(o.list_price_iqd)}</b> · {t('adm_coupons.46')} <b dir="ltr">{o.coupon_code}</b> <b className="num">−{money(o.discount_iqd)}</b></p> : null}
             {o.flags.length ? <Alert tone="bad">{t('adm_paypanel.9')} {o.flags.map((g) => FLG[g] || g).join('، ')}</Alert> : null}
             <p className="text-[13px] text-muted">
               {t('adm_paypanel.10')} {o.method || '—'} {t('adm_paypanel.11')} <b dir="ltr">{o.reference_no || '—'}</b> {t('adm_paypanel.12')} <span className="num">{dt(o.paid_at)}</span> {t('adm_paypanel.13')} <span className="num">{dt(o.created_at)}</span>

@@ -261,10 +261,11 @@ const TRIGGERS = [
   ['uname_no_update', 'user_names'], ['uname_no_delete', 'user_names'], // BM.2 (0014_branch_manager.sql, and db.js)
   ['dcount_no_delete', 'doc_counters'], // INV.2 (0016_doc_counters.sql, and db.js): a counter row is never deleted
   ['ret_no_update', 'sale_returns'], ['ret_no_delete', 'sale_returns'], ['retl_no_update', 'sale_return_lines'], ['retl_no_delete', 'sale_return_lines'], // INV.4 (0017)
+  ['cpn_terms', 'coupons'], ['cpn_no_delete', 'coupons'], ['cred_move', 'coupon_redemptions'], ['cred_no_delete', 'coupon_redemptions'], // C.1 (0026_coupons.sql, and db.js)
   ['slogo_no_delete', 'store_logos'], // L.1 (0027_store_logo.sql, and db.js): a logo row is replaced, never deleted
 ];
 
-test('all 28 triggers (12 converted, 2 on invoice_lines from PR 4.7, 2 on store_daily_snapshots from P5-S1.1, 4 on the message tables from P4-S.1, 2 on user_names from BM.2, 1 on doc_counters from INV.2, 4 on the sale returns from INV.4) exist, are BEFORE row triggers, and match db.js trigger names', async () => {
+test('all 32 triggers (12 converted, 2 on invoice_lines from PR 4.7, 2 on store_daily_snapshots from P5-S1.1, 4 on the message tables from P4-S.1, 2 on user_names from BM.2, 1 on doc_counters from INV.2, 4 on the sale returns from INV.4) exist, are BEFORE row triggers, and match db.js trigger names', async () => {
   await withDb(async (sql) => {
     const rows = await sql`
       SELECT t.tgname AS name, c.relname AS tbl, (t.tgtype & 2) <> 0 AS is_before, (t.tgtype & 1) <> 0 AS is_row
@@ -375,11 +376,11 @@ const BIGINT_TIME = new Set(['t', 'gp_t', 't_sent', 'received_t', 'created_t', '
   'last_login_at', // users (P5-S2.3)
   'recorded_at', // invoices and sale_returns (INV.8)
   'lock_until']); // login_guard (FX.5b)
-const BIGINT_MONEY = new Set(['total', 'price', 'fee', 'amount', 'amount_iqd', 'price_iqd', 'value_iqd', 'extra_iqd', 'shipping', 'fees', 'gp_in', 'total_cost',
+const BIGINT_MONEY = new Set(['list_price_iqd', 'discount_iqd', 'total', 'price', 'fee', 'amount', 'amount_iqd', 'price_iqd', 'value_iqd', 'extra_iqd', 'shipping', 'fees', 'gp_in', 'total_cost',
   'stamp_fee', 'aml_usd', 'amount_claimed', 'refund_amount', 'gp', 'cost', 'metal', 'wage', 'stamp', 'mrr_iqd']); // invoice_lines (D19) joins db.js in batch 4 PR 4.1
 const BIGINT_COUNTER = new Set(['seq', 'last', 'cursor']); // stores.seq, reviews.seq, receipt_counters.last, audit.seq, changes.cursor, users/origins/branches.seq
 const IDENTITY = [['price_history', 'id'], ['audit', 'seq'], ['conflicts', 'id'], ['changes', 'cursor'], ['plan_prices', 'id'],
-  ['subscription_events', 'id'], ['platform_audit', 'id'], ['legal_acceptances', 'id'], ['payment_submissions', 'id']];
+  ['subscription_events', 'id'], ['platform_audit', 'id'], ['legal_acceptances', 'id'], ['payment_submissions', 'id'], ['coupon_redemptions', 'id']];
 
 // Tables and columns of the SQLite schema, derived by code from db.js (SCHEMA + EXTRA + migrate run through open()).
 async function liteSchema() {
@@ -422,7 +423,7 @@ test('D27: column-type families (time and money BIGINT, REAL -> double, TEXT -> 
         else if (c.type === 'BLOB') want = 'bytea'; // L.1: store_logos.bytes, the one binary column
         else if (c.type === 'INTEGER') {
           const idt = IDENTITY.some(([it, ic]) => it === t && ic === name);
-          want = (BIGINT_TIME.has(name) || BIGINT_MONEY.has(name) || BIGINT_COUNTER.has(name) || idt) ? 'bigint' : 'integer';
+          want = (BIGINT_TIME.has(name) || BIGINT_MONEY.has(name) || BIGINT_COUNTER.has(name) || idt || (t === 'coupons' && name === 'value')) ? 'bigint' : 'integer'; // C.1: coupons.value is IQD or a percent
         } else want = `?${c.type}`;
         if (got !== want) wrong.push(`${t}.${name}: ${got} (want ${want})`);
       }
@@ -485,7 +486,7 @@ test('tenant tables: every table with a store-like key is known; those without a
         AND NOT EXISTS (SELECT 1 FROM information_schema.columns c WHERE c.table_schema='public' AND c.table_name=t.table_name AND c.column_name='store_id')
       `;
     assert.deepEqual(rows.map((r) => r.table_name).sort(), [
-      'legal_documents', 'login_guard', 'payment_methods', 'payment_submissions', 'plan_prices', 'plans', 'platform_admins',
+      'coupons', 'legal_documents', 'login_guard', 'payment_methods', 'payment_submissions', 'plan_prices', 'plans', 'platform_admins', // coupons: C.1
       'platform_messages', 'platform_settings', 'receipt_counters', 'schema_migrations', 'stores', // platform_messages: P4-S.1; login_guard: FX.5b
     ]);
   });
@@ -509,6 +510,7 @@ const NON_STORE_LEADING_PK = {
   changes: 'database identity (cursor)',
   subscription_events: 'database identity',
   legal_acceptances: 'database identity',
+  coupon_redemptions: 'database identity; one row per order (order_id UNIQUE), the order id itself server-generated (C.1, 0026_coupons.sql)',
   platform_audit: 'database identity; store_id is nullable (platform-level rows)',
 };
 // Tables with a store_id column and no PRIMARY KEY at all (same shape as SQLite).
@@ -588,6 +590,7 @@ const NOTNULL_STRICTER_IN_PG = {
   'plan_prices.id': 'AUTOINCREMENT rowid alias reported as nullable; identity column is NOT NULL', 'subscription_events.id': 'AUTOINCREMENT rowid alias reported as nullable; identity column is NOT NULL',
   'platform_audit.id': 'AUTOINCREMENT rowid alias reported as nullable; identity column is NOT NULL', 'legal_acceptances.id': 'AUTOINCREMENT rowid alias reported as nullable; identity column is NOT NULL',
   'payment_submissions.id': 'AUTOINCREMENT rowid alias reported as nullable; identity column is NOT NULL',
+  'coupon_redemptions.id': 'AUTOINCREMENT rowid alias reported as nullable; identity column is NOT NULL', 'coupons.id': PK_NULLABLE_IN_SQLITE, // C.1
 };
 const NOTNULL_LOOSER_IN_PG = {}; // nothing: PostgreSQL must never be more permissive than db.js
 const DEFAULT_DIFFS = {}; // no differences expected after normalisation

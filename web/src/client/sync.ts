@@ -10,6 +10,13 @@ import { t } from '../i18n/t.ts';
 export type OpResult = { status: string; message?: string; code?: string; key?: string; vars?: Readonly<Record<string, string | number>>; invoice_no?: string | number };
 // L.12.17: رمز رسالة الرفض وخاناتها يُحفظان مع السطر، فيعرض «المراجعة» نصها بلغة الشاشة يوم تُفتح (srvText)، وmsg العربي كما كان.
 const srvOf = (x: OpResult): { key?: string; vars?: OpResult['vars'] } => (x.message && typeof x.key === 'string' ? { key: x.key, ...(x.vars ? { vars: x.vars } : {}) } : {});
+/** ما تعرضه «المراجعة» من فاتورة محلية رُفضت عمليتها: اسم كل قطعة ووزنها وعيارها ومبلغها، والإجمالي. لا زبون ولا بطاقة ولا رمز تحقق. */
+export type RejInv = { lines: { name: string; w: number; k: number; total: number }[]; total: number };
+function brief(e: Record<string, unknown>): RejInv {
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+  const ls = Array.isArray(e.lines) ? (e.lines as Record<string, unknown>[]) : [];
+  return { lines: ls.map((l) => { const it = (l && typeof l.item === 'object' && l.item ? l.item : {}) as Record<string, unknown>; return { name: String(it.name ?? ''), w: num(it.w), k: num(it.k), total: num(l && l.total) }; }), total: num(e.total) };
+}
 export type PushSummary = { sent: number; applied: number; rejected: OpResult[] };
 
 const BATCH = 50;
@@ -31,8 +38,8 @@ export async function pushAll(storage: Storage, api: Api, label: (type: string) 
         if (x.status === 'applied') {
           if (ix >= 0) { const e = st.invL.splice(ix, 1)[0]!; e.no = x.invoice_no; st.invS.unshift(e); }
         } else {
-          if (ix >= 0) st.invL.splice(ix, 1);
-          st.rej.unshift({ t: Date.now(), type: label(op.type), status: x.status, msg: x.message || x.code, ...srvOf(x) });
+          const e = ix >= 0 ? st.invL.splice(ix, 1)[0]! : null;
+          st.rej.unshift({ t: Date.now(), type: label(op.type), status: x.status, msg: x.message || x.code, ...srvOf(x), ...(e ? { inv: brief(e) } : {}) });
         }
       });
       st.sl.length = Math.min(st.sl.length, 100);
