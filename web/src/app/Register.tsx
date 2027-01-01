@@ -84,7 +84,7 @@ export function Register() {
     const st = store.trim(), nm = name.trim(), em = email.trim();
     if (st.length < 2) return setErr(t('reg.store_min'));
     if (nm.length < 2) return setErr(t('reg.name_min'));
-    if (em && !EMAIL.test(em)) return setErr(t('reg.email_bad'));
+    if (em && (em.length > 254 || !EMAIL.test(em))) return setErr(t('reg.email_bad')); // M7: الطول أولاً
     if (pw.length < 8) return setErr(t('reg.pw_min'));
     if (pw !== pw2) return setErr(t('reg.pw_mismatch'));
     if (!legalOk(docs, agree)) return;
