@@ -11,6 +11,7 @@ import { pullLabels } from '../labels/state.ts';
 import { infoOf, pullInvoiceInfo } from '../invoice/info.ts';
 import { loadInvCkb } from '../invoice/lang.ts';
 import { changed } from './store-hook.ts';
+import { readBegin, readEnd } from './read-state.ts';
 
 async function ping(): Promise<boolean> {
   if (simulating()) return false; // M3.9.6: كـ ping() في core.js
@@ -42,7 +43,12 @@ export function useSync(): { online: boolean; syncing: boolean; sim: boolean; no
     dispatchEvent(new Event('dhahab:synced')); // P4-U.2: رسائل المنصة تُقرأ بعد المزامنة الناجحة (useNotices.ts)، ولا تؤخّرها
     busy.current = false; setSyncing(false); changed();
   }
-  async function check() {
+  // U1: wait=true لمحاولة ينتظرها الهيكل (الفتح، وعودة الاتصال، وظهور الصفحة، و«إعادة المحاولة»)، لا للفحص الدوري أثناء الانقطاع.
+  async function check(wait = false) {
+    if (wait) readBegin();
+    try { await check0(); } finally { if (wait) readEnd(); }
+  }
+  async function check0() {
     const ok = await ping();
     if (!ok) gen.current++;
     on.current = ok; setOnline(ok);
@@ -50,15 +56,16 @@ export function useSync(): { online: boolean; syncing: boolean; sim: boolean; no
   }
 
   useEffect(() => {
-    void check();
-    const c = () => { void check(); }, vis = () => { if (!document.hidden) void check(); };
+    void check(true);
+    const c = () => { void check(true); }, vis = () => { if (!document.hidden) void check(true); };
     const req = () => { if (on.current) void run(); };
-    addEventListener('online', c); addEventListener('offline', c); document.addEventListener('visibilitychange', vis); addEventListener('dhahab:sync', req);
+    const retry = () => { void check(true); }; // U1: «إعادة المحاولة» تحت الهيكل
+    addEventListener('online', c); addEventListener('offline', c); document.addEventListener('visibilitychange', vis); addEventListener('dhahab:sync', req); addEventListener('dhahab:check', retry);
     // M3.9.6: المحاكاة انقطاع فوراً، وإيقافها فحص ومزامنة كـ toggleSim في core.js
-    const off = onSim(() => { setSimState(simulating()); if (simulating()) { gen.current++; on.current = false; setOnline(false); } else void check(); });
+    const off = onSim(() => { setSimState(simulating()); if (simulating()) { gen.current++; on.current = false; setOnline(false); readEnd(); } else void check(); });
     const a = setInterval(() => { if (on.current) void run(); }, 30000), b = setInterval(() => { if (!on.current) void check(); }, 8000);
     return () => {
-      removeEventListener('online', c); removeEventListener('offline', c); document.removeEventListener('visibilitychange', vis); removeEventListener('dhahab:sync', req);
+      removeEventListener('online', c); removeEventListener('offline', c); document.removeEventListener('visibilitychange', vis); removeEventListener('dhahab:sync', req); removeEventListener('dhahab:check', retry);
       clearInterval(a); clearInterval(b); off();
     };
   }, []);

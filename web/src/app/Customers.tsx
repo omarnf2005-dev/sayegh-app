@@ -26,6 +26,8 @@ import { TPL_LBL } from './templates.ts';
 import { requestSync } from './useSync.ts';
 import { cur as curOf } from './currency.ts';
 import { t } from '../i18n/t.ts';
+import { useReadPhase } from './read-state.ts';
+import { Skeleton } from '../ui/Skeleton.tsx';
 
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
 const IN = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3 text-ink';
@@ -232,6 +234,7 @@ function CuProfile({ c, write, onEdit, onBack, onNote }: { c: CustRow; write: bo
 
 export function Customers() {
   const s = useStored(), role = s.auth?.user.role, write = hasRead(s);
+  const phase = useReadPhase(s); // U1: هيكل حتى أول قراءة، لا «لا زبائن»
   const [q, setQ] = useState(''), [sel, setSel] = useState(() => new URLSearchParams(location.search).get('id') || ''), [mode, setMode] = useState<'' | 'add' | 'edit'>('');
   const [note, setNote] = useState<Note | null>(null), [statErr, setStatErr] = useState('');
   const sid = s.auth?.store_id ?? '';
@@ -254,6 +257,7 @@ export function Customers() {
         <h1 className="flex-1 text-screen font-extrabold">{t('customers.31')}</h1>
         {role === 'owner' ? <Link to="/messages" className="font-bold">{t('customers.62')}{waN ? ' (' + waN + ')' : ''}</Link> : null}
       </div>
+      {phase === 'loading' ? <Skeleton kind="list" /> : <>
       {!write ? <Alert tone="warn">{t('customers.63')}</Alert> : null}
       {statErr ? <Alert tone="bad">{t('customers.64')} {statErr}</Alert> : null}
       {note ? <Alert tone={note.tone}>{note.text}</Alert> : null}
@@ -283,6 +287,7 @@ export function Customers() {
             : <p className={CARD + ' text-muted'}>{t('customers.73')}</p>}
         </div>
       </div>
+      </>}
     </AppShell>
   );
 }

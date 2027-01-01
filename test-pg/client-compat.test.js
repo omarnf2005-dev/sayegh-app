@@ -1149,12 +1149,15 @@ const homeState = () => {
     { id: 'h-8', name: 'محبس', w: 6.4, k: 24, origin: 'إماراتي', status: 'جديد', stamped: true, barcode: 'H8', branch: 'main' },
   ];
   const inv = (no, type, t, total, pay) => ({ op_id: 'op-' + no, no, type, t, by: 'المالك', lines: [], total, pay });
+  // "today's" invoices some seconds before now, but never before the device's midnight: the home screen counts the device's local day
+  // (ymd in web/src/app/format.ts, as the old app), so a run in the first two minutes of a day must not push them into yesterday
+  const midnight = new Date(now).setHours(0, 0, 0, 0), today = (ago) => Math.max(midnight, now - ago);
   return {
     items, brSel: '', prices: { 18: 98000, 21: 121000, 22: 127333, 24: 141000 }, ptk: {}, pt: 0,
     wages: { 'تركي': { 21: 7500, 22: 7000 }, 'عراقي': { 21: 4333, 18: 5000 }, 'إماراتي': { 24: 3000 } },
     st: { name: 'x', stamp_fee: 2500, price_source: 'manual' },
-    invS: [inv('S-1', 'sale', now - 60e3, 1250000, 'cash'), inv('S-2', 'sale', now - 120e3, 990500, 'card'), inv('KS-1', 'scrap', now - 30e3, 300000, 'cash'), inv('S-0', 'sale', now - 2 * 864e5, 777000, 'cash')],
-    invL: [{ ...inv(null, 'sale', now - 10e3, 51000, 'cash'), op_id: 'op-local' }],
+    invS: [inv('S-1', 'sale', today(60e3), 1250000, 'cash'), inv('S-2', 'sale', today(120e3), 990500, 'card'), inv('KS-1', 'scrap', today(30e3), 300000, 'cash'), inv('S-0', 'sale', now - 2 * 864e5, 777000, 'cash')],
+    invL: [{ ...inv(null, 'sale', today(10e3), 51000, 'cash'), op_id: 'op-local' }],
     am: [{ item_id: 'h-5', customer: 'أم علي', due: d(-2) }, { item_id: 'h-5', customer: 'حسين', due: d(0) }, { item_id: 'h-5', customer: 'زينب', due: d(2) }, { item_id: 'h-5', customer: 'سلمى', due: d(-9) }],
     wa: [{ id: 'w1', status: 'pending', ref: 'x' }, { id: 'w2', status: 'opened', ref: 'am:h-5:amanat_due' }], rej: [{ t: 1 }, { t: 2 }],
   };

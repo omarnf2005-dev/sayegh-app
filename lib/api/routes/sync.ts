@@ -9,30 +9,36 @@ import { optInt } from '../../../validate.js';
 import { clientOf } from '../../db/client-of.ts';
 import { branchScope } from '../http.ts';
 
+const isPlain = (v: any): boolean => v !== null && typeof v === 'object' && !Array.isArray(v);
+
 function register(R?: any, { db, need }: any = {}) {
   // @ts-expect-error TS6133: q وb غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('GET', '/state', async (q?: any, b?: any, a?: any) => {
     const s = a.store_id, priv = a.role === 'owner' || a.role === 'accountant', br = branchScope(a); // BM.3: المدير كالبائع (بلا تكلفة)؛ BM.4: غير المالك فرعه وحده، والمحاسب بتكلفته
+    // H6 المرحلة 1 (المراجعة الهندسية 2027-01-01): الجهاز يرسل since (مؤشّر آخر لقطة لديه) وkey (الدور والفرع كما أعادتهما). إن لم يُكتب
+    // منذها سطر قطعة أو زبون في changes، والدور والفرع كما هما، لا تُقرأ القطع ولا الزبائن، والجواب items_same بدلهما. وبلا since لقطة كاملة كما كانت
+    const sinceIn: number = optInt(q.since) ?? 0, light = Number.isSafeInteger(sinceIn) && sinceIn > 0 && q.key === a.role + ':' + (a.branch_id || 'main');
     // قراءات اللقطة كلها في معاملة واحدة: كانت متزامنة بلا await بينها، فلا تتخلّلها كتابة (القطع والمؤشّر cursor من الحالة نفسها)
-    const { items, wages, prices, prices_t, pt, cursor, st, origins, amanat, customers, branches, wa } = await clientOf(db).tx(async (tx?: any) => {
-      const rowsI = await tx.all(`SELECT * FROM items WHERE store_id=? AND status NOT IN('مباع','مُسلَّمة')${br ? ' AND branch_id=?' : ''} ORDER BY added_at NULLS FIRST, id`, br ? [s, br] : [s]);
+    const { same, items, wages, prices, prices_t, pt, cursor, st, origins, amanat, customers, branches, wa } = await clientOf(db).tx(async (tx?: any) => {
+      const cursor = (await tx.one('SELECT COALESCE(MAX(cursor),0) c FROM changes WHERE store_id=?', [s])).c;
+      const same = light && sinceIn <= cursor && !(await tx.one("SELECT 1 x FROM changes WHERE store_id=? AND cursor>? AND entity IN ('item','customer') ORDER BY cursor LIMIT 1", [s, sinceIn]));
+      const rowsI = same ? [] : await tx.all(`SELECT * FROM items WHERE store_id=? AND status NOT IN('مباع','مُسلَّمة')${br ? ' AND branch_id=?' : ''} ORDER BY added_at NULLS FIRST, id`, br ? [s, br] : [s]);
       const items = rowsI.map(priv ? itemFull : itemOut);
       const wages: any = Object.create(null); (await tx.all('SELECT origin,k,fee FROM wages WHERE store_id=? ORDER BY origin, k', [s])).forEach((r?: any) => ((wages[r.origin] ||= {})[r.k] = r.fee));
       const prices: any = {}, prices_t: any = {}; let pt = 0;
       const latest = await latestPrices(tx, s); // PERF-3 (M1.4.10): عبارة واحدة لكل العيارات بدل عبارة لكل عيار، والاختيار عند التساوي نفسه
       for (const k of CARATS) { const r = latest[k]; if (r) { prices[k] = r.price; prices_t[k] = r.t; pt = Math.max(pt, r.t); } }
-      const cursor = (await tx.one('SELECT COALESCE(MAX(cursor),0) c FROM changes WHERE store_id=?', [s])).c;
       const row = await tx.one('SELECT name,stamp_fee,aml_usd,usd_rate,scrap_pct,mithqal_g,currency,dial_code,manager_wa,waste_max_pct,po_tol_pct,lead_days,conc_pct,pos_verify,tpl,price_source,iqw_key,iqw_license,iqw_interval,iqw_status,iqw_pause_until,iqw_override_h,aml_enforce,iqw_review FROM stores WHERE id=?', [s]);
-      const { iqw_key, iqw_status, iqw_review, ...rest } = row, st = { ...rest, iqw_has_key: !!iqw_key, iqw_status: { ...JSON.parse(iqw_status || '{}'), review: !!Number(iqw_review) } }; // review (0027) داخل iqw_status: شكل المتجر كما كان // المفتاح لا يغادر الخادم أبداً
+      const { iqw_key, iqw_status, iqw_review, ...rest } = row, st = { ...rest, iqw_has_key: !!iqw_key, iqw_status: { ...JSON.parse(iqw_status || '{}'), review: !!Number(iqw_review) } }; // review (0028) داخل iqw_status: شكل المتجر كما كان // المفتاح لا يغادر الخادم أبداً
       const origins = (await tx.all('SELECT name,active FROM origins WHERE store_id=? ORDER BY rowid', [s])).map((o?: any) => ({ name: o.name, active: !!o.active }));
       const amanat = (await tx.all('SELECT item_id,customer,phone,reason,due,cust_id,(signature IS NOT NULL) AS has_sig,t FROM amanat WHERE store_id=? AND returned_at IS NULL ORDER BY due', [s])).map((r?: any) => ({ ...r, has_sig: !!r.has_sig }));
-      const customers = (await tx.all('SELECT id,name,phone,id_no,notes,active,created_at,(id_image IS NOT NULL) AS has_img' + (a.role === 'owner' ? ',token' : '') + ' FROM customers WHERE store_id=? ORDER BY name', [s])).map((r?: any) => ({ ...r, has_img: !!r.has_img }));
+      const customers = same ? [] : (await tx.all('SELECT id,name,phone,id_no,notes,active,created_at,(id_image IS NOT NULL) AS has_img' + (a.role === 'owner' ? ',token' : '') + ' FROM customers WHERE store_id=? ORDER BY name', [s])).map((r?: any) => ({ ...r, has_img: !!r.has_img }));
       const branches = (await tx.all('SELECT id,name,active FROM branches WHERE store_id=? ORDER BY rowid', [s])).map((r?: any) => ({ ...r, active: !!r.active }));
       const wa = a.role === 'owner' ? await tx.all("SELECT id,t,cust_id,supplier_id,workshop_id,phone,text,kind,ref,status,by FROM wa_queue WHERE store_id=? AND (status IN('pending','opened') OR updated_t>?) ORDER BY t DESC LIMIT 200", [s, Date.now() - 30 * 864e5]) : [];
-      return { items, wages, prices, prices_t, pt, cursor, st, origins, amanat, customers, branches, wa };
+      return { same, items, wages, prices, prices_t, pt, cursor, st, origins, amanat, customers, branches, wa };
     });
     const ent = await billing.entitlement(db, s);
-    return { entitlement: { ...ent, token: billing.signEntitlement(ent) }, store: st, me: { name: a.name, email: a.email || '', google: !!a.google_sub, has_pw: !!a.has_pw }, totp: !!a.totp_on, branch: a.branch_id, role: a.role, branches, origins, amanat, customers, wa, items, wages, prices, prices_at: pt, prices_t, cursor, server_time: Date.now() };
+    return { entitlement: { ...ent, token: billing.signEntitlement(ent) }, store: st, me: { name: a.name, email: a.email || '', google: !!a.google_sub, has_pw: !!a.has_pw }, totp: !!a.totp_on, branch: a.branch_id, role: a.role, branches, origins, amanat, ...(same ? { items_same: true } : { customers }), wa, ...(same ? {} : { items }), wages, prices, prices_at: pt, prices_t, cursor, server_time: Date.now() };
   });
 
   // الكتابة الوحيدة: دفعة عمليات من طابور Outbox على الجهاز
@@ -40,7 +46,8 @@ function register(R?: any, { db, need }: any = {}) {
   R('POST', '/sync/push', async (q?: any, body?: any, a?: any) => {
     need(Array.isArray(body.ops) && body.ops.length <= 200, 'ops مطلوبة (حتى 200)');
     const results = []; // بالتسلسل وبالترتيب نفسه (لا Promise.all): كل عملية تكتمل قبل التالية
-    for (const op of body.ops) results.push(await applyOp(db, { store: a.store_id, user: a }, { ...op, device: body.device }));
+    const device = typeof body.device === 'string' ? body.device : undefined; // M6: جهاز ليس نصاً لا يصل إلى عمود device
+    for (const op of body.ops) results.push(await applyOp(db, { store: a.store_id, user: a }, { ...(isPlain(op) ? op : {}), device })); // M6: عنصر ليس كائناً يُرفض بمعرّف غير صالح لا 500
     return { results, cursor: (await clientOf(db).one('SELECT COALESCE(MAX(cursor),0) c FROM changes WHERE store_id=?', [a.store_id]) as any).c };
   });
   // @ts-expect-error TS6133: q وb غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)

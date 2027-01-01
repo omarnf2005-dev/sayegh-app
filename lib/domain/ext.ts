@@ -215,7 +215,8 @@ export default (A?: any) => {
       await insertScoped(c.tx, insSql, [it.id, c.store, String(it.name).trim().slice(0, 80), it.w, it.k, it.origin, it.stamped ? 1 : 0, it.stamp_no || null, it.barcode || 'GD' + it.id.slice(0, 8), 'من ' + o.no, c.t, JSON.stringify(cost), c.t, o.branch_id], 'معرّف قطعة غير صالح أو مكرر');
       await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, it.id, c.tx)), c.tx);
     }
-    for (const id of jparse(o.item_ids, [])) { await c.tx.run("UPDATE items SET status='مُسلَّمة',note=?,ver=ver+1,updated_at=? WHERE id=? AND store_id=?", ['استُهلكت في ' + o.no, c.t, id, c.store]); }
+    // M14: تُستهلك القطعة ما دامت عند الورشة وحدها؛ غير ذلك (بيعت أو أُعيدت) يتراجع الاستلام كله بالرفض القائم
+    for (const id of jparse(o.item_ids, [])) { const was = await getItem(c.db, c.store, id, c.tx); if (!was || was.status !== 'عند الورشة') throw new Reject('ITEM_UNAVAILABLE', srv('ops.status_locked')); await c.tx.run("UPDATE items SET status='مُسلَّمة',note=?,ver=ver+1,updated_at=? WHERE id=? AND store_id=?", ['استُهلكت في ' + o.no, c.t, id, c.store]); await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, id, c.tx)), c.tx); }
     const dueEnd = Date.parse(o.due + 'T23:59:59'), late = c.t > dueEnd ? Math.ceil((c.t - dueEnd) / 864e5) : 0;
     // 3b PR 4 (L6): الحارس يكرّر فحص «مُستلَم سابقاً»؛ الصفر يرمي الرفض نفسه فيتراجع نطاق المعالج كله (القطع المُدرجة والمستهلكة)
     const up = await c.tx.run("UPDATE work_orders SET status='received',received_t=?,w_out=?,loss_g=?,loss_pct=?,fee=?,total_cost=?,late_days=?,note=? WHERE id=? AND store_id=? AND status!='received'",

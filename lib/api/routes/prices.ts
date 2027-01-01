@@ -15,7 +15,7 @@ function register(R?: any, { db, need, HttpErr }: any = {}) {
   R('POST', '/prices/source', async (q?: any, body?: any, a?: any) => {
     await withStoreTx(db, a.store_id, null, async (tx?: any) => { // 3b PR 9: معاملة مقفلة أولاً فيها القراءة والتحديث والتدقيق
       const st = await tx.one('SELECT * FROM stores WHERE id=?', [a.store_id]);
-      need(['manual', 'iqwealth'].includes(body.source) && (body.review === undefined || typeof body.review === 'boolean'), 'مصدر غير صالح'); // review: «مراجعة قبل الاعتماد» أو «تلقائي مع الحماية» (0027)
+      need(['manual', 'iqwealth'].includes(body.source) && (body.review === undefined || typeof body.review === 'boolean'), 'مصدر غير صالح'); // review: «مراجعة قبل الاعتماد» أو «تلقائي مع الحماية» (0028)
       let key = st.iqw_key;
       if (typeof body.api_key === 'string' && body.api_key.trim()) {
         need(/^[\w.-]{8,200}$/.test(body.api_key.trim()), 'صيغة المفتاح غير صالحة');

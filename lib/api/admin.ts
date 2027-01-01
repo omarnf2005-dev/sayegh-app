@@ -7,6 +7,8 @@ import path from 'node:path';
 import * as billing from '../domain/billing.ts';
 import * as legal from '../domain/legal.ts';
 import * as payments from '../domain/payments.ts';
+import * as coupons from '../domain/coupons.ts'; // C.1
+import { encode as encodeCursor } from '../domain/cursor.ts';
 import * as msgs from '../domain/messages.ts';
 import * as metrics from '../domain/metrics.ts';
 import * as snapshots from '../domain/snapshots.ts';
@@ -178,6 +180,22 @@ R('POST', '/plans/:id', OWN, async (c?: any) => {
   });
   const after = await planView(c.db, await billing.getPlan(c.db, cur.id)); await c.audit('plan.update', { target: cur.code, before, after }); return { plan: after };
 });
+// ---------- C.1: الكوبونات (يقرؤها الكل، ويُنشئها ويعدّلها المالك وحده؛ كل تغيير في التدقيق؛ لا مسار حذف، D6) ----------
+R('GET', '/coupons', ALL, async (c?: any) => {
+  const k = decodeCursor(c.query.after, tuple('number', 'string'), (m?: any) => bad(m, 'INVALID'));
+  const r = await coupons.listCoupons(c.db, { after: k });
+  return withNext({ coupons: r.coupons, max_discount_pct: coupons.MAX_DISCOUNT_PCT, periods: Object.keys(PERIODS) }, r.next ? encodeCursor(r.next) : null);
+});
+R('GET', '/coupons/:id', ALL, async (c?: any) => { const v = await coupons.couponView(c.db, c.params.id); if (!v) throw new AdminError(404, 'NOT_FOUND', srv('coupons.missing')); return { coupon: v }; });
+R('POST', '/coupons', OWN, async (c?: any) => {
+  const cp = coupons.view((await coupons.createCoupon(c.db, c.body, { actor: c.admin.name, now: c.now }))!);
+  await c.audit('coupon.create', { target: cp.code, after: cp }); return { coupon: cp };
+});
+R('POST', '/coupons/:id', OWN, async (c?: any) => {
+  const [b0, a0] = await coupons.updateCoupon(c.db, c.params.id, c.body, { now: c.now }), before = coupons.view(b0), after = coupons.view(a0);
+  const act = before.active !== after.active ? (after.active ? 'coupon.activate' : 'coupon.deactivate') : 'coupon.update';
+  await c.audit(act, { target: after.code, before, after, reason: String((c.body && c.body.reason) || '').slice(0, 300) }); return { coupon: after };
+});
 R('GET', '/settings', ALL, async (c?: any) => ({ settings: await billing.getSettings(c.db), plans: (await billing.listPlans(c.db)).map((p?: any) => ({ code: p.code, name: p.name, internal: p.internal })) }));
 R('POST', '/settings', OWN, async (c?: any) => { const before = await billing.getSettings(c.db), after = await billing.setSettings(c.db, c.body.settings, c.now); await c.audit('settings.update', { before, after }); return { settings: after }; });
 
@@ -295,7 +313,8 @@ R('GET', '/audit', ['owner', 'finance'], async (c?: any) => {
 // ---------- المدفوعات والاسترداد وطرق الاستلام ----------
 const PAY = ['owner', 'finance'];
 const payRow = (r?: any) => ({ id: r.id, store_id: r.store_id, store_name: r.store_name, kind: r.kind, plan_code: r.plan_code, plan_name: jp(r.price_snapshot, {}).plan_name, period: r.period, amount_iqd: r.amount_iqd, status: r.status, created_at: r.created_at, expires_at: r.expires_at, submitted_at: r.submitted_at,
-  decided_at: r.decided_at, decided_by: r.decided_by, decision_reason: r.decision_reason, receipt_no: r.receipt_no, method: r.method || null, reference_no: r.reference_no || null, paid_at: r.paid_at || null, amount_claimed: r.amount_claimed ?? null, flags: jp(r.flags, []) });
+  decided_at: r.decided_at, decided_by: r.decided_by, decision_reason: r.decision_reason, receipt_no: r.receipt_no, method: r.method || null, reference_no: r.reference_no || null, paid_at: r.paid_at || null, amount_claimed: r.amount_claimed ?? null, flags: jp(r.flags, []), ...(Number(r.discount_iqd) > 0 ? { list_price_iqd: Number(r.list_price_iqd), discount_iqd: Number(r.discount_iqd), coupon_code: r.coupon_code } : {}), // C.2: the coupon
+});
 const PAY_SQL = `SELECT o.*, s.name store_name, p.code plan_code, sb.method, sb.reference_no, sb.paid_at, sb.amount_claimed, sb.flags FROM payment_orders o JOIN stores s ON s.id=o.store_id LEFT JOIN plans p ON p.id=o.plan_id LEFT JOIN payment_submissions sb ON sb.order_id=o.id`;
 R('GET', '/payments', PAY, async (c?: any) => {
   await payments.expireOrders(c.db, c.now); const q = c.query, text = String(q.q || '').trim().toLowerCase();

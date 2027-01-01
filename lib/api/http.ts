@@ -34,7 +34,7 @@ function proxyProblem(env: any = process.env) {
 class HttpErr extends Error { declare s: any; declare code: any; constructor(s?: any, m?: any, code?: any) { super(m); this.s = s; this.code = code; carry(this, m); } }
 const need = (c?: any, m?: any) => { if (!c) throw new HttpErr(400, m, 'INVALID'); };
 // الحالة HTTP لكل رمز Reject من users.js (هذا الجدول هو الوحيد الذي يعرف الحالات لتلك الرموز)
-const REJECT_STATUS: any = { INVALID: 400, LEGAL_REQUIRED: 400, AUTH: 401, TOTP_REQUIRED: 401, FORBIDDEN: 403, NO_ACCOUNT: 404, NAME_TAKEN: 409, EXISTS: 409, LOCKED: 429 };
+const REJECT_STATUS: any = { INVALID: 400, LEGAL_REQUIRED: 400, AUTH: 401, TOTP_REQUIRED: 401, FORBIDDEN: 403, NO_ACCOUNT: 404, NAME_TAKEN: 409, EXISTS: 409, LOCKED: 429, CAPTCHA_REQUIRED: 401, CAPTCHA_INVALID: 401 }; // ENG-M9: Turnstile
 // FX.3 (docs/migration-plan.md «14. FX ثم P8a»، البند ج): اليوم يوم بغداد (Asia/Baghdad، UTC+3 بلا توقيت صيفي) لا يوم منطقة الخادم، كاللقطة
 // والترقيم والسجل، فالتقرير اليومي واحد أينما كان الخادم. «2026-11-10» يوم بغداد ذاك، وبلا تاريخ يوم بغداد الآن. ويعيد الحدّين ونص اليوم
 // (بداية يوم بغداد بتوقيت UTC تقع في اليوم السابق). وتاريخ غير صالح → [NaN, NaN, '']، والمستدعي يرفضه.
@@ -58,4 +58,14 @@ const streamed = (headers?: any, fn?: (write: (s: string) => Promise<void>) => P
 // BM.4: فرع القراءة لمستخدم المتجر: المالك كل الفروع (null)، وغيره فرعه (جواب المالك ب1: «1 فرعه» للمحاسب، وBM.3 للمدير)
 const branchScope = (a?: any): string | null => (a.role === 'owner' ? null : a.branch_id || 'main');
 
-export { HttpErr, need, REJECT_STATUS, dayRange, clientIp, branchScope, proxyHops, proxyProblem, sha, jp, esc, STREAM, streamed };
+// M8 (المراجعة الهندسية 2027-01-01): الجسم بايتات تُجمع ثم يُفكّ ترميزها مرة واحدة. كان كل جزء يُفكّ وحده (raw += c)، فحرف عربي يقع على حد
+// جزأين يُحفظ «��». والحد بعدد الحروف كما كان: لا يتجاوز الحرف 3 بايتات في UTF-8، فالبايتات فوق 3×الحد تعني حروفاً فوق الحد حتماً
+async function readText(req: any, max: number, tooBig: () => Error): Promise<string> {
+  const parts: Buffer[] = []; let n = 0;
+  for await (const c of req) { const b = Buffer.isBuffer(c) ? c : Buffer.from(c); n += b.length; if (n > 3 * max) throw tooBig(); parts.push(b); }
+  const raw = Buffer.concat(parts, n).toString('utf8');
+  if (raw.length > max) throw tooBig();
+  return raw;
+}
+
+export { HttpErr, need, REJECT_STATUS, dayRange, clientIp, branchScope, proxyHops, proxyProblem, sha, jp, esc, STREAM, streamed, readText };

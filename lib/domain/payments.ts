@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import * as billing from './billing.ts';
+import * as coupons from './coupons.ts'; // C.1: كوبونات الاشتراك
 import { capabilities, assertCan } from './capabilities.ts'; // P3-S.1 (د8)
 import * as keys from '../auth/keys.ts';
 import * as legal from './legal.ts';
@@ -95,7 +96,7 @@ const getOrder = async (db?: any, id?: any, tx?: any) => orderRow(await scopedOr
 // ولا يقع deadlock مع createOrder لمتجر آخر. هذا بدل «عبارة واحدة بترتيب id وFOR UPDATE» في صف الخطة: لا SQL خاص بـ PostgreSQL،
 // وكل كتابة على payment_orders تحت قفل متجرها، فلا يلزم استثناء L8-ب.
 async function expireOrders(db?: any, now: any = Date.now(), tx?: any, store?: any) {
-  if (store) return Number((await tx.run("UPDATE payment_orders SET status='expired' WHERE store_id=? AND status='pending' AND expires_at<=?", [store, now])).changes) || 0;
+  if (store) { const n = Number((await tx.run("UPDATE payment_orders SET status='expired' WHERE store_id=? AND status='pending' AND expires_at<=?", [store, now])).changes) || 0; if (n) await coupons.release(tx, store, now); return n; } // C.1: يحرّر حجز الكوبون
   let n = 0;
   for (const { store_id } of await cross(tx || clientOf(db), 'all', 'dhahab_expired_order_stores', [now], "SELECT DISTINCT store_id FROM payment_orders WHERE status='pending' AND expires_at<=? ORDER BY store_id", [now]) as any[])
     n += await withStoreTx(db, store_id, null, (t?: any) => expireOrders(db, now, t, store_id));
@@ -119,20 +120,27 @@ const storeTx = (db?: any, store?: any, tx?: any, fn?: any) => (tx ? tx.tx(fn) :
 async function quote(db?: any, store?: any, body?: any, now: any = Date.now(), tx?: any): Promise<any> {
   // 3b PR 6 (31-د): بلا tx (GET /payments/quote) معاملة مقفلة، فالمعاينة (preview) نقطة حفظ داخلها تكتب ثم تتراجع تحت القفل
   if (!tx) return withStoreTx(db, store, null, (t?: any) => quote(db, store, body, now, t));
-  const { kind, plan_id, period } = body;
+  const { kind, plan_id, period } = body, code = body.coupon == null ? '' : String(body.coupon).trim(); // C.1: الكوبون اختياري
   const sub = await billing.ensureSubscription(db, store, now, tx);
   assertCan(capabilities(sub, billing.computeStatus(sub, await billing.getSettings(db, tx), now), now), 'pay', PayError); // P3-S.1، ود8
   // إصلاح: plan_id الغائب كان يُربط undefined فيرمي المشغّل (500)؛ يُرفض الآن كباقة غير متاحة (400)
   need(typeof plan_id === 'string' && plan_id !== '', 'BAD_PLAN', srv('payments.plan_unavailable'));
   const plan = await billing.getPlan(db, plan_id, tx); need(plan && plan.active && !plan.internal, 'BAD_PLAN', srv('payments.plan_unavailable'));
   if (kind === 'upgrade') {
+    need(!code, 'COUPON_FIRST_ONLY', srv('coupons.first_only')); // D2: الترقية تتبع فترة مدفوعة
     const q = await billing.quoteUpgrade(db, store, plan.id, now, tx); await billing.preview(db, async (t?: any) => billing.applyUpgrade(db, store, plan.id, { now, actor: 'preview', tx: t }), tx);
     return { kind: 'upgrade', amount_iqd: q.amount_iqd, plan: { id: plan.id, code: plan.code, name: plan.name }, period: q.period, new_period_start: null, new_period_end: q.period_end, details: q };
   }
   need(PERIODS[period], 'BAD_PERIOD', srv('billing.period_invalid'));
   const real = sub.kind === 'paid' ? 'renew' : 'subscribe', price = await billing.getPrice(db, plan.id, period, tx); need(price, 'NO_PRICE', srv('billing.no_price'));
   const after = await billing.preview(db, async (t?: any) => { const s = await billing.activate(db, store, { planId: plan.id, period, now, actor: 'preview', tx: t }); return { period_start: s.period_start, period_end: s.period_end }; }, tx);
-  return { kind: real, amount_iqd: price.price_iqd, plan: { id: plan.id, code: plan.code, name: plan.name }, period, new_period_start: after.period_start, new_period_end: after.period_end, details: { price_version: price.version } };
+  const base = { kind: real, amount_iqd: price.price_iqd, plan: { id: plan.id, code: plan.code, name: plan.name }, period, new_period_start: after.period_start, new_period_end: after.period_end, details: { price_version: price.version } };
+  if (!code) return base;
+  // C.1: المبلغ بعد الخصم، وسعر الباقة والخصم والرمز. معرّف الكوبون خاصية غير معدودة لـ createOrder، فلا يصل إلى المتجر
+  const c = await coupons.checkFor(tx, store, code, plan.id, period, price.price_iqd, now);
+  const out = { ...base, amount_iqd: price.price_iqd - c.discount_iqd, list_price_iqd: price.price_iqd, discount_iqd: c.discount_iqd, coupon: { code: c.coupon.code, kind: c.coupon.kind, value: Number(c.coupon.value) } };
+  Object.defineProperty(out, 'coupon_id', { value: c.coupon.id, enumerable: false });
+  return out;
 }
 async function createOrder(db?: any, store?: any, userId?: any, body?: any, now: any = Date.now(), tx?: any) {
   return storeTx(db, store, tx, async (t?: any) => {
@@ -140,14 +148,21 @@ async function createOrder(db?: any, store?: any, userId?: any, body?: any, now:
     const idem = body.idempotency_key ? String(body.idempotency_key).slice(0, 64) : null;
     if (idem) { const ex = await t.one('SELECT id FROM payment_orders WHERE store_id=? AND idempotency_key=?', [store, idem]); if (ex) return getOrder(db, ex.id, t); }
     need((await listMethods(db, { onlyActive: true }, t)).length > 0, 'NO_METHOD', srv('payments.no_methods'), 503);
+    if (body.coupon != null && String(body.coupon).trim() !== '') { // C.1: الطلب القائم بالكوبون نفسه يُعاد (فحص الكوبون يراه محجوزاً)
+      const held = await t.one("SELECT id FROM payment_orders WHERE store_id=? AND status='pending' AND plan_id=? AND period=? AND expires_at>? AND coupon_code=?", [store, String(body.plan_id || ''), String(body.period || ''), now, coupons.norm(body.coupon)]);
+      if (held) return getOrder(db, held.id, t);
+    }
     const q = await quote(db, store, body, now, t), S = await billing.getSettings(db, t);
-    const same = await t.one("SELECT id FROM payment_orders WHERE store_id=? AND status='pending' AND kind=? AND plan_id=? AND period=? AND expires_at>?", [store, q.kind, q.plan.id, q.period, now]);
+    const cc = q.coupon ? q.coupon.code : null; // C.1: الطلب القائم بلا كوبون لا يُعاد لطلب بكوبون، ولا العكس
+    const same = await t.one("SELECT id FROM payment_orders WHERE store_id=? AND status='pending' AND kind=? AND plan_id=? AND period=? AND expires_at>? AND COALESCE(coupon_code,'')=?", [store, q.kind, q.plan.id, q.period, now, cc || '']);
     if (same) return getOrder(db, same.id, t);
     const open = (await t.one("SELECT COUNT(*) c FROM payment_orders WHERE store_id=? AND status IN ('pending','submitted')", [store])).c;
     need(open < MAX_OPEN, 'TOO_MANY_OPEN', srv('payments.too_many_open', { n: open }), 409);
     const id = crypto.randomUUID();
-    await t.run("INSERT INTO payment_orders(id,store_id,kind,plan_id,period,amount_iqd,price_snapshot,status,provider,idempotency_key,created_by,created_at,expires_at) VALUES(?,?,?,?,?,?,?,'pending','manual',?,?,?,?)",
-      [id, store, q.kind, q.plan.id, q.period, q.amount_iqd, JSON.stringify({ plan_code: q.plan.code, plan_name: q.plan.name, new_period_start: q.new_period_start, new_period_end: q.new_period_end, details: q.details }), idem, userId || null, now, now + S.order_ttl_hours * HOUR]);
+    await t.run("INSERT INTO payment_orders(id,store_id,kind,plan_id,period,amount_iqd,price_snapshot,status,provider,idempotency_key,created_by,created_at,expires_at,list_price_iqd,discount_iqd,coupon_code) VALUES(?,?,?,?,?,?,?,'pending','manual',?,?,?,?,?,?,?)",
+      [id, store, q.kind, q.plan.id, q.period, q.amount_iqd, JSON.stringify({ plan_code: q.plan.code, plan_name: q.plan.name, new_period_start: q.new_period_start, new_period_end: q.new_period_end, details: q.details, ...(q.coupon ? { coupon: q.coupon } : {}) }), idem, userId || null, now, now + S.order_ttl_hours * HOUR,
+        q.coupon ? q.list_price_iqd : null, q.coupon ? q.discount_iqd : 0, cc]);
+    if (q.coupon) await coupons.reserve(t, store, q.coupon_id, id, q.list_price_iqd, q.discount_iqd, now); // D4: الحجز مع الطلب، في المعاملة المقفلة نفسها
     await billing.logEvent(db, store, 'payment.order_created', 'owner', `${q.kind} ${q.plan.code}/${q.period} ${q.amount_iqd}`, null, null, now, t);
     return getOrder(db, id, t);
   });
@@ -156,6 +171,7 @@ async function cancelOrder(db?: any, store?: any, id?: any, now: any = Date.now(
   return withStoreTx(db, store, null, async (t?: any) => { // R5: فحص الحالة ثم الإلغاء معاملة واحدة؛ 3b PR 6: مقفلة، والحارس يكرّر الفحص (L6)
     const o = await getOrder(db, id, t); need(o && o.store_id === store, 'NOT_FOUND', srv('payments.order_missing'), 404); need(o.status === 'pending', 'NOT_CANCELLABLE', srv('payments.not_cancellable'));
     const up = await t.run("UPDATE payment_orders SET status='cancelled',decided_at=? WHERE id=? AND status='pending'", [now, id]); need(Number(up.changes) === 1, 'NOT_CANCELLABLE', srv('payments.not_cancellable'));
+    await coupons.release(t, store, now); // C.1: يحرّر حجز الكوبون
     return getOrder(db, id, t);
   });
 }
@@ -245,8 +261,10 @@ async function approveOrder(db?: any, id?: any, { actor = 'admin', via = 'manual
     const up = await t.run("UPDATE payment_orders SET status='approved',decided_at=?,decided_by=?,decision_reason=? WHERE id=? AND status=?", [now, actor, reason, o.id, o.status]);
     if (Number(up.changes) !== 1) throw notApprovable((await getOrder(db, id, t)).status); // الحارس (L6): الرفض نفسه بالحالة الحالية
     const sub = o.kind === 'upgrade' ? (await billing.applyUpgrade(db, store, o.plan_id, { now, actor, via: tag, tx: t })).subscription : await billing.activate(db, store, { planId: o.plan_id, period: o.period, now, actor, via: tag, reason: tag, tx: t });
+    await coupons.markUsed(t, o.id, now); // C.1: قبل receiptNo، فقفل صف السنة يبقى آخراً (L4)
     const sb = (await t.one('SELECT * FROM payment_submissions WHERE order_id=?', [o.id])) || {}, st = (await t.one('SELECT name FROM stores WHERE id=?', [store])) || {}, no = await receiptNo(now, t);
-    const snap = { store_name: st.name, plan_name: o.price_snapshot.plan_name, plan_code: o.price_snapshot.plan_code, period: o.period, kind: o.kind, amount_iqd: o.amount_iqd, method: sb.method || via, reference_no: sb.reference_no || null, paid_at: sb.paid_at || null, period_start: sub.period_start, period_end: sub.period_end, approved_by: actor, via };
+    const snap = { store_name: st.name, plan_name: o.price_snapshot.plan_name, plan_code: o.price_snapshot.plan_code, period: o.period, kind: o.kind, amount_iqd: o.amount_iqd, method: sb.method || via, reference_no: sb.reference_no || null, paid_at: sb.paid_at || null, period_start: sub.period_start, period_end: sub.period_end, approved_by: actor, via,
+      ...(Number(o.discount_iqd) > 0 ? { list_price_iqd: Number(o.list_price_iqd), discount_iqd: Number(o.discount_iqd), coupon_code: o.coupon_code } : {}) }; // C.1: السعر والخصم والرمز على الإيصال
     await t.run('INSERT INTO receipts(no,store_id,order_id,issued_at,amount_iqd,snapshot) VALUES(?,?,?,?,?,?)', [no, store, o.id, now, o.amount_iqd, JSON.stringify(snap)]);
     await t.run('UPDATE payment_orders SET receipt_no=? WHERE id=?', [no, o.id]);
     await billing.logEvent(db, store, 'payment.approved', actor, `${no} ${o.amount_iqd} IQD`, null, { period_end: sub.period_end }, now, t);
@@ -260,6 +278,7 @@ async function rejectOrder(db?: any, id?: any, { actor = 'admin', reason, now = 
     const o = await getOrder(db, id, t); need(o, 'NOT_FOUND', srv('payments.order_missing'), 404); need(o.status === 'submitted', 'ALREADY_DECIDED', srv('payments.not_awaiting_decision', { status: o.status }), 409);
     const up = await t.run("UPDATE payment_orders SET status='rejected',decided_at=?,decided_by=?,decision_reason=? WHERE id=? AND status='submitted'", [now, actor, String(reason).trim().slice(0, 300), id]);
     if (Number(up.changes) !== 1) { const cur = await getOrder(db, id, t); throw new PayError('ALREADY_DECIDED', srv('payments.not_awaiting_decision', { status: cur.status }), 409); }
+    await coupons.release(t, o.store_id, now); // C.1: الرفض يحرّر حجز الكوبون، فللمتجر أن يعيد المحاولة
     await billing.logEvent(db, o.store_id, 'payment.rejected', actor, String(reason).slice(0, 120), null, null, now, t); return getOrder(db, id, t);
   });
 }
@@ -269,6 +288,7 @@ async function orderView(db?: any, o?: any, { admin = false }: any = {}) {
   const sb = await withStore(o.store_id, () => clientOf(db).one('SELECT method,reference_no,paid_at,amount_claimed,proof_mime,flags,submitted_at,policy_version FROM payment_submissions WHERE order_id=?', [o.id])); // 4.6: في سياق متجر الطلب
   return { id: o.id, kind: o.kind, plan_id: o.plan_id, plan_name: o.price_snapshot.plan_name, period: o.period, amount_iqd: o.amount_iqd, status: o.status, created_at: o.created_at, expires_at: o.expires_at, submitted_at: o.submitted_at,
     decided_at: o.decided_at, decision_reason: o.decision_reason, receipt_no: o.receipt_no, new_period_end: o.price_snapshot.new_period_end,
+    ...(Number(o.discount_iqd) > 0 ? { list_price_iqd: Number(o.list_price_iqd), discount_iqd: Number(o.discount_iqd), coupon_code: o.coupon_code } : {}), // C.1
     submission: sb ? { ...sb, flags: admin ? jp(sb.flags, []) : undefined } : null };
 }
 // إصلاح بعد PR 4.4: تنتهي طلبات هذا المتجر وحده (معاملة مقفلة عليه)؛ كانت تنهي طلبات كل المتاجر، وفي سياق متجر الطلب (منذ 4.4) يرفض

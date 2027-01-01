@@ -10,7 +10,8 @@ import { Field } from '../ui/Field.tsx';
 import { PasswordField } from '../ui/PasswordField.tsx';
 import { googleButton } from './google.ts';
 import { AuthLayout } from './AuthLayout.tsx';
-import { api, finish, googleClientId, msg } from './session.ts';
+import { api, finish, googleClientId, msg, turnstileSiteKey } from './session.ts';
+import { turnstileWidget } from './turnstile.ts';
 import { Link } from '../ui/Link.tsx';
 import { t } from '../i18n/t.ts';
 
@@ -30,6 +31,10 @@ export function Login() {
   const [gid, setGid] = useState<string | null>(null);
   const gEl = useRef<HTMLDivElement>(null);
   const codeEl = useRef<HTMLInputElement>(null);
+  // ENG-M9: Turnstile حين يطلبه الخادم بعد محاولات فاشلة: الأداة ورمزها (لمرة واحدة) ودالة إعادتها
+  const [captchaKey, setCaptchaKey] = useState<string | null>(null);
+  const [captcha, setCaptcha] = useState('');
+  const tsEl = useRef<HTMLDivElement>(null), tsReset = useRef<(() => void) | null>(null);
 
   useEffect(() => { void googleClientId().then(setGid); }, []);
   useEffect(() => { if (needCode) codeEl.current?.focus(); }, [needCode]);
@@ -37,15 +42,17 @@ export function Login() {
   async function run(fn: () => Promise<void>) {
     setErr(''); setNoAcct(false); setBusy(true);
     try { await fn(); } catch (x) {
-      if (x instanceof ApiError && x.code === 'TOTP_REQUIRED') { setNeedCode(true); setInfo(x.message); } else { setErr(msg(x)); setNoAcct(x instanceof ApiError && x.code === 'NO_ACCOUNT'); }
-    } finally { setBusy(false); }
+      if (x instanceof ApiError && x.code === 'TOTP_REQUIRED') { setNeedCode(true); setInfo(x.message); }
+      else if (x instanceof ApiError && (x.code === 'CAPTCHA_REQUIRED' || x.code === 'CAPTCHA_INVALID')) { setInfo(x.message); if (!captchaKey) setCaptchaKey(await turnstileSiteKey()); } // ENG-M9
+      else { setErr(msg(x)); setNoAcct(x instanceof ApiError && x.code === 'NO_ACCOUNT'); }
+    } finally { setBusy(false); if (tsReset.current) tsReset.current(); } // ENG-M9: الرمز لمرة واحدة
   }
 
   function login(pick?: string) {
     const s = store.trim(), n = user.trim();
     if (!s || !n || !pw) { setChanging(true); setErr(t('login.fill')); return; }
     return run(async () => {
-      const { body } = await api('POST', '/auth/login', { store_id: s, name: n, password: pw, code: code.trim() || undefined, pick });
+      const { body } = await api('POST', '/auth/login', { store_id: s, name: n, password: pw, code: code.trim() || undefined, pick, captcha: captcha || undefined });
       if (Array.isArray(body.choose)) { setChoose({ list: body.choose as StoreChoice[], pick: (id) => { setChoose(null); void login(id); } }); return; }
       await finish(body as unknown as LoginResult);
     });
@@ -63,6 +70,11 @@ export function Login() {
     if (!gid || !gEl.current) return;
     googleButton(gEl.current, gid, (c) => { void google(c); }).catch(() => setErr(t('auth.google_fail')));
   }, [gid]);
+
+  useEffect(() => { // ENG-M9
+    if (!captchaKey || !tsEl.current) return;
+    turnstileWidget(tsEl.current, captchaKey, setCaptcha).then((r) => { tsReset.current = r; }).catch(() => setErr(t('auth.turnstile_fail')));
+  }, [captchaKey]);
 
   const submit = (e: FormEvent) => { e.preventDefault(); void login(); };
   const remembered = !changing;
@@ -103,6 +115,7 @@ export function Login() {
                 <Field ref={codeEl} id="lc" label={t('login.code')} inputMode="numeric" autoComplete="one-time-code" maxLength={6}
                   value={code} onChange={(e) => setCode(e.target.value)} className="num" />
               ) : null}
+              {captchaKey ? <div ref={tsEl} className="flex justify-center" /> : null}
               {info && !err ? <Alert tone="info">{info}</Alert> : null}
               {err ? <Alert tone="bad">{err}</Alert> : null}
               <Button type="submit" tone="primary" disabled={busy} className="min-h-[52px] text-[17px]">{t('login.enter')}</Button>

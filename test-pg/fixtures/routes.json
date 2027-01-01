@@ -1286,6 +1286,24 @@
     },
     {
       "method": "GET",
+      "pattern": "/coupons",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
+      "pattern": "/coupons/:id",
+      "roles": [
+        "owner",
+        "support",
+        "finance"
+      ]
+    },
+    {
+      "method": "GET",
       "pattern": "/legal",
       "roles": [
         "owner",
@@ -1455,6 +1473,20 @@
     {
       "method": "POST",
       "pattern": "/backups/upload",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/coupons",
+      "roles": [
+        "owner"
+      ]
+    },
+    {
+      "method": "POST",
+      "pattern": "/coupons/:id",
       "roles": [
         "owner"
       ]
