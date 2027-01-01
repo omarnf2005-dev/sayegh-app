@@ -17,6 +17,9 @@ check() { # path expected-status expected-content-type-prefix
   case "$got" in "$2 $3"*) echo "ok   $1 -> $got" ;; *) echo "FAIL $1 -> $got (want $2 $3)"; docker logs "$name"; exit 1 ;; esac
 }
 check /health 200 application/json
+# Pilot prep: the migrate service of docker-compose.yml runs these from this same image
+docker run --rm --entrypoint sh "$img" -c 'test -f lib/db/migrate-cli.ts && test -f bin/db-bootstrap.js && ls lib/db/migrations/*.sql >/dev/null && npm run 2>/dev/null | grep -q db:migrate:apply' || { echo "FAIL: the migrations are not in the image"; exit 1; }
+echo "ok   migrations and bootstrap in the image"
 check / 200 text/html
 check /old/ 404 application/json # M4.1.2: القديمة حُذفت
 check /app/ 200 text/html

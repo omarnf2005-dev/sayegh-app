@@ -10,6 +10,21 @@ services:
     # TRUST_PROXY=1: الخادم خلف Caddy أدناه، فيُحفظ عنوان الزائر الذي يكتبه Caddy (M2.4). وخلف Cloudflare أيضاً انظر docs/user-guide.md (٦-د).
     environment: { DB_FILE: /data/dhahab.db, BACKUP_DIR: /data/backups, ARCHIVE_DIR: /data/archives, TRUST_PROXY: "1" }
     volumes: [ "dhahab-data:/data" ]
+    # On PostgreSQL the migrations run before this server starts (the migrate service below). Without the pg profile there is
+    # no migrate service and nothing to wait for (required: false): SQLite migrates itself at boot in db.js.
+    depends_on: { migrate: { condition: service_completed_successfully, required: false } }
+  # Pilot prep: on PostgreSQL the migrations and the bootstrap (docs/operations.md section 11, steps 2 and 4) run once per
+  # "up", from the same image, before the server starts, and the server waits for them to finish without error. Run it with
+  # --profile pg and --env-file ../.env holding DATABASE_URL (the migrating user, not the server's dhahab_server).
+  # No env_file: the container takes only DATABASE_URL from .env, so the app's secrets never reach it. Both steps are
+  # idempotent: a second run applies nothing and adds nothing. On the very first install the bootstrap needs step 3 first
+  # (GRANT dhahab_migrator TO postgres); until then it stops with 42501 and the server does not start.
+  migrate:
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    profiles: [ "pg" ]
+    restart: "no"
+    environment: { DATABASE_URL: "${DATABASE_URL:-}" }
+    command: [ "sh", "-c", "npm run -s db:migrate:apply && npm run -s db:bootstrap" ]
   # P8a.5: نسخة PostgreSQL اليومية (deploy/pg-backup.sh، وdocs/user-guide.md ٦-ز) في مجلد النسخ المشترك، فتعرضها لوحة المنصة.
   # تعمل حين تكون القاعدة PostgreSQL وحدها: شغّلها بـ --profile pg و--env-file ../.env وفيه PGBACKUP_URL (اتصال مباشر أو بوضع الجلسة).
   # بلا env_file: لا تأخذ الخدمة من .env إلا PGBACKUP_URL وBACKUP_REMOTE، فلا تصلها أسرار التطبيق (JWT_SECRET وDATA_KEY وKEY_GEN_*).
