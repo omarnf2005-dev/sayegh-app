@@ -51,4 +51,4 @@
 - **SEC-7** قواعد بوابة الدفع: عند P7.
 - **SEC-9** مراجعة مستقلة: قبل الإطلاق العام والمدفوعات الحية. قرار المالك (الميزانية والمزوّد).
 - فصل دور لوحة المنصة في القاعدة عن دور تطبيق المتاجر (منح `dhahab_admin_*` و`dhahab_snap_*` و`dhahab_metric_*` و`dhahab_health_*` لدور منفصل): مسجَّل لما بعد التجريبي.
-- قياس IP الحقيقي خلف Cloudflare ثم Caddy على البنية الفعلية (`TRUST_PROXY` و`TRUST_PROXY_HOPS`): قائمة الإطلاق.
+- قياس IP الحقيقي خلف Cloudflare ثم Caddy على البنية الفعلية (`TRUST_PROXY` و`TRUST_PROXY_HOPS`): قائمة الإطلاق. والملف الجاهز `deploy/Caddyfile.cloudflare` يقطع ما لا يأتي من Cloudflare ويأخذ العنوان من `CF-Connecting-IP`، ويثبته `test-pg/cloudflare-caddy.test.js` في Caddy نفسه.

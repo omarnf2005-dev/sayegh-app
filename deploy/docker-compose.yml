@@ -40,6 +40,8 @@ services:
     image: caddy:2
     restart: always
     ports: [ "80:80", "443:443" ]
-    volumes: [ "./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy-data:/data" ]
+    # CADDYFILE=Caddyfile.cloudflare behind Cloudflare (the launch setup): it drops what does not come from Cloudflare and takes
+    # the visitor's address from CF-Connecting-IP. Without it, Caddyfile (Caddy alone in front).
+    volumes: [ "./${CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro", "caddy-data:/data" ]
     depends_on: [ dhahab ]
 volumes: { dhahab-data: {}, caddy-data: {} }
