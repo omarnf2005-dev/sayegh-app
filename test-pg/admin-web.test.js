@@ -158,14 +158,20 @@ const oldConst = (name) => { const m = OLD.match(new RegExp('const ' + name + '=
 // badge in the Tajawal font (the coordinator's choice after the panel screenshots, 2026-12-25). The status value `expired` is the same.
 const asNew = (v) => JSON.parse(JSON.stringify(v).replaceAll('منتهٍ', 'منتهي'));
 test('the labels, the sections with their roles and the settings fields are those of public/admin.html', () => {
-  for (const k of ['SL', 'RL', 'PL', 'FL', 'AL', 'DS', 'PS', 'FLG', 'KL', 'RR']) assert.deepEqual(LB[k], asNew(oldConst(k)), k);
+  // C.2: the four coupon audit actions are new (the old page had no coupons); every other label is the old one
+  const noCoupons = (o) => Object.fromEntries(Object.entries(o).filter(([a]) => !a.startsWith('coupon.')));
+  for (const k of ['SL', 'RL', 'PL', 'FL', 'AL', 'DS', 'PS', 'FLG', 'KL', 'RR']) assert.deepEqual(k === 'AL' ? noCoupons(LB[k]) : LB[k], asNew(oldConst(k)), k);
+  assert.deepEqual(Object.keys(LB.AL).filter((a) => a.startsWith('coupon.')).map((a) => [a, LB.AL[a]]), [['coupon.create', 'إنشاء كوبون'], ['coupon.update', 'تعديل كوبون'], ['coupon.deactivate', 'إيقاف كوبون'], ['coupon.activate', 'تفعيل كوبون']]);
   // P5-U.2: the one section the old page never had, «التحليلات» after «المشتركون», for the three platform roles as its routes
   // (lib/api/admin.ts: ALL). The rest is the old NAV as it was, in its order.
   // P4-U.3: and «رسائل المنصة» after «التحليلات», for the three roles as its routes (GET for ALL, writes OWN in lib/api/admin.ts).
-  assert.deepEqual(LB.NAV.filter((n) => n[0] !== 'analytics' && n[0] !== 'messages' && n[0] !== 'backups').map((n) => [n[0], n[1], [...n[2]]]), oldConst('NAV'));
+  assert.deepEqual(LB.NAV.filter((n) => n[0] !== 'analytics' && n[0] !== 'messages' && n[0] !== 'backups' && n[0] !== 'coupons').map((n) => [n[0], n[1], [...n[2]]]), oldConst('NAV'));
   // BK.4: «النسخ الاحتياطي» لمالك المنصة وحده (كمسارات /admin/api/backups)، بعد «المديرون»
   assert.deepEqual([...LB.NAV.find((n) => n[0] === 'backups')].map((x) => Array.isArray(x) ? [...x] : x), ['backups', 'النسخ الاحتياطي', ['owner']]);
   assert.deepEqual(LB.NAV.map((n) => n[0]).indexOf('backups'), LB.NAV.map((n) => n[0]).indexOf('admins') + 1);
+  // C.2: «الكوبونات» after «الباقات», for the three roles as its routes (GET for ALL, writes OWN in lib/api/admin.ts)
+  assert.deepEqual([...LB.NAV.find((n) => n[0] === 'coupons')].map((x) => Array.isArray(x) ? [...x] : x), ['coupons', 'الكوبونات', ['owner', 'support', 'finance']]);
+  assert.deepEqual(LB.NAV.map((n) => n[0]).indexOf('coupons'), LB.NAV.map((n) => n[0]).indexOf('plans') + 1);
   assert.deepEqual(LB.NAV.map((n) => n[0]).indexOf('messages'), LB.NAV.map((n) => n[0]).indexOf('analytics') + 1);
   assert.deepEqual([...LB.NAV.find((n) => n[0] === 'messages')], ['messages', 'رسائل المنصة', ['owner', 'support', 'finance']]);
   assert.deepEqual(LB.NAV.map((n) => n[0]).indexOf('analytics'), LB.NAV.map((n) => n[0]).indexOf('subs') + 1);
@@ -178,9 +184,9 @@ test('the labels, the sections with their roles and the settings fields are thos
   assert.equal(LB.SL.expired, 'منتهي'); assert.equal(LB.PS.expired, 'منتهي');
   assert.ok(!JSON.stringify([LB.SL, LB.PS, BO.SF]).includes('منتهٍ'), 'no «منتهٍ» left in the new labels');
   const owner = { id: 'a', name: 'م', role: 'owner' }, support = { ...owner, role: 'support' }, finance = { ...owner, role: 'finance' };
-  assert.deepEqual(LB.navOf(owner).map((n) => n[0]), ['home', 'subs', 'analytics', 'messages', 'plans', 'settings', 'payments', 'legal', 'admins', 'backups', 'audit']); // BK.4: backups for the owner alone
-  assert.deepEqual(LB.navOf(support).map((n) => n[0]), ['home', 'subs', 'analytics', 'messages', 'plans', 'settings', 'legal']);
-  assert.deepEqual(LB.navOf(finance).map((n) => n[0]), ['home', 'subs', 'analytics', 'messages', 'plans', 'settings', 'payments', 'legal', 'audit']);
+  assert.deepEqual(LB.navOf(owner).map((n) => n[0]), ['home', 'subs', 'analytics', 'messages', 'plans', 'coupons', 'settings', 'payments', 'legal', 'admins', 'backups', 'audit']); // C.2: coupons; BK.4: backups for the owner alone
+  assert.deepEqual(LB.navOf(support).map((n) => n[0]), ['home', 'subs', 'analytics', 'messages', 'plans', 'coupons', 'settings', 'legal']);
+  assert.deepEqual(LB.navOf(finance).map((n) => n[0]), ['home', 'subs', 'analytics', 'messages', 'plans', 'coupons', 'settings', 'payments', 'legal', 'audit']);
   assert.deepEqual(LB.navOf(null), []);
   assert.equal(LB.can(owner, 'owner', 'support'), true);
   assert.equal(LB.can(finance, 'owner', 'support'), false);
