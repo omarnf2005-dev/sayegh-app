@@ -26,7 +26,8 @@ export function enqueue(storage: Storage, type: string, payload: unknown, label:
 function push(s: State, type: string, payload: unknown, label: string, detail: string, when: number = Date.now()): Op {
   const sid = (s.auth && s.auth.store_id) || s.sid || '';
   if (!sid) throw new Error(t('sync.no_store'));
-  const op: Op = { op_id: uid(), type, payload, t: when, sid };
+  const me = s.auth ? tokenUid(s.auth.token) : '';
+  const op: Op = { op_id: uid(), type, payload, t: when, sid, ...(me ? { uid: me } : {}) }; // H4: مستخدم من كتبها
   s.outbox.push(op);
   s.auL.unshift({ t: op.t, type: label, user: s.auth ? s.auth.user.name : '', det: detail || String((payload as { detail?: unknown } | null)?.detail ?? '') });
   return op;
@@ -37,7 +38,19 @@ export function enqueueMany(storage: Storage, list: readonly { type: string; pay
   return update(storage, (s) => { const ops = list.map((x) => push(s, x.type, x.payload, auLabel(x.type, x.payload), x.detail || '', when)); if (fn) fn(s, ops); return ops; });
 }
 
-/** عمليات المتجر الذي دخله المستخدم (وما لا متجر له)، كما mine() في core.js. وبلا دخول لا شيء. */
-export const mine = (s: State): Op[] => (s.auth ? s.outbox.filter((o) => !o.sid || o.sid === s.auth!.store_id) : []);
-/** عمليات متاجر أخرى تنتظر الدخول إليها، كما parked() في core.js. */
-export const parked = (s: State): Op[] => (s.auth ? s.outbox.filter((o) => o.sid && o.sid !== s.auth!.store_id) : s.outbox);
+/** H4 (المراجعة الهندسية 2027-01-01): معرّف المستخدم من رمز الجلسة (sub في جزئه الثاني، كما يكتبه makeToken). لا يُتحقَّق منه هنا: الخادم
+ *  يتحقق من الرمز، ويرفض عملية uid فيها غير مستخدم الجلسة. ورمز لا يُقرأ يعني بلا uid، كما قبل H4. */
+export function tokenUid(token: unknown): string {
+  try {
+    const part = String(token || '').split('.')[1] || '', b = part.replace(/-/g, '+').replace(/_/g, '/');
+    const j = JSON.parse(decodeURIComponent(escape(atob(b + '='.repeat((4 - (b.length % 4)) % 4))))) as { sub?: unknown };
+    return typeof j.sub === 'string' ? j.sub : '';
+  } catch { return ''; }
+}
+const ownOp = (s: State, o: Op): boolean => !o.uid || o.uid === tokenUid(s.auth!.token);
+/** عمليات المتجر الذي دخله المستخدم (وما لا متجر له)، كما mine() في core.js، ومنذ H4 ما كتبه هذا المستخدم (أو بلا uid). وبلا دخول لا شيء. */
+export const mine = (s: State): Op[] => (s.auth ? s.outbox.filter((o) => (!o.sid || o.sid === s.auth!.store_id) && ownOp(s, o)) : []);
+/** عمليات متاجر أخرى تنتظر الدخول إليها، كما parked() في core.js، ومنذ H4 وعمليات مستخدم آخر في هذا المتجر. */
+export const parked = (s: State): Op[] => (s.auth ? s.outbox.filter((o) => (o.sid && o.sid !== s.auth!.store_id) || !ownOp(s, o)) : s.outbox);
+/** H4: عمليات مستخدم آخر في هذا المتجر على الجهاز، تنتظر دخوله لتُرسل. */
+export const othersHere = (s: State): number => (s.auth && Array.isArray(s.outbox) ? s.outbox.filter((o) => o.sid === s.auth!.store_id && !ownOp(s, o)).length : 0);
