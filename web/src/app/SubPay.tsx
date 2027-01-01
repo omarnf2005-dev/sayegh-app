@@ -16,7 +16,7 @@ import { t } from '../i18n/t.ts';
 const BOX = 'flex flex-col gap-3 rounded-[14px] border border-line bg-card p-4';
 type Note = { bad: boolean; text: string } | null;
 export type PayReq = { kind: 'subscribe' | 'renew' | 'upgrade'; plan_id: string; plan: string; period: string };
-type Quote = { kind: string; amount_iqd: number; period: string; new_period_end: number | null; plan: { name: string } };
+type Quote = { kind: string; amount_iqd: number; period: string; new_period_end: number | null; plan: { name: string }; list_price_iqd?: number; discount_iqd?: number; coupon?: { code: string } };
 
 const readData = (f: File): Promise<string> => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => no(r.error); r.readAsDataURL(f); });
 /** وقت الجهاز المحلي للحقل datetime-local (YYYY-MM-DDTHH:mm). */
@@ -91,17 +91,26 @@ export function Proof({ order, onDone }: { order: Order; onDone: (o: Order) => v
 /** الدفع لباقة ومدة: مبلغ الخادم، ثم طلب الدفع، ثم طرق الاستلام والإثبات. */
 export function Pay({ req, onClose, onChanged }: { req: PayReq; onClose: () => void; onChanged: () => void }) {
   const [q, setQ] = useState<Quote | null>(null), [order, setOrder] = useState<Order | null>(null), [note, setNote] = useState<Note>(null), [busy, setBusy] = useState(false);
-  const [key] = useState(uid);
+  const [key, setKey] = useState(uid);
+  // C.3: الكوبون اختياري للاشتراك الجديد (الترقية لا تقبله، والخادم الحكم): «تطبيق» يعيد المبلغ من الخادم بالرمز، والرفض تحت الحقل
+  // والمبلغ بلا خصم يبقى، و«إزالة» تعيده بلا رمز. والرمز المطبَّق يُرسل مع الطلب، فالطلب بمبلغ العرض نفسه.
+  const [code, setCode] = useState(''), [applied, setApplied] = useState(''), [codeErr, setCodeErr] = useState(''), [checking, setChecking] = useState(false);
+  const quoteUrl = (c: string) => '/payments/quote?kind=' + req.kind + '&plan_id=' + encodeURIComponent(req.plan_id) + '&period=' + req.period + (c ? '&coupon=' + encodeURIComponent(c) : '');
   useEffect(() => {
-    setQ(null); setOrder(null); setNote(null);
+    setQ(null); setOrder(null); setNote(null); setApplied(''); setCodeErr('');
     void (async () => {
-      try { setQ((await api('GET', '/payments/quote?kind=' + req.kind + '&plan_id=' + encodeURIComponent(req.plan_id) + '&period=' + req.period)).body as unknown as Quote); }
+      try { setQ((await api('GET', quoteUrl(''))).body as unknown as Quote); }
       catch (e) { setNote({ bad: true, text: msg(e) }); }
     })();
   }, [req.kind, req.plan_id, req.period]);
+  async function apply(c: string) {
+    setChecking(true); setCodeErr('');
+    try { setQ((await api('GET', quoteUrl(c))).body as unknown as Quote); setApplied(c); setKey(uid()); }
+    catch (e) { setCodeErr(msg(e)); } finally { setChecking(false); }
+  }
   async function create() {
     setBusy(true); setNote(null);
-    try { setOrder((await api('POST', '/payments/orders', { kind: req.kind, plan_id: req.plan_id, period: req.period, idempotency_key: key })).body.order as Order); onChanged(); }
+    try { setOrder((await api('POST', '/payments/orders', { kind: req.kind, plan_id: req.plan_id, period: req.period, idempotency_key: key, ...(applied ? { coupon: applied } : {}) })).body.order as Order); onChanged(); }
     catch (e) { setNote({ bad: true, text: msg(e) }); } finally { setBusy(false); }
   }
   return (
@@ -110,7 +119,21 @@ export function Pay({ req, onClose, onChanged }: { req: PayReq; onClose: () => v
       {note ? <Alert tone={note.bad ? 'bad' : 'ok'}>{note.text}</Alert> : null}
       {q && !order ? (
         <div className="flex flex-col gap-2">
-          <p id="sb_amount">{t('subpay.17')} <b className="num">{IQD(q.amount_iqd)}</b>{q.new_period_end ? t('subpay.18') + ' ' + bgdt(q.new_period_end) : ''}.</p>
+          {q.discount_iqd && q.coupon ? (
+            <div id="sb_discount" className="flex flex-col gap-0.5">
+              <span>{t('subpay.53')} <span className="num">{IQD(q.list_price_iqd ?? 0)}</span></span>
+              <span>{t('subpay.54', { code: q.coupon.code })} <span className="num">−{IQD(q.discount_iqd ?? 0)}</span></span>
+            </div>
+          ) : null}
+          <p id="sb_amount">{q.discount_iqd ? t('subpay.55') : t('subpay.17')} <b className="num">{IQD(q.amount_iqd)}</b>{q.new_period_end ? t('subpay.18') + ' ' + bgdt(q.new_period_end) : ''}.</p>
+          {req.kind !== 'upgrade' ? (
+            <form id="sb_coupon_f" noValidate className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (code.trim()) void apply(code.trim()); }}>
+              <div className="min-w-[200px] flex-1"><Field id="sb_coupon" label={t('subpay.50')} dir="ltr" autoCapitalize="characters" autoComplete="off" value={code} error={codeErr} disabled={!!applied} onChange={(e) => setCode(e.target.value)} /></div>
+              {applied
+                ? <Button type="button" onClick={() => { setApplied(''); setCode(''); setKey(uid()); void apply(''); }}>{t('subpay.52')}</Button>
+                : <Button type="submit" disabled={checking || !code.trim()}>{t('subpay.51')}</Button>}
+            </form>
+          ) : null}
           <div className="flex flex-wrap gap-2"><Button type="button" tone="primary" disabled={busy} onClick={() => void create()}>{t('subpay.19')}</Button><Button type="button" onClick={onClose}>{t('common.close')}</Button></div>
         </div>
       ) : null}
@@ -131,7 +154,7 @@ export function Pay({ req, onClose, onChanged }: { req: PayReq; onClose: () => v
   );
 }
 
-type Receipt = { no: string; issued_at: number; amount_iqd: number; store_name?: string; plan_name?: string; period?: string; kind?: string; method?: string; reference_no?: string | null; period_start?: number; period_end?: number };
+type Receipt = { no: string; issued_at: number; amount_iqd: number; store_name?: string; plan_name?: string; period?: string; kind?: string; method?: string; reference_no?: string | null; period_start?: number; period_end?: number; list_price_iqd?: number; discount_iqd?: number; coupon_code?: string };
 const REASONS = Object.keys(REFUND_REASON);
 
 /** الطلبات بحالتها، وإكمال الدفع وإلغاء الطلب، والإيصال، وطلب الاسترداد للمعتمدة وحدها، وطلبات الاسترداد. */
@@ -190,7 +213,8 @@ export function Orders({ rev, onChanged }: { rev: number; onChanged: () => void 
                   <article id="sb_receipt" aria-label={t('subpay.40') + ' ' + rc.no} className="flex flex-col gap-1 rounded-ctl border border-line p-3">
                     <b>{t('subpay.41')} <span className="num">{rc.no}</span></b>
                     <span>{rc.store_name} · {rc.plan_name} ({PERIOD[String(rc.period)] ?? rc.period}) · {KIND[String(rc.kind)] ?? rc.kind}</span>
-                    <span>{t('subpay.17')} <b className="num">{IQD(rc.amount_iqd)}</b> {t('subpay.42')} {bgdt(rc.issued_at)}</span>
+                    {rc.discount_iqd && rc.coupon_code ? <span id="sb_rc_price">{t('subpay.53')} <span className="num">{IQD(rc.list_price_iqd ?? 0)}</span> · {t('subpay.54', { code: rc.coupon_code })} <span className="num">−{IQD(rc.discount_iqd ?? 0)}</span></span> : null}
+                    <span>{rc.discount_iqd ? t('subpay.56') : t('subpay.17')} <b className="num">{IQD(rc.amount_iqd)}</b> {t('subpay.42')} {bgdt(rc.issued_at)}</span>
                     {rc.period_start && rc.period_end ? <span>{t('subpay.43')} {bgdt(rc.period_start)} {t('subpay.44')} {bgdt(rc.period_end)}</span> : null}
                     {rc.reference_no ? <span>{t('subpay.45')} <code dir="ltr">{rc.reference_no}</code></span> : null}
                     <Button type="button" className="self-start" onClick={() => print()}>{t('subpay.46')}</Button>
