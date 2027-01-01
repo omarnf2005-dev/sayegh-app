@@ -23,6 +23,9 @@ const mkTok = (claims = {}) => {
   return head + '.' + body + '.' + crypto.sign('RSA-SHA256', Buffer.from(head + '.' + body), privateKey).toString('base64url');
 };
 let db, srv, base, sid, O;
+// L4: a code signs in once (users.totp_step). These tests sign in several times within one 30-second step, so each sign-in
+// first clears the stored step, as if the next step had come; the code itself is still the real one for now.
+const signInCode = (s) => { db.prepare('UPDATE users SET totp_step=0').run(); return totp(s); };
 const call = async (method, p, token, body) => {
   const r = await fetch(base + p, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const text = await r.text(); let j = {}; try { j = JSON.parse(text); } catch { /* */ }
@@ -57,12 +60,12 @@ test('Google sign-in with 2FA on: no code asks for it, a wrong code is refused a
   const s = (await call('POST', '/auth/totp/setup', O, {})).secret;
   assert.equal((await call('POST', '/auth/totp/enable', O, { code: totp(s) })).s, 200);
   secret = s;
-  O = (await loginPw('مالك', 'password-1', totp(secret))).token;
+  O = (await loginPw('مالك', 'password-1', signInCode(secret))).token;
   let r = await call('POST', '/auth/google/login', null, { credential: mkTok() });
   assert.equal(r.s, 401); assert.equal(r.error, 'TOTP_REQUIRED'); assert.equal(r.message, 'أدخل رمز التحقق الثنائي من تطبيق المصادقة'); assert.equal(r.token, undefined);
   r = await call('POST', '/auth/google/login', null, { credential: mkTok(), code: '000000' === totp(secret) ? '111111' : '000000' });
   assert.equal(r.error, 'AUTH'); assert.equal(r.token, undefined);
-  r = await call('POST', '/auth/google/login', null, { credential: mkTok(), code: totp(secret) });
+  r = await call('POST', '/auth/google/login', null, { credential: mkTok(), code: signInCode(secret) });
   assert.ok(r.token, 'signed in with the code'); assert.equal(r.store_id, sid);
 });
 
@@ -80,7 +83,7 @@ test('with 2FA on, linking and unlinking also need the code', async () => {
 });
 
 test('unlinking with the password: that Google account no longer signs in, the log says so, the other sessions end', async () => {
-  const other = (await loginPw('مالك', 'password-1', totp(secret))).token;
+  const other = (await loginPw('مالك', 'password-1', signInCode(secret))).token;
   assert.equal((await call('POST', '/auth/google/unlink', O, { password: 'wrong-pass', code: totp(secret) })).error, 'AUTH');
   assert.equal((await call('POST', '/auth/google/unlink', O, { password: 'password-1', code: totp(secret) })).ok, true);
   assert.equal((await call('GET', '/state', O)).me.google, false);

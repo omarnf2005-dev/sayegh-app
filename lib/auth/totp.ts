@@ -21,4 +21,14 @@ const isSealed = (s?: any) => typeof s === 'string' && s.startsWith('v2:');
 const sealSeed = (secret: string) => keys.seal('totp-secret', secret);
 const openSeed = (stored?: any) => (typeof stored !== 'string' || !stored ? '' : isSealed(stored) ? keys.open('totp-secret', stored) : stored);
 const seedOk = (stored?: any, code?: any, t: any = Date.now()) => { const s = openSeed(stored); return !!s && verifyTotp(s, code, t); };
-export { b32enc, b32dec, totp, verifyTotp, isSealed, sealSeed, openSeed, seedOk };
+// L4 (eng review 2027-01-01): the time step a code belongs to (the one before, the current one or the next), or 0 when it matches
+// none. A sign-in stores the step it accepted (users.totp_step, platform_admins.totp_step, 0030_totp_step.sql) and accepts a later
+// step only, so a code that signed in once cannot sign in again in the 90 seconds it stays valid.
+const totpStep = (secret?: any, code?: any, t: any = Date.now()) => {
+  const c = String(code ?? '').trim(); if (!/^\d{6}$/.test(c)) return 0;
+  const now = Math.floor(t / 30000);
+  for (const d of [-1, 0, 1]) if (totp(secret, t + d * 30000) === c) return now + d;
+  return 0;
+};
+const seedStep = (stored?: any, code?: any, t: any = Date.now()) => { const s = openSeed(stored); return s ? totpStep(s, code, t) : 0; };
+export { b32enc, b32dec, totp, verifyTotp, isSealed, sealSeed, openSeed, seedOk, totpStep, seedStep };
