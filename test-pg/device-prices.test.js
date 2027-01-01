@@ -116,3 +116,13 @@ test('H2: the device sends what the receipt shows', async () => {
   assert.deepEqual(op.payload.quote, { total: inv.total, lines: { 'it-1': { gp: 100000, fee: 5000, stamp: 2000 } } });
   assert.equal(inv.total, 1000000 + 10000 + 2000);
 });
+
+test('«غير محدد» (the owner\'s decision 2027-01-01 «أ»): no stamp fee in the engine, which the server and the device both price with', async () => {
+  const E = require('../lib/domain/engine.ts');
+  assert.deepEqual(E.priceItem({ w: 10, origin: 'غير محدد' }, 110000, 5000, 2000), { metal: 1100000, wage: 10000, stamp: 0, total: 1110000 });
+  assert.equal(E.priceItem({ w: 10, origin: T }, 110000, 5000, 2000).stamp, 2000, 'a known origin keeps its stamp');
+  assert.equal(E.priceItem({ w: 10, origin: 'كسر' }, 110000, 5000, 2000).total, 1100000, 'scrap as before');
+  const I = require('../web/src/app/items.ts');
+  const st = { prices: { 21: 110000 }, wages: {}, st: { stamp_fee: 2000 } };
+  assert.equal(I.expected(st, { w: 10, k: 21, origin: 'غير محدد' }).stamp, 0, 'the device as before');
+});

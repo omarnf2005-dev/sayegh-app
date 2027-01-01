@@ -75,5 +75,5 @@ export function expected(s: State, i: Pick<Item, 'w' | 'k' | 'origin'>, override
   if (!(gp > 0)) return null;
   const fee = feeOf(s, i, override);
   const p = priceItem({ w: num(i.w), origin: i.origin }, gp, fee, num(st(s).stamp_fee), mithqal(s));
-  return i.origin === UNKNOWN ? { ...p, stamp: 0, total: p.metal + p.wage } : p;
+  return p; // «غير محدد» بلا وسم في المحرك نفسه، للجهاز والخادم معاً (قرار المالك 2027-01-01 «أ»)
 }

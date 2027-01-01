@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS items(
   stamped INTEGER NOT NULL DEFAULT 0, stamp_no TEXT, barcode TEXT, note TEXT DEFAULT '',
   ver INTEGER NOT NULL DEFAULT 1, updated_at INTEGER NOT NULL${cols('items')});
 CREATE INDEX IF NOT EXISTS ix_items_store ON items(store_id,status);
+CREATE INDEX IF NOT EXISTS ix_items_updated ON items(updated_at); -- L15 (0029_items_updated.sql): the console's store health reads recent changes
 CREATE TABLE IF NOT EXISTS wages(
   store_id TEXT NOT NULL, origin TEXT NOT NULL, k INTEGER NOT NULL, fee INTEGER NOT NULL CHECK(fee>=0),
   PRIMARY KEY(store_id,origin,k));
@@ -326,7 +327,7 @@ async function migrate(raw) {
   if (!r || r.sql.includes('مُسلَّمة')) return;
   raw.exec('BEGIN');
   try {
-    raw.exec('DROP INDEX IF EXISTS ix_items_store; ALTER TABLE items RENAME TO items_old;');
+    raw.exec('DROP INDEX IF EXISTS ix_items_store; DROP INDEX IF EXISTS ix_items_updated; ALTER TABLE items RENAME TO items_old;');
     raw.exec(SCHEMA);
     const oc = raw.prepare('PRAGMA table_info(items_old)').all().map((c) => c.name).join(',');
     raw.exec(`INSERT INTO items(${oc}) SELECT ${oc} FROM items_old; DROP TABLE items_old;`);

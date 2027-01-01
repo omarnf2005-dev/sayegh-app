@@ -8,7 +8,7 @@
 export const CARATS: readonly number[] = [9, 14, 18, 21, 22, 24];
 export const REQUIRED_CARATS: readonly number[] = [18, 21, 24]; // أسعارها إلزامية؛ عيارات 22 و14 و9 اختيارية
 export const BLOCKED: readonly string[] = ['أمانة', 'محجوزة', 'عند الورشة'];
-export const SCRAP = 'كسر';
+export const SCRAP = 'كسر'; const UNKNOWN_ORIGIN = 'غير محدد'; // المنشأ «غير محدد»: بلا وسم في priceItem
 export const UNAVAILABLE: readonly string[] = [...BLOCKED, 'مُسلَّمة'];
 export const HOLD_STATUSES: readonly string[] = ['جديد', 'محجوزة', 'عند الورشة'];
 const PAYMENTS: ReadonlySet<unknown> = new Set(['cash', 'card']);
@@ -101,12 +101,13 @@ export function checkAml(total: unknown, { amlUsd, usdRate, enforce }: AmlSettin
 export interface PricedItem { w: number; origin?: unknown }
 export interface ItemPrice { metal: number; wage: number; stamp: number; total: number }
 
-// سعر القطعة = (الوزن × سعر الغرام) + (أجرة المثقال × الوزن ÷ 5) + الوسم. الكسر خام بلا مصنعية ولا وسم.
+// سعر القطعة = (الوزن × سعر الغرام) + (أجرة المثقال × الوزن ÷ 5) + الوسم. الكسر خام بلا مصنعية ولا وسم. وقطعة منشؤها «غير محدد» بلا وسم
+// (قرار المالك 2027-01-01 «أ»: منشؤها غير معروف فلا أجرة وسم معروفة لها)، كما كان الجهاز يحسبها ويطبعها على الإيصال؛ وكان الخادم يضيفها
 export function priceItem(item: PricedItem, gramPrice: number, wagePerMithqal: number | null | undefined, stampFee: number, mithqal: number = 5): ItemPrice {
   if (!(gramPrice > 0)) throw new Reject('PRICE_NOT_SET', keyed('engine.price_not_set', MSG.PRICE));
   const scrap = item.origin === SCRAP;
   const metal = Math.round(item.w * gramPrice);
   const wage = scrap ? 0 : Math.round((wagePerMithqal || 0) * item.w / (mithqal || 5));
-  const stamp = scrap ? 0 : stampFee;
+  const stamp = scrap || item.origin === UNKNOWN_ORIGIN ? 0 : stampFee;
   return { metal, wage, stamp, total: metal + wage + stamp };
 }
