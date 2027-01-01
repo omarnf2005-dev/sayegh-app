@@ -78,5 +78,16 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.equal(s.$('#rv_c'),null,'no conflicts for the seller');assert.ok(!s.w.__req.some(u=>u.includes('/conflicts')),'no conflicts request');s.w.close();
  // 3) المحاسب
  s=await screen(seedFor(ac));assert.ok(await until(()=>/المراجعة للمالك ومدير الفرع والبائع\./.test(s.text())));s.w.close();
+ // 4) H2: بيع دون اتصال بسعر قبل التحديث: يُحفظ بمبلغ الإيصال، وسطر للمالك بالفاتورة والمبلغين (متجر آخر، فلا تمسّه الـ 501 أعلاه)
+ {const B=(await call('POST','/auth/register',{store_name:'مجوهرات الفرق',name:'حسن',password:'owner-pass-2'})).store_id,rb=await call('POST','/auth/login',{store_id:B,name:'حسن',password:'owner-pass-2'});
+  const now=Date.now(),push1=async(type,payload,t)=>(await call('POST','/sync/push',{device:'d',ops:[{op_id:C.uid(),type,payload,t}]},rb.token)).results[0],iid=C.uid();
+  assert.equal((await push1('price.set',{prices:{18:90000,21:100000,24:120000}},now-30*60e3)).status,'applied');
+  assert.equal((await push1('price.set',{prices:{18:95000,21:130000,24:125000}},now-20*60e3)).status,'applied');
+  assert.equal((await push1('item.add',{item:{id:iid,name:'خاتم',w:5,k:21,origin:T,stamped:true,status:'جديد',note:''}},now-15*60e3)).status,'applied');
+  const res=await push1('sale',{item_ids:[iid],pay:'cash',received:true,quote:{total:502000,lines:{[iid]:{gp:100000,fee:0,stamp:2000}}}},now-10*60e3);
+  assert.equal(res.status,'applied',JSON.stringify(res));assert.equal(res.total,502000,'the receipt amount');
+  s=await screen(seedFor(rb));assert.ok(await until(()=>s.sec('rv_c')&&s.sec('rv_c').querySelectorAll('li').length===1),'one line');
+  const li=s.sec('rv_c').querySelector('li').textContent;
+  assert.ok(li.startsWith('بيع بسعر قبل التحديث: الفاتورة '+res.invoice_no+'، مبلغ الإيصال ')&&/502/.test(li)&&/652/.test(li),li);s.w.close();}
  srv.close();console.log('app-review OK');process.exit(0);
 })().catch(e=>{console.error(e);process.exit(1)});

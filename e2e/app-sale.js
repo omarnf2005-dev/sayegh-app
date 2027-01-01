@@ -88,7 +88,7 @@ const fm=n=>Math.round(n).toLocaleString('en-US');
  // 6) البيع دون اتصال: العملية والإيصال، ثم الرقم بعد الإرسال
  s.w.__off=true;const cart={...S.emptyCart(),ids:[id.neck,id.ear],pay:'card',card:'  77-POS ',wg:{[id.neck]:9000},ok:true},want=S.salePayload(s.stored(),cart);
  await s.press(s.done());assert.ok(await until(()=>/يُعطى الرقم النهائي عند المزامنة/.test(s.text())),'the receipt, numbered at sync');
- const op=s.stored().outbox.at(-1);assert.match(op.payload.verify_token,/^[0-9a-f]{32}$/,'L.13.3b: the verification code');assert.deepEqual([op.type,op.payload],['sale',{...want,verify_token:op.payload.verify_token}]);
+ const op=s.stored().outbox.at(-1);assert.match(op.payload.verify_token,/^[0-9a-f]{32}$/,'L.13.3b: the verification code');assert.deepEqual([op.type,op.payload],['sale',{...want,verify_token:op.payload.verify_token,quote:op.payload.quote}]);{const q=op.payload.quote,inv=s.stored().invL.find(v=>v.op_id===op.op_id);assert.ok(q&&inv&&q.total===inv.total&&inv.lines.every(l=>q.lines[l.item.id].gp===l.gp&&q.lines[l.item.id].stamp===l.stamp),'H2: the receipt\'s figures ride with the sale');}
  assert.equal(s.stored().auL[0].det,`قلادة فينيسي، حلق دائري · ${fm(pN9.total+pEar.total)} د.ع · قبض مؤكد`);
  assert.ok(/عملية الجهاز 77-POS/.test(s.text())&&/فاتورة بيع/.test(s.text())&&s.text().includes(fm(pN9.total+pEar.total)),'the receipt');
  assert.equal(s.stored().invL[0].op_id,op.op_id,'the local invoice');

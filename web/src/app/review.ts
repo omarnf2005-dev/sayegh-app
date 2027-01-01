@@ -6,7 +6,7 @@ import type { RejInv } from '../client/index.ts';
 
 export type Rej = { t: number; type: string; status: string; msg?: string; key?: string; vars?: Readonly<Record<string, string | number>>; inv?: RejInv };
 export type Sl = { t: number; type: string; status: string; msg?: string; key?: string; vars?: Readonly<Record<string, string | number>> };
-export type Cf = { id: number; op_id?: string; reason: string; op: { type?: string }; t: number; status?: string };
+export type Cf = { id: number; op_id?: string; reason: string; op: { type?: string; no?: string; receipt?: number; server?: number }; t: number; status?: string };
 export const SL_SHOWN = 25;
 /** للمالك والبائع كما NAV في القديمة (القرار 9)، ومدير الفرع (BM.7). */
 export const canSee = (s: State): boolean => ['owner', 'seller', 'manager'].includes(s.auth?.user.role || '');
@@ -19,6 +19,9 @@ export const rejTag = (r: { status: string }): string => (r.status === 'conflict
 export const slTag = (r: { status: string }): string => (r.status === 'applied' ? t('review_m.3') : r.status === 'conflict' ? t('review_m.1') : t('review_m.4'));
 /** نوع العملية في التعارض بالعربية (القديمة تعرض الرمز الإنجليزي كما هو). */
 export const cfType = (c: Cf): string => label(String(c.op?.type || ''));
+/** H2: بيع حُفظ بمبلغ الإيصال وأسعار الخادم في وقت البيع تعطي غيره: سطر بالفاتورة والمبلغين. وغيره كما كان: النوع والسبب. */
+export const cfText = (c: Cf, fmt: (n: number) => string): string =>
+  c.reason === 'PRICE_DIFF' ? t('review_m.7', { no: String(c.op?.no || ''), a: fmt(Number(c.op?.receipt) || 0), b: fmt(Number(c.op?.server) || 0) }) : cfType(c) + ' · ' + c.reason;
 
 const same = (a: Rej, b: Rej) => a.t === b.t && a.type === b.type && a.status === b.status && (a.msg || '') === (b.msg || '');
 /** «تمت المراجعة» كما D.rej.splice(i,1): يحذف هذا السطر وحده من المشترك. موضعه i إن بقي فيه السطر نفسه، وإلا أول سطر بقيمه، لأن

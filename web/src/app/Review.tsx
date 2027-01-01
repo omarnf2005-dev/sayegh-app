@@ -9,7 +9,7 @@ import { dt, f, tm } from './format.ts';
 import { g } from './items.ts';
 import { cur } from './currency.ts';
 import { branchOnly } from './branches.ts';
-import { canSee, cfOf, seesCf, cfType, moreCf, rejOf, rejTag, resolve, reviewed, slOf, slTag, type Rej } from './review.ts';
+import { canSee, cfOf, seesCf, cfText, moreCf, rejOf, rejTag, resolve, reviewed, slOf, slTag, type Rej } from './review.ts';
 import { api } from './session.ts';
 import { changed, useStored } from './store-hook.ts';
 import { t } from '../i18n/t.ts';
@@ -56,7 +56,7 @@ export function Review() {
           {err ? <Alert tone="bad">{err}</Alert> : null}
           {cf.length ? <ul>{cf.map((c) => (
             <li key={c.id} data-cf={c.id} className={ROW}>
-              <div className="min-w-0 flex-1">{cfType(c)} · {c.reason}<p className="num text-[13px] text-muted">{dt(c.t)} {tm(c.t)}</p></div>
+              <div className="min-w-0 flex-1">{cfText(c, (n) => f(n) + ' ' + cu)}<p className="num text-[13px] text-muted">{dt(c.t)} {tm(c.t)}</p></div>
               <Button className="min-h-[44px]" disabled={busy} onClick={() => void run(() => resolve(localStorage, api, c.id))}>{t('review.10')}</Button>
             </li>
           ))}</ul> : <p className="py-2 text-[13px] text-muted">{t('review.11')}</p>}

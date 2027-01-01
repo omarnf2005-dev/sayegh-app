@@ -484,7 +484,14 @@ const saleState = (over = {}) => ({
 // INV.6: الفاتورة المحلية تحمل أيضاً طريقة العرض وبيانات البطاقة والفرع للطباعة، وليست في القديمة؛ تُفحص وحدها (extras).
 const strip = (inv) => { const { op_id, t, print_mode, card_bank, card_last4, branch_id, verify_token, ...rest } = inv; return rest; };
 // L.13.3b: the receipt's verification code is new in the payload and the local invoice (core.js had none): the same 32-hex code in both
-const noVt = (op, inv) => { const { verify_token, ...payload } = op.payload; assert.match(verify_token, /^[0-9a-f]{32}$/); assert.equal(inv.verify_token, verify_token, 'the local invoice prints the code it sent'); return payload; };
+// H2: and what the receipt was priced with (quote), which the old interface did not send: its total and each line's gram price and stamp are the local invoice's
+const noVt = (op, inv) => {
+  const { verify_token, quote, ...payload } = op.payload; assert.match(verify_token, /^[0-9a-f]{32}$/); assert.equal(inv.verify_token, verify_token, 'the local invoice prints the code it sent');
+  assert.equal(!!quote, op.type === 'sale', 'a sale carries its quote, a scrap sheet none');
+  if (quote) assert.equal(quote.total, inv.total);
+  if (quote) assert.deepEqual(inv.lines.map((l) => [quote.lines[l.item.id].gp, quote.lines[l.item.id].stamp]), inv.lines.map((l) => [l.gp, l.stamp]));
+  return payload;
+};
 const extras = (inv) => [inv.print_mode, inv.card_bank, inv.card_last4, inv.branch_id];
 const oldSet = (dom, s) => ev(dom, `syncing=true;D.auth.user.name=${JSON.stringify(s.auth.user.name)};D.items=${JSON.stringify(s.items)};D.prices=${JSON.stringify(s.prices)};D.ptk=${JSON.stringify(s.ptk)};D.wages=${JSON.stringify(s.wages)};D.st=${JSON.stringify(s.st)};D.outbox=[];D.invL=[];D.auL=[]`);
 const newStorage = (s) => memStorage({ [C.KEY]: JSON.stringify({ ...C.defaults(), ...s }) });
