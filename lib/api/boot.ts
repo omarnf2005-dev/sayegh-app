@@ -12,6 +12,7 @@ import * as payments from '../domain/payments.ts';
 import * as pricesMod from '../domain/prices.ts';
 import * as msgs from '../domain/messages.ts';
 import { pruneGuard } from '../auth/guard.ts'; // FX.5b: حذف عدّادات الدخول القديمة
+import { sizeCheck } from '../db/size.ts'; // M1: حجم القاعدة مقابل حدّ الباقة
 import * as snapshots from '../domain/snapshots.ts';
 import { archiveMonths } from '../domain/archive.ts'; // routes.archiveMonths في server.js كانت إعادة تصدير لهذه الدالة نفسها
 import { loadSecret } from '../auth/token.ts';
@@ -64,6 +65,8 @@ async function run() {
   tk(); setInterval(() => background(tk), 10 * 60e3).unref(); // BK.1: المهام الخلفية تتخطّى دورتها أثناء الصيانة
   const sn = () => snapshots.takeDailySnapshots(db).catch((e?: any) => console.error('[لقطة يومية] فشل:', e.message)); // P5-S1.2: rev 1 لكل متجر مرة في اليوم (يوم بغداد منذ P5-S2.1)
   sn(); setInterval(() => background(sn), 3600e3).unref();
+  const sz = () => sizeCheck(db).catch((e?: any) => console.error('[db-size]', e.message)); // M1: سطر في السجل كل ساعة حين يقترب الحجم من الحدّ
+  sz(); setInterval(() => background(sz), 3600e3).unref();
   const ps = () => pricesMod.syncAll(db).catch((e?: any) => console.error('[أسعار] فشل:', e.message)); // جلب أسعار IQWealth للمتاجر المفعَّلة (يحترم الفاصل والحد اليومي)
   setTimeout(() => background(ps), 5000).unref(); setInterval(() => background(ps), 5 * 60e3).unref();
   return { db, app: createApp(db), close: opened.close }; // L14: close ends the PostgreSQL pool (nothing to end on SQLite)
