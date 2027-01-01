@@ -9,6 +9,8 @@ import { optInt } from '../../../validate.js';
 import { clientOf } from '../../db/client-of.ts';
 import { branchScope } from '../http.ts';
 
+const isPlain = (v: any): boolean => v !== null && typeof v === 'object' && !Array.isArray(v);
+
 function register(R?: any, { db, need }: any = {}) {
   // @ts-expect-error TS6133: q وb غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)
   R('GET', '/state', async (q?: any, b?: any, a?: any) => {
@@ -40,7 +42,8 @@ function register(R?: any, { db, need }: any = {}) {
   R('POST', '/sync/push', async (q?: any, body?: any, a?: any) => {
     need(Array.isArray(body.ops) && body.ops.length <= 200, 'ops مطلوبة (حتى 200)');
     const results = []; // بالتسلسل وبالترتيب نفسه (لا Promise.all): كل عملية تكتمل قبل التالية
-    for (const op of body.ops) results.push(await applyOp(db, { store: a.store_id, user: a }, { ...op, device: body.device }));
+    const device = typeof body.device === 'string' ? body.device : undefined; // M6: جهاز ليس نصاً لا يصل إلى عمود device
+    for (const op of body.ops) results.push(await applyOp(db, { store: a.store_id, user: a }, { ...(isPlain(op) ? op : {}), device })); // M6: عنصر ليس كائناً يُرفض بمعرّف غير صالح لا 500
     return { results, cursor: (await clientOf(db).one('SELECT COALESCE(MAX(cursor),0) c FROM changes WHERE store_id=?', [a.store_id]) as any).c };
   });
   // @ts-expect-error TS6133: q وb غير مستعمل في المعالج، كما كان في server.js (لا تغيير في النقل)

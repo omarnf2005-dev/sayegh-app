@@ -18,12 +18,15 @@ import { changed, hasRead, useStored } from './store-hook.ts';
 import { requestSync } from './useSync.ts';
 import { useCur } from './currency.ts';
 import { t } from '../i18n/t.ts';
+import { useReadPhase } from './read-state.ts';
+import { Skeleton } from '../ui/Skeleton.tsx';
 
 const IN = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3.5 text-ink';
 
 export function Exchange() {
   const CUR = useCur();
   const s = useStored(), role = s.auth?.user.role, sid = s.auth?.store_id || '';
+  const phase = useReadPhase(s); // U1: هيكل حتى أول قراءة، لا أصفار
   const pct = Number((s.st as { scrap_pct?: number } | undefined)?.scrap_pct) || 93, usd = Number((s.st as { aml_usd?: number } | undefined)?.aml_usd);
   // السعر المقترح يتبع سعر اليوم ما لم يكتب البائع سعراً (null)، فيظهر حين تصل الأسعار بعد فتح الشاشة.
   const [w, setW] = useState(''), [k, setK] = useState(21), [typed, setTyped] = useState<string | null>(null);
@@ -47,6 +50,7 @@ export function Exchange() {
       <SaleTabs at="exchange" />
       <h1 className="text-screen font-extrabold no-print">{t('exch.3')}</h1>
       <Alert>{t('exch.4')}</Alert>
+      {phase === 'loading' ? <Skeleton kind="list" /> : <>
       {!hasRead(s) ? <Alert tone="warn">{t('exch.5')}</Alert> : null}
       {done ? <Receipt inv={done.inv} onClose={() => navigate('/sale')} closeLabel={t('exch.6')} /> : (
         <section aria-label={t('exch.7')} className="flex max-w-[640px] flex-col gap-3 rounded-[14px] border border-line bg-card p-4">
@@ -93,6 +97,7 @@ export function Exchange() {
           <Button write tone="primary" disabled={!ok || !!problem} aria-describedby={problem ? 'ex_why' : undefined} onClick={buy} className="min-h-[52px] self-start text-[17px]">{t('exch.23')}</Button>
         </section>
       )}
+      </>}
     </AppShell>
   );
 }

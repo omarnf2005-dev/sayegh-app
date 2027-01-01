@@ -47,15 +47,10 @@ export function langOf(ls: Pick<Storage, 'getItem'>): Lang {
   return v === 'ckb' ? 'ckb' : 'ar';
 }
 
-// L.12.1: خط Tajawal بلا حروف السورانية (ە ڕ ڵ ێ ۆ گ چ ژ ی ک)، فالكردية بخط Noto Sans Arabic من مضيف Tajawal نفسه وبأوزانه المستعملة،
-// يُحمَّل حين تُختار الكردية وحدها فلا يحمّل مستعمل العربية شيئاً جديداً. ويطبّقه index.css على :root:lang(ckb)، وعامل الخدمة يخزّنه.
-export const CKB_FONT = 'https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;700;800&display=swap';
-export function ckbFont(doc: Document): void {
-  if (doc.querySelector('link[data-ckb-font]')) return;
-  const l = doc.createElement('link');
-  l.rel = 'stylesheet'; l.href = CKB_FONT; l.dataset.ckbFont = '';
-  doc.head.appendChild(l);
-}
+// L.12.1: خط Tajawal بلا حروف السورانية (ە ڕ ڵ ێ ۆ گ چ ژ ی ک)، فالكردية بخط Noto Sans Arabic يطبّقه index.css على :root:lang(ckb).
+// ومنذ U-fonts الخط من خادم التطبيق (web/src/fonts/fonts.css)، والمتصفح لا يحمّله إلا حين يُستعمل، فلا يحمّل مستعمل العربية شيئاً
+// جديداً ولا حاجة إلى رابط يُضاف. ckbFont باقية بلا عمل لمن يستدعيها.
+export function ckbFont(doc: Document): void { void doc; }
 
 /** يضبط اللغة ويحمّل قاموسها وخطها (للاختبارات ولبدء التشغيل). */
 export async function useLang(l: Lang, doc?: Document): Promise<void> {

@@ -117,3 +117,19 @@ test('openDb refuses with its message and closes the connection: unreachable ser
     assert.equal((await admin`SELECT count(*)::int AS c FROM pg_stat_activity WHERE datname = ${name} AND pid <> pg_backend_pid() AND application_name <> 'psql' AND backend_type = 'client backend' AND usename <> ${(await admin`SELECT current_user AS u`)[0].u}`)[0].c, 0);
   });
 });
+
+test('ENG-M2: openDb sets statement, lock and idle-in-transaction timeouts on its sessions, and an explicit pool size; env overrides them', async () => {
+  const { poolOptions } = require('../lib/db/open.ts');
+  const d = poolOptions({});
+  assert.deepEqual([d.max, d.connection.statement_timeout, d.connection.lock_timeout, d.connection.idle_in_transaction_session_timeout], [10, '30000', '10000', '60000']);
+  const e = poolOptions({ PG_POOL_MAX: '6', PG_STATEMENT_TIMEOUT_MS: '5000', PG_LOCK_TIMEOUT_MS: 'x', PG_IDLE_TX_TIMEOUT_MS: '-1' });
+  assert.deepEqual([e.max, e.connection.statement_timeout, e.connection.lock_timeout, e.connection.idle_in_transaction_session_timeout], [6, '5000', '10000', '60000'], 'invalid values keep the defaults');
+  await withDb(async ({ name }) => {
+    const o = await openDb({ APP_DATABASE_URL: urlOf(name), PG_STATEMENT_TIMEOUT_MS: '700' });
+    try {
+      const c = clientOf(o.db);
+      assert.deepEqual({ ...(await c.one("SELECT current_setting('statement_timeout') s, current_setting('lock_timeout') l, current_setting('idle_in_transaction_session_timeout') i")) }, { s: '700ms', l: '10s', i: '1min' });
+      assert.equal((await caught(c.one('SELECT pg_sleep(2)'))).code, '57014', 'a statement over the timeout is cancelled');
+    } finally { await o.close(); }
+  });
+});

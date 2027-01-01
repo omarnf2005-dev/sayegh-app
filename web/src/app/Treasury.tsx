@@ -12,6 +12,8 @@ import { g, mq } from './items.ts';
 import { hasRead, useStored } from './store-hook.ts';
 import { useCur } from './currency.ts';
 import { t } from '../i18n/t.ts';
+import { useReadPhase } from './read-state.ts';
+import { Skeleton } from '../ui/Skeleton.tsx';
 
 const CARD = 'rounded-[14px] border border-line bg-card p-4';
 const TD = 'num border-b border-line px-2.5 py-2';
@@ -43,6 +45,7 @@ function Table({ title, rows, carat }: { title: string; rows: (Worth & { key: st
 export function Treasury() {
   const CUR = useCur();
   const s = useStored();
+  const phase = useReadPhase(s); // U1: هيكل حتى أول قراءة، لا أصفار
   const role = s.auth?.user.role, owner = role === 'owner';
   if (role !== 'owner' && role !== 'accountant') return <AppShell section="home"><h1 className="text-screen font-extrabold">{t('treasury.10')}</h1><Alert>{t('treasury.11')}</Alert></AppShell>;
   const tr = treasury(s), alert = priceAlert(s), pt = typeof s.pt === 'number' ? s.pt : 0;
@@ -52,6 +55,7 @@ export function Treasury() {
   return (
     <AppShell section="home">
       <h1 className="text-screen font-extrabold">{t('treasury.12')}</h1>
+      {phase === 'loading' ? <Skeleton kind="list" /> : <>
       {!hasRead(s) ? <Alert tone="warn">{t('treasury.13')}</Alert> : null}
       {alert === 'missing'
         ? <Alert tone="bad">{t('treasury.14')}{owner ? <> — <Link to="/prices">{t('treasury.15')}</Link></> : t('treasury.16')}</Alert>
@@ -66,6 +70,7 @@ export function Treasury() {
       <Table title={t('treasury.26')} rows={treasuryBy(s, 'k')} carat />
       <Table title={t('treasury.27')} rows={treasuryBy(s, 'origin')} carat={false} />
       <p className="text-[13px] text-muted">{t('treasury.28')}{pt ? dt(pt) + ' ' + tm(pt) : '—'}).</p>
+      </>}
     </AppShell>
   );
 }

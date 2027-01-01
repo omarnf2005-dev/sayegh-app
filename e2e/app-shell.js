@@ -25,7 +25,7 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  const ku=await load('/app/login',w=>{w.localStorage.setItem('dhahab_lang','ckb')});
  assert.equal(ku.window.document.documentElement.lang,'ckb');assert.equal(ku.window.document.documentElement.dir,'rtl');
  assert.equal(h1(ku),'چوونەژوورەوە','the Kurdish sign-in title (L.12.1)');
- assert.ok(ku.window.document.querySelector('link[data-ckb-font][href*="Noto+Sans+Arabic"]'),'the Kurdish font is loaded');ku.window.close();
+ assert.ok(!ku.window.document.querySelector('link[href*="fonts.googleapis"]'),'U-fonts: the Kurdish font is the app\'s own (:root:lang(ckb) in index.css), no Google link');ku.window.close();
  // 2) رابط مباشر إلى شاشة غير موجودة: الصفحة نفسها، والموجّه يعرض «غير موجودة»
  const nf=await load('/app/no-such/screen');const w=nf.window;
  assert.equal(h1(nf),'الصفحة غير موجودة');
