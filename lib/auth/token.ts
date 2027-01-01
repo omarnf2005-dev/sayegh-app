@@ -40,4 +40,4 @@ const sessionLive = (row?: any, tok?: any) => {
   const sv = Number.isSafeInteger(tok && tok.sv) ? tok.sv : 0;
   return sv === Number(row.sess_ver || 0) || (typeof row.sess_keep === 'string' && !!row.sess_keep && tok && tok.sid === row.sess_keep);
 };
-export { secretKey, loadSecret, makeToken, readToken, sessionLive };
+export { secretKey, loadSecret, makeToken, readToken, sessionLive, SESSION_MS };
