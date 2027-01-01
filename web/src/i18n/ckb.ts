@@ -270,6 +270,7 @@ export const ckb: Readonly<Partial<Record<Key, string>>> = {
   'sale_m.23': 'نرخی گرام وەک ژمارەیەکی تەواو بێ کەرت بنووسە',
   'sale_m.24': 'نرخی گرام دروست نییە',
   'sale_m.25': '{v0}گ عەیار {k} · {v2} {IQD}',
+  'sale_m.26': 'سەرەتا کڕینی زێڕی شکاو بە نرخێکی زیاتر لە نرخی فرۆشگا پشتڕاست بکەرەوە', // L8
   // L.12.3: المخزون والقطعة وإضافتها والملصقات والقيم المخزّنة (مسودة، للمراجعة في docs/review/ckb-L12.3.md)
   'lbl.sample': 'لیبڵی تاقیکاری',
   'lbl.size_72x10': 'کلکی مشک 72×10 ملم',
@@ -424,6 +425,7 @@ export const ckb: Readonly<Partial<Record<Key, string>>> = {
   'val.audit.status_change': 'گۆڕینی دۆخ',
   'val.audit.compliance_alert': 'ئاگاداریی پابەندبوون',
   'val.audit.tag_alert': 'ئاگاداریی مۆر',
+  'val.audit.scrap_price_alert': 'ئاگاداریی نرخی زێڕی شکاو', // L8: awaits the owner's yes (not in the approved list)
   'val.audit.conflict_resolve': 'چارەسەری ناکۆکی',
   'val.audit.supplier_payment': 'پارەدانی دابینکەر',
   'val.audit.whatsapp': 'نامەی واتساپ',
@@ -1125,6 +1127,8 @@ export const ckb: Readonly<Partial<Record<Key, string>>> = {
   'exch.21': 'تێدەگەم و دەمەوێت تەواوی بکەم',
   'exch.22': 'پشتڕاستکردنەوەی پێدانی نرخەکە بە نەختینە بە کڕیار لە هەمان دانیشتندا',
   'exch.23': 'تەواوکردنی کڕینی زێڕی شکاو',
+  // L8 (قرار المالك «2أ» ونصوصه «أوافق» 2027-01-01)
+  'exch.24': 'ئەو نرخی گرامەی نووسیوتە لە نرخی کڕینی زێڕی شکاوی فرۆشگا بۆ عەیاری {k} زیاترە ({v0} {IQD} بۆ گرام). دەتوانیت کڕینەکە تەواو بکەیت، و لە تۆماری وردبینیدا تۆمار دەکرێت.',
   'retpanel.1': 'دەگەڕێندرێتەوە',
   'retpanel.2': 'بە نەختینە، و',
   'retpanel.3': 'پارچە دەگەڕێنەوە بۆ کۆگا. گەڕاندنەوە دوای پەسەندکردن هەڵناوەشێتەوە.',
