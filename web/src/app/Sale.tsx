@@ -7,6 +7,7 @@
 // الإيصال. ومنذ M3.4.2 «ربط بزبون» (المحفوظون وزبون جديد كما quickCu) وحقلا الهوية فوق الحد (إلزاميان مع aml_enforce، واختياريان بدونه، القرار 5). وإضافة قطعة أو إزالتها أو تعديل أجرتها يرفع تأكيد القبض لأن المبلغ تغيّر، والدفع ورقم العملية لا يرفعانه. والسلة في الذاكرة (cart.ts، القرار 7).
 // والاستبدال (منذ M3.4.3) والفواتير (منذ M3.4.4) تبويبان في SaleTabs.
 // وموافقة المالك الصريحة 2026-12-24: تنبيه على كل قطعة غير موسومة في الفاتورة، وتأكيد صريح قبل «إتمام البيع» يُرفع حين تتغيّر القطع، والبيع المؤكَّد يُسجَّل attempt.log من نوع unstamped.
+// U5 (تقرير التصميم م4 وم5): الصف كله يضيف القطعة (إلا الممنوعة والتي في الفاتورة، فلا تُسجَّل محاولة بيع بضغطة عابرة)، وزر «إضافة» ثانوي فيبقى الذهبي الممتلئ لـ«إتمام البيع»، ورمز القطعة آخر أربعة أحرف منه والرمز كاملاً عند المرور عليه.
 import { useState } from 'react';
 import { Alert } from '../ui/Alert.tsx';
 import { Button } from '../ui/Button.tsx';
@@ -112,16 +113,16 @@ export function Sale() {
             {found.length ? found.map((i) => {
               const p = pickProblem(i), price = expected(s, i), inCart = c.ids.includes(i.id);
               return (
-                <li key={i.id} data-id={i.id} className="flex items-center gap-3 border-b border-line py-3 last:border-0">
+                <li key={i.id} data-id={i.id} onClick={p || inCart ? undefined : () => add(i)} className={'flex items-center gap-3 border-b border-line py-3 last:border-0' + (p || inCart ? '' : ' cursor-pointer')}>
                   <div className="min-w-0 flex-1">
                     <div className="font-extrabold">{i.name}</div>
-                    <div className="text-[13px] text-muted num">{g(i.w)} {t('sale.16')}{mq(s, i.w)} {t('sale.17')} {i.k} · {i.origin} · {i.barcode}</div>
+                    <div className="text-[13px] text-muted num">{g(i.w)} {t('sale.16')}{mq(s, i.w)} {t('sale.17')} {i.k} · {i.origin}{i.barcode ? <> · <span title={i.barcode}>…{i.barcode.slice(-4)}</span></> : null}</div>
                     {p ? <div className="text-[13px] font-bold text-bad">{p.kind === 'mixed' ? t('sale.18') : t('sale.19') + ' ' + (i.note || i.status)}</div> : null}
                   </div>
                   {p ? <span className={TAG + ' border-gold text-gold-ink'}>{vlabel(i.status)}</span> : (
                     <>
                       <div className="text-end"><div className="font-extrabold num">{price ? f(price.total) : <span className="text-warn">{t('sale.20')}</span>}</div><div className="text-[13px] text-muted">{inCart ? t('sale.21') : t('sale.22')}</div></div>
-                      {inCart ? <span className={TAG + ' border-ok text-ok'}>{t('sale.23')}</span> : <Button tone="primary" className="min-h-[40px]" onClick={() => add(i)}>{t('sale.24')}</Button>}
+                      {inCart ? <span className={TAG + ' border-ok text-ok'}>{t('sale.23')}</span> : <Button className="min-h-[40px]" onClick={(e) => { e.stopPropagation(); add(i); }}>{t('sale.24')}</Button>}
                     </>
                   )}
                 </li>
@@ -167,7 +168,7 @@ export function Sale() {
           {c.ids.length ? (
             <>
               <button type="button" onClick={() => setMore(true)} className="min-h-[46px] rounded-ctl border border-dashed border-line px-4 text-start font-bold md:hidden">{t('sale.47')}</button>
-              <div className="sticky bottom-[76px] flex flex-col gap-2.5 bg-card md:static">
+              <div className="sticky bottom-[var(--nav-h)] flex flex-col gap-2.5 bg-card md:static">
                 <div className="flex justify-between border-t border-dashed border-line pt-2 text-[24px] font-extrabold text-gold-ink"><span>{t('sale.48')}</span><span className="num">{f(total)} {CUR}</span></div>
                 <div role="group" aria-label={t('sale.49')} className="grid grid-cols-2 gap-2">
                   <Button tone={c.pay === 'cash' ? 'primary' : 'plain'} aria-pressed={c.pay === 'cash'} onClick={() => setC((x) => ({ ...x, pay: 'cash' }))}>{t('sale.50')}</Button>
@@ -257,7 +258,7 @@ export function Sale() {
         </section>
         {more && c.ids.length ? (
           // U2 (ع3): على الهاتف وأثناء «+ إضافة قطعة أخرى» شريط ثابت فوق شريط التنقل بعدد القطع والإجمالي وزر يعيد الفاتورة، فلا تمرير
-          <div id="sl_bar" className="fixed inset-x-0 bottom-[76px] z-20 flex items-center gap-3 border-t border-line bg-card px-4 py-2.5 md:hidden">
+          <div id="sl_bar" className="fixed inset-x-0 bottom-[var(--nav-h)] z-20 flex items-center gap-3 border-t border-line bg-card px-4 py-2.5 md:hidden">
             <span className="flex-1 font-extrabold"><span className="num">{c.ids.length}</span> {t('sale.27')} · <span className="num text-gold-ink">{f(total)} {CUR}</span></span>
             <Button tone="primary" className="min-h-[44px]" onClick={() => { setMore(false); scrollTo({ top: 0 }); }}>{t('sale.show_inv')}</Button>
           </div>

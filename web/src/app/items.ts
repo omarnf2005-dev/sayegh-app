@@ -11,6 +11,8 @@ export type Item = {
 };
 /** الحالات كما ST وBLK وOWNED في core.js. */
 export const STATUSES = ['جديد', 'كسر', 'أمانة', 'محجوزة', 'عند الورشة'];
+/** The usual status of a piece in the store (`STATUSES[0]`): U5 shows no tag for it, only for the exceptions. */
+export const FRESH = STATUSES[0];
 export const BLOCKED = ['أمانة', 'محجوزة', 'عند الورشة', 'مُسلَّمة'];
 export const OWNED = ['جديد', 'كسر', 'محجوزة', 'عند الورشة'];
 export const SCRAP = 'كسر', UNKNOWN = 'غير محدد';

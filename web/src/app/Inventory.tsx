@@ -12,7 +12,7 @@ import { AppShell } from './AppShell.tsx';
 import { ItemPanel } from './ItemPanel.tsx';
 import { AddItem } from './AddItem.tsx';
 import { CAR, f } from './format.ts';
-import { counts, expected, filterItems, g, items, mq, mithqal, SCRAP, STATUSES, totals, UNKNOWN, type Filter, type Item } from './items.ts';
+import { counts, expected, filterItems, FRESH, g, items, mq, mithqal, SCRAP, STATUSES, totals, UNKNOWN, type Filter, type Item } from './items.ts';
 import { changed, hasRead, useStored } from './store-hook.ts';
 import { setJob } from '../labels/job.ts';
 import { labelsOf } from '../labels/state.ts';
@@ -35,10 +35,12 @@ const TAG = 'inline-flex whitespace-nowrap rounded-full border bg-card px-2.5 te
 const SEL = 'min-h-[46px] w-full rounded-ctl border border-line bg-bg px-3 text-ink';
 const weight = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 
+// U5 (تقرير التصميم م7): رقاقة للاستثناءات وحدها (محجوزة، عند الورشة، كسر، أمانة، غير موسومة)، فـ«جديد» حال القطعة العادية بلا رقاقة.
+// وم6: على الهاتف «إضافة قطعة» في الأعلى والروابط الثانوية (الورشة والموردون والفروع والاستيراد) خلف «المزيد»، والرقائق صف واحد يُمرَّر.
 function Status({ i }: { i: Item }) {
   return (
     <span className="flex flex-wrap gap-1">
-      <span className={TAG + ' ' + (TONE[i.status] ?? 'border-line text-muted')}>{vlabel(i.status)}</span>
+      {i.status === FRESH ? null : <span className={TAG + ' ' + (TONE[i.status] ?? 'border-line text-muted')}>{vlabel(i.status)}</span>}
       {i.stamped ? null : <span className={TAG + ' border-warn text-warn'}>{t('inv.1')}</span>}
     </span>
   );
@@ -49,6 +51,7 @@ export function Inventory() {
   const phase = useReadPhase(s); // U1: هيكل حتى أول قراءة، لا أصفار
   const role = s.auth?.user.role, owner = role === 'owner';
   const [q, setQ] = useState(''), [k, setK] = useState(''), [o, setO] = useState(''), [st, setSt] = useState(''), [unstamped, setUnstamped] = useState(() => new URLSearchParams(location.search).get('f') === 'unstamped');
+  const [links, setLinks] = useState(false);
   const [shown, setShown] = useState(PAGE), [more, setMore] = useState(false), [sel, setSel] = useState(() => new URLSearchParams(location.search).get('id') || ''), [adding, setAdding] = useState(() => new URLSearchParams(location.search).get('add') === '1'), [added, setAdded] = useState<{ text: string; id: string } | null>(null);
   const [picks, setPicks] = useState<string[]>([]);
   const all = items(s);
@@ -69,7 +72,7 @@ export function Inventory() {
   );
   const reset = () => setShown(PAGE);
   const set = (fn: (v: string) => void) => (v: string) => { fn(v); reset(); };
-  const chip = (on: boolean) => 'inline-flex min-h-[36px] items-center rounded-full border px-3 text-[13px] font-bold ' + (on ? 'border-gold bg-gold/20 text-ink' : 'border-line bg-card text-muted');
+  const chip = (on: boolean) => 'inline-flex min-h-[36px] shrink-0 items-center whitespace-nowrap rounded-full border px-3 text-[13px] font-bold ' + (on ? 'border-gold bg-gold/20 text-ink' : 'border-line bg-card text-muted');
   const lab = labelsOf(localStorage), labels = lab.settings.on && role !== 'accountant';
   const unprinted = list.filter((i) => !lab.printed[i.id]), sid = s.auth?.store_id || '';
   const toPrint = (ids: string[]) => { setJob(sid, { ids, test: false, back: '/inventory' }); navigate('/labels/print'); };
@@ -85,10 +88,13 @@ export function Inventory() {
           <p className="text-[13px] text-muted num">{phase === 'loading' ? <span aria-hidden="true" className="skel inline-block h-3 w-40" /> : <>{tot.n.toLocaleString('en-US')} {t('inv.5')} {weight(tot.w)} {t('inv.6')} {weight(tot.w / mqg)} {t('inv.7')}</>}</p>
         </div>
         {role !== 'accountant' && hasRead(s) ? <Button tone="primary" aria-expanded={adding} aria-controls="ai_f" onClick={() => { setAdding(!adding); setAdded(null); }}>{t('inv.8')}</Button> : null}
-        {owner || role === 'accountant' ? <Link to="/workshop" className="inline-flex min-h-[46px] items-center rounded-ctl border border-line bg-card px-5 font-bold text-ink no-underline">{t('inv.9')}</Link> : null}
-        {owner || role === 'accountant' ? <Link to="/suppliers" className="inline-flex min-h-[46px] items-center rounded-ctl border border-line bg-card px-5 font-bold text-ink no-underline">{t('inv.10')}</Link> : null}
-        {owner ? <Link to="/branches" className="inline-flex min-h-[46px] items-center rounded-ctl border border-line bg-card px-5 font-bold text-ink no-underline">{t('inv.11')}</Link> : null}
-        {owner ? <Link to="/import" className="inline-flex min-h-[46px] items-center rounded-ctl border border-line bg-card px-5 font-bold text-ink no-underline">{t('inv.12')}</Link> : null}
+        {owner || role === 'accountant' ? <button type="button" aria-expanded={links} aria-controls="inv_links" onClick={() => setLinks(!links)} className="min-h-[46px] rounded-ctl border border-line bg-card px-4 font-bold md:hidden">{t('nav.more')}</button> : null}
+        <div id="inv_links" className={(links ? 'flex' : 'hidden') + ' w-full flex-wrap gap-2.5 md:contents'}>
+          {owner || role === 'accountant' ? <Link to="/workshop" className="inline-flex min-h-[46px] items-center rounded-ctl border border-line bg-card px-5 font-bold text-ink no-underline">{t('inv.9')}</Link> : null}
+          {owner || role === 'accountant' ? <Link to="/suppliers" className="inline-flex min-h-[46px] items-center rounded-ctl border border-line bg-card px-5 font-bold text-ink no-underline">{t('inv.10')}</Link> : null}
+          {owner ? <Link to="/branches" className="inline-flex min-h-[46px] items-center rounded-ctl border border-line bg-card px-5 font-bold text-ink no-underline">{t('inv.11')}</Link> : null}
+          {owner ? <Link to="/import" className="inline-flex min-h-[46px] items-center rounded-ctl border border-line bg-card px-5 font-bold text-ink no-underline">{t('inv.12')}</Link> : null}
+        </div>
       </div>
       {adding && role !== 'accountant' && hasRead(s) ? <AddItem onDone={(text, id) => { setAdding(false); setAdded({ text, id }); reset(); }} /> : null}
       {added ? <Alert tone="ok">{added.text}{labels ? <> · <button type="button" id="inv_lbl_new" onClick={() => toPrint([added.id])} className="font-bold underline">{t('inv.13')}</button></> : null}</Alert> : null}
@@ -126,7 +132,7 @@ export function Inventory() {
             {picks.length ? <button type="button" onClick={() => setPicks([])} className="text-[13px] text-gold-ink underline">{t('inv.32')}</button> : null}
           </div>
         ) : null}
-        <div role="group" aria-label={t('inv.33')} className="flex flex-wrap gap-1.5">
+        <div role="group" aria-label={t('inv.33')} className="flex gap-1.5 overflow-x-auto max-md:pb-1 md:flex-wrap">
           <button type="button" aria-pressed={!st && !unstamped} onClick={() => { setSt(''); setUnstamped(false); reset(); }} className={chip(!st && !unstamped)}>{t('inv.34')} {all.length}</button>
           {STATUSES.filter((x) => c.status[x]).map((x) => (
             <button key={x} type="button" aria-pressed={st === x} onClick={() => set(setSt)(st === x ? '' : x)} className={chip(st === x)}>{x} {c.status[x]}</button>
