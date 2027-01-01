@@ -66,3 +66,15 @@ export async function hitRate(db: any, key: string, rule: Rate, now: number): Pr
   const r: any = await clientOf(db).one('INSERT INTO login_guard(k,fails,locks,lock_until,t) VALUES(?,1,0,0,?) ON CONFLICT(k) DO UPDATE SET fails = CASE WHEN login_guard.t <= ? THEN 1 ELSE login_guard.fails + 1 END, t = CASE WHEN login_guard.t <= ? THEN excluded.t ELSE login_guard.t END RETURNING fails, t', ['rl:' + key, now, edge, edge]);
   return Number(r.fails) > rule.max ? Math.max(1, Number(r.t) + rule.win - now) : 0;
 }
+
+// L2 (المراجعة الهندسية 2027-01-01): جلسة خرج صاحبها من جهاز واحد. سطر في login_guard بمفتاح «rev:<معرّف الجلسة>»، وlock_until
+// آخر عمر الرمز، فلا تقبل الجلسة بعده وإن كان الرمز صحيحاً، وبقية جلسات المستخدم على أجهزته الأخرى كما هي. ويمسحه pruneGuard بعد انتهائه
+// بيوم كبقية السطور. ومعرّف الجلسة عشوائي (newSid)، فالمفتاح لا يحمل بيانات شخصية
+export const revKey = (sid: string): string => 'rev:' + sid;
+export async function revokeSession(db: any, sid: string, until: number, now: number = Date.now()): Promise<void> {
+  await clientOf(db).run('INSERT INTO login_guard(k,fails,locks,lock_until,t) VALUES(?,0,0,?,?) ON CONFLICT(k) DO UPDATE SET lock_until=excluded.lock_until, t=excluded.t', [revKey(sid), until, now]);
+}
+export async function isRevoked(db: any, sid: unknown, now: number = Date.now()): Promise<boolean> {
+  if (typeof sid !== 'string' || !sid) return false;
+  return !!(await clientOf(db).one('SELECT 1 AS x FROM login_guard WHERE k=? AND lock_until>?', [revKey(sid), now]));
+}

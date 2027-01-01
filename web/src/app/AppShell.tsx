@@ -22,6 +22,7 @@ import { Reaccept } from './Reaccept.tsx';
 import { Bell, NoticeBanner } from './NoticeBar.tsx';
 import { t } from '../i18n/t.ts';
 import { infoOf } from '../invoice/info.ts';
+import { api } from './session.ts';
 
 /** M3.2.5: قفل التطبيق كما lockScreen وunlockApp وbump في mods1.js: بعد خمس دقائق بلا نقر ولا كتابة ولا لمس، إن كان للجهاز رمز (pinh)
  * والجلسة قائمة، تغطّي الشاشةَ نافذةٌ تطلب الرمز. والقفل لا يُحفظ (كما القديمة: إعادة التحميل تفتحه)، فهو لراحة صاحب الجهاز لا للحماية. */
@@ -113,6 +114,8 @@ export function AppShell({ section, children }: { section: string; children: Rea
   const logout = () => {
     const n = mine(s).length;
     if (n && !confirm(t('shell.logout_confirm', { n }))) return;
+    // L2: الخروج ينهي الجلسة في الخادم أيضاً، ما دام الاتصال قائماً. الرمز يُقرأ عند الطلب، قبل المسح؛ ودون اتصال يبقى الخروج على الجهاز كما كان
+    void api('POST', '/auth/logout', {}).catch(() => { /* دون اتصال أو جلسة منتهية: الخروج على الجهاز وحده */ });
     applyLogout(localStorage); changed(); // H4: الخروج يمسح بيانات المتجر، والطابور يبقى
   };
   // M3.9.6: والضغط في المحاكاة يوقفها ثم يفحص ويزامن، كـ netClick في core.js

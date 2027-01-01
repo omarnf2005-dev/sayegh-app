@@ -293,8 +293,9 @@ export default (A?: any) => {
       await insertScoped(c.tx, insSql, [it.id, c.store, String(it.name).trim().slice(0, 80), it.w, it.k, it.origin, it.stamped ? 1 : 0, it.stamp_no || null, it.barcode || 'GD' + it.id.slice(0, 8), 'من ' + po.no, c.t, JSON.stringify({ metal, extra: ex, total: metal + ex, src: 'po', ref: po.no }), c.t, branch], 'معرّف قطعة غير صالح أو مكرر');
       await chg(c.db, c.store, 'item', itemOut(await getItem(c.db, c.store, it.id, c.tx)), c.tx);
     }
-    await c.tx.run('INSERT INTO po_receipts(id,store_id,po_id,t,by,w_total,value_iqd,extra_iqd,unstamped,pieces,closing,detail,note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      ['rc-' + c.op.op_id, c.store, po.id, c.t, c.user, r3(w_total), value, extraSum, unstamped, items.length, closing ? 1 : 0, JSON.stringify({ lines: got, over }), String(p.note || '').slice(0, 200)]);
+    // L12: وكذلك معرّف سند الاستلام على SQLite
+    await insertScoped(c.tx, 'INSERT INTO po_receipts(id,store_id,po_id,t,by,w_total,value_iqd,extra_iqd,unstamped,pieces,closing,detail,note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      ['rc-' + c.op.op_id, c.store, po.id, c.t, c.user, r3(w_total), value, extraSum, unstamped, items.length, closing ? 1 : 0, JSON.stringify({ lines: got, over }), String(p.note || '').slice(0, 200)], srv('ops.id_used'));
     // 3b PR 4 (L6): الحارس يكرّر فحص «مُغلَق»؛ الصفر يرمي الرفض نفسه فيتراجع نطاق المعالج كله (القطع وصف الاستلام)
     const up = await c.tx.run("UPDATE purchase_orders SET status=?,received_t=? WHERE id=? AND store_id=? AND status!='received'", [closing ? 'received' : 'partial', closing ? c.t : null, po.id, c.store]);
     if (Number(up.changes) !== 1) throw new Reject('NOT_FOUND', srv('ext.po_missing'));

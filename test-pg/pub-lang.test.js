@@ -71,7 +71,7 @@ test('a store outside the Region: both portals in Arabic, as before', async () =
     assert.ok(!/[ەڕڵێۆ]/.test(x.c.html) && !x.c.html.includes('Noto'), 'no Kurdish, no Kurdish font');
     assert.equal(x.w.s, 200);
     for (const s of ['<div class="k">أوامر الشغل من مجوهرات أربيل</div>', '<span class="t">جديد</span>', '<div class="k">داخل 20غ عيار 21 · متوقع 19غ · تسليم 2027-01-20</div>', '<div>سوار</div>',
-      "','in_production')\">قيد التصنيع</button>", "','ready')\">جاهز للاستلام</button>"]) assert.ok(x.w.html.includes(s), s);
+      'data-st="in_production">قيد التصنيع</button>', 'data-st="ready">جاهز للاستلام</button>']) assert.ok(x.w.html.includes(s), s);
     assert.ok(!/[ەڕڵێۆ]/.test(x.w.html));
     assert.equal(x.bad.s, 404); assert.ok(x.bad.html.includes('<h1>الرابط غير صالح</h1>'));
   } finally { x.close(); }
@@ -90,7 +90,7 @@ test('a store in the Kurdistan Region: both portals in Kurdish, then Arabic; the
     assert.equal(x.w.s, 200);
     for (const s of ['<div class="k">فەرمانەکانی کار لە / أوامر الشغل من مجوهرات أربيل</div>', '<span class="t">نوێ / جديد</span>',
       '<div class="k">هاتوو / داخل 20گ عەیار / غ عيار 21 · چاوەڕوانکراو / متوقع 19گ / غ · ڕادەستکردن / تسليم 2027-01-20</div>', '<div>سوار</div>',
-      "','in_production')\">لە دروستکردندایە / قيد التصنيع</button>", "','ready')\">ئامادەی وەرگرتنە / جاهز للاستلام</button>"]) assert.ok(x.w.html.includes(s), s);
+      'data-st="in_production">لە دروستکردندایە / قيد التصنيع</button>', 'data-st="ready">ئامادەی وەرگرتنە / جاهز للاستلام</button>']) assert.ok(x.w.html.includes(s), s);
     assert.ok(x.bad.html.includes('<h1>الرابط غير صالح</h1>'), 'a bad link has no store: Arabic');
   } finally { x.close(); }
 });

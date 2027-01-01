@@ -13,11 +13,16 @@ const need = (c?: any, m?: any) => { if (!c) throw new Reject('INVALID', m); };
 
 // M1.5.3: hashPw وpasswordMatches نُقلتا إلى lib/auth/password.ts، وB32 وb32enc وb32dec وtotp وverifyTotp إلى lib/auth/totp.ts
 // (نقلاً لا حذفاً)، ويستوردها هذا الملف ويعيد تصديرها بالأسماء نفسها
+<<<<<<< HEAD
 import { hashPw, passwordMatches, newSalt, needsRehash, strongHashing, STRONG } from '../auth/password.ts';
 import { guardKeys, isLocked, recordFail, clearPair, acctKey } from '../auth/guard.ts'; // FX.5b: لكل IP ولكل زوج في القاعدة، وFX.5c: ولكل حساب
+=======
+import { hashPw, passwordMatches } from '../auth/password.ts';
+import { guardKeys, isLocked, recordFail, clearPair, acctKey, revokeSession, isRevoked } from '../auth/guard.ts'; // FX.5b: لكل IP ولكل زوج في القاعدة، وFX.5c: ولكل حساب
+>>>>>>> origin/main
 import { needed as turnstileNeeded } from '../auth/turnstile.ts'; // ENG-M9
 import { b32enc, b32dec, totp, verifyTotp, isSealed, sealSeed, seedOk, seedStep } from '../auth/totp.ts'; // FX.7: seedOk وsealSeed للبذرة المشفَّرة
-import { sessionLive } from '../auth/token.ts'; // FX.6: إصدار الجلسة
+import { sessionLive, SESSION_MS } from '../auth/token.ts'; // FX.6: إصدار الجلسة
 
 // ===== قفل الدخول =====
 // الـ Map (fails) يبقى في createApp ويُمرَّر إلى الدوال لعدّادَي التحقق الثنائي وكلمة المرور (5 محاولات ثم 60 ثانية)؛ وعدّاد الدخول لكل حساب في القاعدة منذ FX.5c
@@ -230,6 +235,14 @@ async function googleUnlink(db?: any, a?: any, body: any = {}, fails: any = new 
   return { ok: true };
 }
 
+// L2 (المراجعة الهندسية 2027-01-01): الخروج ينهي جلسة هذا الجهاز في الخادم أيضاً، وكان الرمز يبقى صالحاً 12 ساعة بعد الخروج. تُسجَّل الجلسة
+// (sid في الرمز) ملغاة حتى آخر عمر أي رمز، وجلسات المستخدم على أجهزته الأخرى كما هي. ورفع إصدار الحساب لكل الجلسات (تغيير كلمة المرور أو
+// التحقق الثنائي) كما كان. ورمز قديم بلا sid لا جلسة له تُلغى، فيبقى حتى انتهائه كما كان
+async function logout(db?: any, a?: any) {
+  if (typeof a.sid === 'string' && a.sid) await revokeSession(db, a.sid, Date.now() + SESSION_MS);
+  return { ok: true };
+}
+
 // ===== إدارة المستخدمين =====
 async function listUsers(db?: any, storeId?: any) {
   return clientOf(db).all('SELECT id,name,role,active,branch_id,totp_on FROM users WHERE store_id=? ORDER BY rowid', [storeId]);
@@ -381,7 +394,7 @@ const sessVerOf = (db?: any, u?: any) => withStore(u.store_id, async () => Numbe
 async function resolveSession(db?: any, tok?: any) {
   const st = tok && typeof tok.st === 'string' && tok.st ? tok.st : null;
   const row = !tok ? null : st ? await withStore(st, () => readSession(db, tok.sub)) : clientOf(db).dialect === 'postgres' ? null : await sqliteOnlyCross(clientOf(db), 'users.js resolveSession بلا st', () => readSession(db, tok.sub));
-  if (!row || (st && row.store_id !== st) || !sessionLive(row, tok)) throw new Reject('AUTH', srv('auth.unauthorized'));
+  if (!row || (st && row.store_id !== st) || !sessionLive(row, tok) || (await isRevoked(db, tok.sid))) throw new Reject('AUTH', srv('auth.unauthorized')); // L2: وجلسة خرج صاحبها
   const { sess_ver: _v, sess_keep: _k, ...a } = row; // لا يخرج الإصدار ولا الجلسة المحفوظة مع المستخدم المصادَق
   return { ...a, sid: typeof tok.sid === 'string' ? tok.sid : null };
 }
@@ -396,11 +409,11 @@ const ofA = (i?: any) => (...args: any[]) => args[i].store_id;
 const listUsersX = inStore(listUsers, (db?: any, storeId?: any) => storeId);
 // @ts-expect-error TS6133: db غير مستعمل في دالة المتجر لـ listUsersPage
 const listUsersPageX = inStore(listUsersPage, (db?: any, storeId?: any) => storeId);
-const googleLinkX = inStore(googleLink, ofA(1)), googleUnlinkX = inStore(googleUnlink, ofA(1)), insertUserX = inStore(insertUser, ofA(1)), updateUserX = inStore(updateUser, ofA(1));
+const googleLinkX = inStore(googleLink, ofA(1)), googleUnlinkX = inStore(googleUnlink, ofA(1)), logoutX = inStore(logout, ofA(1)), insertUserX = inStore(insertUser, ofA(1)), updateUserX = inStore(updateUser, ofA(1));
 const totpSetupX = inStore(totpSetup, ofA(2)), totpEnableX = inStore(totpEnable, ofA(1)), totpDisableX = inStore(totpDisable, ofA(2)), changePasswordX = inStore(changePassword, ofA(2));
 export {
   Reject, need, hashPw, passwordMatches, b32enc, b32dec, totp, verifyTotp,
-  normName, nameTaken, mkUser, createStore, register, login, googleRegister, googleLogin, googleLinkX as googleLink, googleUnlinkX as googleUnlink,
+  normName, nameTaken, mkUser, createStore, register, login, googleRegister, googleLogin, googleLinkX as googleLink, googleUnlinkX as googleUnlink, logoutX as logout,
   listUsersX as listUsers, listUsersPageX as listUsersPage, validateNewUser, insertUserX as insertUser, updateUserX as updateUser,
   totpSetupX as totpSetup, totpEnableX as totpEnable, totpDisableX as totpDisable, changePasswordX as changePassword,
   resolveSession, assertRole, sessVerOf,
