@@ -16,7 +16,7 @@ const VERIFY = 'receipt verification code (L.13.3): it opens the public receipt 
 // الترتيب: المتجر وإعداده، ثم المخزون والبيع، ثم الزبائن والموردون والورشة، ثم السجلات والاشتراك والمدفوعات
 const SPEC: Record<string, Spec> = {
   stores: { from: 'id', key: ['id'], cols: ['id', 'name', 'seq', 'stamp_fee', 'aml_usd', 'usd_rate', 'created_at', 'scrap_pct', 'mithqal_g', 'currency', 'dial_code', 'manager_wa', 'waste_max_pct', 'po_tol_pct', 'lead_days', 'conc_pct', 'pos_verify', 'tpl', 'price_source', 'iqw_license', 'iqw_interval', 'iqw_status', 'iqw_pause_until', 'iqw_override_h', 'aml_enforce', 'labels_on', 'label_size', 'label_code', 'label_dpi', 'label_dx',
-    'inv_address', 'inv_phone', 'inv_license', 'inv_tax_no', 'inv_policy', 'inv_stamp', 'inv_show', 'inv_kurdistan', 'inv_qr'],
+    'inv_address', 'inv_phone', 'inv_license', 'inv_tax_no', 'inv_policy', 'inv_stamp', 'inv_show', 'inv_kurdistan', 'inv_qr', 'logo_ver', 'logo_docs', 'logo_header', 'logo_grey'],
     hide: { iqw_key: 'مفتاح IQWealth المشفَّر (SEC-1)' } },
   branches: { key: ['id'], cols: ['id', 'name', 'active', 'no'] }, // INV.2: no
   users: { key: ['id'], cols: ['id', 'name', 'role', 'active', 'branch_id', 'totp_on', 'email', 'has_pw', 'last_login_at'],
@@ -24,6 +24,8 @@ const SPEC: Record<string, Spec> = {
       sess_ver: 'إصدار جلسات الحساب (FX.6، SEC-4)', sess_keep: 'جلسة الجهاز الذي غيّر الحساب بنفسه (FX.6، SEC-4)' } },
   user_names: { key: ['name'], cols: ['name', 'user_id', 't'] }, // BM.2
   doc_counters: { key: ['branch_id', 'kind', 'year'], cols: ['branch_id', 'kind', 'year', 'n'] }, // INV.2
+  // L.1 (0027): الشعار نفسه، والصورة base64 في الملف كما تُرفع
+  store_logos: { key: ['updated_at'], cols: ['mime', 'bytes', 'ver', 'size', 'updated_at'], map: (r) => ({ ...r, bytes: r.bytes ? Buffer.from(r.bytes).toString('base64') : null }) },
   origins: { key: ['name'], cols: ['name', 'active'] },
   wages: { key: ['origin', 'k'], cols: ['origin', 'k', 'fee'] },
   price_history: { key: ['id'], cols: ['id', 't', 'k', 'price', 'by', 'source'] },

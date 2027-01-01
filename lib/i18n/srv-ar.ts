@@ -362,5 +362,10 @@ export const SRV = {
   'messages.ckb_pair': 'العنوان والنص بالكردية: اكتبهما معاً أو اتركهما فارغين',
   'messages.label_title_ckb': 'العنوان بالكردية',
   'messages.label_body_ckb': 'النص بالكردية',
+  'logo.invalid': 'صورة الشعار غير صالحة: PNG أو JPEG أو WebP بين 16 و512 بكسل',
+  'logo.too_big': 'صورة الشعار أكبر من الحد المسموح (100 كيلوبايت)',
+  'ops.logo_yes_no': 'إظهار الشعار: نعم أو لا',
+  'ops.logo_display': 'إظهار الشعار',
+  'logo.none': 'لا شعار لهذا المحل',
 } as const;
 export type SrvKey = keyof typeof SRV;

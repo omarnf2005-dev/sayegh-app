@@ -54,8 +54,10 @@ const esc = (s?: any) => String(s ?? '').replace(/[&<>"']/g, (c?: any) => ({ '&'
 // P3-S.3: جواب مجرىً (تصدير المتجر). المعالج يعيد streamed(ترويسات، fn)، والموجّه يكتب الترويسات ثم يستدعي fn(write)، وwrite وعدٌ
 // يُنتظر حين يمتلئ المخزن (الضغط الخلفي)، ويرمي إن أُغلق الاتصال. وخطأ بعد الترويسات يقطع الاتصال، فلا يصل ملف ناقص كأنه كامل.
 const STREAM = Symbol('stream');
+// L.1: جواب ملف (صورة الشعار) بحالته وترويساته وجسمه Buffer، أو بلا جسم لـ 304.
+const FILE = Symbol('file');
 const streamed = (headers?: any, fn?: (write: (s: string) => Promise<void>) => Promise<any>) => ({ [STREAM]: { headers, fn } });
 // BM.4: فرع القراءة لمستخدم المتجر: المالك كل الفروع (null)، وغيره فرعه (جواب المالك ب1: «1 فرعه» للمحاسب، وBM.3 للمدير)
 const branchScope = (a?: any): string | null => (a.role === 'owner' ? null : a.branch_id || 'main');
 
-export { HttpErr, need, REJECT_STATUS, dayRange, clientIp, branchScope, proxyHops, proxyProblem, sha, jp, esc, STREAM, streamed };
+export { HttpErr, need, REJECT_STATUS, dayRange, clientIp, branchScope, proxyHops, proxyProblem, sha, jp, esc, STREAM, streamed, FILE };
