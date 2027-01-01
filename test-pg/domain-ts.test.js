@@ -204,7 +204,7 @@ test('no test assigns to a domain module object (a module namespace is read-only
 
 // ---- the engine (M1.3.1), merged from test-pg/engine-ts.test.js in M1.4.11 ----
 const readE = (f) => read(ROOT, f);
-const ENGINE_EXPORTS = ['UNAVAILABLE', 'HOLD_STATUSES', 'CARATS', 'REQUIRED_CARATS', 'BLOCKED', 'SCRAP', 'Reject', 'MSG', 'checkPayment', 'checkNoNetting', 'checkSaleItems', 'checkAml', 'priceItem'];
+const ENGINE_EXPORTS = ['UNAVAILABLE', 'HOLD_STATUSES', 'CARATS', 'REQUIRED_CARATS', 'BLOCKED', 'SCRAP', 'Reject', 'MSG', 'checkPayment', 'checkNoNetting', 'checkSaleItems', 'checkAml', 'priceItem', 'mulRound']; // mulRound: L9 (2027-01-01), the exact weight × price rounding
 /** The code of a file without comments (strings kept). Good enough for these files: no comment marker inside a string. */
 const codeOf = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/(^|\s)\/\/.*$/, '')).join('\n');
 const ENGINE_PROD = [
@@ -213,7 +213,7 @@ const ENGINE_PROD = [
   ...fs.readdirSync(path.join(ROOT, 'lib'), { recursive: true }).filter((f) => /\.(ts|js)$/.test(f)).map((f) => 'lib/' + f),
 ];
 
-test('engine: one module by both paths, with the 13 exports of the old engine.js and one Reject class', () => {
+test('engine: one module by both paths, with the 13 exports of the old engine.js, mulRound (L9) and one Reject class', () => {
   const viaShim = require('../engine');
   const direct = require('../lib/domain/engine.ts');
   assert.equal(viaShim, direct, 'the shim re-exports the module itself');
