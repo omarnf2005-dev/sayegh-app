@@ -37,12 +37,18 @@ function List({ id, title, rows }: { id: string; title: string; rows: Row[] }) {
   );
 }
 
+type DbSize = { bytes: number; limit: number; pct: number; level: 'ok' | 'warn' | 'full' };
+const mb = (b: number) => Math.round(b / 1048576) + ' MB';
+
 export function AdminHome({ admin }: { admin: Admin }) {
   const { data: o, error } = useLoad(async () => (await adminApi.call('GET', '/overview')).body as unknown as Overview, []);
+  // M1 (المراجعة الهندسية 2027-01-01؛ نصّا التنبيه بموافقة المالك 2027-01-01): حجم القاعدة مقابل حدّ الاستضافة، لمالك المنصة وحده
+  const { data: sz } = useLoad(async () => (admin.role === 'owner' ? (await adminApi.call('GET', '/db-size')).body as unknown as DbSize : null), [admin.role]);
   return (
     <main className="flex flex-col gap-3">
       <div><h1 className="text-[24px] font-extrabold">{t('adm_adminhome.7')}</h1>{o ? <p className="text-[13px] text-muted"><span className="num">{o.total}</span> {t('adm_adminhome.8')}</p> : null}</div>
       {error ? <Alert tone="bad">{error}</Alert> : null}
+      {sz && sz.level !== 'ok' ? <Alert tone={sz.level === 'full' ? 'bad' : 'warn'}>{t(sz.level === 'full' ? 'adm_adminhome.13' : 'adm_adminhome.12', { pct: sz.pct, used: mb(sz.bytes), limit: mb(sz.limit) })}</Alert> : null}
       {!o && !error ? <p>{t('common.loading')}</p> : null}
       {o ? (
         <>

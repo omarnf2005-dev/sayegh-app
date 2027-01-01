@@ -86,6 +86,7 @@ const INVENTORY = {
     '/audit': { kind: 'page', today: 'LIMIT 2000, then pages' },
     '/coupons': { kind: 'cursor', today: '100 a page, newest first (created_at DESC, id DESC; C.1)' },
     '/coupons/:id': { kind: 'single', note: 'uses LIMIT 200 (C.1)' },
+    '/db-size': { kind: 'single', note: 'one size query (M1)' },
     '/legal': { kind: 'cursor', today: '200 documents a page (kind, version DESC)' },
     '/legal/:id': { kind: 'single' },
     '/me': { kind: 'single' },

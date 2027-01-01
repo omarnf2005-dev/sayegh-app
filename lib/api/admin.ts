@@ -12,6 +12,7 @@ import { encode as encodeCursor } from '../domain/cursor.ts';
 import * as msgs from '../domain/messages.ts';
 import * as metrics from '../domain/metrics.ts';
 import * as snapshots from '../domain/snapshots.ts';
+import { dbSize } from '../db/size.ts';
 import { healthScores, SIGNALS } from '../domain/health.ts';
 import { actionLists, LISTS } from '../domain/actions.ts';
 import { seedOk, sealSeed, isSealed, seedStep } from '../auth/totp.ts'; // FX.7 (SEC-6): البذرة مشفّرة في الراحة
@@ -365,6 +366,8 @@ R('POST', '/payment-methods/:id', OWN, async (c?: any) => { const m = await paym
 // ---------- النسخ الاحتياطي (BK.2، docs/migration-plan.md «15. BK»، موافقة المالك الصريحة 2026-12-30): للمالك وحده ----------
 // القائمة من BACKUP_DIR، والتنزيل مجرىً. والاستعادة على SQLite وحدها (restore)، وعلى PostgreSQL قائمة وتنزيل بلا استعادة.
 const bdirOf = (c?: any) => c.opts.backupDir || process.env.BACKUP_DIR || './backups';
+// M1 (المراجعة الهندسية 2027-01-01): حجم القاعدة مقابل حدّ الباقة (DB_SIZE_LIMIT_MB)، لمالك المنصة
+R('GET', '/db-size', OWN, async (c?: any) => dbSize(c.db));
 R('GET', '/backups', OWN, async (c?: any) => backupsView(bdirOf(c), clientOf(c.db).dialect));
 R('GET', '/backups/:name', OWN, async (c?: any) => {
   const f = backupPath(bdirOf(c), c.params.name);
