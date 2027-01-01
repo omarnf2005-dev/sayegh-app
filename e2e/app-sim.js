@@ -2,7 +2,7 @@
 // يثبت: البطاقة للمالك وحده، و«تشغيل محاكاة الانقطاع» يقطع كل طلب قبل أن يُرسَل (لا طلب يخرج من الصفحة) والعمل يستمر في الطابور،
 // والمؤشر يقول «محاكاة الانقطاع» بعدد ما ينتظر، والمحاكاة تبقى عند التنقّل داخل التطبيق، ولا تُكتب في أي تخزين ولا تصل إلى تبويب
 // آخر، و«إيقاف المحاكاة» أو الضغط على المؤشر يعيد الاتصال ويرسل الطابور، وإعادة التحميل توقفها.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -19,10 +19,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const sl=await call('POST','/auth/login',{store_id:A,name:'علي',password:'seller-pass-1'});
  const pr=await call('POST','/sync/push',{ops:[{op_id:C.uid(),type:'price.set',payload:{prices:{18:98000,21:121000,24:141000}},t:Date.now()}]},r.token);assert.equal(pr.results[0].status,'applied',JSON.stringify(pr));
  const seedFor=x=>{const s=mem();C.applyLogin(s,x);return s.getItem(C.KEY)};
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,url='/app/settings',storage)=>{
   const html=(await (await fetch(base+url)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+url,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+url,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__req=[];w.fetch=(u,o)=>{w.__req.push(String(u));return fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};if(seed)w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));

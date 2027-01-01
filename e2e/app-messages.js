@@ -3,7 +3,7 @@
 // والتذكيرات المقترحة كما amSuggest، وآخر 15 مرسلة)، و«فتح واتساب» (wa.mark «فُتح» ورابط wa.me) و«إعادة الفتح» بلا عملية، و«إهمال»
 // و«تم الإرسال ✓»، و«تجهيز وفتح واتساب» كتذكير الأمانات (wa.queue وwa.mark والمرجع)، وبلا رقم رسالة، ثم الخادم، و«رسائل واتساب» في
 // ترويسة الزبائن للمالك بعدد ما ينتظر، والبائع بلا شاشة، ولا أزرار قبل القراءة الأولى.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -33,10 +33,10 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
  C.enqueue(ss,'wa.queue',{id:w1,cust_id:cu1,phone:'9647902223141',text:'شكراً لتعاملكم يا زينب',kind:'thanks',ref:'inv:S-1'});
  C.enqueue(ss,'wa.queue',{id:w2,phone:'9647705554433',text:'وصلنا ما يناسبكم',kind:'offer',ref:''});
  assert.equal((await C.pushAll(ss,sapi)).applied,2);
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,url='/app/messages',off=false)=>{
   const html=(await (await fetch(base+url)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+url,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+url,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=off;w.__opened=[];w.open=(u)=>{w.__opened.push(u)};w.fetch=(u,o)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));

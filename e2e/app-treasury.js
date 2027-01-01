@@ -2,7 +2,7 @@
 // والمنشأ كما V.tr الحقيقية في القديمة على التخزين نفسه (صفاً بصف، بالدينار كاملاً)، وأن الأمانات والمسلَّمة لا تدخل، والفرع المختار،
 // وتنبيه القطع التي لا سعر لعيارها وأنها لا تدخل القيمة (القرار 1)، وتنبيه الأسعار، وبطاقة الخزينة في الرئيسية إليها، والمحاسب يراها،
 // والبائع لا. (M3.4b.3) و«جرّب الشاشة الجديدة» في رئيسية القديمة وخزينتها.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const OLDUI=require('../test-pg/lib/old-ui.cjs'); // M4.1.2: القديمة من نسختها المجمّدة، مرجعاً للمقارنة بعد حذفها
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -27,10 +27,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  C.enqueue(ns,'sale',{item_ids:['trs-sold'],pay:'cash',received:true});C.enqueue(ns,'scrap.buy',{w:3,k:21,price:111000,received:true});
  C.enqueue(ns,'amanah.add',{customer:'زبون',w:7,k:21,due:'2099-01-01',reason:'فحص',name:'سلسلة أمانة'});
  const pr=await C.pushAll(ns,napi);assert.equal(pr.applied,13,JSON.stringify(pr));
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,off=false,at='/app/treasury')=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=off;w.fetch=(u,o)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const stored=()=>JSON.parse(w.localStorage.getItem(C.KEY));

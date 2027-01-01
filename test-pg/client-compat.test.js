@@ -2046,11 +2046,13 @@ test('analytics.ts shows what V.an shows from one analytics read: the cards, tur
   assert.deepEqual([AN.levelOf('red'), AN.levelOf('yellow'), AN.levelOf('normal'), AN.catName('التركي|21')], [['نفاد قريب', 'bad'], ['مخزون زائد/راكد', 'warn'], ['طبيعي', ''], 'التركي ع21']);
   // aging and months: the same bars, the same widths
   const card = (h3) => [...el.querySelectorAll('.card')].find((x) => x.querySelector('h3')?.textContent.startsWith(h3));
+  // L16: the width as the DOM writes it back (jsdom 31 keeps six significant digits, as browsers round too)
+  const css = (w) => { const i = el.ownerDocument.createElement('i'); i.style.width = w; return i.style.width; };
   const bars = (h3) => [...card(h3).querySelectorAll(':scope > .it')].filter((x) => x.querySelector('.bar')).map((x) => [x.children[0].textContent, x.querySelector('.bar').style.width, x.children[2].textContent]);
   const mA = AN.maxOf(a.aging.map((x) => x.value));
-  assert.deepEqual(bars('أعمار المخزون'), a.aging.map((x) => [x.label + ' يوم', AN.barPct(x.value, mA) + '%', `${x.count} قطعة · ${I.g(x.grams)}غ · ${FM.f(x.value)}`]));
+  assert.deepEqual(bars('أعمار المخزون'), a.aging.map((x) => [x.label + ' يوم', css(AN.barPct(x.value, mA) + '%'), `${x.count} قطعة · ${I.g(x.grams)}غ · ${FM.f(x.value)}`]));
   const ms = AN.months(a), mM = AN.maxOf(ms.map((x) => x.total));
-  assert.deepEqual(bars('الموسمية'), ms.map((x) => [x.m, AN.barPct(x.total, mM) + '%', FM.f(x.total) + (x.occ.length ? ' · ' + x.occ.join('، ') : '')]), 'the last 14 months');
+  assert.deepEqual(bars('الموسمية'), ms.map((x) => [x.m, css(AN.barPct(x.total, mM) + '%'), FM.f(x.total) + (x.occ.length ? ' · ' + x.occ.join('، ') : '')]), 'the last 14 months');
   assert.equal(ms.length, 14);
   assert.deepEqual(tableOf(el, 'الموسمية'), AN.yoyRows(a).map((x) => [x.m, FM.f(x.total), FM.f(x.prev_total), I.g(x.change) + '%']), 'year on year, the last 8');
   assert.deepEqual(AN.yoyRows(a).map((x) => x.up), a.yoy.slice(-8).map((x) => x.total >= x.prev_total));

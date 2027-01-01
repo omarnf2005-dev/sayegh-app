@@ -2,7 +2,7 @@
 // من نسخة الاختبار web/dist-e2e/ (تفشل إن غابت). يثبت: رسائل الخادم عند الحفظ (المفتاح والإقرار والفترة بلا تقريب)، واختبار الاتصال
 // بنتيجته، والحفظ ثم الجلب الآن تلقائياً وقراءة الحالة، وأن المفتاح لا يصل إلى المتصفح، والجلب الآن، والفشل، والقفزة المعلّقة
 // واعتمادها، والإيقاف بعد تعديل يدوي، والعودة إلى اليدوي، وأن غير المالك لا يرى الإعداد، والروابط إليها (الإدارة وسعر اليوم والقديمة).
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -24,10 +24,10 @@ const GOOD={gold:{karat_24:{gram:120000,mithqal:600000},karat_22:{gram:110000,mi
  const r=await call('POST','/auth/login',{store_id:A,name:'أحمد',password:'owner-pass-1'});
  await call('POST','/sync/push',{device:'d',ops:[{op_id:C.uid(),type:'price.set',payload:{prices:{18:89000,21:104000,22:109000,24:119000}},t:Date.now()}]},r.token);
  const seedFor=x=>{const s=mem();C.applyLogin(s,x);return s.getItem(C.KEY)};
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,at='/app/price-source',off=false)=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=off;w.__sent=[];w.fetch=(u,o)=>{if(w.__off)return Promise.reject(new TypeError('offline'));if(String(u).endsWith('/prices/source'))w.__sent.push(JSON.parse(o.body));return fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const set=(q,v)=>{const el=$(q),P=el.tagName==='SELECT'?w.HTMLSelectElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(P,'value').set.call(el,v);el.dispatchEvent(new w.Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}))};

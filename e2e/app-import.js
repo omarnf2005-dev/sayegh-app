@@ -1,7 +1,7 @@
 // M3.9.5 (خطة M3.9، القرار 7): «استيراد البيانات» /app/import في jsdom على الخادم الحقيقي من نسخة الاختبار web/dist-e2e/. يثبت: لا ملف
 // قبل قراءة حالة المتجر، والتحقق سطراً بسطر (العدد وأول 8 رسائل)، و«استيراد N سجل» إلى الطابور ثم الخادم، للمخزون والزبائن، وما
 // يرفضه الخادم يُرفض قبل الطابور، وغير المالك بلا شاشة، وفي قسم «الإدارة».
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -18,10 +18,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const sl=await call('POST','/auth/login',{store_id:A,name:'علي',password:'seller-pass-1'});
  const T=(await call('GET','/state',null,r.token)).origins[0].name;
  const seedFor=x=>{const s=mem();C.applyLogin(s,x);return s.getItem(C.KEY)};
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,off=false,url='/app/import')=>{
   const html=(await (await fetch(base+url)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+url,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+url,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=off;w.__req=[];w.fetch=(u,o)=>{w.__req.push(String(u));return w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));

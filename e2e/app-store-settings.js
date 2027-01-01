@@ -2,7 +2,7 @@
 // غابت). يثبت: لا نموذج قبل أن يقرأ الجهاز حالة المتجر، والحقول من الإعدادات المقروءة، ورفض القيم بلا تقريب برسالة تسمّي الحقل وحدّيه،
 // وsettings.set في الطابور بحمولة saveSt2 (أعداد لا نصوص، وwaNum لرقم المدير، والقوالب بما خالف الافتراضي فقط) مع التحديث المحلي،
 // ثم وصولها إلى الخادم وتسجيلها في التدقيق، وأن ما يقرؤه الجهاز لا يمحو ما يكتبه المالك، وأن غير المالك لا يرى الإعدادات، والروابط.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -16,10 +16,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const A=(await call('POST','/auth/register',{store_name:'مجوهرات الإعدادات',name:'أحمد',password:'owner-pass-1'})).store_id;
  const r=await call('POST','/auth/login',{store_id:A,name:'أحمد',password:'owner-pass-1'});
  const seedFor=x=>{const s=mem();C.applyLogin(s,x);return s.getItem(C.KEY)};
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,at='/app/store-settings',off=false)=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__confirm=[];w.__yes=true;w.confirm=m=>{w.__confirm.push(m);return w.__yes};w.__off=off;w.__fly=0;w.fetch=(u,o)=>{if(w.__off)return Promise.reject(new TypeError('offline'));w.__fly++;return fetch(new URL(u,base+'/'),o&&{...o,signal:undefined}).finally(()=>{w.__fly--})};w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const set=(q,v)=>{const el=$(q),P=el.tagName==='TEXTAREA'?w.HTMLTextAreaElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(P,'value').set.call(el,v);el.dispatchEvent(new w.Event('input',{bubbles:true}))};

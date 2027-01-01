@@ -3,7 +3,7 @@
 // تنزل حتى 60 كيلوبايت؛ المعاينة قبل الحفظ؛ الحفظ دون اتصال رسالة لا طابور؛ الحفظ متصلاً يرفعها إلى /store-logo فيقرؤها الجهاز إلى
 // ذاكرته (dhahab_invinfo_v1) ويظهر الشعار في رأس لوحة التحكم ومعاينة الفاتورة؛ المفاتيح الثلاثة تُخفيه من الرأس ومن المستندات
 // وتطبعه رمادياً (في العملية، بلا الصورة)؛ وجهاز آخر يجلبه بنسخته؛ والحذف يخفيه؛ وتعذّر التصغير برسالته.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -21,10 +21,10 @@ const SMALL='data:image/webp;base64,'+webp(512,256).toString('base64'),MID='data
  const A=(await call('POST','/auth/register',{store_name:'مجوهرات الشعار',name:'أحمد',password:'owner-pass-1'})).store_id;
  const r=await call('POST','/auth/login',{store_id:A,name:'أحمد',password:'owner-pass-1'});
  const seedFor=x=>{const s=mem();C.applyLogin(s,x);return s.getItem(C.KEY)};
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,at='/app/invoice-info')=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=false;w.__seen=[];w.__draw=[];w.fetch=(u,o)=>{if(w.__off)return Promise.reject(new TypeError('offline'));w.__seen.push(String(u));return fetch(new URL(u,base),o)};
    // jsdom بلا canvas: صورة وهمية 2000×1000، وما يُرسم ويُطلب من canvas يُسجَّل، والجواب بالحجم الذي يختاره الاختبار
    w.Image=class{set src(v){this._s=v;this.width=2000;this.height=1000;setTimeout(()=>this.onload&&this.onload())}get src(){return this._s}};

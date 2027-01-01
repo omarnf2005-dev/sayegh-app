@@ -2,7 +2,7 @@
 // مطلوب قبل أي طلب، والمفتاح الجديد يُعرض مرة واحدة بملاحظة الخادم ويعمل في /api/v1، ولا يصل إلى أي تخزين ولا الرابط ولا سجل
 // المتصفح، ويختفي عند «تم»، و«نسخ»، والقائمة بوسومها، و«إلغاء» بتأكيد فيتوقف المفتاح، والصفحات و«عرض المزيد»، ودون اتصال رسالة،
 // والتوثيق السريع، وغير المالك بلا شاشة ولا طلب، وفي قسم «الإدارة».
-const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -18,10 +18,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  await call('POST','/users',{name:'علي',role:'seller',password:'seller-pass-1'},r.token);await call('POST','/users',{name:'سلمى',role:'accountant',password:'acct-pass-123'},r.token);
  const sl=await call('POST','/auth/login',{store_id:A,name:'علي',password:'seller-pass-1'}),ac=await call('POST','/auth/login',{store_id:A,name:'سلمى',password:'acct-pass-123'});
  const seedFor=x=>{const s=mem();C.applyLogin(s,x);return s.getItem(C.KEY)};
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,url='/app/api-keys')=>{
   const html=(await (await fetch(base+url)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+url,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+url,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=false;w.__req=[];w.__log=[];w.__ok=true;w.confirm=q=>{w.__asked=q;return w.__ok};
    for(const k of ['log','info','warn','error','debug'])w.console[k]=(...a)=>w.__log.push(a.map(String).join(' '));
    Object.defineProperty(w.navigator,'clipboard',{value:{writeText:async t=>{w.__clip=t}}});

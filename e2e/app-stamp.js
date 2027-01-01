@@ -1,7 +1,7 @@
 // M3.3.4 (خطة M3.3): الوسم في تفاصيل القطعة (/app/inventory)، في jsdom على الخادم الحقيقي من نسخة الاختبار web/dist-e2e/. يثبت: نموذج
 // رقم الوسمة لقطعة غير موسومة وحدها وللمالك وحده كما stamp في القديمة، والرقم إلزاماً، وأن العملية والوصف والقطعة محلياً مطابقة لـ stamp
 // الحقيقي في القديمة، والعرض بعدها (اللوحة والجدول والشريحة)، ودون اتصال ثم الإرسال، ووصولها إلى الخادم.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const OLDUI=require('../test-pg/lib/old-ui.cjs'); // M4.1.2: القديمة من نسختها المجمّدة، مرجعاً للمقارنة بعد حذفها
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -24,10 +24,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  it('stm-001','محبس رجالي',false);it('stm-002','خاتم موسوم',true);it('stm-003','سوار للمقارنة',false);it('stm-004','حلق دون اتصال',false);
  assert.equal((await C.pushAll(ns,napi)).applied,4);
  const srvItem=async id=>(await call('GET','/state',null,r.token)).items.find(i=>i.id===id);
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async seed=>{
   const html=(await (await fetch(base+'/app/inventory')).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+'/app/inventory',runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+'/app/inventory',runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=false;w.fetch=(u,o)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const set=(q,v)=>{const el=$(q);Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(el,v);el.dispatchEvent(new w.Event('input',{bubbles:true}))};

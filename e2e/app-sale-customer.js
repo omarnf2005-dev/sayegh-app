@@ -2,7 +2,7 @@
 // بزبون» واختيار زبون محفوظ يملأ اسمه وهويته كما pcuSet، وزبوناً جديداً كما quickSave (والتحقّق قبل الطابور)، وحقلي الهوية فوق الحد
 // إلزاميين مع aml_enforce (و«إتمام البيع» معطّل حتى يُكتبا) واختياريين بدونه، وأن الحمولة تحمل الزبون والهوية كما salePayload، والإيصال
 // بالزبون، و«شكر عبر واتساب» للمالك (wa.queue وwa.mark ورابط wa.me) وللبائع (في قائمة المالك)، وأن الشكر لا يظهر لبيع بلا زبون.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),S=require('../web/src/app/sale.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -24,10 +24,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  C.enqueue(ns,'customer.set',{id:cu,name:'سارة محمود',phone:'07701112233',id_no:'ID-778'});const gone=C.uid();C.enqueue(ns,'customer.set',{id:gone,name:'زبون معطّل',phone:''});C.enqueue(ns,'customer.set',{id:gone,name:'زبون معطّل',phone:'',active:false});
  for(const [k,name,w] of [['big','طقم ثقيل',50],['big2','طقم ثانٍ',50],['big3','طقم ثالث',50],['small','خاتم',4],['small2','حلق',5],['tiny','دبلة',2]])C.enqueue(ns,'item.add',{item:{id:id[k],name,w,k:21,origin:T,stamped:true,status:'جديد',note:''}});
  assert.equal((await C.pushAll(ns,napi)).applied,11);
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed)=>{
   const html=(await (await fetch(base+'/app/sale')).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+'/app/sale',runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+'/app/sale',runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=false;w.open=(u)=>{w.__opened=u};w.fetch=(u,o)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const set=(q,v)=>{const el=$(q),P=el.tagName==='SELECT'?w.HTMLSelectElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(P,'value').set.call(el,v);el.dispatchEvent(new w.Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}))};

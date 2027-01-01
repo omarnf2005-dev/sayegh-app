@@ -2,7 +2,7 @@
 // من نسخة الاختبار web/dist-e2e/. يثبت: / و/index.html صفحة الجديدة نفسها، وبلا دخول تطلب الدخول، وبالدخول تعرض الرئيسية في /، وروابط القديمة
 // المحفوظة (/#am و/#fc وأخواتهما) تفتح الشاشة الجديدة المقابلة، والقسم الذي لا يراه الدور يفتح الرئيسية، و/#غير-معروف يبقى الرئيسية.
 // ومنذ M4.1.2 (حذف القديمة): /old/ و/old لا شيء (404)، وبلا بناء / صفحة «لم تُبنَ الواجهة» قصيرة بلا سكربت.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -21,11 +21,11 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  // 1) الخادم: / و/index.html صفحة الجديدة نفسها بلا تخزين، و/old/ و/old لا شيء منذ M4.1.2
  for(const p of ['/','/index.html']){const x=await fetch(base+p);assert.equal(x.status,200,p);assert.equal(x.headers.get('cache-control'),'no-cache',p);assert.equal(await x.text(),NEW,p+': the new app')}
  for(const p of ['/old/','/old','/old/x','/old/admin','/core.js','/shell.html','/admin.html']){assert.equal((await fetch(base+p)).status,404,p+': the old interface is gone')}
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const vc=()=>{const {VirtualConsole}=require('jsdom'),v=new VirtualConsole(),nav=[];v.on('jsdomError',e=>{if(/navigation/i.test(e.message))nav.push(e.message);else console.error(e)});return {v,nav}};
  const page=async(at,st)=>{
   const html=(await (await fetch(base+at.replace(/#.*/,''))).text()).replace(/<script type="module" crossorigin/g,'<script defer'),c=vc();
-  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,virtualConsole:c.v,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,virtualConsole:c.v,beforeParse(w){
    w.fetch=(u,o)=>fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});if(st)w.localStorage.setItem(C.KEY,st)}});
   const w=dom.window,h1=()=>w.document.querySelector('h1')?.textContent;assert.ok(await until(()=>h1()),'rendered '+at);return {w,h1,nav:c.nav,close:()=>w.close()}};
  // 2) بلا دخول: / يطلب الدخول، داخل التطبيق
