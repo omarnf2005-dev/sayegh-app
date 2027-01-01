@@ -6,7 +6,7 @@
 // القراءتين. ومنذ P4-U.4 «إرسال الأمر عبر واتساب» و«تذكير المورد عبر واتساب» للمالك (النص من القالب برقم الأمر وبنوده بلا سعر وموعده،
 // والرقم رقم المورد المحفوظ، ورسالة حية واحدة تُعاد فتحاً، والتذكير للمتأخر وحده، والمورد بلا رقم مرفوض قبل الطابور برسالة الخادم، ثم الخادم
 // بالمورد في الصف، واسم المورد في «رسائل واتساب»).
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),SP=require('../web/src/app/suppliers.ts'),FM=require('../web/src/app/format.ts'),{TPL_DEF}=require('../web/src/app/templates.ts'),{g}=require('../web/src/app/items.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -32,10 +32,10 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
  C.enqueue(ns,'po.receive',{po_id:p1,items:[{id:C.uid(),name:'سبيكة أولى',w:40,k:21,origin:org,stamped:true,line:0}],close:false});
  C.enqueue(ns,'supplier.pay',{id:C.uid(),supplier_id:s1,amount:1000000,note:'دفعة أولى'});
  const pr=await C.pushAll(ns,napi);assert.equal(pr.rejected.length,0,JSON.stringify(pr));
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,at='/app/suppliers',off=false)=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=off;w.__opsFail=false;w.__calls=[];w.__printed=0;w.print=()=>{w.__printed++};
    w.fetch=(u,o)=>{w.__calls.push(String(u));if(w.__off)return Promise.reject(new TypeError('offline'));
     if(w.__opsFail&&String(u).includes('/ops/overview'))return Promise.resolve(new Response(JSON.stringify({error:'X',message:'خطأ تجريبي'}),{status:500,headers:{'content-type':'application/json'}}));

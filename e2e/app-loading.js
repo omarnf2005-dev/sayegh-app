@@ -2,7 +2,7 @@
 // يثبت: قبل أول قراءة لبيانات المتجر هيكل (#skeleton) لا أصفار ولا «لا توجد قطع» ولا تنبيه «لم تُقرأ»، وفي البيع لا تنبيه أسعار والبحث
 // جاهز، ثم تظهر الشاشة بعد القراءة؛ وحين لا اتصال بالخادم في أول فتح ينتهي الهيكل إلى التنبيه؛ وبعد 10 ثوانٍ سطر هادئ و«إعادة المحاولة»
 // التي تعيد الفحص؛ وصفحة البدء في index.html قبل تحميل التطبيق.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -16,11 +16,11 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const X=(await call('POST','/auth/register',{store_name:'مجوهرات التحميل',name:'سارة',password:'owner-pass-1',accept_legal:true})).store_id;
  const xo=await call('POST','/auth/login',{store_id:X,name:'سارة',password:'owner-pass-1'});
  const seed=(()=>{const s=mem();C.applyLogin(s,xo);return s.getItem(C.KEY)})();
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  // net: {delay: ms لطلب /state} أو {down: true} لا خادم (كل طلب يفشل)
  const screen=async(p,net={})=>{
   const raw=await (await fetch(base+p)).text(),html=raw.replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__net=net;w.fetch=async(u,o)=>{const n=w.__net;if(n.down)throw new TypeError('Failed to fetch');
     if(n.delay&&/\/state(\?|$)/.test(String(u)))await wait(n.delay);return fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};
    w.localStorage.setItem(C.KEY,seed)}});

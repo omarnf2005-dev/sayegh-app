@@ -3,7 +3,7 @@
 // ولوحة المفاتيح عربية (Arabic 101)، أو بأرقام عربية هندية، أو بحالة أحرف أخرى، يضيف القطعة كالمسح العادي؛ والمطابقة الحرفية أولاً (قطعة
 // باركودها عربي حرفياً)؛ وما طابق قطعتين لا يختار، ولا قطعة لنص مجهول. ونص QR هو نص الباركود نفسه. وفي المخزون بحث لا يجد شيئاً بالنص
 // يجد القطعة بالباركود بعد التطبيع، ويقول ذلك، والبحث العادي كما كان.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),N=require('../web/src/labels/scan.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -24,10 +24,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  it('itm-001','قلادة فينيسي',18.4,{barcode:'GD3f2a1b9c'});it('itm-002','سوار رقمي',12,{barcode:'4501239'});it('itm-003','خاتم عربي',4.6,{barcode:'ذهب'});
  it('itm-004','حلق صغير',2.5,{barcode:'ab'});it('itm-005','حلق كبير',3.5,{barcode:'AB'});it('itm-006','طقم ذهب أبيض',20);
  const pr=await C.pushAll(ns,napi);assert.equal(pr.applied,7,JSON.stringify(pr));
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(at)=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.fetch=(u,o)=>fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seedFor(r))}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const set=(v)=>{const el=$('input[type=search]');Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(el,v);el.dispatchEvent(new w.Event('input',{bubbles:true}))};

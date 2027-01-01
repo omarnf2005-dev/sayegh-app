@@ -1,7 +1,7 @@
 // M3.1.0 (خطة M3.1): قشرة الواجهة الجديدة في jsdom على الخادم الحقيقي، من نسخة الاختبار web/dist-e2e/ (npm run build:web:e2e: الإعداد نفسه
 // بصيغة iife، لأن jsdom لا يشغّل <script type="module">). يفشل إن غاب البناء، ولا يتخطّى. ويثبت: الصفحة عربية من اليمين، والرابط المباشر
 // إلى شاشة يعمل (History API في الموجّه)، والتنقّل بالرابط بلا إعادة تحميل، والرجوع في المتصفح، والأصل المفقود يبقى 404.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=5000)=>{const end=Date.now()+ms;while(Date.now()<end){if(fn())return true;await wait(25)}return false};
@@ -10,11 +10,11 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  if(!fs.existsSync(path.join(DIST,'index.html')))throw new Error('لا نسخة اختبار في web/dist-e2e/: شغّل npm run build:web:e2e أولاً');
  const db=await open(':memory:'),srv=http.createServer(createApp(db,{webDir:DIST}));await new Promise(r=>srv.listen(0,r));
  const base='http://localhost:'+srv.address().port;
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}} // لا شبكة خارجية (الخطوط)
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]}) // لا شبكة خارجية (الخطوط)
  const load=async(p,beforeParse)=>{
   const r=await fetch(base+p);assert.equal(r.status,200,p);assert.equal(r.headers.get('cache-control'),p.startsWith('/app/admin')?'no-store':'no-cache',p);
   const html=(await r.text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,...(beforeParse?{beforeParse}:{})});
+  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,...(beforeParse?{beforeParse}:{})});
   assert.ok(await until(()=>dom.window.document.querySelector('h1')),'rendered '+p);return dom};
  const h1=d=>d.window.document.querySelector('h1').textContent;
  // 1) البداية

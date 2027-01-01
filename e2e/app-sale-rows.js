@@ -1,7 +1,7 @@
 // U5 (تقرير التصميم م4 وم5 وم6 وم7، موافقة المالك الصريحة 2027-01-01)، في jsdom على الخادم الحقيقي من web/dist-e2e/: صف البيع يضيف
 // القطعة بضغطة مرة واحدة ولا يسجّل محاولة بيع لقطعة ممنوعة، وزر «إضافة» ثانوي، ورمز القطعة آخر أربعة أحرف؛ والمخزون بلا رقاقة «جديد»،
 // وروابطه الثانوية خلف «المزيد» على الهاتف، ورقائقه صف واحد.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),S=require('../web/src/app/sale.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -22,10 +22,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  C.enqueue(ns,'item.add',{item:{id:w,name:'خاتم',w:5,k:21,origin:T,stamped:true,status:'عند الورشة',barcode:'BC-W'}});
  assert.equal((await C.pushAll(ns,napi)).applied,5);
  const seed=(()=>{const s=mem();C.applyLogin(s,r);return s.getItem(C.KEY)})();
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(at)=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){w.fetch=(u,o)=>fetch(new URL(u,base),o);w.scrollTo=()=>{};w.localStorage.setItem(C.KEY,seed)}});
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){w.fetch=(u,o)=>fetch(new URL(u,base),o);w.scrollTo=()=>{};w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);
   const click=el=>{assert.ok(el,'nothing to click');el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}))};
   const btn=(t,root=d)=>[...root.querySelectorAll('button')].find(x=>x.textContent===t);

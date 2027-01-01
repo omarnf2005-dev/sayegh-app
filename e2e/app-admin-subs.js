@@ -4,7 +4,7 @@
 // و?status= و?expiring= (ونص التجارب)، والصفحات، و«تصدير CSV»، والتفاصيل من ?id= والجدول: عدّادات الاستخدام وحدها، والتمديد (السبب
 // والكسر يُرفضان قبل الطلب، وحدّ الدعم من الخادم)، ومدة التجربة وتغيير الباقة والإيقاف بتأكيد، والوسوم، والخط الزمني، والأدوار، و«إغلاق»
 // وEscape. ومراقب CSP (e2e/csp-watch.js) لا يلتقط شيئاً في أي حالة.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader,VirtualConsole}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor,VirtualConsole}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),{totp}=require('../lib/auth/totp.ts'),A=require('../admin'),B=require('../billing');
 const {cspWatch}=require('./csp-watch.js');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -28,13 +28,13 @@ const DIST=path.join(__dirname,'..','web','dist-e2e'),DAY=864e5;
  S.cancel=await mk('ذهب أربيل');await paid(S.cancel,now+20*DAY,now+27*DAY,",cancel_at_period_end=1,cancel_reason='price'");
  await db.prepare("INSERT INTO store_meta(store_id,tags,notes,governorate) VALUES(?,?,?,?)").run(S.active,JSON.stringify(['vip']),'ملاحظة قديمة','بغداد');
 
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const pages=[];
  const screen=async(p,seed)=>{
   const html=(await (await fetch(base+p)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const vc=new VirtualConsole(),v=[],blobs=[];vc.on('jsdomError',e=>{if(!/navigation/i.test(e.message))console.error(e)});
   let watch;
-  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
    w.fetch=(u,o)=>fetch(new URL(u,base+'/'),o);w.confirm=()=>w.__confirm!==false;
    w.URL.createObjectURL=b=>{blobs.push(b);return 'blob:'+base+'/x'+blobs.length};w.URL.revokeObjectURL=()=>{};
    w.sessionStorage.setItem('adm_token',seed.token);w.sessionStorage.setItem('adm_admin',JSON.stringify(seed.admin));

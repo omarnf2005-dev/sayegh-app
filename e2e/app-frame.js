@@ -2,7 +2,7 @@
 // يُفتح /app/login، والأقسام السبعة (الجديد منها داخل التطبيق والباقي إلى القديمة على /)، والترويسة (اسم المتجر وسعر عيار 21 من الخادم)،
 // والمزامنة عند الفتح (عملية في الطابور تُرسل، والتخزين يُقرأ من الخادم، ومؤشر الاتصال «متصل»)، والانقطاع («دون اتصال» بالعدد ثم الإرسال
 // عند العودة)، والجلسة المرفوضة (401) تُنهى كما expire() ويُفتح الدخول والطابور باقٍ، و«المزيد» على الهاتف، والخروج.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -17,10 +17,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const r=await call('POST','/auth/login',{store_id:A,name:'أحمد',password:'owner-pass-1'});
  await call('POST','/sync/push',{device:'d',ops:[{op_id:C.uid(),type:'price.set',payload:{prices:{18:110000,21:129500,24:148000}},t:Date.now(),sid:A}]},r.token);
  const seedFor=(x,f)=>{const s=mem();C.applyLogin(s,x);if(f)C.update(s,f);return s.getItem(C.KEY)};
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(p,seed)=>{
   const html=(await (await fetch(base+p)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=false;w.__offApi=false;w.__pass=false;w.__hold=null;w.fetch=(u,o)=>w.__pass&&!String(u).includes('/health')?(w.__held=(w.__held||0)+1,Promise.resolve(w.__hold).then(()=>fetch(new URL(u,base+'/'),o&&{...o,signal:undefined}))):w.__off||(w.__offApi&&!String(u).includes('/health'))?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});
    w.confirm=()=>true;if(seed)w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);

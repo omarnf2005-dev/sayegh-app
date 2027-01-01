@@ -3,7 +3,7 @@
 // والتذكير الشرعي ولا حقل «فرق»، ورفض سعر الغرام الكسري (بلا تقريب)، والثمن كما يحسبه الخادم، وتأكيد الدفع شرطاً، والهوية فوق الحد
 // (إلزامية مع aml_enforce واختيارية بدونه)، وأن العملية مطابقة لـ exBuy، والإيصال، ثم الخطوة الثانية في البيع بـ ex_op، وأن فاتورة البيع
 // في الخادم مرتبطة بفاتورة الشراء (ex_ref)، وقطعة الكسر مقفلة في نتائج البيع، والمحاسب بلا استبدال.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),S=require('../web/src/app/sale.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -25,10 +25,10 @@ const fm=n=>Math.round(n).toLocaleString('en-US');
  C.enqueue(ns,'price.set',{prices:{18:98000,21:121000,24:141000}});C.enqueue(ns,'settings.set',{scrap_pct:92,aml_usd:4000,usd_rate:1310,aml_enforce:true});
  C.enqueue(ns,'item.add',{item:{id:ring,name:'خاتم جديد',w:4,k:21,origin:T,stamped:true,status:'جديد',note:''}});
  assert.equal((await C.pushAll(ns,napi)).applied,3);
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,off=false,at='/app/exchange')=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=off;w.fetch=(u,o)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const set=(q,v)=>{const el=$(q),P=el.tagName==='SELECT'?w.HTMLSelectElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(P,'value').set.call(el,v);el.dispatchEvent(new w.Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}))};

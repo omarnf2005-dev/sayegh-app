@@ -3,7 +3,7 @@
 // والإجراءات من capabilities() (الممنوع معطّل برسالة الخادم)، والترقية بمبلغ /payments/quote نفسه، والجدولة وإلغاؤها، والباقة المخالفة
 // لا تُختار وتقول لماذا، والسجل، ومنذ P3-U.4 الدفع بخانة إقرار لا تُعلَّم مسبقاً، والطلبات والإيصال والاسترداد، ومعالج الإلغاء
 // بالاسم حرفاً بحرف ولنهاية الفترة وحدها (د1) والتراجع، ولا إلغاء في السماح (د2)، ومنذ P3-U.6 حوار إعادة قبول الشروط، والمستندات نصاً لا HTML (وسياسة الاسترداد بقيم الإعدادات من الخادم)، والتصدير بتنبيه د5 نص الخادم حرفياً ثم حدّ العشر دقائق برسالة الخادم.
-const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),B=require('../billing'),P=require('../payments'),{clientOf}=require('../lib/db/client-of.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -23,10 +23,10 @@ const IQD=n=>n.toLocaleString('en-US')+' د.ع';
  const sl=await call('POST','/auth/login',{store_id:id,name:'علي',password:'seller-pass-1'});
  const plan=async c=>(await B.getPlanByCode(db,c)),pro=await plan('pro'),basic=await plan('basic'),adv=await plan('advanced');
  const seedFor=x=>{const s=mem();C.applyLogin(s,x);return s.getItem(C.KEY)};
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(p,seed)=>{
   const html=(await (await fetch(base+p)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__req=[];w.fetch=(u,o)=>{w.__req.push(String(u));return fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};
    w.URL.createObjectURL=()=>'blob:x';w.URL.revokeObjectURL=()=>{};w.__dl=[];
    w.addEventListener('click',e=>{if(e.target&&e.target.tagName==='A'&&e.target.download){w.__dl.push(e.target.download);e.preventDefault()}},true);

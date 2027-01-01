@@ -3,7 +3,7 @@
 // الطابور برسالة الخادم، والمبلغ المردود كما بيعت القطع المختارة، والتأكيد بالمبلغ وعدد القطع وإلغاؤه، وsale.return في الطابور بمعرّف
 // الفاتورة 'inv-' + op_id، ثم رقم R ووسمه في الفاتورة والقطعة «جديد» في الخادم، والقطعة المرتجعة برقم مرتجعها لا تُختار، وما بقي يُرجع
 // بعدها ثم يختفي الزر، وورقة المرتجع المطبوعة من وسمه (INV.6)، و«مرتجع بانتظار المزامنة» دون اتصال، ومدير الفرع في فرعه وحده، والبائع والمحاسب بلا زر.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),FM=require('../web/src/app/format.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -31,10 +31,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.equal((await C.pushAll(O.s,O.api)).applied,5);
  const M=client(mg);C.enqueue(M.s,'item.add',{item:{id:id.ear,name:'حلق الكرادة',w:3,k:18,origin:T,stamped:true,status:'جديد',note:''}});
  const saleB2=C.enqueue(M.s,'sale',{item_ids:[id.ear],pay:'cash',received:true});assert.equal((await C.pushAll(M.s,M.api)).applied,2);
- class Local extends ResourceLoader{fetch(url,op){return url.startsWith(base+'/')?super.fetch(url,op):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,off=false)=>{
   const html=(await (await fetch(base+'/app/invoices')).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+'/app/invoices',runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+'/app/invoices',runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=off;w.__yes=true;w.confirm=(m)=>{w.__asked=m;return w.__yes};w.print=()=>{};w.open=()=>null;
    w.fetch=(u,op)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),op&&{...op,signal:undefined});w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);

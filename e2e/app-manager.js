@@ -3,7 +3,7 @@
 // لفرعه (بائع وحده في الدور، وفرعه ثابتاً، وأزرار الصف لبائعي فرعه وحدهم، ولا «تغيير الاسم»، والإضافة في فرعه)، والمراجعة بتعارضات فرعه
 // و«تمت المعالجة»، والتقارير بلا تبويب الامتثال، وجملة «تعرض بيانات فرع … وحده.» في الثلاث، والرئيسية «(فرعك)» بلا الخزينة، والخزينة
 // ممنوعة. والمحاسب في فرعه يرى الجملة في التقارير، والمالك لا يراها، والبائع بلا التقارير.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -24,10 +24,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  const cf=db.prepare("INSERT INTO conflicts(store_id,op_id,reason,op,status,t,branch_id) VALUES(?,?,?,?,'open',?,?)");
  cf.run(A,'op-b2','سبب الكرادة',JSON.stringify({type:'sale'}),Date.now(),'b2');cf.run(A,'op-main','سبب الرئيسي',JSON.stringify({type:'sale'}),Date.now(),'main');
  const seedFor=x=>{const s=mem();C.applyLogin(s,x);return s.getItem(C.KEY)};
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,at)=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__req=[];w.confirm=()=>true;w.fetch=(u,o)=>{w.__req.push(((o&&o.method)||'GET')+' '+u);return fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');
   // المزامنة عند الفتح تكتب فرع المستخدم (myBr) والفروع

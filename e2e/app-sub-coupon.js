@@ -2,7 +2,7 @@
 // الكوبون عند الاشتراك، والرمز الخطأ برسالة الخادم تحت الحقل والمبلغ كما هو، والرمز الصحيح بحروف صغيرة يعرض السعر والخصم والمبلغ
 // المطلوب من الخادم، و«إزالة» تعيد المبلغ، والطلب بالكوبون بمبلغ العرض نفسه ورمزه، والإيصال بعد القبول بالسعر والخصم والمدفوع، ولا
 // حقل للكوبون في الترقية.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),P=require('../payments'),K=require('../lib/domain/coupons.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -21,10 +21,10 @@ const IQD=n=>n.toLocaleString('en-US')+' د.ع';
  const xo=await call('POST','/auth/login',{store_id:X,name:'سارة',password:'owner-pass-1'});
  const view=await call('GET','/subscription',null,xo.token),price=view.plans.find(p=>p.code==='pro').prices.month,disc=Math.floor((2*price*20+100)/200);
  const seedFor=x=>{const s=mem();C.applyLogin(s,x);return s.getItem(C.KEY)};
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(p,seed)=>{
   const html=(await (await fetch(base+p)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__req=[];w.fetch=(u,o)=>{w.__req.push(String(u));return fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};w.confirm=()=>true;if(seed)w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);
   const click=el=>{assert.ok(el,'nothing to click');el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}))};

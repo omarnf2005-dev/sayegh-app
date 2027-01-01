@@ -3,7 +3,7 @@
 // نفسها بالترتيب نفسه)، و«لا فواتير»، وأول 150، ونوع الفاتورة والدفع بالبطاقة والقطع في كل سطر، و«عرض / طباعة» يفتح الإيصال نفسه برقمه
 // أو «يُعطى الرقم النهائي عند المزامنة» ثم يعود، والطباعة، وتبويب «الفواتير» في البيع والاستبدال، والبائع يرى فواتيره وحده، والمحاسب يرى الكل
 // بلا تبويبات البيع ولا شكر واتساب، وتنبيه ما قبل القراءة الأولى.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const OLDUI=require('../test-pg/lib/old-ui.cjs'); // M4.1.2: القديمة من نسختها المجمّدة، مرجعاً للمقارنة بعد حذفها
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -33,10 +33,10 @@ const ymd=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()
  const sScrap=C.enqueue(O.s,'scrap.buy',{w:2,k:21,price:111000,received:true});
  assert.equal((await C.pushAll(O.s,O.api)).applied,7);
  const Se=client(se),sEar=C.enqueue(Se.s,'sale',{item_ids:[id.ear],pay:'cash',received:true});assert.equal((await C.pushAll(Se.s,Se.api)).applied,1);
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,off=false,at='/app/invoices')=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=off;w.__printed=0;w.print=()=>{w.__printed++};w.open=()=>null;
    w.fetch=(u,o)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);

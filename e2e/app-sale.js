@@ -4,7 +4,7 @@
 // ورقم عملية البطاقة، وأن تغيير السلة يرفع التأكيد، والبيع دون اتصال (العملية مطابقة لـ salePayload، والقطعة تخرج من النتائج، والإيصال
 // «يُعطى الرقم النهائي عند المزامنة») ثم رقمه بعد الإرسال وفاتورته في الخادم، و«إلغاء» يسجّل السلة غير المقبوضة، وبقاء السلة عند التنقّل،
 // والطباعة، والمحاسب بلا بيع، وروابط القسم.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),I=require('../web/src/app/items.ts'),S=require('../web/src/app/sale.ts');
 const {cspWatch}=require('./csp-watch.js'),CSPV=[]; // M4.1.3: CSP التطبيق (APP_CSP)، كل نافذة تُراقَب، ولا خرق في آخر الملف
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -30,10 +30,10 @@ const fm=n=>Math.round(n).toLocaleString('en-US');
   C.enqueue(ns,'item.add',{item:{id:id[k],name,w,k:kr,origin:T,stamped:true,status,note,barcode}});
  const scrap='ks-'+C.enqueue(ns,'scrap.buy',{w:3,k:18,price:90000,received:true}).op_id;
  assert.equal((await C.pushAll(ns,napi)).applied,7);
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,off=false,at='/app/sale')=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=off;w.print=()=>{w.__printed=(w.__printed||0)+1};w.fetch=(u,o)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed);w.__csp=cspWatch(w,base,CSPV,{google:true})}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);w.__csp.scan();
   const set=(q,v)=>{const el=typeof q==='string'?$(q):q,P=w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(P,'value').set.call(el,v);el.dispatchEvent(new w.Event('input',{bubbles:true}))};

@@ -4,7 +4,7 @@
 // كما payload والأمانة تظهر فوراً) ثم الإيصال والطباعة، ثم الإرسال إلى الخادم؛ و«تذكير واتساب» للمالك (wa.queue وwa.mark ورابط wa.me بقالب
 // المرحلة) وللبائع (في قائمة المالك) وبلا رقم؛ و«تسليم» بتأكيد يذكر الزبون؛ والمحاسب بلا نموذج ولا أزرار؛ وقسم «الأمانات» في الهيكل إليها،
 // و«+ أمانة» على الهاتف.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),AM=require('../web/src/app/amanat.ts');
 const {TPL_DEF}=require('../web/src/app/templates.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -32,10 +32,10 @@ const PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAA
  C.enqueue(ns,'amanah.add',{item_id:ids.soon,cust_id:cu,customer:'زينب عبد الله',phone:'',name:'قلادة',w:24,k:21,reason:'ضمان',due:soon});
  C.enqueue(ns,'amanah.add',{item_id:ids.far,customer:'مصطفى جاسم',phone:'07719094400',name:'حلق',w:5.2,k:18,reason:'أخرى',due:far});
  assert.equal((await C.pushAll(ns,napi)).applied,5);
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,at='/app/amanat',wide=true)=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=false;w.__prints=0;w.print=()=>{w.__prints++};w.open=(u)=>{w.__opened=u};w.confirm=(m)=>{w.__asked=m;return w.__yes!==false};
    // jsdom بلا رسم: لوحة توقيع تعيد صورة PNG صغيرة
    w.HTMLCanvasElement.prototype.getContext=function(){return {fillRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){}}};

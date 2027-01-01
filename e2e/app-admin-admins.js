@@ -3,7 +3,7 @@
 // «تم»، والسر يعمل في الدخول، والتعطيل والتفعيل، ولا تعطيل لآخر مالك، وتصفير التحقق الثنائي بتأكيد وسرّه الجديد)؛ وسجل التدقيق للمالك والمالية
 // (الأعمدة والتسميات، والتصفية ببداية الإجراء، والصفحات، ولا سجلات)؛ والأدوار. ومراقب CSP لا يلتقط شيئاً في أي حالة. ومنذ BM.6: «تغيير
 // الاسم» بتأكيده ورسائل الخادم، والاسم الجديد يدخل، واسم المالك نفسه في الجلسة والترويسة بعد تغييره.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader,VirtualConsole}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor,VirtualConsole}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),{totp,openSeed}=require('../lib/auth/totp.ts'),A=require('../admin'),{qrPath}=require('../web/src/admin/admins.ts');
 const {cspWatch}=require('./csp-watch.js');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -20,13 +20,13 @@ const DIST=path.join(__dirname,'..','web','dist-e2e');
  const sessionOf=async(name,a)=>{fresh();const r=await call('POST','/admin/api/login',{name,password:'admin-pass-123',code:totp(a.totp_secret)});return {token:r.token,admin:r.admin}};
  const so=await sessionOf('owner1',owner),sf=await sessionOf('fin1',fin),ss=await sessionOf('sup1',sup);
 
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(p,seed)=>{
   const html=(await (await fetch(base+p)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const vc=new VirtualConsole(),v=[],reqs=[],confirms=[],logs=[];vc.on('jsdomError',e=>{if(!/navigation/i.test(e.message))console.error(e)});
   for(const k of ['log','info','warn','error','debug'])vc.on(k,(...a)=>logs.push(a.join(' ')));
   let watch;
-  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
    w.fetch=(u,o)=>{reqs.push(((o&&o.method)||'GET')+' '+u);return fetch(new URL(u,base+'/'),o)};w.confirm=m=>{confirms.push(m);return w.__confirm!==false};
    w.sessionStorage.setItem('adm_token',seed.token);w.sessionStorage.setItem('adm_admin',JSON.stringify(seed.admin));
    watch=cspWatch(w,base,v)}});

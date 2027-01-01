@@ -7,7 +7,7 @@
 // قبل الطلب، والحفظ للمالك وحده). ومنذ P5-U.4 «قوائم الإجراءات» (القوائم الخمس بعددها وصفوفها كـ actionLists، وروابط المشترك، و«عرض الكل»،
 // وCSV لكل قائمة). ومنذ P5-U.5 «لقطات اليوم» و«تصحيح» للمالك وحده (السبب الإلزامي قبل الطلب، والإلغاء عند التأكيد بلا طلب، والمراجعة الجديدة
 // في الخادم والتدقيق، وأثرها على البطاقات). ومراقب CSP (e2e/csp-watch.js) لا يلتقط شيئاً.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader,VirtualConsole}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor,VirtualConsole}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),{totp}=require('../lib/auth/totp.ts'),A=require('../admin'),B=require('../billing');
 const Sn=require('../lib/domain/snapshots.ts'),Mt=require('../lib/domain/metrics.ts'),Hm=require('../lib/domain/health.ts'),Ac=require('../lib/domain/actions.ts');
 const {cspWatch}=require('./csp-watch.js');
@@ -36,12 +36,12 @@ const money=n=>Number(n).toLocaleString('en-US');
  await Sn.takeDailySnapshots(db,Mt.dayStart(m1Day)+12*3600e3);
  await db.prepare("UPDATE subscriptions SET period_start=? WHERE store_id=?").run(now-20*DAY,S.grace);
 
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(p,seed)=>{
   const html=(await (await fetch(base+p)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const vc=new VirtualConsole(),v=[],reqs=[],blobs=[];vc.on('jsdomError',e=>{if(!/navigation/i.test(e.message))console.error(e)});
   let watch;
-  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
    w.fetch=(u,o)=>{reqs.push(String(u));return fetch(new URL(u,base+'/'),o)};
    w.URL.createObjectURL=b=>{blobs.push(b);return 'blob:'+base+'/x'+blobs.length};w.URL.revokeObjectURL=()=>{};w.confirm=()=>w.__confirm!==false;
    w.sessionStorage.setItem('adm_token',seed.token);w.sessionStorage.setItem('adm_admin',JSON.stringify(seed.admin));

@@ -2,7 +2,7 @@
 // (كما e2e/app-register.js)، من نسخة الاختبار web/dist-e2e/ (تفشل إن غابت). يثبت: تغيير كلمة المرور برسائلها وبالخادم، وتعيينها لحساب
 // Google بلا كلمة مرور، وربط حساب Google، ورمز القفل (التعيين والتغيير والإزالة وبصمته كما pinHash في القديمة)، وقفل الشاشة بعد الخمول
 // وفتحها، وأن النشاط يؤخّره، وأن رمزاً عيّنته القديمة يقفل الجديدة، ورابط التحقق الثنائي، وبطاقتها ورابطها في القديمة.
-const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const OLDUI=require('../test-pg/lib/old-ui.cjs'); // M4.1.2: القديمة من نسختها المجمّدة، مرجعاً للمقارنة بعد حذفها
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -22,10 +22,10 @@ const gTok=sub=>{const now=Math.floor(Date.now()/1000),h=b64({alg:'RS256',kid:'k
  const A=(await call('POST','/auth/register',{store_name:'مجوهرات الحساب',name:'أحمد',password:'owner-pass-1'})).store_id;
  const r=await call('POST','/auth/login',{store_id:A,name:'أحمد',password:'owner-pass-1'});
  const seedFor=(x,fn)=>{const s=mem();C.applyLogin(s,x);if(fn)C.update(s,fn);return s.getItem(C.KEY)};
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,at='/app/account',idle,lang)=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    if(idle)w.DHAHAB_IDLE_MS=idle;if(lang)w.localStorage.setItem('dhahab_lang',lang);
    w.__pw=[];w.fetch=(u,o)=>{if(String(u).endsWith('/auth/password'))w.__pw.push(JSON.parse(o.body));return fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};w.localStorage.setItem(C.KEY,seed);
    w.google={accounts:{id:{initialize(o){w.__gcb=o.callback},renderButton(el,o){w.__gtext=o.text;const b=w.document.createElement('button');b.type='button';b.id='gfake';b.textContent='Google';b.onclick=()=>w.__gcb({credential:w.__cred});el.appendChild(b)}}}}}});

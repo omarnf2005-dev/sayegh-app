@@ -4,7 +4,7 @@
 // بوسم «هوية محفوظة» وحده، ودون اتصال «المشتريات تحتاج اتصالاً»، والتعديل والإضافة بحمولة cuSave والرفض قبل الطابور برسالة الخادم،
 // وصورة الهوية مصغّرة إلى 900 بكسل JPEG، وواتساب للمالك (wa.queue وwa.mark ورابط wa.me) وللبائع (للمدير)، وبلا رقم، و«بيع للزبون»
 // إلى البيع بالزبون مختاراً، و«رابط البوابة» للمالك وحده، وقسم «الزبائن» في الهيكل، والمحاسب بلا شاشة ولا قراءة، ولا كتابة قبل القراءة.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),S=require('../web/src/app/sale.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -32,10 +32,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  assert.equal((await C.pushAll(ns,napi)).applied,8);await C.pullState(ns,napi);
  const sp=S.salePayload(C.load(ns),{...S.emptyCart(),ids:[it],ok:true,cu:cu1,cn:'زينب عبد الله',ci:'ID-5501'});C.enqueue(ns,'sale',sp);assert.equal((await C.pushAll(ns,napi)).applied,1);
  const inv=(await call('GET','/invoices',null,r.token)).rows.find(v=>v.cust_id===cu1);assert.ok(inv&&inv.no,'a numbered sale for the customer');
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,url='/app/customers',off=false)=>{
   const html=(await (await fetch(base+url)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+url,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+url,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=off;w.__req=[];w.__clip=[];w.__canvas=[];w.open=(u)=>{w.__opened=u};
    w.fetch=(u,o)=>{w.__req.push(String(u));return w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};
    Object.defineProperty(w.navigator,'clipboard',{value:{writeText:async t=>{w.__clip.push(t)}},configurable:true});

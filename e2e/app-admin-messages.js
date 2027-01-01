@@ -4,7 +4,7 @@
 // والوسم والاستهداف والنهاية)؛ و«حفظ مسودة» ثم «تعديل» و«نشر» بتأكيد يذكر العدد، ورفض التأكيد بلا نشر؛ والأوقات بتوقيت بغداد مخزّنة UTC؛
 // و«نسخ» و«إلغاء» بسبب وتأكيد؛ والإحصاء؛ ودعم ومالية يقرآن بلا أزرار؛ و«حد الرسائل الترويجية» و«نصوص الرسائل التلقائية» في الإعدادات،
 // والنص المنشور يبقى بعد تغيير النصوص (شرط المنسّق على #348)؛ ومراقب CSP لا يلتقط شيئاً.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader,VirtualConsole}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor,VirtualConsole}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),{totp}=require('../lib/auth/totp.ts'),A=require('../admin'),B=require('../billing'),M=require('../lib/domain/messages.ts');
 const {cspWatch}=require('./csp-watch.js');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -20,12 +20,12 @@ const local=t=>{const d=new Date(t+3*3600e3),p=n=>String(n).padStart(2,'0');retu
  const S1=await mk('مجوهرات النور'),S2=await mk('صاغة الموصل'),S3=await mk('ذهب الفرات');
  const pro=(await B.getPlanByCode(db,'pro')).id;
  db.prepare(`UPDATE subscriptions SET kind='paid',period='month',plan_id=?,price_snapshot='{"price_iqd":25000}',period_start=?,period_end=?,grace_ends_at=? WHERE store_id=?`).run(pro,Date.now()-DAY,Date.now()+20*DAY,Date.now()+27*DAY,S1);
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(p,seed)=>{
   const html=(await (await fetch(base+p)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
   const vc=new VirtualConsole(),v=[],reqs=[];vc.on('jsdomError',e=>{if(!/navigation/i.test(e.message))console.error(e)});
   let watch;
-  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+p,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
    w.fetch=(u,o)=>{reqs.push((o&&o.method||'GET')+' '+String(u));return fetch(new URL(u,base+'/'),o)};
    w.__asked=[];w.confirm=m=>{w.__asked.push(m);return w.__confirm!==false};
    w.sessionStorage.setItem('adm_token',seed.token);w.sessionStorage.setItem('adm_admin',JSON.stringify(seed.admin));

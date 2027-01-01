@@ -2,7 +2,7 @@
 // رُفضت أو تعارضت عند المزامنة بوسمها ورسالة الخادم، و«تمت المراجعة» تحذفها من التخزين المشترك، وتعارضات الخادم المفتوحة للمالك بنوع
 // العملية بالعربية وسببها، و«تمت المعالجة» في الخادم ثم القراءة، ودون اتصال رسالة، وسجل المزامنة بوسومه، والبائع بلا تعارضات ولا طلبها،
 // والمحاسب بلا شاشة، وفي قسم «الإدارة».
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts'),S=require('../web/src/app/sale.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
@@ -30,10 +30,10 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  // البيعان بفاتورتيهما المحليتين كما يضعهما sell()، فتعرض «المراجعة» قطعة كل بيع مرفوض ووزنها وعيارها والإجمالي
  const localInv=(o,name,total)=>({op_id:o.op_id,no:null,type:'sale',t:o.t,by:'أحمد',lines:[{item:{id:C.uid(),name,w:5,k:21},total}],total,pay:'cash'});
  const queued=x=>{const a=op('sale',later[0]),b=op('sale',later[1]);x.outbox.push(a,b,op('customer.set',{id:C.uid(),name:'زبون',phone:'123'}),op('price.set',{prices:{18:98000,21:122000,24:141000}}));x.invL.push(localInv(a,'قلادة',612000),localInv(b,'سوار',612500))};
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const screen=async(seed,url='/app/review',off=false)=>{
   const html=(await (await fetch(base+url)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+url,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+url,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,beforeParse(w){
    w.__off=off;w.__req=[];w.fetch=(u,o)=>{w.__req.push(String(u));return w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined})};w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));

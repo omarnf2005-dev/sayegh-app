@@ -5,13 +5,16 @@
 // المتجر، وprint() مستدعاة، ثم label.printed في الطابور دون اتصال ووصوله إلى الخادم، و«إعادة طباعة الملصق» بعدد مراتها. و«طباعة غير
 // المطبوعة» بعددها، وما يُطبع QR وسببه وما لا ملصق له قبل الطباعة، ثم لا يبقى منها إلا ما لا ملصق له. و«طباعة المحددة»، و«طباعة ملصقها»
 // بعد الإضافة، والبائع يطبع، والمحاسب لا خانة له ولا زر، والملصق التجريبي من الإعداد لا يُسجَّل.
-const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,ResourceLoader,VirtualConsole}=require('jsdom'),assert=require('assert');
+const http=require('http'),fs=require('fs'),path=require('path'),{JSDOM,requestInterceptor,VirtualConsole}=require('jsdom'),assert=require('assert');
 const {open}=require('../db'),{createApp}=require('../server'),C=require('../web/src/client/index.ts');
 const S=require('../web/src/labels/sizes.ts'),P=require('../web/src/labels/sheet.ts');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const until=async(fn,ms=8000)=>{const end=Date.now()+ms;while(Date.now()<end){try{if(await fn())return true}catch{}await wait(25)}return false};
 const DIST=path.join(__dirname,'..','web','dist-e2e');
 const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v))}};
+// L16: jsdom 31 has constructed style sheets, so the page takes the browser's way (adoptedStyleSheets) and no <style> element
+const mm=(s,v)=>{const i=s.w.document.createElement('i');i.style.left=v;return i.style.left}; // a length as the DOM writes it back
+const printCss=s=>{const el=s.sheet().querySelector('style');return el?el.textContent:[...s.w.document.adoptedStyleSheets].flatMap(x=>[...x.cssRules].map(r=>r.cssText)).join('\n')};
 (async()=>{
  if(!fs.existsSync(path.join(DIST,'index.html')))throw new Error('لا نسخة اختبار في web/dist-e2e/: شغّل npm run build:web:e2e أولاً');
  const db=await open(':memory:'),srv=http.createServer(createApp(db,{webDir:DIST}));await new Promise(r=>srv.listen(0,r));
@@ -31,11 +34,11 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  it('itm-004','طقم برمز طويل',46.3,{barcode:LONG});it('itm-005','حلق صغير',2.5);
  let pr=await C.pushAll(ns,napi);assert.equal(pr.applied,6,JSON.stringify(pr));
  const lbl=async()=>(await call('GET','/labels',null,r.token));
- class Local extends ResourceLoader{fetch(url,o){return url.startsWith(base+'/')?super.fetch(url,o):null}}
+ const Local=()=>({interceptors:[requestInterceptor(r=>r.url.startsWith(base+'/')?undefined:new Response('',{status:404}))]})
  const quiet=new VirtualConsole();quiet.on('jsdomError',e=>{if(!/Could not parse CSS stylesheet/.test(e.message))console.error(e)});
  const screen=async(seed,at='/app/inventory')=>{
   const html=(await (await fetch(base+at)).text()).replace(/<script type="module" crossorigin/g,'<script defer');
-  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:new Local(),pretendToBeVisual:true,virtualConsole:quiet,beforeParse(w){
+  const dom=new JSDOM(html,{url:base+at,runScripts:'dangerously',resources:Local(),pretendToBeVisual:true,virtualConsole:quiet,beforeParse(w){
    w.__off=false;w.__printed=0;w.print=()=>{w.__printed++};w.fetch=(u,o)=>w.__off?Promise.reject(new TypeError('offline')):fetch(new URL(u,base+'/'),o&&{...o,signal:undefined});w.localStorage.setItem(C.KEY,seed)}});
   const w=dom.window,d=w.document,$=q=>d.querySelector(q);assert.ok(await until(()=>$('h1')),'rendered');await wait(100);
   const click=el=>el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true,button:0}));
@@ -74,13 +77,13 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  s=await screen(seedFor(r));assert.ok(await until(()=>s.lab()&&s.lab().settings.on&&s.boxes().length),'check boxes once on');
  await s.press(s.name('itm-001'));assert.ok(await until(()=>s.$('#ip_lbl')));assert.equal(s.$('#ip_lbl').textContent,'طباعة ملصق');
  await s.press(s.$('#ip_lbl'));assert.ok(await until(()=>s.path()==='/app/labels/print'&&s.sheet()),'the print page');
- const st=s.sheet().querySelector('style').textContent;assert.ok(st.includes('@page { size: 40mm 25mm; margin: 0; }'),'the page is the label');
+ const st=printCss(s);assert.match(st,/@page \{ size: 40mm 25mm; margin: 0(px)?; \}/,'the page is the label (a constructed sheet writes 0 back as 0px)');
  assert.ok(st.includes('#root { display: none !important; }')&&st.includes('.lbl:not(:last-child) { break-after: page; }'),'one label a page, nothing of the shell');
  assert.ok(!s.$('#root').contains(s.sheet()),'printed outside #root');
  let L=[...s.sheet().querySelectorAll('.lbl')];assert.equal(L.length,1,'one label');
  const one=P.plan([item('itm-001')],Z,X).print[0],svg=L[0].querySelector('svg'),box=P.place(one.fit,Z,203,5);
  assert.deepEqual([one.fit.kind,svg.dataset.sym,svg.dataset.dots,svg.dataset.modules],['code128','code128','2',String(one.fit.modules.length+20)],'Code128 at two dots');
- assert.deepEqual([svg.getAttribute('width'),svg.style.left,svg.style.top,svg.getAttribute('shape-rendering')],[one.fit.widthMm+'mm',box.x+'mm',box.y+'mm','crispEdges'],'its place, moved by label_dx');
+ assert.deepEqual([svg.getAttribute('width'),svg.style.left,svg.style.top,svg.getAttribute('shape-rendering')],[one.fit.widthMm+'mm',mm(s,box.x+'mm'),mm(s,box.y+'mm'),'crispEdges'],'its place, moved by label_dx');
  assert.equal(svg.querySelectorAll('rect').length,P.bars(one.fit.modules).length);
  assert.deepEqual([L[0].style.width,L[0].style.height],['40mm','25mm']);
  assert.ok(/GD3A91F0/.test(L[0].textContent)&&/18\.4 غ · عيار 21/.test(L[0].textContent)&&/مجوهرات الملصقات/.test(L[0].textContent),'barcode, weight, karat, store');
@@ -121,7 +124,7 @@ const mem=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setIt
  L=[...s.sheet().querySelectorAll('.lbl')];assert.deepEqual(L.map(x=>x.dataset.id),pl.print.map(p=>p.item.id),'the labels, and none for the long barcode');
  assert.deepEqual(L.map(x=>[x.querySelector('svg').dataset.sym,x.querySelector('svg').dataset.dots]),pl.print.map(p=>[p.fit.kind,String(p.fit.dots)]),'each symbol as plan()');
  const q=pl.print.find(p=>p.fit.kind==='qr'),qs=s.sheet().querySelector(`.lbl[data-id="${q.item.id}"] svg`),qb=P.place(q.fit,Z,203,5);
- assert.deepEqual([qs.getAttribute('width'),qs.getAttribute('height'),qs.style.left,qs.style.top],[q.fit.sideMm+'mm',q.fit.sideMm+'mm',qb.x+'mm',qb.y+'mm'],'QR square in its place');
+ assert.deepEqual([qs.getAttribute('width'),qs.getAttribute('height'),qs.style.left,qs.style.top],[q.fit.sideMm+'mm',q.fit.sideMm+'mm',mm(s,qb.x+'mm'),mm(s,qb.y+'mm')],'QR square in its place');
  await s.press(s.btn(`طباعة ${pl.print.length} من الملصقات`));assert.ok(await until(()=>s.alerts().includes(`سُجّلت طباعة ${pl.print.length} من الملصقات`)));
  ops=s.stored().outbox.filter(o=>o.type==='label.printed');assert.deepEqual(ops.map(o=>o.payload.item_ids.sort()),[pl.print.map(p=>p.item.id).sort()],'one batch, no long barcode');
  assert.equal(s.stored().auL[0].det,`${pl.print.length} ملصقاً`);
