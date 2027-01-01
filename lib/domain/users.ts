@@ -13,13 +13,8 @@ const need = (c?: any, m?: any) => { if (!c) throw new Reject('INVALID', m); };
 
 // M1.5.3: hashPw وpasswordMatches نُقلتا إلى lib/auth/password.ts، وB32 وb32enc وb32dec وtotp وverifyTotp إلى lib/auth/totp.ts
 // (نقلاً لا حذفاً)، ويستوردها هذا الملف ويعيد تصديرها بالأسماء نفسها
-<<<<<<< HEAD
 import { hashPw, passwordMatches, newSalt, needsRehash, strongHashing, STRONG } from '../auth/password.ts';
-import { guardKeys, isLocked, recordFail, clearPair, acctKey } from '../auth/guard.ts'; // FX.5b: لكل IP ولكل زوج في القاعدة، وFX.5c: ولكل حساب
-=======
-import { hashPw, passwordMatches } from '../auth/password.ts';
 import { guardKeys, isLocked, recordFail, clearPair, acctKey, revokeSession, isRevoked } from '../auth/guard.ts'; // FX.5b: لكل IP ولكل زوج في القاعدة، وFX.5c: ولكل حساب
->>>>>>> origin/main
 import { needed as turnstileNeeded } from '../auth/turnstile.ts'; // ENG-M9
 import { b32enc, b32dec, totp, verifyTotp, isSealed, sealSeed, seedOk, seedStep } from '../auth/totp.ts'; // FX.7: seedOk وsealSeed للبذرة المشفَّرة
 import { sessionLive, SESSION_MS } from '../auth/token.ts'; // FX.6: إصدار الجلسة
